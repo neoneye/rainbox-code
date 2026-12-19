@@ -179,6 +179,62 @@ fn an_answer_without_a_result_is_no_answer() {
     assert_eq!(result(""), Some(no_answer));
 }
 
+#[test]
+fn a_refusal_of_the_host_is_shown_as_its_text() {
+    let answer = |status: u16, text: &str| {
+        let text = serde_json::to_string(text).expect("a text as JSON");
+        node_value("commander.js", &format!("m.answerOf({status},{text})"))
+    };
+    let Some(not_ready) = answer(503, "The Commander is not ready yet.\n") else {
+        return;
+    };
+    assert_eq!(
+        not_ready,
+        json!({"type": "error", "kind": "other", "error": "The Commander is not ready yet."})
+    );
+    let long = "x".repeat(300);
+    assert_eq!(
+        answer(403, &long),
+        Some(json!({"type": "error", "kind": "other", "error": "x".repeat(200)}))
+    );
+    assert_eq!(
+        answer(403, "<b>no</b>"),
+        Some(json!({"type": "error", "kind": "other", "error": "<b>no</b>"}))
+    );
+    assert_eq!(
+        answer(400, ""),
+        Some(
+            json!({"type": "error", "kind": "other", "error": "no answer from the Commander's server"})
+        )
+    );
+}
+
+#[test]
+fn an_answer_in_lines_is_its_result_whatever_its_status() {
+    let answer = |status: u16, text: &str| {
+        let text = serde_json::to_string(text).expect("a text as JSON");
+        node_value("commander.js", &format!("m.answerOf({status},{text})"))
+    };
+    let refused = "{\"type\":\"error\",\"kind\":\"permission_denied\",\"error\":\"no\"}\n";
+    let Some(line) = answer(403, refused) else {
+        return;
+    };
+    assert_eq!(
+        line,
+        json!({"type": "error", "kind": "permission_denied", "error": "no"})
+    );
+    assert_eq!(
+        answer(200, "{\"type\":\"listing\",\"path\":\"/\"}\n"),
+        Some(json!({"type": "listing", "path": "/"}))
+    );
+    assert_eq!(
+        answer(200, "not a line"),
+        Some(
+            json!({"type": "error", "kind": "other", "error": "no answer from the Commander's server"})
+        )
+    );
+}
+
 /// Every file under `directory`, the `vendor` directory left out.
 fn files_outside_vendor(directory: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();

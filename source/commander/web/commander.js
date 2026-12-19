@@ -87,8 +87,35 @@
     return line;
   }
 
+  // Whether `text` ends in a line of the protocol: an object with a `type`.
+  function endsInALine(text) {
+    try {
+      const line = lastLine(text);
+      return !!line && typeof line === 'object' && typeof line.type === 'string';
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // The longest part of a host's own refusal that is shown.
+  const REFUSAL_SHOWN = 200;
+
+  // What an answer with this status and body says. An answer that is not a 200
+  // and not in lines is the host's own refusal, such as "The Commander is not
+  // ready yet": an error whose text is the start of its body, shown as plain
+  // text. Every other answer is its result (resultOf).
+  function answerOf(status, text) {
+    if (status !== 200 && !endsInALine(text)) {
+      const said = text.trim().slice(0, REFUSAL_SHOWN);
+      return { type: 'error', kind: 'other', error: said || NO_ANSWER };
+    }
+    return resultOf(text);
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf };
+    module.exports = {
+      selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
+    };
     return;
   }
 
@@ -260,7 +287,7 @@
 
   // Asks the server for `name` (`run` is a POST, the others GETs) on behalf
   // of `holder`, a panel or the inspector, which holds one request: asking
-  // again closes the one before. Returns the answer's result (resultOf); a request
+  // again closes the one before. Returns what the answer says (answerOf); a request
   // that fails or is stopped returns an error line of kind 'other' or
   // 'stopped'. Without an answer after a moment the holder says that it waits,
   // by this page's clock (a request the browser holds back waits as well), at
@@ -311,7 +338,7 @@
         }
       }
       answer += decoder.decode();
-      return resultOf(answer);
+      return answerOf(response.status, answer);
     } catch (error) {
       if (request.signal.aborted) return { type: 'error', kind: 'stopped', error: 'Stopped.' };
       return { type: 'error', kind: 'other', error: NO_ANSWER };
@@ -584,15 +611,22 @@
   // request, or the server turned it away for now.
   const canAskAgain = answer => ['stopped', 'stuck', 'busy'].includes(answer.kind);
 
+  // A button labelled `label` that calls `again` when it is clicked.
+  function againButton(label, again) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    // A clicked button must not take the keyboard: Space would press it again.
+    button.addEventListener('mousedown', event => event.preventDefault());
+    button.addEventListener('click', again);
+    return button;
+  }
+
   // The inspector says why it shows nothing, with a button that asks again.
   function startAgain(it, message, again) {
-    const box = document.createElement('div'), button = document.createElement('button');
+    const box = document.createElement('div');
     box.className = 'cmd-scan';
-    button.type = 'button';
-    button.textContent = 'Start again';
-    button.addEventListener('mousedown', event => event.preventDefault());
-    button.addEventListener('click', () => { if (item === it) again(); });
-    box.append(note(message), button);
+    box.append(note(message), againButton('Start again', () => { if (item === it) again(); }));
     it.el.body.replaceChildren(box);
   }
 
@@ -855,8 +889,10 @@
       el.itemFoot.textContent += (width ? ' — ' + width + ' × ' + height + ' pixels' : '') +
         (Number.isFinite(media.duration) ? ' — ' + formatDuration(media.duration) : '');
     });
-    media.addEventListener('error', () => {
-      if (current()) el.body.replaceChildren(note('This browser cannot show the file as ' + mode + '. Raw and hex show its bytes.'));
+    media.addEventListener('error', async () => {
+      if (!current()) return;
+      const why = await whyNotRead(it.row.path);
+      if (current()) el.body.replaceChildren(note(why || 'This browser cannot show the file as ' + mode + '. Raw and hex show its bytes.'));
     });
     if (mode === 'image') media.alt = it.row.name;
     else { media.controls = true; media.preload = 'metadata'; }
@@ -867,6 +903,19 @@
     if (mode !== 'image') div.append(autoplaySwitch());
     el.body.replaceChildren(div);
     if (mode !== 'image' && autoplay()) media.play().catch(() => {});
+  }
+
+  // Why the file at `path` cannot be read, by asking for its first part once:
+  // the error the answer gives, or null when there is none (the file reads, and
+  // it is the browser that cannot show it).
+  async function whyNotRead(path) {
+    try {
+      const response = await fetch(BASE + '/api/file?' + new URLSearchParams({ path, offset: 0 }));
+      const answer = answerOf(response.status, await response.text());
+      return answer.type === 'error' ? answer.error : null;
+    } catch (error) {
+      return null;
+    }
   }
 
   function formatDuration(seconds) {
@@ -902,7 +951,7 @@
   }
 
   // The file as a web page. The server's answer turns its scripts off and
-  // keeps it from loading anything remote (commander_page_file_route). Keys
+  // keeps it from loading anything remote (`/files/` with `?page=1`). Keys
   // and clicks inside a frame do not reach this page, so they are handled
   // from here.
   function renderPage(it) {
@@ -1077,13 +1126,27 @@
 
   // A panel that has listed nothing yet and whose directory did not answer
   // (it is gone, or it was stopped) starts at home, and keeps saying why.
+  // When home does not answer either, the foot says why, with a button that
+  // asks for the same directory again.
   async function openFirst(p, path) {
     const answer = await openDir(p, path);
-    if (!answer || answer.type !== 'error' || !path || p.path !== null) return;
+    if (!answer || answer.type !== 'error' || p.path !== null) return;
     const stopped = answer.kind === 'stopped';
-    const message = stopped ? 'Stopped waiting for ' + path + '.' : answer.error;
-    const home = await openDir(p, '');
-    if (home && home.type !== 'error') showFoot(p, stopped ? null : message, message);
+    const message = stopped ? 'Stopped waiting for ' + (path || 'the home directory') + '.' : answer.error;
+    const home = path ? await openDir(p, '') : answer;
+    if (!home || p.path !== null) return;
+    if (home.type !== 'error') showFoot(p, stopped ? null : message, message);
+    else footWithTryAgain(p, message, () => openFirst(p, path));
+  }
+
+  // The foot of a panel that lists nothing: why, and a button that asks again.
+  function footWithTryAgain(p, message, again) {
+    if (p.waiting) return;
+    const says = document.createElement('span');
+    says.textContent = message;
+    p.el.foot.classList.add('err');
+    p.el.foot.title = message;
+    p.el.foot.replaceChildren(againButton('Try again', again), says);
   }
 
   setActive(0);
