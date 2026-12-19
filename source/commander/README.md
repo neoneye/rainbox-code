@@ -1,0 +1,128 @@
+# Commander
+
+The Commander is a file manager for the browser, with two panels and the keyboard to drive them. It is read-only: it lists directories, shows files (text, hex, markdown, images, sound, video, web pages) and measures what takes up space on a disk, and it never writes. It is one program, `commander serve`, with its own page inside it. A web application can host it by forwarding one path prefix to the program's Unix socket, and the program can also run alone on a loopback port. How it works, and why, is in [DESIGN.md](DESIGN.md).
+
+It runs on macOS and Linux.
+
+## Build and test
+
+You need Rust with `cargo`. Run these in this directory:
+
+```
+cargo build --release --locked
+cargo test --locked
+```
+
+The program is `target/release/commander`. Keep it where it was built: the server starts a copy of itself, `commander worker`, for every read of the disk.
+
+Two tests use tools outside Rust: one checks the page's libraries with `shasum`, and one runs the page's logic with `node`. A test whose tool is not installed says so and is skipped.
+
+## Run it alone
+
+```
+target/release/commander serve --listen 127.0.0.1:7878
+```
+
+Then open `http://127.0.0.1:7878/`. The program says where it listens on its standard error. It starts in the home directory (read from `HOME`) when the page names no directory.
+
+## Options
+
+Exactly one of `--listen` and `--socket` is needed. An unknown option, or a value that is wrong, stops the program with a sentence that names it and exit status 2. There is no `--help`.
+
+| Option | Meaning |
+|---|---|
+| `--listen ADDRESS` | Listen on a loopback address and port, such as `127.0.0.1:7878` or `[::1]:7878`. An address that is not loopback is refused. |
+| `--socket PATH` | Listen on a Unix socket, for a program that hosts the Commander. The socket file is made with mode 0600. A file left by a server that has ended is replaced; one that is in use is refused. |
+| `--base-path PREFIX` | The prefix the host forwards, such as `/commander`. It begins with `/` and holds only letters, digits and `-._~/`. Default: none, so the page is at `/`. |
+| `--allowed-host NAME` | A name a browser may address the server by, without a port. May be repeated. Default: `localhost`, `127.0.0.1` and `[::1]`. A name ending in `.localhost` is refused here; those belong to run mode, below. |
+| `--exit-with-parent` | End, and end every worker, when standard input closes. |
+| `--web-directory PATH` | Read the page's files from this directory instead of from inside the program, so the page can be worked on without a rebuild. |
+
+`commander worker` is for the server's own use. It takes no options.
+
+### For tests
+
+Three environment variables exist so that the tests can stand in a slow or silent disk. A real setup does not set them. `COMMANDER_WORKER` is the program the server starts as a worker, instead of itself. `COMMANDER_HEADER_LIMIT_MS` (default 10000) is how long a worker may take to begin answering a file request, and `COMMANDER_BYTES_LIMIT_MS` (default 30000) is how long it may then go without sending anything; both are in milliseconds.
+
+### Stopping the server
+
+A host starts the server with `--exit-with-parent` and keeps the server's standard input open. When that closes, because the host has ended or has closed it on purpose, the server ends every worker, removes its socket and exits. A plain termination signal ends the server but can leave a worker that is in the middle of a long read until that worker's next write.
+
+## Hosting it
+
+A host is a web application, or a proxy such as nginx, that lets browsers reach the Commander at a path prefix of its own site, for example `https://files.example/commander/`. The host starts the server on a Unix socket:
+
+```
+commander serve --socket /path/to/private/commander.sock --base-path /commander --exit-with-parent
+```
+
+Add `--allowed-host files.example` for the name browsers use for the host, unless it is `localhost`, `127.0.0.1` or `[::1]`. The prefix in `--base-path` is the one the host forwards.
+
+What the host does:
+
+1. **Forwards the prefix as it came.** Every request under the prefix goes to the socket with its path and query unchanged and its `Host` header unchanged. The server tells its own address from a running page's by `Host`, and builds addresses from it.
+2. **Does not buffer answers.** While the disk is slow the server sends a short "waiting" line four times a second, and the page's Stop button depends on seeing it. A host that holds an answer back until it is complete shows nothing and cannot stop anything.
+3. **Closes its connection to the server when the browser closes its own.** That is the only way an operation on the disk ends: the server notices that the connection is gone and kills the worker doing the read. A host that keeps the connection open lets a read run on after the reader has left.
+4. **Decides which browsers may ask.** Over a Unix socket the server cannot see where a browser is, so it cannot tell a browser on this machine from one on the other side of the world. The Commander can read whatever the server's user can read. The host must refuse browsers that are not on this machine, or put a login in front. The server still checks the `Host` header and the browser's `Sec-Fetch-Site` header, but that does not replace this.
+5. **Also forwards names that end in `.localhost`.** A web page started with Run (a page with its scripts on) is served from `run-<token>.localhost`, a name of its own so that the page cannot reach the Commander. Browsers send these names to the machine they run on, at the same port as the host. The host must pass them to the server like the prefix, whatever their path, again with `Host` unchanged.
+
+The socket belongs in a directory that only the host's user can enter, such as one made with `mkdir -m 700`. The server also makes the file itself private (mode 0600), but the directory is what keeps other users out.
+
+### The host's page
+
+The host can show the Commander inside its own page with three lines, with the prefix of `--base-path` in place of `/commander`:
+
+```html
+<link rel="stylesheet" href="/commander/static/commander.css">
+<div id="commander"></div>
+<script src="/commander/static/commander.js"></script>
+```
+
+The element with the id `commander` is filled with the two panels, and takes the full height of its parent, so the parent needs a height. The script finds the prefix from its own address. Without a page of its own the host can send browsers straight to the prefix, where the server serves a page that holds just these lines.
+
+### nginx
+
+```nginx
+location /commander {
+    proxy_pass http://unix:/path/to/private/commander.sock;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_set_header Host $host;
+    proxy_set_header Connection close;
+}
+```
+
+By default nginx forwards HTTP/1.0, which works; `proxy_http_version 1.1` is recommended. `proxy_buffering off`, `proxy_set_header Host $host` and `proxy_set_header Connection close` are required: the first for the waiting lines, the second for the `Host` check, and the third so that the connection closes when the browser's does. `proxy_pass` has no path after the socket, so the path reaches the server unchanged. Restrict who may reach the location with `allow` and `deny`, or with a login.
+
+For run mode add a `server` block with `server_name .localhost;` on the same port that forwards every path (`location /`) with the same four `proxy_` lines. The address of a running page always begins with `http://`, so the host answers these names over plain HTTP.
+
+An example host in Python is in the Rainbox repository: `source/services/commander_host.py` starts the server and forwards requests, and `source/webapp/commander_views.py` serves the page and applies the rules above.
+
+## Dependencies
+
+The program uses three crates, each pinned to one exact version in `Cargo.toml`:
+
+| Crate | Version | Used for |
+|---|---|---|
+| `serde` (with `derive`) | 1.0.230 | Describing the messages between the page, the server and the workers. |
+| `serde_json` | 1.0.157 | Reading and writing those messages as JSON. |
+| `tiny_http` (default features off) | 0.12.0 | Reading HTTP requests. Only `src/server/http.rs` uses it; the server writes every answer itself. |
+
+`Cargo.lock` is committed, and every build and test uses `--locked`, so a build never takes a version nobody has looked at.
+
+The page uses three libraries, copied into `web/vendor/` and built into the program: marked (markdown to HTML), DOMPurify (makes that HTML safe) and highlight.js with its style sheet (colors code). `web/vendor/VERSIONS` lists each file with its version, the address it came from and its SHA-256 checksum, and the test `vendored_files_match_their_checksums` in `tests/web.rs` checks every file against it.
+
+### Updating a crate
+
+1. Change the version in `Cargo.toml`, keeping the `=`.
+2. Run `cargo update -p NAME` (without `--locked`, since this is what changes `Cargo.lock`).
+3. Run `cargo build --release --locked` and `cargo test --locked`.
+4. Commit `Cargo.toml` and `Cargo.lock` together.
+
+### Updating a page library
+
+1. Download the new file from its address in `VERSIONS` with the new version in the address, and put it in `web/vendor/` under the same name.
+2. Run `shasum -a 256 web/vendor/NAME`.
+3. In `VERSIONS`, replace the version, the address and the checksum on the file's line.
+4. Run `cargo test --locked`, then open the page and look at a markdown file and a source file, which are what the libraries draw.
+5. Commit the file and `VERSIONS` together.

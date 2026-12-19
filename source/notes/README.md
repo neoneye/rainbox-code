@@ -66,8 +66,9 @@ history); `proposals/` holds design-time intent and reviews.
 - [git-design.md](git-design.md) — the /git page: registered-repo pointers,
   the guarded tree save, read-only inspection (two rev-parse reads, fixed
   argv, 5 s timeout), deliberate non-goals.
-- [commander-design.md](commander-design.md) — the /commander page: the
-  two-panel file browser, its keys, the inspector and its modes, who may
+- [../commander/DESIGN.md](../commander/DESIGN.md) — the /commander page,
+  a component of its own in `source/commander/`: the two-panel file
+  browser, its keys, the inspector and its modes, the workers, who may
   read files.
 - [profile-design.md](profile-design.md) — person profiles: the
   field-registry-driven form + validator, sparse data JSONB, the
