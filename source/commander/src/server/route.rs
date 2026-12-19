@@ -1,0 +1,101 @@
+//! The table of routes: which names below the base path are which route, and the method each
+//! one takes.
+
+use crate::server::http::Method;
+
+/// What a request is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    /// The page.
+    Page,
+    /// One of the page's own files.
+    StaticFile,
+    /// `/api/list`: a directory's entries.
+    ApiList,
+    /// `/api/file`: a file's facts.
+    ApiFile,
+    /// `/api/treemap`: a directory's sizes.
+    ApiTreemap,
+    /// `/api/run`: a page started to run.
+    ApiRun,
+    /// `/files/...`: a file's bytes.
+    File,
+}
+
+impl Route {
+    /// Every route.
+    pub const ALL: [Route; 7] = [
+        Route::Page,
+        Route::StaticFile,
+        Route::ApiList,
+        Route::ApiFile,
+        Route::ApiTreemap,
+        Route::ApiRun,
+        Route::File,
+    ];
+
+    /// The method the route takes; HEAD is answered wherever GET is.
+    pub fn method(&self) -> Method {
+        match self {
+            Route::ApiRun => Method::Post,
+            _ => Method::Get,
+        }
+    }
+
+    /// The route for the names below the base path (percent-decoded); `None` when there is none.
+    /// The page is the base path followed by `/`, which is `[""]`, or no names at all.
+    pub fn find(names_below_base: &[String]) -> Option<Route> {
+        let names: Vec<&str> = names_below_base.iter().map(String::as_str).collect();
+        match names.as_slice() {
+            [] | [""] => Some(Route::Page),
+            ["static", _] => Some(Route::StaticFile),
+            ["api", "list"] => Some(Route::ApiList),
+            ["api", "file"] => Some(Route::ApiFile),
+            ["api", "treemap"] => Some(Route::ApiTreemap),
+            ["api", "run"] => Some(Route::ApiRun),
+            ["files", _, ..] => Some(Route::File),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The names of a path given as text.
+    fn names(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|part| part.to_string()).collect()
+    }
+
+    #[test]
+    fn the_api_takes_no_writes() {
+        for route in Route::ALL {
+            if !matches!(route, Route::ApiRun) {
+                assert!(matches!(route.method(), Method::Get));
+            }
+        }
+        assert!(matches!(Route::ApiRun.method(), Method::Post));
+    }
+
+    #[test]
+    fn routes_are_found() {
+        assert_eq!(Route::find(&names(&[""])), Some(Route::Page));
+        assert_eq!(Route::find(&[]), Some(Route::Page));
+        assert_eq!(
+            Route::find(&names(&["static", "x.js"])),
+            Some(Route::StaticFile)
+        );
+        assert_eq!(Route::find(&names(&["api", "list"])), Some(Route::ApiList));
+        assert_eq!(Route::find(&names(&["api", "file"])), Some(Route::ApiFile));
+        assert_eq!(
+            Route::find(&names(&["api", "treemap"])),
+            Some(Route::ApiTreemap)
+        );
+        assert_eq!(Route::find(&names(&["api", "run"])), Some(Route::ApiRun));
+        assert_eq!(Route::find(&names(&["files", "a", "b"])), Some(Route::File));
+        assert_eq!(Route::find(&names(&["api", "nope"])), None);
+        assert_eq!(Route::find(&names(&["static"])), None);
+        assert_eq!(Route::find(&names(&["nowhere"])), None);
+    }
+}

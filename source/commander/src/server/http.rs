@@ -324,7 +324,13 @@ impl Listener {
                 tiny_http::Server::from_listener(listener, None)
             }
         };
-        let server = server.map_err(|error| format!("cannot listen on {listen_on:?}: {error}"))?;
+        let server = server.map_err(|error| {
+            let shown = match listen_on {
+                ListenOn::Loopback(address) => address.to_string(),
+                ListenOn::Socket(path) => path.display().to_string(),
+            };
+            format!("cannot listen on {shown}: {error}")
+        })?;
         Ok(Listener { server })
     }
 
@@ -379,12 +385,33 @@ pub fn answer_with_text(request: IncomingRequest, status: u16, content_type: &st
 
 /// Answers with one `Error` line, as `application/x-ndjson`.
 pub fn answer_with_error(request: IncomingRequest, status: u16, kind: FailureKind, message: &str) {
+    answer_with_error_and_headers(request, status, kind, message, Vec::new());
+}
+
+/// Answers with one `Error` line, as `application/x-ndjson`, and `extra_headers` after the
+/// content type.
+pub fn answer_with_error_and_headers(
+    request: IncomingRequest,
+    status: u16,
+    kind: FailureKind,
+    message: &str,
+    extra_headers: Vec<(&'static str, String)>,
+) {
     let mut bytes = Vec::new();
     if write_line(&mut bytes, &Line::error(kind, message)).is_err() {
         bytes = b"{\"type\":\"error\",\"kind\":\"other\",\"error\":\"\"}\n".to_vec();
     }
-    let text = String::from_utf8_lossy(&bytes);
-    answer_with_text(request, status, "application/x-ndjson", &text);
+    let mut headers = vec![("Content-Type", "application/x-ndjson".to_string())];
+    headers.extend(extra_headers);
+    let head = AnswerHead {
+        status,
+        headers,
+        length: BodyLength::Known(bytes.len() as u64),
+    };
+    if let Ok(mut body) = request.answer(head) {
+        let _ = body.write_bytes(&bytes);
+        let _ = body.finish();
+    }
 }
 
 /// The part of a request target before its query.

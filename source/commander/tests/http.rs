@@ -195,3 +195,77 @@ fn http_1_0_with_keep_alive_gets_a_known_length() {
     reader.read_exact(&mut body).expect("the body");
     assert_eq!(body, whole.body);
 }
+
+#[test]
+fn files_are_only_for_an_allowed_browser() {
+    let server = TestServer::start();
+    let refused = |answer: common::TestAnswer| {
+        assert_eq!(answer.status, 403);
+        let lines = answer.lines();
+        assert_eq!(lines.len(), 1);
+        assert!(matches!(lines[0], commander::protocol::Line::Error { .. }));
+    };
+    refused(server.request("GET", "/api/list?path=/", &[("Host", "evil.example")], b""));
+    refused(server.request(
+        "GET",
+        "/api/list?path=/",
+        &[("Sec-Fetch-Site", "cross-site")],
+        b"",
+    ));
+    refused(server.request("GET", "/", &[("Host", "evil.example")], b""));
+    refused(server.request(
+        "GET",
+        "/static/commander.js",
+        &[("Sec-Fetch-Site", "same-site")],
+        b"",
+    ));
+    assert_eq!(
+        server
+            .request("GET", "/", &[("Sec-Fetch-Site", "same-origin")], b"")
+            .status,
+        200
+    );
+
+    let server = TestServer::start_with(&["--allowed-host", "router.example"], &[]);
+    let allowed = server.request(
+        "GET",
+        "/api/list?path=/",
+        &[("Host", "router.example")],
+        b"",
+    );
+    assert_ne!(allowed.status, 403);
+    assert_eq!(server.get("/api/list?path=/").status, 403);
+}
+
+#[test]
+fn a_wrong_method_is_refused() {
+    let server = TestServer::start();
+    let answer = server.request("POST", "/api/list", &[], b"");
+    assert_eq!(answer.status, 405);
+    assert_eq!(answer.header("allow"), Some("GET, HEAD"));
+    assert!(matches!(
+        answer.last_line(),
+        commander::protocol::Line::Error { .. }
+    ));
+    let answer = server.get("/api/run");
+    assert_eq!(answer.status, 405);
+    assert_eq!(answer.header("allow"), Some("POST"));
+    assert_eq!(server.request("PUT", "/", &[], b"").status, 405);
+    assert_eq!(server.request("HEAD", "/", &[], b"").status, 200);
+    assert_eq!(server.get("/api/nope").status, 404);
+}
+
+#[test]
+fn a_web_directory_is_served_and_stays_inside() {
+    let directory = common::fresh_directory("web-directory");
+    std::fs::write(directory.join("hello.txt"), "hi\n").expect("write a file");
+    let server = TestServer::start_with(
+        &["--web-directory", directory.to_str().expect("UTF-8 path")],
+        &[],
+    );
+    let answer = server.get("/static/hello.txt");
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.text(), "hi\n");
+    assert_eq!(server.get("/static/..%2Fx").status, 404);
+    let _ = std::fs::remove_dir_all(&directory);
+}

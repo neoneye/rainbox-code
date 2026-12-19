@@ -128,7 +128,12 @@ fn checked_base_path(text: &str) -> Result<String, String> {
     let allowed = |character: char| {
         character.is_ascii_alphanumeric() || matches!(character, '-' | '.' | '_' | '~' | '/')
     };
-    if !text.starts_with('/') || !text.chars().all(allowed) {
+    let names_are_plain = text
+        .trim_end_matches('/')
+        .split('/')
+        .skip(1)
+        .all(|name| !matches!(name, "" | "." | ".."));
+    if !text.starts_with('/') || !text.chars().all(allowed) || !names_are_plain {
         return Err(format!(
             "--base-path takes a prefix that begins with '/' and holds only letters, digits and -._~/, not {text}"
         ));
@@ -207,6 +212,18 @@ mod tests {
             (vec!["--listen", "10.0.0.1:80"], "only a loopback address"),
             (
                 vec!["--socket", "/tmp/c.sock", "--base-path", "/a\"b"],
+                "--base-path",
+            ),
+            (
+                vec!["--socket", "/tmp/c.sock", "--base-path", "/a//b"],
+                "--base-path",
+            ),
+            (
+                vec!["--socket", "/tmp/c.sock", "--base-path", "/../x"],
+                "--base-path",
+            ),
+            (
+                vec!["--socket", "/tmp/c.sock", "--base-path", "/a/./b"],
                 "--base-path",
             ),
             (
