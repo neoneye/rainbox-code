@@ -141,19 +141,17 @@ impl IncomingRequest {
         Ok(body)
     }
 
-    /// Sends the status line and headers at once, and gives the body to write.
+    /// Sends the status line and headers at once, and gives the body to write. An answer in
+    /// lines that HTTP/1.0 with keep-alive cannot frame is answered with a 505 `Error` line
+    /// instead, and the body given drops what is written to it.
     pub fn answer(self, head: AnswerHead) -> std::io::Result<AnswerBody> {
-        let version = self.inner.http_version().clone();
-        let is_old = version == tiny_http::HTTPVersion(1, 0);
+        let is_http_1_0 = *self.inner.http_version() == tiny_http::HTTPVersion(1, 0);
         let is_head = self.method() == Method::Head;
-        let closes = is_old
-            || self
-                .header("connection")
-                .is_some_and(|value| value.to_ascii_lowercase().contains("close"));
+        let connection = self.header("connection");
+        let closes = connection_closes(is_http_1_0, connection);
+        let lines = lines_framing(is_http_1_0, connection);
         let mut writer = self.inner.into_writer();
-        let reason = tiny_http::StatusCode(head.status).default_reason_phrase();
-        let mut text = format!("HTTP/1.1 {} {reason}\r\n", head.status);
-        text.push_str(&format!("Date: {}\r\n", http_date(seconds_now())));
+        let mut text = status_and_date(head.status);
         for (name, value) in &head.headers {
             let value = value.replace(['\r', '\n'], " ");
             text.push_str(&format!("{name}: {value}\r\n"));
@@ -163,11 +161,20 @@ impl IncomingRequest {
                 text.push_str(&format!("Content-Length: {length}\r\n"));
                 Framing::Plain
             }
-            BodyLength::InLines if is_old => Framing::Plain,
-            BodyLength::InLines => {
-                text.push_str("Transfer-Encoding: chunked\r\n");
-                Framing::Chunked
-            }
+            BodyLength::InLines => match lines {
+                LinesFraming::Chunked => {
+                    text.push_str("Transfer-Encoding: chunked\r\n");
+                    Framing::Chunked
+                }
+                LinesFraming::Plain => Framing::Plain,
+                LinesFraming::Refused => {
+                    write_lines_refused(&mut writer, closes, is_head)?;
+                    return Ok(AnswerBody {
+                        writer,
+                        framing: Framing::Dropped,
+                    });
+                }
+            },
             BodyLength::Nothing => {
                 if head.status != 304 && head.status != 204 {
                     text.push_str("Content-Length: 0\r\n");
@@ -184,6 +191,74 @@ impl IncomingRequest {
         let framing = if is_head { Framing::Dropped } else { framing };
         Ok(AnswerBody { writer, framing })
     }
+}
+
+/// How an answer in lines goes onto a connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LinesFraming {
+    /// One chunk each: HTTP/1.1.
+    Chunked,
+    /// As written, ended by the close: HTTP/1.0 on a connection that closes after the answer.
+    Plain,
+    /// Not at all: HTTP/1.0 with keep-alive has no way to mark the end.
+    Refused,
+}
+
+/// Whether tiny_http closes the connection after this answer, decided as it decides it: the
+/// `Connection` header holds `close` or `upgrade`, or the request is HTTP/1.0 and the header is
+/// missing or does not hold `keep-alive`.
+fn connection_closes(is_http_1_0: bool, connection: Option<&str>) -> bool {
+    match connection.map(str::to_ascii_lowercase) {
+        Some(value) if value.contains("close") || value.contains("upgrade") => true,
+        Some(value) => is_http_1_0 && !value.contains("keep-alive"),
+        None => is_http_1_0,
+    }
+}
+
+/// How an answer in lines is framed for a request of this version and `Connection` header.
+fn lines_framing(is_http_1_0: bool, connection: Option<&str>) -> LinesFraming {
+    if !is_http_1_0 {
+        LinesFraming::Chunked
+    } else if connection_closes(is_http_1_0, connection) {
+        LinesFraming::Plain
+    } else {
+        LinesFraming::Refused
+    }
+}
+
+/// The status line and the `Date` header.
+fn status_and_date(status: u16) -> String {
+    let reason = tiny_http::StatusCode(status).default_reason_phrase();
+    format!(
+        "HTTP/1.1 {status} {reason}\r\nDate: {}\r\n",
+        http_date(seconds_now())
+    )
+}
+
+/// Writes a whole 505 answer with one `Error` line, for an answer in lines that the connection
+/// cannot frame.
+fn write_lines_refused(writer: &mut dyn Write, closes: bool, is_head: bool) -> std::io::Result<()> {
+    let mut body = Vec::new();
+    write_line(
+        &mut body,
+        &Line::error(
+            FailureKind::Other,
+            "an answer in lines needs HTTP/1.1, or HTTP/1.0 without keep-alive",
+        ),
+    )?;
+    let mut text = status_and_date(505);
+    text.push_str("Content-Type: application/x-ndjson\r\n");
+    text.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    if closes {
+        text.push_str("Connection: close\r\n");
+    }
+    text.push_str("\r\n");
+    let mut bytes = text.into_bytes();
+    if !is_head {
+        bytes.extend_from_slice(&body);
+    }
+    writer.write_all(&bytes)?;
+    writer.flush()
 }
 
 impl AnswerBody {
@@ -496,6 +571,32 @@ mod tests {
         assert_eq!(host_name_of("a.localhost.").as_deref(), Some("a.localhost"));
         assert_eq!(host_name_of("127.0.0.1").as_deref(), Some("127.0.0.1"));
         assert_eq!(host_name_of(""), None);
+    }
+
+    #[test]
+    fn lines_are_framed_by_version_and_connection() {
+        assert_eq!(lines_framing(false, None), LinesFraming::Chunked);
+        assert_eq!(
+            lines_framing(false, Some("keep-alive")),
+            LinesFraming::Chunked
+        );
+        assert_eq!(lines_framing(true, None), LinesFraming::Plain);
+        assert_eq!(lines_framing(true, Some("close")), LinesFraming::Plain);
+        assert_eq!(
+            lines_framing(true, Some("Keep-Alive")),
+            LinesFraming::Refused
+        );
+    }
+
+    #[test]
+    fn the_connection_closes_as_tiny_http_closes_it() {
+        assert!(!connection_closes(false, None));
+        assert!(connection_closes(false, Some("Close")));
+        assert!(connection_closes(false, Some("Upgrade")));
+        assert!(!connection_closes(false, Some("keep-alive")));
+        assert!(connection_closes(true, None));
+        assert!(connection_closes(true, Some("something")));
+        assert!(!connection_closes(true, Some("Keep-Alive")));
     }
 
     #[test]

@@ -154,3 +154,44 @@ fn options_are_checked() {
         );
     }
 }
+
+#[test]
+fn http_1_0_with_keep_alive_gets_a_known_length() {
+    use std::io::{BufRead, BufReader, Read, Write};
+
+    let server = TestServer::start();
+    let whole = server.get("/static/commander.js");
+    let mut stream =
+        std::os::unix::net::UnixStream::connect(server.socket_path()).expect("connect");
+    stream
+        .write_all(
+            b"GET /static/commander.js HTTP/1.0\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n",
+        )
+        .expect("write the request");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("set the read timeout");
+    let mut reader = BufReader::new(stream);
+    let mut status_line = String::new();
+    reader.read_line(&mut status_line).expect("a status line");
+    assert!(status_line.starts_with("HTTP/1.1 200 "), "{status_line}");
+    let mut length = None;
+    loop {
+        let mut line = String::new();
+        reader.read_line(&mut line).expect("a header line");
+        let line = line.trim_end();
+        if line.is_empty() {
+            break;
+        }
+        assert!(!line.eq_ignore_ascii_case("connection: close"), "{line}");
+        if let Some((name, value)) = line.split_once(':') {
+            if name.eq_ignore_ascii_case("content-length") {
+                length = value.trim().parse::<usize>().ok();
+            }
+        }
+    }
+    assert_eq!(length, Some(whole.body.len()));
+    let mut body = vec![0; whole.body.len()];
+    reader.read_exact(&mut body).expect("the body");
+    assert_eq!(body, whole.body);
+}
