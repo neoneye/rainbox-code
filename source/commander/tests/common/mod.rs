@@ -13,17 +13,62 @@ use std::time::{Duration, Instant};
 
 use commander::protocol::{Line, Operation};
 
-/// An empty directory under the system's temporary directory, named for the test; one that
-/// is already there is removed first. The process id is in the name, so two runs of the suite at
-/// once do not meet.
-pub fn fresh_directory(test_name: &str) -> PathBuf {
-    let directory =
-        std::env::temp_dir().join(format!("commander-test-{}-{test_name}", std::process::id()));
-    if directory.exists() {
-        let _ = std::fs::remove_dir_all(&directory);
+/// A directory made for one test. It is removed, with everything in it, when this is dropped,
+/// which happens also when the test fails. It stands for its path wherever a `Path` is taken.
+pub struct TestDirectory {
+    path: PathBuf,
+}
+
+impl TestDirectory {
+    /// An empty directory at `path`; one that is already there is removed first.
+    fn fresh_at(path: PathBuf) -> TestDirectory {
+        if path.exists() {
+            let _ = std::fs::remove_dir_all(&path);
+        }
+        std::fs::create_dir_all(&path).expect("create the test directory");
+        TestDirectory { path }
     }
-    std::fs::create_dir_all(&directory).expect("create the test directory");
-    directory
+
+    /// The same directory, named by its real path, with every link resolved, as a worker
+    /// that follows links names it.
+    pub fn real(self) -> TestDirectory {
+        let real_path = self.path.canonicalize().expect("a real path");
+        let mut directory = self;
+        directory.path = real_path;
+        directory
+    }
+}
+
+impl std::ops::Deref for TestDirectory {
+    type Target = Path;
+
+    /// The directory's path.
+    fn deref(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl AsRef<Path> for TestDirectory {
+    /// The directory's path.
+    fn as_ref(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for TestDirectory {
+    /// Removes the directory and what is in it.
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+/// An empty directory under the system's temporary directory, named for the test, removed when
+/// what is given is dropped; one that is already there is removed first. The process id is in
+/// the name, so two runs of the suite at once do not meet.
+pub fn fresh_directory(test_name: &str) -> TestDirectory {
+    TestDirectory::fresh_at(
+        std::env::temp_dir().join(format!("commander-test-{}-{test_name}", std::process::id())),
+    )
 }
 
 /// Runs the worker with `input` as its standard input; gives its lines and exit code.
@@ -89,7 +134,9 @@ pub fn run_worker_for_bytes(operation: &Operation) -> (Line, Vec<u8>) {
 /// A place for a server's socket: a fresh directory, or a short one under `/tmp` when the
 /// socket's path would be longer than a Unix socket's path may be. Drop removes the directory.
 pub struct SocketPlace {
-    directory: PathBuf,
+    /// The directory, removed when the place is dropped.
+    _directory: TestDirectory,
+    /// The socket's path inside it.
     path: PathBuf,
 }
 
@@ -103,16 +150,21 @@ impl SocketPlace {
         let directory = fresh_directory(&format!("{test_name}-{number}"));
         let path = directory.join("commander.sock");
         if path.as_os_str().len() <= 100 {
-            return SocketPlace { directory, path };
+            return SocketPlace {
+                _directory: directory,
+                path,
+            };
         }
-        let _ = std::fs::remove_dir_all(&directory);
-        let directory = PathBuf::from(format!("/tmp/cmd-{}-{number}", std::process::id()));
-        if directory.exists() {
-            let _ = std::fs::remove_dir_all(&directory);
-        }
-        std::fs::create_dir_all(&directory).expect("create the socket directory");
+        drop(directory);
+        let directory = TestDirectory::fresh_at(PathBuf::from(format!(
+            "/tmp/cmd-{}-{number}",
+            std::process::id()
+        )));
         let path = directory.join("s.sock");
-        SocketPlace { directory, path }
+        SocketPlace {
+            _directory: directory,
+            path,
+        }
     }
 
     /// The socket's path.
@@ -123,13 +175,6 @@ impl SocketPlace {
     /// The socket's path as text, for the command line.
     pub fn path_text(&self) -> &str {
         self.path.to_str().expect("a UTF-8 socket path")
-    }
-}
-
-impl Drop for SocketPlace {
-    /// Removes the directory and what is in it.
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.directory);
     }
 }
 
@@ -591,7 +636,18 @@ impl OpenAnswer {
 /// Runs `commander serve` with `arguments`, expecting it to end within five seconds; gives its
 /// exit code and standard error.
 pub fn run_serve_to_end(arguments: &[&str]) -> (Option<i32>, String) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_commander"))
+    run_serve_to_end_with_home(arguments, std::env::var("HOME").ok().as_deref())
+}
+
+/// Runs `commander serve` as `run_serve_to_end` does, with `HOME` set to `home`, or not set at
+/// all for `None`.
+pub fn run_serve_to_end_with_home(arguments: &[&str], home: Option<&str>) -> (Option<i32>, String) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_commander"));
+    match home {
+        Some(home) => command.env("HOME", home),
+        None => command.env_remove("HOME"),
+    };
+    let mut child = command
         .arg("serve")
         .args(arguments)
         .stdin(Stdio::null())

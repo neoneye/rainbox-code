@@ -12,7 +12,9 @@ use commander::path::AbsolutePath;
 use commander::protocol::{
     ByteRange, Entry, EntryKind, FailureKind, Line, Operation, RequestedRange, TreeNode,
 };
-use common::{fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_input};
+use common::{
+    fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_input, TestDirectory,
+};
 
 /// A path that must be absolute already.
 fn absolute(path: &Path) -> AbsolutePath {
@@ -200,7 +202,6 @@ fn twenty_thousand_entries_are_listed() {
     let entries = entries_of(&directory);
     assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(entries.len(), 20_000);
-    fs::remove_dir_all(&directory).unwrap();
 }
 
 #[test]
@@ -243,7 +244,7 @@ fn only_regular_files_are_read() {
     let pipe = directory.join("pipe");
     let status = Command::new("mkfifo").arg(&pipe).status().unwrap();
     assert!(status.success());
-    for target in [directory.clone(), pipe] {
+    for target in [directory.to_path_buf(), pipe] {
         let started = Instant::now();
         let (kind, _) = failure_of(&Operation::ReadPart {
             file: absolute(&target),
@@ -355,10 +356,11 @@ fn only_a_regular_file_is_sent() {
     ));
 }
 
-/// The folder of today's running page: a page, a script, an index in a subfolder, and things
-/// that must stay out of reach. Gives the (real) folder.
-fn running_site(test_name: &str) -> std::path::PathBuf {
-    let outer = fresh_directory(test_name).canonicalize().unwrap();
+/// The folder of a running page: a page, a script, an index in a subfolder, and things that
+/// must stay out of reach. Gives the outer directory, which removes everything when it is
+/// dropped, and the (real) folder.
+fn running_site(test_name: &str) -> (TestDirectory, std::path::PathBuf) {
+    let outer = fresh_directory(test_name).real();
     let folder = outer.join("site");
     fs::create_dir_all(folder.join("sub")).unwrap();
     fs::write(folder.join("my page.html"), "<script>1</script>").unwrap();
@@ -370,12 +372,12 @@ fn running_site(test_name: &str) -> std::path::PathBuf {
     fs::write(outer.join("outside.txt"), "secret").unwrap();
     symlink(outer.join("outside.txt"), folder.join("leak.txt")).unwrap();
     symlink(&outer, folder.join("leakdir")).unwrap();
-    folder
+    (outer, folder)
 }
 
 #[test]
 fn a_running_page_gets_the_files_of_its_folder() {
-    let folder = running_site("run-files");
+    let (_site, folder) = running_site("run-files");
     assert_eq!(
         sent_to_page(&folder, "my page.html"),
         (
@@ -395,7 +397,7 @@ fn a_running_page_gets_the_files_of_its_folder() {
 
 #[test]
 fn a_running_page_gets_nothing_else() {
-    let folder = running_site("run-nothing-else");
+    let (_site, folder) = running_site("run-nothing-else");
     for url_path in [
         ".env",
         ".git/config",
@@ -444,7 +446,7 @@ fn is_not_runnable(line: &Line) -> bool {
 
 #[test]
 fn a_page_may_run_from_a_folder_of_its_own() {
-    let folder = running_site("page-runs");
+    let (_site, folder) = running_site("page-runs");
     let home = folder.parent().unwrap().join("home");
     fs::create_dir(&home).unwrap();
     assert_eq!(
@@ -458,10 +460,10 @@ fn a_page_may_run_from_a_folder_of_its_own() {
 
 #[test]
 fn a_page_in_the_home_directory_does_not_run() {
-    let outer = fresh_directory("page-home").canonicalize().unwrap();
+    let outer = fresh_directory("page-home").real();
     let home = outer.join("home");
     fs::create_dir(&home).unwrap();
-    for folder in [&outer, &home] {
+    for folder in [outer.to_path_buf(), home.clone()] {
         fs::write(folder.join("p.html"), "x").unwrap();
         match resolved(&folder.join("p.html"), &home) {
             Line::Error { kind, error } => {
@@ -475,7 +477,7 @@ fn a_page_in_the_home_directory_does_not_run() {
 
 #[test]
 fn only_an_html_page_runs() {
-    let outer = fresh_directory("page-html").canonicalize().unwrap();
+    let outer = fresh_directory("page-html").real();
     let home = outer.join("home");
     let folder = outer.join("site");
     fs::create_dir_all(&home).unwrap();
@@ -496,7 +498,7 @@ fn only_an_html_page_runs() {
 
 #[test]
 fn a_link_inside_the_folder_to_a_hidden_file_is_not_served() {
-    let folder = running_site("run-hidden-link");
+    let (_site, folder) = running_site("run-hidden-link");
     symlink(folder.join(".env"), folder.join("visible.txt")).unwrap();
     symlink(folder.join(".git"), folder.join("gitdir")).unwrap();
     for url_path in ["visible.txt", "gitdir/config"] {
@@ -517,7 +519,7 @@ fn a_link_inside_the_folder_to_a_hidden_file_is_not_served() {
 
 #[test]
 fn a_page_in_a_folder_below_home_runs() {
-    let outer = fresh_directory("page-below-home").canonicalize().unwrap();
+    let outer = fresh_directory("page-below-home").real();
     let home = outer.join("home");
     let folder = home.join("site");
     fs::create_dir_all(&folder).unwrap();
@@ -533,7 +535,7 @@ fn a_page_in_a_folder_below_home_runs() {
 
 #[test]
 fn a_home_that_cannot_be_resolved_runs_no_page() {
-    let folder = running_site("page-home-missing");
+    let (_site, folder) = running_site("page-home-missing");
     let home = folder.parent().unwrap().join("no such home");
     assert!(is_not_runnable(&resolved(
         &folder.join("my page.html"),
@@ -611,7 +613,7 @@ fn measure_counts_like_du() {
     };
     let output = Command::new("du")
         .arg("-sk")
-        .arg(&directory)
+        .arg(directory.as_os_str())
         .output()
         .unwrap();
     let du: u64 = String::from_utf8(output.stdout)
@@ -627,7 +629,6 @@ fn measure_counts_like_du() {
     let mut names = Vec::new();
     walk(&root, &mut names);
     assert!(names.iter().any(|name| name == odd), "{names:?}");
-    let _ = fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -652,7 +653,6 @@ fn measure_gathers_small_items() {
         matches!(&children[1], TreeNode::Rest { count: 300, .. }),
         "{children:?}"
     );
-    let _ = fs::remove_dir_all(&directory);
 }
 
 #[test]

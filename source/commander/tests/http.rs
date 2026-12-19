@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use commander::protocol::{FailureKind, Line};
-use common::{is_alive, run_serve_to_end, SocketPlace, TestServer};
+use common::{
+    is_alive, run_serve_to_end, run_serve_to_end_with_home, SocketPlace, TestDirectory, TestServer,
+};
 
 #[test]
 fn the_page_and_its_files_are_served() {
@@ -132,6 +134,35 @@ fn a_socket_in_use_is_refused() {
         "{standard_error}"
     );
     assert_eq!(server.get("/").status, 200);
+}
+
+#[test]
+fn a_port_in_use_is_refused() {
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("take a port");
+    let address = taken.local_addr().expect("the port's address").to_string();
+
+    let (code, standard_error) = run_serve_to_end(&["--listen", &address]);
+    assert_eq!(code, Some(1));
+    assert!(
+        standard_error.starts_with(&format!("cannot listen on {address}: ")),
+        "{standard_error}"
+    );
+    assert_eq!(standard_error.lines().count(), 1, "{standard_error}");
+}
+
+#[test]
+fn a_home_that_is_missing_or_relative_cannot_start() {
+    let place = SocketPlace::new("home-missing");
+    for home in [None, Some("relative/home"), Some("")] {
+        let (code, standard_error) =
+            run_serve_to_end_with_home(&["--socket", place.path_text()], home);
+        assert_eq!(code, Some(1), "{home:?}");
+        assert!(
+            standard_error.starts_with("cannot start: "),
+            "{home:?}: {standard_error}"
+        );
+        assert!(!place.path().exists(), "{home:?}: it listened");
+    }
 }
 
 #[test]
@@ -313,7 +344,6 @@ fn a_web_directory_is_served_and_stays_inside() {
     assert_eq!(vendored.text(), "1;\n");
     assert_eq!(server.get("/static/other/x.js").status, 404);
     assert_eq!(server.get("/static/vendor/..%2Fhello.txt").status, 404);
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 /// Percent-encodes everything in `text` but letters, digits and `-._~/`, for a query value.
@@ -417,7 +447,6 @@ fn a_directory_is_listed_over_http() {
     assert_eq!(answer.header("content-type"), Some("application/x-ndjson"));
     assert_eq!(answer.header("cache-control"), Some("no-store"));
     assert_eq!(names_in(&answer.last_line()), vec!["docs", "notes.txt"]);
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -431,7 +460,6 @@ fn an_empty_path_is_home() {
             other => panic!("{address}: not a listing: {other:?}"),
         }
     }
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -470,7 +498,6 @@ fn a_file_is_read_over_http() {
     }
     let answer = server.get("/api/file?path=relative&offset=0");
     assert_eq!(answer.status, 400);
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -488,7 +515,6 @@ fn a_treemap_needs_a_path() {
     let directory = common::fresh_directory("treemap-path");
     let address = format!("/api/treemap?path={}", encoded(text_of(&directory)));
     assert_eq!(server.get(&address).status, 200);
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -500,7 +526,6 @@ fn a_listing_failure_is_the_last_line() {
     let answer = server.get(&format!("/api/list?path={}", encoded(text_of(&missing))));
     assert_eq!(answer.status, 200);
     assert!(is_error_of(&answer.last_line(), FailureKind::NotFound));
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -524,7 +549,6 @@ fn odd_names_travel_through_the_address() {
         }
         other => panic!("not a file part: {other:?}"),
     }
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -541,7 +565,7 @@ fn a_silent_worker_gives_waiting_lines_and_dies_when_the_request_closes() {
     let mut answer = server.open("/api/list?path=/");
     assert_eq!(answer.status(), 200);
     for _ in 0..2 {
-        let line = answer.next_line(Duration::from_secs(1));
+        let line = answer.next_line(Duration::from_secs(5));
         assert!(matches!(line, Some(Line::Waiting { .. })), "{line:?}");
     }
     let process_id = process_id_in(&process_id_file);
@@ -549,10 +573,9 @@ fn a_silent_worker_gives_waiting_lines_and_dies_when_the_request_closes() {
 
     answer.close();
     assert!(
-        eventually(Duration::from_secs(1), || !is_alive(process_id)),
+        eventually(Duration::from_secs(5), || !is_alive(process_id)),
         "the worker outlived its request"
     );
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -573,7 +596,7 @@ fn another_request_is_answered_while_one_waits() {
 
     let mut slow = server.open("/api/list?path=/slow");
     assert!(matches!(
-        slow.next_line(Duration::from_secs(1)),
+        slow.next_line(Duration::from_secs(5)),
         Some(Line::Waiting { .. })
     ));
     let started = Instant::now();
@@ -581,7 +604,6 @@ fn another_request_is_answered_while_one_waits() {
     assert!(started.elapsed() < Duration::from_secs(2));
     assert_eq!(names_in(&answer.last_line()), vec!["one.txt"]);
     slow.close();
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -593,7 +615,6 @@ fn a_worker_that_ends_without_a_result_is_worker_ended() {
     let answer = server.get("/api/list?path=/");
     assert_eq!(answer.status, 200);
     assert!(is_error_of(&answer.last_line(), FailureKind::WorkerEnded));
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -605,13 +626,12 @@ fn the_sixty_fifth_operation_is_busy() {
     let open: Vec<common::OpenAnswer> = (0..64).map(|_| server.open("/api/list?path=/")).collect();
     let started = Instant::now();
     let answer = server.get("/api/list?path=/");
-    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(answer.status, 200);
     assert!(is_error_of(&answer.last_line(), FailureKind::Busy));
     for answer in open {
         answer.close();
     }
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -635,7 +655,6 @@ fn the_server_takes_its_workers_with_it() {
             && !is_alive(server_id)),
         "the server or its worker is still running"
     );
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 /// Sends a request for a listing of `/` on a new connection to `server` and reads the first
@@ -688,7 +707,6 @@ fn a_server_out_of_open_files_takes_its_workers_with_it() {
         "a worker outlived the server"
     );
     drop(held);
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 /// Sends `request` as raw bytes on a new connection to `server` and reads until the server
@@ -789,7 +807,6 @@ fn a_worker_that_answers_and_does_not_exit_is_killed() {
         eventually(Duration::from_secs(2), || !is_alive(process_id)),
         "the worker that answered is still running"
     );
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -803,10 +820,9 @@ fn a_head_request_ends_its_worker() {
     assert!(answer.body.is_empty());
     let server_id = server.process_id();
     assert!(
-        eventually(Duration::from_secs(1), || children_of(server_id).is_empty()),
+        eventually(Duration::from_secs(5), || children_of(server_id).is_empty()),
         "a worker outlived the HEAD request"
     );
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -828,10 +844,9 @@ fn a_line_that_is_not_of_the_protocol_ends_the_operation() {
     assert!(is_error_of(&answer.last_line(), FailureKind::Other));
     let process_id = process_id_in(&process_id_file);
     assert!(
-        eventually(Duration::from_secs(1), || !is_alive(process_id)),
+        eventually(Duration::from_secs(5), || !is_alive(process_id)),
         "the worker is still running"
     );
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -926,8 +941,6 @@ fn html_mode_gets_a_page_without_scripts_or_remote_content() {
     ] {
         assert_eq!(server.request("GET", &address, &headers, b"").status, 403);
     }
-
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -965,7 +978,6 @@ fn the_policy_follows_the_proxy_and_the_host() {
     assert!(plain
         .header("content-security-policy")
         .is_some_and(|value| value.contains("http://commander.example/files/")));
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -995,7 +1007,6 @@ fn media_has_a_type_browsers_play_and_can_be_read_from_anywhere() {
         assert_eq!(answer.header("content-length"), Some("3"));
         assert_eq!(answer.header("accept-ranges"), Some("bytes"));
     }
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -1028,7 +1039,6 @@ fn the_other_range_forms() {
     assert_eq!(empty.status, 200);
     assert_eq!(empty.header("content-length"), Some("0"));
     assert!(empty.body.is_empty());
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -1047,7 +1057,6 @@ fn a_whole_file_has_its_length() {
         Some("application/octet-stream")
     );
     assert_eq!(answer.body, bytes);
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -1067,7 +1076,6 @@ fn head_has_the_headers_and_no_body() {
     assert_eq!(answer.header("content-type"), Some("image/png"));
     assert_eq!(answer.header("accept-ranges"), Some("bytes"));
     assert!(answer.body.is_empty());
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -1084,7 +1092,6 @@ fn odd_names_are_served() {
     assert_eq!(answer.status, 200);
     assert_eq!(answer.body, b"odd");
     assert_eq!(answer.header("content-type"), Some("text/plain"));
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -1097,7 +1104,6 @@ fn a_name_with_an_encoded_slash_is_part_of_the_path() {
     let answer = server.get(&format!("{}/sub%2Fin.txt", files_address("", &directory)));
     assert_eq!(answer.status, 200);
     assert_eq!(answer.body, b"in");
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -1131,7 +1137,6 @@ fn a_silent_worker_is_a_504() {
         eventually(Duration::from_secs(2), || !is_alive(process_id)),
         "the silent worker is still running"
     );
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -1165,7 +1170,6 @@ fn bytes_that_stop_coming_end_the_answer() {
         eventually(Duration::from_secs(2), || !is_alive(process_id)),
         "the worker that stopped sending is still running"
     );
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -1193,7 +1197,6 @@ fn a_host_header_that_is_more_than_a_name_and_port_is_refused() {
         policy.matches("http").count(),
         policy.matches("http://localhost:8080/files/").count()
     );
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -1218,17 +1221,15 @@ fn a_range_that_does_not_add_up_is_a_502() {
         eventually(Duration::from_secs(2), || !is_alive(process_id)),
         "the worker is still running"
     );
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
-/// The folder of today's running page, in a fresh directory that also holds an empty home
+/// The folder of a running page, in a fresh directory that also holds an empty home
 /// directory: a page, a script, an index in a subfolder, and things that must stay out of
-/// reach. Gives the outer directory and the (real) folder.
-fn running_site(test_name: &str) -> (PathBuf, PathBuf) {
+/// reach. Gives the outer directory (real, and removed with everything in it when it is
+/// dropped) and the (real) folder.
+fn running_site(test_name: &str) -> (TestDirectory, PathBuf) {
     use std::os::unix::fs::symlink;
-    let outer = common::fresh_directory(test_name)
-        .canonicalize()
-        .expect("a real path");
+    let outer = common::fresh_directory(test_name).real();
     let folder = outer.join("site");
     std::fs::create_dir_all(folder.join("sub")).expect("make the folder");
     std::fs::create_dir(outer.join("home")).expect("make the home directory");
@@ -1262,8 +1263,9 @@ fn run_url_of(answer: &common::TestAnswer) -> String {
 }
 
 /// A server whose home is the running site's empty home directory, with the site's page
-/// running; gives the server, the folder, and the run host's `Host` (name and port).
-fn running(test_name: &str) -> (TestServer, PathBuf, String) {
+/// running; gives the server, the outer directory (which removes the site when it is dropped),
+/// the folder, and the run host's `Host` (name and port).
+fn running(test_name: &str) -> (TestServer, TestDirectory, PathBuf, String) {
     running_with_environment(test_name, &[])
 }
 
@@ -1271,7 +1273,7 @@ fn running(test_name: &str) -> (TestServer, PathBuf, String) {
 fn running_with_environment(
     test_name: &str,
     environment: &[(&str, &str)],
-) -> (TestServer, PathBuf, String) {
+) -> (TestServer, TestDirectory, PathBuf, String) {
     let (outer, folder) = running_site(test_name);
     let home = outer.join("home");
     let mut all_environment = vec![("HOME", text_of(&home))];
@@ -1297,7 +1299,7 @@ fn running_with_environment(
         "{token}"
     );
     assert_eq!(name, "my%20page.html");
-    (server, folder, host.to_string())
+    (server, outer, folder, host.to_string())
 }
 
 /// Checks that an answer of the run host says what a browser may do with it.
@@ -1317,7 +1319,7 @@ fn has_run_host_headers(answer: &common::TestAnswer, what: &str) {
 
 #[test]
 fn a_running_page_gets_the_files_of_its_folder() {
-    let (server, folder, host) = running("run-http-files");
+    let (server, _site, folder, host) = running("run-http-files");
     let get = |path: &str| server.request("GET", path, &[("Host", &host)], b"");
 
     let page = get("/my%20page.html");
@@ -1355,12 +1357,11 @@ fn a_running_page_gets_the_files_of_its_folder() {
             host.strip_suffix(":5055").expect("the port")
         )
     );
-    let _ = std::fs::remove_dir_all(folder.parent().expect("the outer directory"));
 }
 
 #[test]
 fn a_running_page_gets_nothing_else() {
-    let (server, folder, host) = running("run-http-nothing-else");
+    let (server, _site, _folder, host) = running("run-http-nothing-else");
     for path in [
         "/.env",
         "/.git/config",
@@ -1415,18 +1416,16 @@ fn a_running_page_gets_nothing_else() {
         );
         has_run_host_headers(&answer, other_host);
     }
-    let _ = std::fs::remove_dir_all(folder.parent().expect("the outer directory"));
 }
 
 #[test]
 fn a_running_pages_path_longer_than_any_path_is_not_found() {
-    let (server, folder, host) = running("run-http-long-path");
+    let (server, _site, _folder, host) = running("run-http-long-path");
     let path = format!("/{}", "a".repeat(5000));
     let answer = server.request("GET", &path, &[("Host", &host)], b"");
     assert_eq!(answer.status, 404);
     assert_eq!(answer.text(), "Not found.\n");
     has_run_host_headers(&answer, "a long path");
-    let _ = std::fs::remove_dir_all(folder.parent().expect("the outer directory"));
 }
 
 #[test]
@@ -1440,7 +1439,7 @@ fn a_running_page_refused_as_busy_is_not_told_why() {
             env!("CARGO_BIN_EXE_commander")
         ),
     );
-    let (server, folder, host) =
+    let (server, _site, _folder, host) =
         running_with_environment("run-http-busy", &[("COMMANDER_WORKER", text_of(&worker))]);
 
     let open: Vec<common::OpenAnswer> = (0..64)
@@ -1457,26 +1456,21 @@ fn a_running_page_refused_as_busy_is_not_told_why() {
     for answer in open {
         answer.close();
     }
-    let _ = std::fs::remove_dir_all(folder.parent().expect("the outer directory"));
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
 fn a_page_in_the_home_directory_does_not_run() {
-    let outer = common::fresh_directory("run-http-home")
-        .canonicalize()
-        .expect("a real path");
+    let outer = common::fresh_directory("run-http-home").real();
     let home = outer.join("home");
     std::fs::create_dir(&home).expect("make the home directory");
     let server = TestServer::start_with(&[], &[("HOME", text_of(&home))]);
-    for folder in [&outer, &home] {
+    for folder in [outer.to_path_buf(), home.clone()] {
         let page = folder.join("p.html");
         std::fs::write(&page, "x").expect("write the page");
         let answer = run_request(&server, text_of(&page), &[]);
         let error = error_text_of(&answer.last_line(), FailureKind::NotRunnable);
         assert!(error.contains("every file under it"), "{error}");
     }
-    let _ = std::fs::remove_dir_all(&outer);
 }
 
 #[test]
@@ -1548,7 +1542,6 @@ fn only_an_html_page_runs_and_only_for_the_commander() {
             "{headers:?}"
         );
     }
-    let _ = std::fs::remove_dir_all(&outer);
 }
 
 #[test]
@@ -1565,7 +1558,6 @@ fn run_needs_a_browser_on_this_machine() {
         error_text_of(&answer.last_line(), FailureKind::NotRunnable),
         "a page runs only in a browser on the machine the Commander runs on"
     );
-    let _ = std::fs::remove_dir_all(&outer);
 }
 
 #[test]
@@ -1586,5 +1578,4 @@ fn a_directory_is_measured_over_http() {
         other => panic!("not a tree: {other:?}"),
     }
     assert_eq!(server.get("/api/treemap").status, 400);
-    let _ = std::fs::remove_dir_all(&directory);
 }

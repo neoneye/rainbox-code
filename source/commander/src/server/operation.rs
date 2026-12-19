@@ -508,9 +508,20 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
+    /// A directory that is removed, with everything in it, when this is dropped, also when the
+    /// test fails.
+    struct RemovedWhenDropped(PathBuf);
+
+    impl Drop for RemovedWhenDropped {
+        /// Removes the directory and what is in it.
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     /// Writes a shell script with `body` after its `#!/bin/sh` line into a fresh directory named
     /// for `test_name`, with mode 0755; gives the directory and the script.
-    fn stand_in_worker(test_name: &str, body: &str) -> (PathBuf, PathBuf) {
+    fn stand_in_worker(test_name: &str, body: &str) -> (RemovedWhenDropped, PathBuf) {
         let directory =
             std::env::temp_dir().join(format!("commander-unit-{}-{test_name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
@@ -518,12 +529,12 @@ mod tests {
         let script = directory.join("worker.sh");
         std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        (directory, script)
+        (RemovedWhenDropped(directory), script)
     }
 
     #[test]
     fn a_reader_that_takes_nothing_holds_the_worker_back() {
-        let (directory, script) = stand_in_worker("holds-back", "exec head -c 8388608 /dev/zero");
+        let (_directory, script) = stand_in_worker("holds-back", "exec head -c 8388608 /dev/zero");
         let operations = Operations::new(script).unwrap();
         let operation = Operation::List {
             directory: AbsolutePath::try_from("/".to_string()).unwrap(),
@@ -542,6 +553,5 @@ mod tests {
         assert_eq!(state, Some(Some(None)), "the worker wrote everything");
 
         worker.abandon();
-        let _ = std::fs::remove_dir_all(&directory);
     }
 }
