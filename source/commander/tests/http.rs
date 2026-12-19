@@ -1,0 +1,156 @@
+//! The server, run for real: the page, its files, and how it listens and ends.
+
+mod common;
+
+use std::os::unix::fs::PermissionsExt;
+use std::time::{Duration, Instant};
+
+use common::{is_alive, run_serve_to_end, SocketPlace, TestServer};
+
+#[test]
+fn the_page_and_its_files_are_served() {
+    let server = TestServer::start();
+
+    let page = server.get("/");
+    assert_eq!(page.status, 200);
+    assert!(page
+        .header("content-type")
+        .is_some_and(|value| value.starts_with("text/html")));
+    let text = page.text();
+    assert!(text.contains(r#"id="commander""#), "{text}");
+    assert!(text.contains(r#""/static/commander.js""#), "{text}");
+
+    let script = server.get("/static/commander.js");
+    assert_eq!(script.status, 200);
+    assert!(script
+        .header("content-type")
+        .is_some_and(|value| value.starts_with("text/javascript")));
+    assert_eq!(script.header("cache-control"), Some("no-cache"));
+    assert!(!script.body.is_empty());
+    let etag = script.header("etag").expect("an ETag").to_string();
+    assert!(etag.starts_with('"') && etag.ends_with('"'), "{etag}");
+
+    let again = server.request(
+        "GET",
+        "/static/commander.js",
+        &[("If-None-Match", &etag)],
+        b"",
+    );
+    assert_eq!(again.status, 304);
+    assert!(again.body.is_empty());
+
+    for path in ["/static/missing.js", "/static/../Cargo.toml", "/nowhere"] {
+        assert_eq!(server.get(path).status, 404, "{path}");
+    }
+}
+
+#[test]
+fn a_base_path_is_where_everything_lives() {
+    let server = TestServer::start_with(&["--base-path", "/commander"], &[]);
+
+    let page = server.get("/commander/");
+    assert_eq!(page.status, 200);
+    assert!(page.text().contains(r#""/commander/static/commander.js""#));
+
+    assert_eq!(server.get("/commander/static/commander.js").status, 200);
+    assert_eq!(server.get("/static/commander.js").status, 404);
+    assert_eq!(server.get("/").status, 404);
+}
+
+#[test]
+fn the_server_ends_when_its_parent_closes_standard_input() {
+    let mut server = TestServer::start();
+    let process_id = server.process_id();
+    assert!(is_alive(process_id));
+
+    server.close_standard_input();
+    let started = Instant::now();
+    while is_alive(process_id) && started.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!is_alive(process_id));
+}
+
+#[test]
+fn a_socket_file_left_behind_is_replaced() {
+    let place = SocketPlace::new("left_behind");
+    let first = TestServer::start_with(&["--socket", place.path_text()], &[]);
+    first.kill();
+    assert!(place.path().exists(), "the killed server leaves its socket");
+
+    let second = TestServer::start_with(&["--socket", place.path_text()], &[]);
+    assert_eq!(second.get("/").status, 200);
+}
+
+#[test]
+fn a_socket_in_use_is_refused() {
+    let server = TestServer::start();
+    let path = server.socket_path();
+    let path = path.to_str().expect("a UTF-8 path");
+
+    let (code, standard_error) = run_serve_to_end(&["--socket", path]);
+    assert_ne!(code, Some(0));
+    assert!(
+        standard_error.contains("is already in use"),
+        "{standard_error}"
+    );
+    assert_eq!(server.get("/").status, 200);
+}
+
+#[test]
+fn the_socket_is_only_its_owners() {
+    let server = TestServer::start();
+    let mode = std::fs::metadata(server.socket_path())
+        .expect("the socket's metadata")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+}
+
+#[test]
+fn listen_takes_only_loopback() {
+    let (code, standard_error) = run_serve_to_end(&["--listen", "0.0.0.0:0"]);
+    assert_ne!(code, Some(0));
+    assert!(
+        standard_error.contains("only a loopback address"),
+        "{standard_error}"
+    );
+}
+
+#[test]
+fn a_loopback_port_answers() {
+    let server = TestServer::start_with(&["--listen", "127.0.0.1:0"], &[]);
+    let port = server
+        .first_line()
+        .strip_prefix("listening on http://127.0.0.1:")
+        .and_then(|rest| rest.strip_suffix('/'))
+        .and_then(|port| port.parse::<u16>().ok());
+    assert!(
+        port.is_some_and(|port| port != 0),
+        "{}",
+        server.first_line()
+    );
+    assert_eq!(server.get("/").status, 200);
+}
+
+#[test]
+fn options_are_checked() {
+    let place = SocketPlace::new("options");
+    let socket = place.path_text();
+    for (arguments, named) in [
+        (
+            vec!["--listen", "127.0.0.1:0", "--socket", socket],
+            "--socket",
+        ),
+        (vec![], "--listen"),
+        (vec!["--socket", socket, "--base-path", "x"], "--base-path"),
+        (vec!["--socket", socket, "--frobnicate"], "--frobnicate"),
+    ] {
+        let (code, standard_error) = run_serve_to_end(&arguments);
+        assert_ne!(code, Some(0), "{arguments:?}");
+        assert!(
+            standard_error.contains(named),
+            "{arguments:?}: {standard_error}"
+        );
+    }
+}
