@@ -10,8 +10,10 @@ use crate::path::AbsolutePath;
 /// that wrote its last line has to exit before it is killed.
 pub const STUCK_AFTER: Duration = Duration::from_millis(500);
 
-/// The most stuck workers there may be before every operation is refused as busy.
-pub const MAX_STUCK: usize = 256;
+/// The most stuck workers there may be before every operation is refused as busy. Each one
+/// holds a pipe and a thread of the server; this many, with `MAX_OPERATIONS` open, fit in the 256
+/// open files that macOS gives a process started by launchd.
+pub const MAX_STUCK: usize = 32;
 
 /// How a worker that has not exited ended its operation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

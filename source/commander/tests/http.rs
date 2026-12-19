@@ -638,6 +638,59 @@ fn the_server_takes_its_workers_with_it() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// Sends a request for a listing of `/` on a new connection to `server` and reads the first
+/// bytes of its answer, waiting at most two seconds; gives the connection, still open, or `None`
+/// when the server does not answer.
+fn held_listing(server: &TestServer) -> Option<std::os::unix::net::UnixStream> {
+    use std::io::{Read, Write};
+
+    let mut stream = std::os::unix::net::UnixStream::connect(server.socket_path()).ok()?;
+    stream
+        .write_all(b"GET /api/list?path=/ HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    let mut buffer = [0; 256];
+    match stream.read(&mut buffer) {
+        Ok(count) if count > 0 => Some(stream),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_server_out_of_open_files_takes_its_workers_with_it() {
+    let directory = common::fresh_directory("out-of-open-files");
+    let worker = stand_in_worker(&directory, "worker.sh", "exec sleep 60");
+    let server =
+        TestServer::start_with_open_file_limit(64, &[], &[("COMMANDER_WORKER", text_of(&worker))]);
+    let server_id = server.process_id();
+
+    let mut held = Vec::new();
+    let mut worker_ids = std::collections::BTreeSet::new();
+    for _ in 0..200 {
+        worker_ids.extend(children_of(server_id));
+        if !is_alive(server_id) {
+            break;
+        }
+        if let Some(stream) = held_listing(&server) {
+            held.push(stream);
+        }
+    }
+    assert!(
+        eventually(Duration::from_secs(5), || !is_alive(server_id)),
+        "the server took {} requests and is still running",
+        held.len()
+    );
+    assert!(!worker_ids.is_empty(), "no worker was started");
+    assert!(
+        eventually(Duration::from_secs(5), || worker_ids
+            .iter()
+            .all(|worker_id| !is_alive(*worker_id))),
+        "a worker outlived the server"
+    );
+    drop(held);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// Sends `request` as raw bytes on a new connection to `server` and reads until the server
 /// closes or five seconds pass.
 fn raw_exchange(server: &TestServer, request: &[u8]) -> Vec<u8> {

@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
@@ -92,8 +92,9 @@ fn lock<Value>(mutex: &Mutex<Value>) -> MutexGuard<'_, Value> {
 
 impl Operations {
     /// The operations of a server that starts `worker_program`, with the reaper's thread
-    /// running; the thread ends when the operations are dropped.
-    pub fn new(worker_program: PathBuf) -> Arc<Operations> {
+    /// running; the thread ends when the operations are dropped. An error when the system
+    /// cannot make the thread.
+    pub fn new(worker_program: PathBuf) -> std::io::Result<Arc<Operations>> {
         let operations = Arc::new(Operations {
             worker_program,
             open: Mutex::new(0),
@@ -102,13 +103,14 @@ impl Operations {
             reaping: Mutex::new(HashMap::new()),
         });
         let weak = Arc::downgrade(&operations);
-        std::thread::spawn(move || reap(weak));
-        operations
+        std::thread::Builder::new().spawn(move || reap(weak))?;
+        Ok(operations)
     }
 
-    /// Starts a worker for `operation` and writes the operation to it. Refused with an `Error`
-    /// line when a stuck worker holds the operation's place (`Stuck`), when there are too many
-    /// stuck workers or open operations (`Busy`), or when the worker cannot be started.
+    /// Starts a worker for `operation`; its reading thread writes the operation to it. Refused
+    /// with an `Error` line when a stuck worker holds the operation's place (`Stuck`), when there
+    /// are too many stuck workers or open operations, or no thread can be made (`Busy`), or when
+    /// the worker cannot be started.
     pub fn start(self: &Arc<Self>, operation: &Operation) -> Result<RunningWorker, Line> {
         let place = operation.place();
         {
@@ -165,9 +167,11 @@ impl Operations {
         }
     }
 
-    /// Starts the child, writes the operation as one line to its standard input and closes it,
-    /// and starts the thread that reads its output. Gives the child's process id and the
-    /// pieces of its output.
+    /// Starts the child and notes it as running, then starts the thread that writes the
+    /// operation as one line to the child's standard input, closes it, and reads the child's
+    /// output. Gives the child's process id and the pieces of its output. When the thread
+    /// cannot be made, the child is killed and handed to the reaper, and the operation is
+    /// refused as busy.
     fn spawn(&self, operation: &Operation) -> Result<(u32, Receiver<Vec<u8>>), Line> {
         let mut command = match operation {
             Operation::Measure { .. } => {
@@ -182,6 +186,17 @@ impl Operations {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
+        let operation_line = serde_json::to_vec(operation)
+            .map(|mut bytes| {
+                bytes.push(b'\n');
+                bytes
+            })
+            .map_err(|error| {
+                Line::error(
+                    FailureKind::Other,
+                    format!("cannot write the operation: {error}"),
+                )
+            })?;
         let mut child = command.spawn().map_err(|error| {
             Line::error(
                 FailureKind::Other,
@@ -192,21 +207,32 @@ impl Operations {
             )
         })?;
         let worker_id = child.id();
-        if let Some(mut input) = child.stdin.take() {
-            if let Ok(mut bytes) = serde_json::to_vec(operation) {
-                bytes.push(b'\n');
-                let _ = input.write_all(&bytes);
+        let input = child.stdin.take();
+        let output = child.stdout.take();
+        {
+            let mut running = lock(&self.running);
+            if running.closing {
+                let _ = child.kill();
             }
+            running.children.insert(worker_id, child);
         }
         let (sender, pieces) = mpsc::sync_channel(PIECES_AHEAD);
-        if let Some(output) = child.stdout.take() {
-            std::thread::spawn(move || read_output(output, sender));
+        let made = std::thread::Builder::new().spawn(move || {
+            if let Some(input) = input {
+                write_operation(input, &operation_line);
+            }
+            if let Some(output) = output {
+                read_output(output, sender);
+            }
+        });
+        if made.is_err() {
+            let child = lock(&self.running).children.remove(&worker_id);
+            if let Some(mut child) = child {
+                let _ = child.kill();
+                lock(&self.reaping).insert(worker_id, child);
+            }
+            return Err(no_thread());
         }
-        let mut running = lock(&self.running);
-        if running.closing {
-            let _ = child.kill();
-        }
-        running.children.insert(worker_id, child);
         Ok((worker_id, pieces))
     }
 
@@ -247,6 +273,15 @@ fn busy() -> Line {
     )
 }
 
+/// The `Error` line for an operation or a request refused because the system makes no more
+/// threads.
+pub fn no_thread() -> Line {
+    Line::error(
+        FailureKind::Busy,
+        "the server cannot start another thread; try again",
+    )
+}
+
 /// The reaper: collects exits every `REAP_EVERY` until the operations are dropped.
 fn reap(operations: Weak<Operations>) {
     loop {
@@ -256,6 +291,12 @@ fn reap(operations: Weak<Operations>) {
         }
         std::thread::sleep(REAP_EVERY);
     }
+}
+
+/// Writes the operation's line to the worker's standard input and closes it. A worker that has
+/// ended or does not read is no error here: its output says what happened.
+fn write_operation(mut input: ChildStdin, operation_line: &[u8]) {
+    let _ = input.write_all(operation_line);
 }
 
 /// Sends the worker's output in pieces as it comes, until the output closes or nobody receives.
@@ -455,7 +496,7 @@ mod tests {
     #[test]
     fn a_reader_that_takes_nothing_holds_the_worker_back() {
         let (directory, script) = stand_in_worker("holds-back", "exec head -c 8388608 /dev/zero");
-        let operations = Operations::new(script);
+        let operations = Operations::new(script).unwrap();
         let operation = Operation::List {
             directory: AbsolutePath::try_from("/".to_string()).unwrap(),
         };

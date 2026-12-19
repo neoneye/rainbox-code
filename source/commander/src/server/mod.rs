@@ -12,17 +12,17 @@ pub mod static_files;
 pub mod stuck;
 
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 
 use crate::path::AbsolutePath;
 use crate::protocol::{FailureKind, Operation};
 use crate::server::access::{judge, Asker, Verdict};
 use crate::server::files_route::answer_file;
 use crate::server::http::{
-    answer_with_error, answer_with_error_and_headers, answer_with_text, IncomingRequest, Listener,
-    Method,
+    answer_with_error, answer_with_error_and_headers, answer_with_line_and_headers,
+    answer_with_text, IncomingRequest, Listener, Method,
 };
-use crate::server::operation::{answer_in_lines, Operations};
+use crate::server::operation::{answer_in_lines, no_thread, Operations};
 use crate::server::options::{ListenOn, ServeOptions};
 use crate::server::route::Route;
 use crate::server::run_host::{answer_run, answer_run_host, RunFolders};
@@ -41,7 +41,8 @@ struct Shared {
 }
 
 /// Reads the home directory, listens, says where on standard error, and answers each request on
-/// a thread of its own. Returns only when it cannot start, or cannot take requests any more.
+/// a thread of its own. Returns only when it cannot start, or cannot take requests any more; then
+/// every worker still running is killed first.
 pub fn serve(options: ServeOptions) -> ExitCode {
     let home = match AbsolutePath::home_from_environment() {
         Ok(home) => home,
@@ -50,7 +51,13 @@ pub fn serve(options: ServeOptions) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let operations = Operations::new(options.worker_program.clone());
+    let operations = match Operations::new(options.worker_program.clone()) {
+        Ok(operations) => operations,
+        Err(error) => {
+            eprintln!("cannot start: cannot start the reaper's thread: {error}");
+            return ExitCode::from(1);
+        }
+    };
     let listener = match Listener::bind(&options.listen_on) {
         Ok(listener) => listener,
         Err(message) => {
@@ -63,15 +70,19 @@ pub fn serve(options: ServeOptions) -> ExitCode {
             ListenOn::Socket(path) => Some(path.clone()),
             ListenOn::Loopback(_) => None,
         };
-        let operations = Arc::clone(&operations);
-        std::thread::spawn(move || {
+        let operations_to_kill = Arc::clone(&operations);
+        let watching = std::thread::Builder::new().spawn(move || {
             let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
             if let Some(path) = socket {
                 let _ = std::fs::remove_file(path);
             }
-            operations.kill_all();
+            operations_to_kill.kill_all();
             std::process::exit(0);
         });
+        if let Err(error) = watching {
+            eprintln!("cannot start: cannot start the thread that watches standard input: {error}");
+            return ExitCode::from(1);
+        }
     }
     eprintln!("listening on {}", listener.address());
     let shared = Arc::new(Shared {
@@ -83,16 +94,36 @@ pub fn serve(options: ServeOptions) -> ExitCode {
     });
     loop {
         match listener.next_request() {
-            Ok(request) => {
-                let shared = Arc::clone(&shared);
-                std::thread::spawn(move || route(request, &shared));
-            }
+            Ok(request) => answer_on_a_thread(request, &shared),
             Err(error) => {
                 eprintln!("cannot take requests: {error}");
+                shared.operations.kill_all();
                 return ExitCode::from(1);
             }
         }
     }
+}
+
+/// Answers `request` on a thread of its own. When the system makes no more threads, the request
+/// is answered here, with 503 and one `Busy` line.
+fn answer_on_a_thread(request: IncomingRequest, shared: &Arc<Shared>) {
+    // The thread is made first and is sent the request after, so a thread that cannot be made
+    // leaves the request here to be answered.
+    let (sender, receiver) = mpsc::channel::<IncomingRequest>();
+    let shared_for_thread = Arc::clone(shared);
+    let made = std::thread::Builder::new().spawn(move || {
+        if let Ok(request) = receiver.recv() {
+            route(request, &shared_for_thread);
+        }
+    });
+    let refused = match made {
+        Ok(_) => match sender.send(request) {
+            Ok(()) => return,
+            Err(returned) => returned.0,
+        },
+        Err(_) => request,
+    };
+    answer_with_line_and_headers(refused, 503, &no_thread(), Vec::new());
 }
 
 /// Answers one request. The gate comes first, for every request: a refused one gets 403, and a

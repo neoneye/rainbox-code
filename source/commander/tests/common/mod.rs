@@ -238,6 +238,26 @@ impl TestServer {
     /// `--listen` nor `--socket` among them, it listens on a socket in a fresh directory.
     /// Returns once the server has said it is listening.
     pub fn start_with(arguments: &[&str], environment: &[(&str, &str)]) -> TestServer {
+        TestServer::start_limited(None, arguments, environment)
+    }
+
+    /// Starts a server as `start_with` does, through `/bin/sh` with `ulimit -n open_files`, so
+    /// it may hold at most that many open files.
+    pub fn start_with_open_file_limit(
+        open_files: u32,
+        arguments: &[&str],
+        environment: &[(&str, &str)],
+    ) -> TestServer {
+        TestServer::start_limited(Some(open_files), arguments, environment)
+    }
+
+    /// Starts a server as `start_with` does; with `open_files`, through `/bin/sh` with
+    /// `ulimit -n` set to it.
+    fn start_limited(
+        open_files: Option<u32>,
+        arguments: &[&str],
+        environment: &[(&str, &str)],
+    ) -> TestServer {
         let mut all_arguments: Vec<String> = vec!["serve".into(), "--exit-with-parent".into()];
         let names_an_address = arguments
             .iter()
@@ -251,7 +271,19 @@ impl TestServer {
             Some(place)
         };
         all_arguments.extend(arguments.iter().map(|argument| argument.to_string()));
-        let mut command = Command::new(env!("CARGO_BIN_EXE_commander"));
+        let program = env!("CARGO_BIN_EXE_commander");
+        let mut command = match open_files {
+            None => Command::new(program),
+            Some(limit) => {
+                // `exec` replaces the shell, so the process id is the server's.
+                let mut command = Command::new("/bin/sh");
+                command
+                    .arg("-c")
+                    .arg(format!("ulimit -n {limit}; exec \"$0\" \"$@\""))
+                    .arg(program);
+                command
+            }
+        };
         command
             .args(&all_arguments)
             .stdin(Stdio::piped())
