@@ -437,9 +437,17 @@ impl TestServer {
 }
 
 impl Drop for TestServer {
-    /// Kills the server and waits for it.
+    /// Closes the server's standard input, so it ends as with a parent that ends and takes its
+    /// workers with it; kills it if it is still running two seconds later, and waits for it.
     fn drop(&mut self) {
         self.standard_input = None;
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(2) {
+            match self.child.lock().map(|mut child| child.try_wait()) {
+                Ok(Ok(None)) => std::thread::sleep(Duration::from_millis(20)),
+                _ => break,
+            }
+        }
         if let Ok(mut child) = self.child.lock() {
             let _ = child.kill();
             let _ = child.wait();

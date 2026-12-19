@@ -262,6 +262,12 @@ fn write_lines_refused(writer: &mut dyn Write, closes: bool, is_head: bool) -> s
 }
 
 impl AnswerBody {
+    /// Whether nothing written goes out: the answer to a HEAD request, or one that was answered
+    /// with a refusal instead.
+    pub fn discards(&self) -> bool {
+        self.framing == Framing::Dropped
+    }
+
     /// Writes one line, which ends in '\n', as one chunk, and flushes it.
     pub fn write_line(&mut self, line: &[u8]) -> std::io::Result<()> {
         match self.framing {
@@ -372,15 +378,8 @@ fn remove_socket_left_behind(path: &Path) -> Result<(), String> {
 
 /// Answers with `text` as the whole body. A client that has gone is not an error.
 pub fn answer_with_text(request: IncomingRequest, status: u16, content_type: &str, text: &str) {
-    let head = AnswerHead {
-        status,
-        headers: vec![("Content-Type", content_type.to_string())],
-        length: BodyLength::Known(text.len() as u64),
-    };
-    if let Ok(mut body) = request.answer(head) {
-        let _ = body.write_bytes(text.as_bytes());
-        let _ = body.finish();
-    }
+    let headers = vec![("Content-Type", content_type.to_string())];
+    answer_whole(request, status, headers, text.as_bytes());
 }
 
 /// Answers with one `Error` line, as `application/x-ndjson`.
@@ -403,13 +402,24 @@ pub fn answer_with_error_and_headers(
     }
     let mut headers = vec![("Content-Type", "application/x-ndjson".to_string())];
     headers.extend(extra_headers);
+    answer_whole(request, status, headers, &bytes);
+}
+
+/// Answers the head with `headers` and a `Content-Length`, writes `bytes`, and finishes. A
+/// client that has gone is not an error.
+fn answer_whole(
+    request: IncomingRequest,
+    status: u16,
+    headers: Vec<(&'static str, String)>,
+    bytes: &[u8],
+) {
     let head = AnswerHead {
         status,
         headers,
         length: BodyLength::Known(bytes.len() as u64),
     };
     if let Ok(mut body) = request.answer(head) {
-        let _ = body.write_bytes(&bytes);
+        let _ = body.write_bytes(bytes);
         let _ = body.finish();
     }
 }

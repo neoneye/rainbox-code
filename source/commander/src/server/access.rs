@@ -105,6 +105,13 @@ mod tests {
             ),
             (Some("x.localhost"), None, None, run("x")),
             (Some("run-abc.localhost"), None, Some(false), refused),
+            (
+                Some("localhost.evil.example"),
+                None,
+                None,
+                Verdict::Refused(REFUSAL),
+            ),
+            (Some("evil.localhost"), None, None, run("evil")),
         ] {
             let asker = Asker {
                 host_name: host,

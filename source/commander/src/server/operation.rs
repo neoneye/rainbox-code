@@ -1,0 +1,392 @@
+//! Operations: each one is a worker process that the request keeps alive. The server relays the
+//! worker's lines, writes a `waiting` line while it is silent, and kills it when the request
+//! closes. A thread collects the exits of finished and killed workers, so no request's thread
+//! ever waits on one.
+
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::time::{Duration, Instant};
+
+use crate::path::AbsolutePath;
+use crate::protocol::{write_line, FailureKind, Line, Operation};
+use crate::server::http::{AnswerBody, AnswerHead, BodyLength, IncomingRequest};
+use crate::server::stuck::{StuckWorkers, MAX_STUCK};
+
+/// How long a worker may be silent before the server writes a `waiting` line, and again.
+pub const WAITING_EVERY: Duration = Duration::from_millis(250);
+
+/// The most operations at a time, counting those whose request is still open.
+pub const MAX_OPERATIONS: usize = 64;
+
+/// How often the reaper looks for workers that have exited.
+const REAP_EVERY: Duration = Duration::from_millis(100);
+
+/// The most bytes the reading thread takes from a worker in one piece.
+const PIECE_SIZE: usize = 64 * 1024;
+
+/// What a wait for a worker's output gave.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Waited<Value> {
+    /// Output.
+    Got(Value),
+    /// Nothing within the time given.
+    Silent,
+    /// The worker's output is closed and everything in it has been handed out.
+    Ended,
+}
+
+/// The operations of one server: the program it starts, how many are open, the workers that
+/// were killed and have not exited, and the children that are running or being collected.
+pub struct Operations {
+    /// The program started as `PROGRAM worker`.
+    worker_program: PathBuf,
+    /// How many `RunningWorker`s exist.
+    open: Mutex<usize>,
+    /// The workers that were killed and have not exited.
+    stuck: Mutex<StuckWorkers>,
+    /// The children of the `RunningWorker`s, by process id.
+    running: Mutex<HashMap<u32, Child>>,
+    /// The children handed to the reaper, finished or killed, by process id.
+    reaping: Mutex<HashMap<u32, Child>>,
+}
+
+/// A worker that is running for one request, with the output it has written so far.
+pub struct RunningWorker {
+    /// The operations it belongs to, which hold its child.
+    operations: Arc<Operations>,
+    /// The child's process id.
+    worker_id: u32,
+    /// The directory the operation is about.
+    place: AbsolutePath,
+    /// The pieces of output the reading thread sends; closed when the output closes.
+    pieces: Receiver<Vec<u8>>,
+    /// Output received and not handed out yet.
+    buffered: Vec<u8>,
+    /// Whether the worker wrote its last line, so it is let end instead of killed.
+    finished: bool,
+}
+
+/// Locks `mutex`, also when a thread panicked while holding it: what it guards stays usable.
+fn lock<Value>(mutex: &Mutex<Value>) -> MutexGuard<'_, Value> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl Operations {
+    /// The operations of a server that starts `worker_program`, with the reaper's thread
+    /// running; the thread ends when the operations are dropped.
+    pub fn new(worker_program: PathBuf) -> Arc<Operations> {
+        let operations = Arc::new(Operations {
+            worker_program,
+            open: Mutex::new(0),
+            stuck: Mutex::new(StuckWorkers::default()),
+            running: Mutex::new(HashMap::new()),
+            reaping: Mutex::new(HashMap::new()),
+        });
+        let weak = Arc::downgrade(&operations);
+        std::thread::spawn(move || reap(weak));
+        operations
+    }
+
+    /// Starts a worker for `operation` and writes the operation to it. Refused with an `Error`
+    /// line when a stuck worker holds the operation's place (`Stuck`), when there are too many
+    /// stuck workers or open operations (`Busy`), or when the worker cannot be started.
+    pub fn start(self: &Arc<Self>, operation: &Operation) -> Result<RunningWorker, Line> {
+        let place = operation.place();
+        {
+            let now = Instant::now();
+            let stuck = lock(&self.stuck);
+            if let Some(stuck_place) = stuck.blocking(&place, now) {
+                return Err(Line::error(
+                    FailureKind::Stuck,
+                    format!(
+                        "an earlier read of {} has not let go yet",
+                        stuck_place.as_str()
+                    ),
+                ));
+            }
+            if stuck.count(now) >= MAX_STUCK {
+                return Err(busy());
+            }
+        }
+        {
+            let mut open = lock(&self.open);
+            if *open >= MAX_OPERATIONS {
+                return Err(busy());
+            }
+            *open += 1;
+        }
+        match self.spawn(operation) {
+            Ok((worker_id, pieces)) => Ok(RunningWorker {
+                operations: Arc::clone(self),
+                worker_id,
+                place,
+                pieces,
+                buffered: Vec::new(),
+                finished: false,
+            }),
+            Err(line) => {
+                *lock(&self.open) -= 1;
+                Err(line)
+            }
+        }
+    }
+
+    /// Kills every child still running or still being collected.
+    pub fn kill_all(&self) {
+        for child in lock(&self.running).values_mut() {
+            let _ = child.kill();
+        }
+        for child in lock(&self.reaping).values_mut() {
+            let _ = child.kill();
+        }
+    }
+
+    /// Starts the child, writes the operation as one line to its standard input and closes it,
+    /// and starts the thread that reads its output. Gives the child's process id and the
+    /// pieces of its output.
+    fn spawn(&self, operation: &Operation) -> Result<(u32, Receiver<Vec<u8>>), Line> {
+        let mut command = match operation {
+            Operation::Measure { .. } => {
+                let mut command = Command::new("nice");
+                command.args(["-n", "10"]).arg(&self.worker_program);
+                command
+            }
+            _ => Command::new(&self.worker_program),
+        };
+        command
+            .arg("worker")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let mut child = command.spawn().map_err(|error| {
+            Line::error(
+                FailureKind::Other,
+                format!(
+                    "cannot start the worker {}: {error}",
+                    self.worker_program.display()
+                ),
+            )
+        })?;
+        let worker_id = child.id();
+        if let Some(mut input) = child.stdin.take() {
+            if let Ok(mut bytes) = serde_json::to_vec(operation) {
+                bytes.push(b'\n');
+                let _ = input.write_all(&bytes);
+            }
+        }
+        let (sender, pieces) = mpsc::channel();
+        if let Some(output) = child.stdout.take() {
+            std::thread::spawn(move || read_output(output, sender));
+        }
+        lock(&self.running).insert(worker_id, child);
+        Ok((worker_id, pieces))
+    }
+
+    /// Collects the exits of the children handed to the reaper, and tells the stuck workers.
+    fn collect_exits(&self) {
+        let mut exited = Vec::new();
+        lock(&self.reaping).retain(|worker_id, child| match child.try_wait() {
+            Ok(None) => true,
+            Ok(Some(_)) | Err(_) => {
+                exited.push(*worker_id);
+                false
+            }
+        });
+        let mut stuck = lock(&self.stuck);
+        for worker_id in exited {
+            stuck.exited(worker_id);
+        }
+    }
+}
+
+/// The `Error` line for an operation refused because too much is still waiting.
+fn busy() -> Line {
+    Line::error(
+        FailureKind::Busy,
+        "too many operations are still waiting; stop one and try again",
+    )
+}
+
+/// The reaper: collects exits every `REAP_EVERY` until the operations are dropped.
+fn reap(operations: Weak<Operations>) {
+    loop {
+        match operations.upgrade() {
+            Some(operations) => operations.collect_exits(),
+            None => return,
+        }
+        std::thread::sleep(REAP_EVERY);
+    }
+}
+
+/// Sends the worker's output in pieces as it comes, until the output closes or nobody receives.
+fn read_output(mut output: ChildStdout, sender: Sender<Vec<u8>>) {
+    let mut buffer = vec![0; PIECE_SIZE];
+    loop {
+        match output.read(&mut buffer) {
+            Ok(0) => return,
+            Ok(count) => {
+                if sender.send(buffer[..count].to_vec()).is_err() {
+                    return;
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return,
+        }
+    }
+}
+
+impl RunningWorker {
+    /// The next line the worker wrote, with its '\n', waiting at most `within`. Output that
+    /// ends without a '\n' is given as a last line with one added.
+    pub fn read_line(&mut self, within: Duration) -> Waited<Vec<u8>> {
+        let deadline = Instant::now() + within;
+        loop {
+            if let Some(end) = self.buffered.iter().position(|&byte| byte == b'\n') {
+                let rest = self.buffered.split_off(end + 1);
+                return Waited::Got(std::mem::replace(&mut self.buffered, rest));
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            match self.pieces.recv_timeout(remaining) {
+                Ok(piece) => self.buffered.extend_from_slice(&piece),
+                Err(RecvTimeoutError::Timeout) => return Waited::Silent,
+                Err(RecvTimeoutError::Disconnected) => {
+                    if self.buffered.is_empty() {
+                        return Waited::Ended;
+                    }
+                    let mut line = std::mem::take(&mut self.buffered);
+                    line.push(b'\n');
+                    return Waited::Got(line);
+                }
+            }
+        }
+    }
+
+    /// Whatever output is buffered, or the next piece the worker writes within `within`.
+    pub fn read_bytes(&mut self, within: Duration) -> Waited<Vec<u8>> {
+        if !self.buffered.is_empty() {
+            return Waited::Got(std::mem::take(&mut self.buffered));
+        }
+        match self.pieces.recv_timeout(within) {
+            Ok(piece) => Waited::Got(piece),
+            Err(RecvTimeoutError::Timeout) => Waited::Silent,
+            Err(RecvTimeoutError::Disconnected) => Waited::Ended,
+        }
+    }
+
+    /// The worker wrote its last line: it is let end, and the reaper collects its exit.
+    pub fn finished(mut self) {
+        self.finished = true;
+    }
+
+    /// Kills the worker without waiting for it; the reaper collects its exit, and until then,
+    /// from `STUCK_AFTER` on, it is stuck.
+    pub fn abandon(self) {
+        drop(self);
+    }
+}
+
+impl Drop for RunningWorker {
+    /// Hands the child to the reaper, killing it first unless it finished, and counts the
+    /// operation as closed. However the request ends, this is where its worker goes.
+    fn drop(&mut self) {
+        let operations = &self.operations;
+        if let Some(mut child) = lock(&operations.running).remove(&self.worker_id) {
+            if !self.finished {
+                let _ = child.kill();
+                lock(&operations.stuck).killed(self.worker_id, self.place.clone(), Instant::now());
+            }
+            lock(&operations.reaping).insert(self.worker_id, child);
+        }
+        let mut open = lock(&operations.open);
+        *open = open.saturating_sub(1);
+    }
+}
+
+/// Answers a request with an operation's lines: 200 in lines at once, then the worker's lines
+/// as they come, a `waiting` line every `WAITING_EVERY` while it is silent, and its last line
+/// through `change`. A write that fails means the request has closed, and the worker is killed.
+pub fn answer_in_lines(
+    operations: &Arc<Operations>,
+    operation: Operation,
+    request: IncomingRequest,
+    change: &dyn Fn(Line) -> Line,
+) {
+    let started = Instant::now();
+    let worker = operations.start(&operation);
+    let head = AnswerHead {
+        status: 200,
+        headers: vec![
+            ("Content-Type", "application/x-ndjson".to_string()),
+            ("Cache-Control", "no-store".to_string()),
+        ],
+        length: BodyLength::InLines,
+    };
+    let Ok(mut body) = request.answer(head) else {
+        return;
+    };
+    let mut worker = match worker {
+        Ok(worker) if !body.discards() => worker,
+        Ok(_) => {
+            let _ = body.finish();
+            return;
+        }
+        Err(line) => return write_last(body, &line),
+    };
+    loop {
+        match worker.read_line(WAITING_EVERY) {
+            Waited::Silent => {
+                let seconds = started.elapsed().as_millis() as f64 / 1000.0;
+                if write_one(&mut body, &Line::Waiting { seconds }).is_err() {
+                    return worker.abandon();
+                }
+            }
+            Waited::Got(bytes) => match serde_json::from_slice::<Line>(&bytes) {
+                Ok(line) if line.is_last() => {
+                    worker.finished();
+                    return write_last(body, &change(line));
+                }
+                Ok(_) => {
+                    if body.write_line(&bytes).is_err() {
+                        return worker.abandon();
+                    }
+                }
+                Err(_) => {
+                    worker.abandon();
+                    let line = Line::error(
+                        FailureKind::Other,
+                        "the worker wrote something that is not a line of the protocol",
+                    );
+                    return write_last(body, &line);
+                }
+            },
+            Waited::Ended => {
+                worker.abandon();
+                let line = Line::error(
+                    FailureKind::WorkerEnded,
+                    "the worker ended without an answer",
+                );
+                return write_last(body, &line);
+            }
+        }
+    }
+}
+
+/// Writes one line to the body as one chunk.
+fn write_one(body: &mut AnswerBody, line: &Line) -> std::io::Result<()> {
+    let mut bytes = Vec::new();
+    write_line(&mut bytes, line)?;
+    body.write_line(&bytes)
+}
+
+/// Writes the last line and ends the body; a request that has closed is not an error.
+fn write_last(mut body: AnswerBody, line: &Line) {
+    if write_one(&mut body, line).is_ok() {
+        let _ = body.finish();
+    }
+}

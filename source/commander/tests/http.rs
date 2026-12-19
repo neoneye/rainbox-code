@@ -3,8 +3,10 @@
 mod common;
 
 use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use commander::protocol::{FailureKind, Line};
 use common::{is_alive, run_serve_to_end, SocketPlace, TestServer};
 
 #[test]
@@ -268,4 +270,372 @@ fn a_web_directory_is_served_and_stays_inside() {
     assert_eq!(answer.text(), "hi\n");
     assert_eq!(server.get("/static/..%2Fx").status, 404);
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Percent-encodes everything in `text` but letters, digits and `-._~/`, for a query value.
+fn encoded(text: &str) -> String {
+    let mut encoded = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+/// A path's text, for a query value.
+fn text_of(path: &Path) -> &str {
+    path.to_str().expect("a UTF-8 path")
+}
+
+/// Writes a shell script named `name` with `body` after its `#!/bin/sh` line into `directory`,
+/// with mode 0755, to stand in for the worker.
+fn stand_in_worker(directory: &Path, name: &str, body: &str) -> PathBuf {
+    let path = directory.join(name);
+    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write the stand-in worker");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+        .expect("make the stand-in worker runnable");
+    path
+}
+
+/// Waits up to `within` for `condition` to hold; gives whether it did.
+fn eventually(within: Duration, condition: impl Fn() -> bool) -> bool {
+    let started = Instant::now();
+    loop {
+        if condition() {
+            return true;
+        }
+        if started.elapsed() > within {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The process id a stand-in worker wrote into `file`, waiting up to two seconds for it.
+fn process_id_in(file: &Path) -> u32 {
+    let read = || {
+        std::fs::read_to_string(file)
+            .ok()
+            .and_then(|text| text.trim().parse::<u32>().ok())
+    };
+    assert!(
+        eventually(Duration::from_secs(2), || read().is_some()),
+        "the stand-in worker wrote no process id"
+    );
+    read().expect("a process id")
+}
+
+/// The names of a listing's entries.
+fn names_in(line: &Line) -> Vec<String> {
+    match line {
+        Line::Listing { entries, .. } => entries.iter().map(|entry| entry.name.clone()).collect(),
+        other => panic!("not a listing: {other:?}"),
+    }
+}
+
+/// Whether `line` is an `Error` of `kind`.
+fn is_error_of(line: &Line, kind: FailureKind) -> bool {
+    matches!(line, Line::Error { kind: found, .. } if *found == kind)
+}
+
+#[test]
+fn a_directory_is_listed_over_http() {
+    let directory = common::fresh_directory("listed-over-http");
+    std::fs::create_dir(directory.join("docs")).expect("make a directory");
+    std::fs::write(directory.join("notes.txt"), "hello\n").expect("write a file");
+    let server = TestServer::start();
+
+    let answer = server.get(&format!("/api/list?path={}", encoded(text_of(&directory))));
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.header("content-type"), Some("application/x-ndjson"));
+    assert_eq!(answer.header("cache-control"), Some("no-store"));
+    assert_eq!(names_in(&answer.last_line()), vec!["docs", "notes.txt"]);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn an_empty_path_is_home() {
+    let home = common::fresh_directory("empty-path-home");
+    let server = TestServer::start_with(&[], &[("HOME", text_of(&home))]);
+
+    for address in ["/api/list?path=", "/api/list"] {
+        match server.get(address).last_line() {
+            Line::Listing { path, .. } => assert_eq!(path.as_str(), text_of(&home), "{address}"),
+            other => panic!("{address}: not a listing: {other:?}"),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_file_is_read_over_http() {
+    let directory = common::fresh_directory("file-over-http");
+    let file = directory.join("notes.txt");
+    std::fs::write(&file, "hello\n").expect("write a file");
+    let server = TestServer::start();
+    let path = encoded(text_of(&file));
+
+    let answer = server.get(&format!("/api/file?path={path}&offset=0"));
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::FilePart {
+            size, offset, data, ..
+        } => {
+            assert_eq!((size, offset), (6, 0));
+            assert_eq!(data.as_str(), "aGVsbG8K");
+        }
+        other => panic!("not a file part: {other:?}"),
+    }
+    for address in [
+        format!("/api/file?path={path}"),
+        format!("/api/file?path={path}&offset=-1"),
+        format!("/api/file?path={path}&offset=x"),
+        "/api/file?offset=0".to_string(),
+    ] {
+        let answer = server.get(&address);
+        assert_eq!(answer.status, 400, "{address}");
+        assert!(
+            is_error_of(&answer.last_line(), FailureKind::Other),
+            "{address}"
+        );
+    }
+    let answer = server.get("/api/file?path=relative&offset=0");
+    assert_eq!(answer.status, 400);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_treemap_needs_a_path() {
+    let server = TestServer::start();
+    let answer = server.get("/api/treemap");
+    assert_eq!(answer.status, 400);
+    assert!(is_error_of(&answer.last_line(), FailureKind::Other));
+    assert_eq!(server.get("/api/treemap?path=/").status, 200);
+}
+
+#[test]
+fn a_listing_failure_is_the_last_line() {
+    let directory = common::fresh_directory("listing-failure");
+    let missing = directory.join("missing");
+    let server = TestServer::start();
+
+    let answer = server.get(&format!("/api/list?path={}", encoded(text_of(&missing))));
+    assert_eq!(answer.status, 200);
+    assert!(is_error_of(&answer.last_line(), FailureKind::NotFound));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn odd_names_travel_through_the_address() {
+    let directory = common::fresh_directory("odd-names");
+    let name = "a b+c%d#e?é.txt";
+    std::fs::write(directory.join(name), "odd\n").expect("write a file");
+    let server = TestServer::start();
+
+    let listing = server.get(&format!("/api/list?path={}", encoded(text_of(&directory))));
+    assert_eq!(names_in(&listing.last_line()), vec![name]);
+    let file = directory.join(name);
+    let answer = server.get(&format!(
+        "/api/file?path={}&offset=0",
+        encoded(text_of(&file))
+    ));
+    match answer.last_line() {
+        Line::FilePart { path, size, .. } => {
+            assert_eq!(path.as_str(), text_of(&file));
+            assert_eq!(size, 4);
+        }
+        other => panic!("not a file part: {other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_silent_worker_gives_waiting_lines_and_dies_when_the_request_closes() {
+    let directory = common::fresh_directory("silent-worker");
+    let process_id_file = directory.join("worker.pid");
+    let worker = stand_in_worker(
+        &directory,
+        "worker.sh",
+        &format!("echo $$ > '{}'\nexec sleep 60", text_of(&process_id_file)),
+    );
+    let server = TestServer::start_with(&[], &[("COMMANDER_WORKER", text_of(&worker))]);
+
+    let mut answer = server.open("/api/list?path=/");
+    assert_eq!(answer.status(), 200);
+    for _ in 0..2 {
+        let line = answer.next_line(Duration::from_secs(1));
+        assert!(matches!(line, Some(Line::Waiting { .. })), "{line:?}");
+    }
+    let process_id = process_id_in(&process_id_file);
+    assert!(is_alive(process_id));
+
+    answer.close();
+    assert!(
+        eventually(Duration::from_secs(1), || !is_alive(process_id)),
+        "the worker outlived its request"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn another_request_is_answered_while_one_waits() {
+    let directory = common::fresh_directory("answered-while-waiting");
+    let fixture = directory.join("fixture");
+    std::fs::create_dir(&fixture).expect("make the fixture");
+    std::fs::write(fixture.join("one.txt"), "1\n").expect("write a file");
+    let worker = stand_in_worker(
+        &directory,
+        "worker.sh",
+        &format!(
+            "read -r line\ncase \"$line\" in\n  *'\"/slow\"'*) exec sleep 60 ;;\nesac\nprintf '%s\\n' \"$line\" | exec '{}' worker",
+            env!("CARGO_BIN_EXE_commander")
+        ),
+    );
+    let server = TestServer::start_with(&[], &[("COMMANDER_WORKER", text_of(&worker))]);
+
+    let mut slow = server.open("/api/list?path=/slow");
+    assert!(matches!(
+        slow.next_line(Duration::from_secs(1)),
+        Some(Line::Waiting { .. })
+    ));
+    let started = Instant::now();
+    let answer = server.get(&format!("/api/list?path={}", encoded(text_of(&fixture))));
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(names_in(&answer.last_line()), vec!["one.txt"]);
+    slow.close();
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_worker_that_ends_without_a_result_is_worker_ended() {
+    let directory = common::fresh_directory("worker-ended");
+    let worker = stand_in_worker(&directory, "worker.sh", "exit 0");
+    let server = TestServer::start_with(&[], &[("COMMANDER_WORKER", text_of(&worker))]);
+
+    let answer = server.get("/api/list?path=/");
+    assert_eq!(answer.status, 200);
+    assert!(is_error_of(&answer.last_line(), FailureKind::WorkerEnded));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn the_sixty_fifth_operation_is_busy() {
+    let directory = common::fresh_directory("sixty-fifth");
+    let worker = stand_in_worker(&directory, "worker.sh", "exec sleep 60");
+    let server = TestServer::start_with(&[], &[("COMMANDER_WORKER", text_of(&worker))]);
+
+    let open: Vec<common::OpenAnswer> = (0..64).map(|_| server.open("/api/list?path=/")).collect();
+    let started = Instant::now();
+    let answer = server.get("/api/list?path=/");
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(answer.status, 200);
+    assert!(is_error_of(&answer.last_line(), FailureKind::Busy));
+    for answer in open {
+        answer.close();
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn the_server_takes_its_workers_with_it() {
+    let directory = common::fresh_directory("takes-workers");
+    let process_id_file = directory.join("worker.pid");
+    let worker = stand_in_worker(
+        &directory,
+        "worker.sh",
+        &format!("echo $$ > '{}'\nexec sleep 60", text_of(&process_id_file)),
+    );
+    let mut server = TestServer::start_with(&[], &[("COMMANDER_WORKER", text_of(&worker))]);
+
+    let _answer = server.open("/api/list?path=/");
+    let worker_id = process_id_in(&process_id_file);
+    let server_id = server.process_id();
+    assert!(is_alive(worker_id));
+    server.close_standard_input();
+    assert!(
+        eventually(Duration::from_secs(2), || !is_alive(worker_id)
+            && !is_alive(server_id)),
+        "the server or its worker is still running"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Sends `request` as raw bytes on a new connection to `server` and reads until the server
+/// closes or five seconds pass.
+fn raw_exchange(server: &TestServer, request: &[u8]) -> Vec<u8> {
+    use std::io::{Read, Write};
+
+    let mut stream =
+        std::os::unix::net::UnixStream::connect(server.socket_path()).expect("connect");
+    stream.write_all(request).expect("write the request");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("set the read timeout");
+    let mut answer = Vec::new();
+    let mut buffer = [0; 4096];
+    loop {
+        match stream.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(count) => answer.extend_from_slice(&buffer[..count]),
+        }
+        if answer.ends_with(b"\n") && complete_with_length(&answer) {
+            break;
+        }
+    }
+    answer
+}
+
+/// Whether `answer` has a `Content-Length` and the whole body it names.
+fn complete_with_length(answer: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(answer);
+    let Some((head, body)) = text.split_once("\r\n\r\n") else {
+        return false;
+    };
+    head.lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+        .is_some_and(|length| body.len() >= length)
+}
+
+#[test]
+fn http_1_0_answers_in_lines_only_when_the_connection_closes() {
+    let server = TestServer::start();
+
+    let refused = raw_exchange(
+        &server,
+        b"GET /api/list?path=/ HTTP/1.0\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n",
+    );
+    let text = String::from_utf8(refused).expect("the answer is text");
+    let (head, body) = text.split_once("\r\n\r\n").expect("a head and a body");
+    assert!(head.starts_with("HTTP/1.1 505 "), "{head}");
+    let length = head
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok());
+    assert_eq!(length, Some(body.len()), "{head}");
+    let line: Line = serde_json::from_str(body.trim_end()).expect("a line of the protocol");
+    assert!(is_error_of(&line, FailureKind::Other));
+
+    let closed = raw_exchange(
+        &server,
+        b"GET /api/list?path=/ HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
+    let text = String::from_utf8(closed).expect("the answer is text");
+    let (head, body) = text.split_once("\r\n\r\n").expect("a head and a body");
+    assert!(head.starts_with("HTTP/1.1 200 "), "{head}");
+    assert!(
+        !head.to_ascii_lowercase().contains("transfer-encoding"),
+        "{head}"
+    );
+    let last = body.lines().last().expect("a line");
+    let line: Line = serde_json::from_str(last).expect("a line of the protocol");
+    match line {
+        Line::Listing { path, .. } => assert_eq!(path.as_str(), "/"),
+        other => panic!("not a listing: {other:?}"),
+    }
 }

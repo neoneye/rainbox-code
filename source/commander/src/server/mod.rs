@@ -2,19 +2,23 @@
 
 pub mod access;
 pub mod http;
+pub mod operation;
 pub mod options;
 pub mod route;
 pub mod static_files;
+pub mod stuck;
 
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use crate::protocol::FailureKind;
+use crate::path::AbsolutePath;
+use crate::protocol::{FailureKind, Operation};
 use crate::server::access::{judge, Asker, Verdict};
 use crate::server::http::{
     answer_with_error, answer_with_error_and_headers, answer_with_text, IncomingRequest, Listener,
     Method,
 };
+use crate::server::operation::{answer_in_lines, Operations};
 use crate::server::options::{ListenOn, ServeOptions};
 use crate::server::route::Route;
 use crate::server::static_files::StaticFiles;
@@ -23,11 +27,23 @@ use crate::server::static_files::StaticFiles;
 struct Shared {
     options: ServeOptions,
     static_files: StaticFiles,
+    /// The home directory, read once at the start.
+    home: AbsolutePath,
+    /// The workers of every request.
+    operations: Arc<Operations>,
 }
 
-/// Listens, says where on standard error, and answers each request on a thread of its own.
-/// Returns only when it cannot listen or take requests any more.
+/// Reads the home directory, listens, says where on standard error, and answers each request on
+/// a thread of its own. Returns only when it cannot start, or cannot take requests any more.
 pub fn serve(options: ServeOptions) -> ExitCode {
+    let home = match AbsolutePath::home_from_environment() {
+        Ok(home) => home,
+        Err(refusal) => {
+            eprintln!("cannot start: {refusal}");
+            return ExitCode::from(1);
+        }
+    };
+    let operations = Operations::new(options.worker_program.clone());
     let listener = match Listener::bind(&options.listen_on) {
         Ok(listener) => listener,
         Err(message) => {
@@ -40,11 +56,13 @@ pub fn serve(options: ServeOptions) -> ExitCode {
             ListenOn::Socket(path) => Some(path.clone()),
             ListenOn::Loopback(_) => None,
         };
+        let operations = Arc::clone(&operations);
         std::thread::spawn(move || {
             let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
             if let Some(path) = socket {
                 let _ = std::fs::remove_file(path);
             }
+            operations.kill_all();
             std::process::exit(0);
         });
     }
@@ -52,6 +70,8 @@ pub fn serve(options: ServeOptions) -> ExitCode {
     let shared = Arc::new(Shared {
         static_files: StaticFiles::new(options.web_directory.clone()),
         options,
+        home,
+        operations,
     });
     loop {
         match listener.next_request() {
@@ -127,8 +147,62 @@ fn route(request: IncomingRequest, shared: &Shared) {
     match (route, below_base) {
         (Route::Page, _) => shared.static_files.answer_page(request, base_path),
         (Route::StaticFile, [_, name]) => shared.static_files.answer(request, name),
+        (Route::ApiList, _) => api_list(request, shared),
+        (Route::ApiFile, _) => api_file(request, shared),
+        (Route::ApiTreemap, _) => api_treemap(request, shared),
         _ => not_yet(request),
     }
+}
+
+/// `/api/list?path=P`: the directory's entries; a missing or empty path is home.
+fn api_list(request: IncomingRequest, shared: &Shared) {
+    let text = match request.query_value("path") {
+        Some(text) => text,
+        None if request.has_query_name("path") => {
+            return bad_request(request, "the path is not UTF-8");
+        }
+        None => String::new(),
+    };
+    match AbsolutePath::from_request(&text, &shared.home) {
+        Ok(directory) => run(request, shared, Operation::List { directory }),
+        Err(refusal) => bad_request(request, &refusal.to_string()),
+    }
+}
+
+/// `/api/file?path=P&offset=N`: up to `MAX_PART` bytes of the file from `offset`.
+fn api_file(request: IncomingRequest, shared: &Shared) {
+    let offset = request
+        .query_value("offset")
+        .filter(|text| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|text| text.parse::<u64>().ok());
+    let (Some(text), Some(offset)) = (request.query_value("path"), offset) else {
+        return bad_request(request, "a path and an offset of 0 or more are required");
+    };
+    match AbsolutePath::from_request(&text, &shared.home) {
+        Ok(file) => run(request, shared, Operation::ReadPart { file, offset }),
+        Err(refusal) => bad_request(request, &refusal.to_string()),
+    }
+}
+
+/// `/api/treemap?path=P`: what the directory takes up on the disk.
+fn api_treemap(request: IncomingRequest, shared: &Shared) {
+    let Some(text) = request.query_value("path") else {
+        return bad_request(request, "a path is required");
+    };
+    match AbsolutePath::from_request(&text, &shared.home) {
+        Ok(directory) => run(request, shared, Operation::Measure { directory }),
+        Err(refusal) => bad_request(request, &refusal.to_string()),
+    }
+}
+
+/// Answers the request with the operation's lines, unchanged.
+fn run(request: IncomingRequest, shared: &Shared, operation: Operation) {
+    answer_in_lines(&shared.operations, operation, request, &|line| line);
+}
+
+/// Answers 400 with one `Error` line.
+fn bad_request(request: IncomingRequest, message: &str) {
+    answer_with_error(request, 400, FailureKind::Other, message);
 }
 
 /// Answers 501 for what a later part of the server answers.
