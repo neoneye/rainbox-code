@@ -367,9 +367,8 @@ impl TestServer {
                     body.extend_from_slice(&chunk);
                 }
             } else if let Some(length) = answer.header("content-length") {
-                let length: usize = length.parse().expect("a Content-Length");
-                body.resize(length, 0);
-                answer.reader.read_exact(&mut body).expect("read the body");
+                let length: u64 = length.parse().expect("a Content-Length");
+                let _ = answer.reader.by_ref().take(length).read_to_end(&mut body);
             } else {
                 answer.reader.read_to_end(&mut body).expect("read the body");
             }
@@ -389,6 +388,7 @@ impl TestServer {
     /// Writes a request and reads the answer's head.
     fn send(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> OpenAnswer {
         let mut connection = Connection::open(&self.address);
+        connection.set_read_timeout(Some(Duration::from_secs(10)));
         let mut request = format!("{method} {path} HTTP/1.1\r\n");
         let names = |wanted: &str| {
             headers

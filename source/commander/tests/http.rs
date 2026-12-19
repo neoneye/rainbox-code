@@ -745,3 +745,307 @@ fn a_path_that_is_too_long_is_refused() {
         "the path is longer than 4096 bytes"
     );
 }
+
+/// The test server's address for a file at `path` under `/files/`, with the base path.
+fn files_address(base_path: &str, path: &Path) -> String {
+    format!("{base_path}/files{}", encoded(text_of(path)))
+}
+
+#[test]
+fn html_mode_gets_a_page_without_scripts_or_remote_content() {
+    let directory = common::fresh_directory("html-mode");
+    std::fs::write(directory.join("a b.txt"), "<h1>hi</h1><script>x</script>")
+        .expect("write the page");
+    std::fs::write(directory.join("s.css"), "h1{}").expect("write the styles");
+    let server = TestServer::start_with(&["--base-path", "/commander"], &[]);
+    let url = files_address("/commander", &directory);
+
+    let page = server.get(&format!("{url}/a%20b.txt?page=1"));
+    assert_eq!(page.status, 200);
+    assert_eq!(page.header("content-type"), Some("text/html"));
+    assert_eq!(
+        page.text(),
+        "<h1>hi</h1><script>x</script>",
+        "the page is its file"
+    );
+    let policy = page
+        .header("content-security-policy")
+        .expect("a Content-Security-Policy")
+        .to_string();
+    assert!(policy.contains("sandbox allow-same-origin;"));
+    assert!(policy.contains("default-src 'none'"));
+    assert!(!policy.contains("allow-scripts") && !policy.contains("script-src"));
+    assert_eq!(
+        policy.matches("http").count(),
+        policy.matches("http://localhost/commander/files/").count()
+    );
+    assert_eq!(page.header("x-content-type-options"), Some("nosniff"));
+    assert_eq!(page.header("cache-control"), Some("no-store"));
+
+    let css = server.get(&format!("{url}/s.css"));
+    assert_eq!(css.status, 200);
+    assert_eq!(css.header("content-type"), Some("text/css"));
+    assert!(css
+        .header("content-security-policy")
+        .is_some_and(|value| value.contains("sandbox")));
+
+    let missing = server.get(&format!("{url}/missing.css"));
+    assert_eq!(missing.status, 400);
+    assert!(is_error_of(&missing.last_line(), FailureKind::NotFound));
+    assert_eq!(
+        missing.header("x-content-type-options"),
+        Some("nosniff"),
+        "an error carries the route's headers too"
+    );
+    assert!(missing.header("content-security-policy").is_some());
+    assert!(matches!(server.get(&format!("{url}/")).status, 400 | 404));
+
+    let address = format!("{url}/s.css");
+    for headers in [
+        [("Host", "evil.example")],
+        [("Sec-Fetch-Site", "cross-site")],
+        [("Sec-Fetch-Site", "same-site")],
+    ] {
+        assert_eq!(server.request("GET", &address, &headers, b"").status, 403);
+    }
+
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn the_policy_follows_the_proxy_and_the_host() {
+    let directory = common::fresh_directory("policy-host");
+    std::fs::write(directory.join("s.css"), "h1{}").expect("write the styles");
+    let server = TestServer::start_with(&["--allowed-host", "commander.example"], &[]);
+    let address = files_address("", &directory) + "/s.css";
+
+    let secure = server.request(
+        "GET",
+        &address,
+        &[
+            ("Host", "commander.example"),
+            ("X-Forwarded-Proto", "https"),
+        ],
+        b"",
+    );
+    assert_eq!(secure.status, 200);
+    let policy = secure
+        .header("content-security-policy")
+        .expect("a Content-Security-Policy");
+    assert!(
+        policy.contains("https://commander.example/files/"),
+        "{policy}"
+    );
+    assert!(!policy.contains("http://"), "{policy}");
+
+    let plain = server.request(
+        "GET",
+        &address,
+        &[("Host", "commander.example"), ("X-Forwarded-Proto", "http")],
+        b"",
+    );
+    assert!(plain
+        .header("content-security-policy")
+        .is_some_and(|value| value.contains("http://commander.example/files/")));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn media_has_a_type_browsers_play_and_can_be_read_from_anywhere() {
+    let directory = common::fresh_directory("media");
+    let server = TestServer::start();
+    for (name, kind) in [
+        ("a.m4a", "audio/mp4"),
+        ("a.WAV", "audio/wav"),
+        ("a.mp3", "audio/mpeg"),
+        ("a.mov", "video/mp4"),
+        ("a.webm", "video/webm"),
+        ("a.png", "image/png"),
+        ("a.svg", "image/svg+xml"),
+    ] {
+        std::fs::write(directory.join(name), b"0123456789").expect("write the file");
+        let answer = server.request(
+            "GET",
+            &format!("{}/{name}", files_address("", &directory)),
+            &[("Range", "bytes=4-6")],
+            b"",
+        );
+        assert_eq!(answer.status, 206, "{name}");
+        assert_eq!(answer.header("content-type"), Some(kind), "{name}");
+        assert_eq!(answer.body, b"456", "{name}");
+        assert_eq!(answer.header("content-range"), Some("bytes 4-6/10"));
+        assert_eq!(answer.header("content-length"), Some("3"));
+        assert_eq!(answer.header("accept-ranges"), Some("bytes"));
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn the_other_range_forms() {
+    let directory = common::fresh_directory("range-forms");
+    std::fs::write(directory.join("ten.bin"), b"0123456789").expect("write the file");
+    std::fs::write(directory.join("none.bin"), b"").expect("write the empty file");
+    let server = TestServer::start();
+    let ten = format!("{}/ten.bin", files_address("", &directory));
+
+    let from = server.request("GET", &ten, &[("Range", "bytes=4-")], b"");
+    assert_eq!((from.status, from.body.as_slice()), (206, &b"456789"[..]));
+    assert_eq!(from.header("content-range"), Some("bytes 4-9/10"));
+    let last = server.request("GET", &ten, &[("Range", "bytes=-3")], b"");
+    assert_eq!((last.status, last.body.as_slice()), (206, &b"789"[..]));
+    assert_eq!(last.header("content-range"), Some("bytes 7-9/10"));
+    let past = server.request("GET", &ten, &[("Range", "bytes=20-")], b"");
+    assert_eq!(past.status, 416);
+    assert!(is_error_of(
+        &past.last_line(),
+        FailureKind::RangeNotSatisfiable
+    ));
+    for other in ["bytes=1-2,4-5", "lines=1-2", "bytes=a-b", "bytes=-"] {
+        let whole = server.request("GET", &ten, &[("Range", other)], b"");
+        assert_eq!(whole.status, 200, "{other}");
+        assert_eq!(whole.body, b"0123456789", "{other}");
+    }
+
+    let empty = server.get(&format!("{}/none.bin", files_address("", &directory)));
+    assert_eq!(empty.status, 200);
+    assert_eq!(empty.header("content-length"), Some("0"));
+    assert!(empty.body.is_empty());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_whole_file_has_its_length() {
+    let directory = common::fresh_directory("whole-file");
+    let bytes: Vec<u8> = (0..200_000u32).map(|index| (index % 251) as u8).collect();
+    std::fs::write(directory.join("big.bin"), &bytes).expect("write the file");
+    let server = TestServer::start();
+
+    let answer = server.get(&format!("{}/big.bin", files_address("", &directory)));
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.header("content-length"), Some("200000"));
+    assert_eq!(answer.header("transfer-encoding"), None);
+    assert_eq!(
+        answer.header("content-type"),
+        Some("application/octet-stream")
+    );
+    assert_eq!(answer.body, bytes);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn head_has_the_headers_and_no_body() {
+    let directory = common::fresh_directory("head-files");
+    std::fs::write(directory.join("a.png"), b"0123456789").expect("write the file");
+    let server = TestServer::start();
+
+    let answer = server.request(
+        "HEAD",
+        &format!("{}/a.png", files_address("", &directory)),
+        &[],
+        b"",
+    );
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.header("content-length"), Some("10"));
+    assert_eq!(answer.header("content-type"), Some("image/png"));
+    assert_eq!(answer.header("accept-ranges"), Some("bytes"));
+    assert!(answer.body.is_empty());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn odd_names_are_served() {
+    let directory = common::fresh_directory("odd-file-names");
+    std::fs::write(directory.join("a b+c%d#e?é.txt"), b"odd").expect("write the file");
+    let server = TestServer::start();
+
+    let answer = server.get(&format!(
+        "{}/{}",
+        files_address("", &directory),
+        encoded("a b+c%d#e?é.txt")
+    ));
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.body, b"odd");
+    assert_eq!(answer.header("content-type"), Some("text/plain"));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_name_with_an_encoded_slash_is_part_of_the_path() {
+    let directory = common::fresh_directory("encoded-slash");
+    std::fs::create_dir_all(directory.join("sub")).expect("make the folder");
+    std::fs::write(directory.join("sub").join("in.txt"), b"in").expect("write the file");
+    let server = TestServer::start();
+
+    let answer = server.get(&format!("{}/sub%2Fin.txt", files_address("", &directory)));
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.body, b"in");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_silent_worker_is_a_504() {
+    let directory = common::fresh_directory("silent-bytes");
+    let process_id_file = directory.join("worker.pid");
+    let worker = stand_in_worker(
+        &directory,
+        "worker.sh",
+        &format!("echo $$ > '{}'\nexec sleep 60", text_of(&process_id_file)),
+    );
+    let server = TestServer::start_with(
+        &[],
+        &[
+            ("COMMANDER_WORKER", text_of(&worker)),
+            ("COMMANDER_HEADER_LIMIT_MS", "300"),
+        ],
+    );
+
+    let started = Instant::now();
+    let answer = server.get("/files/Users/you/x.bin");
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(answer.status, 504);
+    assert_eq!(
+        error_text_of(&answer.last_line(), FailureKind::Other),
+        "the disk did not answer"
+    );
+    assert_eq!(answer.header("x-content-type-options"), Some("nosniff"));
+    let process_id = process_id_in(&process_id_file);
+    assert!(
+        eventually(Duration::from_secs(2), || !is_alive(process_id)),
+        "the silent worker is still running"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn bytes_that_stop_coming_end_the_answer() {
+    let directory = common::fresh_directory("bytes-stop");
+    let process_id_file = directory.join("worker.pid");
+    let worker = stand_in_worker(
+        &directory,
+        "worker.sh",
+        &format!(
+            "echo $$ > '{}'\necho '{{\"type\":\"file_header\",\"size\":100,\"range\":null,\"file_name\":\"x.bin\"}}'\nprintf 0123456789\nexec sleep 60",
+            text_of(&process_id_file)
+        ),
+    );
+    let server = TestServer::start_with(
+        &[],
+        &[
+            ("COMMANDER_WORKER", text_of(&worker)),
+            ("COMMANDER_BYTES_LIMIT_MS", "300"),
+        ],
+    );
+
+    let started = Instant::now();
+    let answer = server.get("/files/Users/you/x.bin");
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.header("content-length"), Some("100"));
+    assert_eq!(answer.body, b"0123456789");
+    let process_id = process_id_in(&process_id_file);
+    assert!(
+        eventually(Duration::from_secs(2), || !is_alive(process_id)),
+        "the worker that stopped sending is still running"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}

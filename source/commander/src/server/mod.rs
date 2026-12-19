@@ -1,6 +1,8 @@
 //! `commander serve`: takes requests, one thread each, and routes them.
 
 pub mod access;
+pub mod byte_stream;
+pub mod files_route;
 pub mod http;
 pub mod operation;
 pub mod options;
@@ -14,6 +16,7 @@ use std::sync::Arc;
 use crate::path::AbsolutePath;
 use crate::protocol::{FailureKind, Operation};
 use crate::server::access::{judge, Asker, Verdict};
+use crate::server::files_route::answer_file;
 use crate::server::http::{
     answer_with_error, answer_with_error_and_headers, answer_with_text, IncomingRequest, Listener,
     Method,
@@ -150,6 +153,13 @@ fn route(request: IncomingRequest, shared: &Shared) {
         (Route::ApiList, _) => api_list(request, shared),
         (Route::ApiFile, _) => api_file(request, shared),
         (Route::ApiTreemap, _) => api_treemap(request, shared),
+        (Route::File, [_, names @ ..]) => answer_file(
+            &shared.operations,
+            request,
+            names,
+            base_path,
+            &shared.options.limits,
+        ),
         _ => not_yet(request),
     }
 }

@@ -378,7 +378,19 @@ fn remove_socket_left_behind(path: &Path) -> Result<(), String> {
 
 /// Answers with `text` as the whole body. A client that has gone is not an error.
 pub fn answer_with_text(request: IncomingRequest, status: u16, content_type: &str, text: &str) {
-    let headers = vec![("Content-Type", content_type.to_string())];
+    answer_with_text_and_headers(request, status, content_type, text, Vec::new());
+}
+
+/// Answers with `text` as the whole body, and `extra_headers` after the content type.
+pub fn answer_with_text_and_headers(
+    request: IncomingRequest,
+    status: u16,
+    content_type: &str,
+    text: &str,
+    extra_headers: Vec<(&'static str, String)>,
+) {
+    let mut headers = vec![("Content-Type", content_type.to_string())];
+    headers.extend(extra_headers);
     answer_whole(request, status, headers, text.as_bytes());
 }
 
