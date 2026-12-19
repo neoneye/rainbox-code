@@ -272,8 +272,9 @@ page reads today. The rules of each operation are today's:
   directory or one above it.
 
 `SendFile` and `SendRunFile` answer with one line, `{"type":"file_header",
-"size":N,"range":{"first":A,"last":B}}` (`range` absent for the whole file)
-or an `Error`, and then the bytes. The worker, which knows the file's size,
+"size":N,"range":{"first":A,"last":B},"file_name":"…"}` (`range` absent for
+the whole file; `file_name` is the file that is sent, which for a directory
+of a running page is its `index.html`) or an `Error`, and then the bytes. The worker, which knows the file's size,
 turns what was asked for into `first` and `last`; a range that the file does
 not have is an `Error` of kind `range_not_satisfiable`, a 416. The server
 turns the header into an HTTP answer: 200, or 206 with `Content-Range`, with

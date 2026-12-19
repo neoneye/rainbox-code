@@ -86,7 +86,8 @@ pub enum TreeNode {                                     // #[serde(untagged)]; w
     Rest { count: u64, bytes: u64 },
 }
 // Line gains the variant the byte operations start with:
-//   FileHeader { size: u64, range: Option<ByteRange> }   -> {"type":"file_header",…}
+//   FileHeader { size: u64, range: Option<ByteRange>, file_name: String }   -> {"type":"file_header",…}
+//   `file_name` is the name of the file that is sent (for a directory of a running page, "index.html")
 impl Operation { pub fn place(&self) -> AbsolutePath; } // its directory; for a file, the directory it is in
 impl Line {
     pub fn error(kind: FailureKind, message: impl Into<String>) -> Line;
@@ -245,11 +246,11 @@ pub fn run_worker_for_bytes(operation: &Operation) -> (Line, Vec<u8>);          
 
 // tests/worker.rs
 #[test] fn a_file_is_sent_whole_or_in_a_range()
-    // "0123456789": no range -> FileHeader{size:10, range:None} + all bytes;
+    // "0123456789" in "digits.txt": no range -> FileHeader{size:10, range:None, file_name:"digits.txt"} + all bytes;
     // FromTo{4,6} -> range Some{4,6} + b"456"; From{10} -> Error RangeNotSatisfiable, no bytes; an empty file -> size 0, no bytes
 #[test] fn only_a_regular_file_is_sent()        // directory, missing: NotARegularFile / NotFound
 #[test] fn a_running_page_gets_the_files_of_its_folder()
-    // the fixture of today's `running` in webapp/test_commander.py; "my page.html", "app.mjs" are sent; "sub/" sends sub/index.html
+    // the fixture of today's `running` in webapp/test_commander.py; "my page.html", "app.mjs" are sent; "sub/" sends sub/index.html with file_name "index.html"
 #[test] fn a_running_page_gets_nothing_else()
     // each is Error(NotFound): ".env", ".git/config", "leak.txt" (link to a file outside), "leakdir/outside.txt",
     // "../outside.txt", "missing", "" (the folder has no index.html), "a\0b"
@@ -381,6 +382,7 @@ Unit tests in `http.rs` for the pure parts: `path_names` on `/files/a%20b/c%2Fd`
   - `--exit-with-parent`: a thread reads standard input to its end and calls `std::process::exit(0)`. (Task 6 makes it call `Operations::kill_all` first.)
   - `serve` writes `listening on ADDRESS` to standard error once it can take requests: `http://127.0.0.1:PORT/` or the socket's path.
   - Percent-decoding is written here; there is no crate for it.
+  - `StaticFiles` embeds the files of `web/` that exist now (`index.html`, `commander.js`, `commander-treemap.js`); Task 9 adds the rest to its list.
 - [ ] **Step 4: Run** tests, fmt, clippy — clean.
 - [ ] **Step 5: Commit** — `Commander: a server that answers with the page and its files`
 
@@ -536,9 +538,11 @@ Routes wired here: `ApiList` (`path`, may be empty), `ApiFile` (`path` and `offs
 ```rust
 // server/byte_stream.rs
 pub fn requested_range(header: Option<&str>) -> Option<RequestedRange>;   // one range of bytes; anything else is None (the whole file)
-/// Start the operation and answer with its bytes. `content_type` and `headers` go on a 200 or 206.
+pub enum ErrorAnswers { ByKind, AllNotFound }        // AllNotFound: every Error is a 404 "Not found." (the run host, Task 8)
+/// Start the operation and answer with its bytes. `headers` go on a 200 or 206. The type is `content_type`
+/// when given, else by the header line's `file_name`.
 pub fn answer_with_bytes(operations: &Arc<Operations>, operation: Operation, request: IncomingRequest,
-                         content_type: &str, headers: Vec<(&'static str, String)>, limits: &Limits);
+                         content_type: Option<&str>, headers: Vec<(&'static str, String)>, errors: ErrorAnswers, limits: &Limits);
 // server/files_route.rs
 pub fn answer_file(operations: &Arc<Operations>, request: IncomingRequest, names_after_files: &[String], base_path: &str, limits: &Limits);
 pub fn content_security_policy(scheme: &str, host: &str, base_path: &str) -> String;
@@ -640,7 +644,7 @@ pub fn measure(directory: &AbsolutePath, output: &mut dyn Write) -> ExitCode;   
 - [ ] **Step 3: Implement.**
   - `measure.rs` is `native/dirsize/src/main.rs` moved in: the same `Scan`, four threads, device and cloud checks, hard links counted once, 200 named files per directory, 1/4000 as the smallest part, a `Progress` line every 200 ms. Its hand-built JSON is replaced by `TreeNode` and `write_line`. Its one-letter and abbreviated names are written out (`metadata`, `directory_index`). The macOS-only flag check keeps its `#[cfg]`.
   - `answer_run`: body is JSON `{"path": "…"}` (at most 64 KiB); a host name that is not `localhost`, `127.0.0.1` or `[::1]` answers `NotRunnable` ("a page runs only in a browser on the machine the Commander runs on"); otherwise `answer_in_lines` with `ResolvePage`, whose `change` turns `Page { folder, name }` into `RunAddress { url }` with `token_for(folder)`, the port taken from the `Host` header, and the name percent-encoded.
-  - `answer_run_host`: GET and HEAD only; an unknown token answers 404 "This page is no longer running. Run it again from the Commander."; otherwise `answer_with_bytes` with `SendRunFile`, where every `Error` kind is a 404 "Not found.". The token is random: read 16 bytes from `/dev/urandom` (the server may read that; it is not the browsed disk).
+  - `answer_run_host`: GET and HEAD only; an unknown token answers 404 "This page is no longer running. Run it again from the Commander."; otherwise `answer_with_bytes` with `SendRunFile` and `ErrorAnswers::AllNotFound`. The token is random: read 16 bytes from `/dev/urandom` (the server may read that; it is not the browsed disk).
 - [ ] **Step 4: Run** tests, fmt, clippy — clean.
 - [ ] **Step 5: Commit** — `Commander: run mode on a host of its own, and measuring as a worker`
 
@@ -685,7 +689,7 @@ pub fn measure(directory: &AbsolutePath, output: &mut dyn Write) -> ExitCode;   
   - The key handler returns early when the event's target is a link, button, input, select, textarea or editable element outside `#commander`; the `.pp-nav` test is removed.
   - `'no answer from Rainbox'` becomes `'no answer from the Commander's server'`.
 - [ ] **Step 6: Run** `cargo test --locked` — all pass.
-- [ ] **Step 7: See it work.** `cargo run --locked -- serve --listen 127.0.0.1:7878 --web-directory web`, open `http://127.0.0.1:7878/` in the browser pane, and check: both panels list home; arrows, Enter, Backspace, Tab, Shift-selection; Space inspects; a text file in raw and hex; a markdown file; an image; an `.html` file in html and run mode; a directory's treemap with Stop; the console has no errors. Then restart with `COMMANDER_WORKER` set to a script that sleeps for paths under one chosen directory and execs the real worker otherwise: entering that directory shows the waiting line, the other panel still works, Esc stops it.
+- [ ] **Step 7: See it work** (done by whoever coordinates the tasks, in the browser pane, after the commit). `cargo run --locked -- serve --listen 127.0.0.1:7878 --web-directory web`, open `http://127.0.0.1:7878/` in the browser pane, and check: both panels list home; arrows, Enter, Backspace, Tab, Shift-selection; Space inspects; a text file in raw and hex; a markdown file; an image; an `.html` file in html and run mode; a directory's treemap with Stop; the console has no errors. Then restart with `COMMANDER_WORKER` set to a script that sleeps for paths under one chosen directory and execs the real worker otherwise: entering that directory shows the waiting line, the other panel still works, Esc stops it.
 - [ ] **Step 8: Commit** — `Commander: the page and its libraries live in the component`
 
 ---
