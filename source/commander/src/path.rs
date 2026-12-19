@@ -5,8 +5,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-/// The longest text a path may be made from, in bytes; a longer one is refused, so an operation
-/// always fits in one write to a worker.
+/// The longest text a path may be made from, in bytes; a longer one is refused. The path a
+/// running page asks for is held to the same limit.
 pub const MAX_PATH_BYTES: usize = 4096;
 
 /// A path that is always absolute and UTF-8, with `.` and `..` already resolved by the text.
@@ -70,6 +70,13 @@ impl AbsolutePath {
     pub fn home_from_environment() -> Result<AbsolutePath, PathRefused> {
         let home = std::env::var("HOME").map_err(|_| PathRefused::HomeUnknown)?;
         AbsolutePath::from_absolute_text(&home).map_err(|_| PathRefused::HomeUnknown)
+    }
+
+    /// A path the disk gave back, such as one from `canonicalize`, as an `AbsolutePath`; `None`
+    /// when it is not UTF-8 or not absolute. It reads nothing itself.
+    pub fn from_resolved(path: &Path) -> Option<AbsolutePath> {
+        let text = path.to_str()?;
+        AbsolutePath::from_absolute_text(text).ok()
     }
 
     /// The directory above this one, or `None` at the root.
@@ -239,6 +246,14 @@ mod tests {
         assert!(from("/a").is_inside(&from("/a")));
         assert!(from("/a").is_inside(&from("/")));
         assert!(!from("/ab").is_inside(&from("/a")));
+    }
+    #[test]
+    fn a_resolved_path_must_be_absolute() {
+        assert_eq!(
+            AbsolutePath::from_resolved(Path::new("/a/b")),
+            Some(from("/a/b"))
+        );
+        assert_eq!(AbsolutePath::from_resolved(Path::new("a/b")), None);
     }
     #[test]
     fn json_refuses_what_from_request_refuses() {

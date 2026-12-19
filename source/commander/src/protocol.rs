@@ -188,7 +188,7 @@ pub enum FailureKind {
     NotRunnable,
     /// The file does not have the requested range.
     RangeNotSatisfiable,
-    /// The worker did not answer in time.
+    /// An earlier worker for the same place was killed and has not exited yet.
     Stuck,
     /// Too many operations are running.
     Busy,
@@ -220,12 +220,18 @@ impl Line {
         }
     }
 
-    /// Whether nothing follows this line: everything but `Waiting`, `Progress` and `FileHeader`.
-    pub fn is_last(&self) -> bool {
-        !matches!(
-            self,
-            Line::Waiting { .. } | Line::Progress { .. } | Line::FileHeader { .. }
+    /// The `Error` line for a worker that wrote something that is not a line of the protocol.
+    pub fn not_of_the_protocol() -> Line {
+        Line::error(
+            FailureKind::Other,
+            "the worker wrote something that is not a line of the protocol",
         )
+    }
+
+    /// Whether nothing follows a line whose `type` is `line_type`: every type but those of
+    /// `Waiting`, `Progress` and `FileHeader`.
+    pub fn is_last_type(line_type: &str) -> bool {
+        !matches!(line_type, "waiting" | "progress" | "file_header")
     }
 }
 
@@ -460,16 +466,23 @@ mod tests {
 
     #[test]
     fn only_the_final_lines_are_last() {
-        assert!(!Line::Waiting { seconds: 1.0 }.is_last());
-        assert!(!Line::Progress { items: 0, bytes: 0 }.is_last());
         let header = Line::FileHeader {
             size: 0,
             range: None,
             file_name: "a".into(),
         };
-        assert!(!header.is_last());
-        assert!(Line::error(FailureKind::Other, "x").is_last());
-        assert!(Line::RunAddress { url: "u".into() }.is_last());
+        let lines = [
+            (Line::Waiting { seconds: 1.0 }, false),
+            (Line::Progress { items: 0, bytes: 0 }, false),
+            (header, false),
+            (Line::error(FailureKind::Other, "x"), true),
+            (Line::RunAddress { url: "u".into() }, true),
+        ];
+        for (line, is_last) in lines {
+            let value = serde_json::to_value(&line).unwrap();
+            let line_type = value["type"].as_str().unwrap();
+            assert_eq!(Line::is_last_type(line_type), is_last, "{line_type}");
+        }
     }
 
     #[test]

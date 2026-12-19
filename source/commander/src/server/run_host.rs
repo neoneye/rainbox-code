@@ -5,16 +5,17 @@
 
 use std::collections::HashMap;
 use std::io::Read;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
-use crate::path::AbsolutePath;
+use crate::locking::lock;
+use crate::path::{AbsolutePath, MAX_PATH_BYTES};
 use crate::protocol::{FailureKind, Line, Operation};
 use crate::server::address::percent_encode;
 use crate::server::byte_stream::{answer_with_bytes, requested_range, ErrorAnswers};
 use crate::server::http::{
     answer_with_error, answer_with_text_and_headers, IncomingRequest, Method,
 };
-use crate::server::operation::{answer_in_lines, Operations};
+use crate::server::operation::{answer_in_lines, LineChange, Operations};
 use crate::server::options::Limits;
 
 /// The longest body `/api/run` reads.
@@ -36,11 +37,6 @@ struct KnownFolders {
     by_token: HashMap<String, AbsolutePath>,
     /// The token of each folder.
     by_folder: HashMap<AbsolutePath, String>,
-}
-
-/// Locks `mutex`, also when a thread panicked while holding it.
-fn lock<Value>(mutex: &Mutex<Value>) -> MutexGuard<'_, Value> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl RunFolders {
@@ -156,7 +152,11 @@ pub fn answer_run(
         },
         other => other,
     };
-    answer_in_lines(operations, operation, request, &change);
+    let page_to_address = LineChange {
+        line_type: "page",
+        change: &change,
+    };
+    answer_in_lines(operations, operation, request, Some(page_to_address));
 }
 
 /// What every answer of the run host carries: the token is in the address, so it is not sent
@@ -169,11 +169,16 @@ fn run_host_headers() -> Vec<(&'static str, String)> {
     ]
 }
 
-/// The path a running page asks for, as names joined by `/`; `None` when a name is empty
-/// (except the last, which is the folder's `index.html`), `.` or `..`, or holds `/` or a zero
-/// byte, or when the path is not UTF-8.
+/// The path a running page asks for, as names joined by `/`; `None` when the path is not
+/// UTF-8, or as `url_path_from_names` refuses it.
 fn url_path_of(request: &IncomingRequest) -> Option<String> {
-    let names = request.path_names()?;
+    url_path_from_names(&request.path_names()?)
+}
+
+/// The names of a running page's request joined by `/`; `None` when a name is empty (except
+/// the last, which is the folder's `index.html`), `.` or `..`, or holds `/` or a zero byte, or
+/// when the joined path is longer than `MAX_PATH_BYTES`.
+fn url_path_from_names(names: &[String]) -> Option<String> {
     let (last, before) = names.split_last()?;
     let plain = |name: &String| {
         !matches!(name.as_str(), "." | "..") && !name.contains('/') && !name.contains('\0')
@@ -181,12 +186,17 @@ fn url_path_of(request: &IncomingRequest) -> Option<String> {
     if before.iter().any(|name| name.is_empty() || !plain(name)) || !plain(last) {
         return None;
     }
-    Some(names.join("/"))
+    let url_path = names.join("/");
+    if url_path.len() > MAX_PATH_BYTES {
+        return None;
+    }
+    Some(url_path)
 }
 
 /// Answers a request to the run host of `token`: an unknown token is 404, a method other
-/// than GET and HEAD is 405, and otherwise the file of the folder that the path names, by the
-/// worker's `SendRunFile`; whatever it refuses is 404.
+/// than GET and HEAD is 405, a path that cannot name a file of the folder is 404 at once, and
+/// otherwise the file of the folder that the path names, by the worker's `SendRunFile`;
+/// whatever it refuses is 404.
 pub fn answer_run_host(
     operations: &Arc<Operations>,
     folders: &RunFolders,
@@ -238,4 +248,40 @@ pub fn answer_run_host(
         ErrorAnswers::AllNotFound,
         limits,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The names of a path given as text.
+    fn names(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|part| part.to_string()).collect()
+    }
+
+    #[test]
+    fn a_running_pages_path_is_its_names_joined() {
+        assert_eq!(
+            url_path_from_names(&names(&["sub", "my page.html"])),
+            Some("sub/my page.html".to_string())
+        );
+        assert_eq!(
+            url_path_from_names(&names(&["sub", ""])),
+            Some("sub/".to_string())
+        );
+        for refused in [&["..", "a"][..], &["", "a"], &["a", "."], &["a/b"]] {
+            assert_eq!(url_path_from_names(&names(refused)), None, "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn a_running_pages_path_is_at_most_as_long_as_any_path() {
+        let longest = "a".repeat(MAX_PATH_BYTES);
+        assert_eq!(
+            url_path_from_names(&names(&[&longest])),
+            Some(longest.clone())
+        );
+        let longer = "a".repeat(MAX_PATH_BYTES + 1);
+        assert_eq!(url_path_from_names(&names(&[&longer])), None);
+    }
 }

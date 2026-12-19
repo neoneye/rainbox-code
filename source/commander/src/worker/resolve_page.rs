@@ -27,10 +27,7 @@ pub fn resolve_page(file: &AbsolutePath, home: &AbsolutePath) -> Line {
     let Ok(real_folder) = fs::canonicalize(parent.as_path()) else {
         return refused();
     };
-    let Some(folder) = real_folder
-        .to_str()
-        .and_then(|text| AbsolutePath::try_from(text.to_string()).ok())
-    else {
+    let Some(folder) = AbsolutePath::from_resolved(&real_folder) else {
         return refused();
     };
     let is_page = file_of_running_page(&folder, name).is_some()
@@ -39,10 +36,10 @@ pub fn resolve_page(file: &AbsolutePath, home: &AbsolutePath) -> Line {
         return refused();
     }
     // A home directory whose real path is not known could be anywhere, so no page runs.
-    let Some(real_home) = fs::canonicalize(home.as_path()).ok().and_then(|path| {
-        path.to_str()
-            .and_then(|text| AbsolutePath::try_from(text.to_string()).ok())
-    }) else {
+    let Some(real_home) = fs::canonicalize(home.as_path())
+        .ok()
+        .and_then(|path| AbsolutePath::from_resolved(&path))
+    else {
         return refused();
     };
     if real_home.is_inside(&folder) {

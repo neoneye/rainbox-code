@@ -17,10 +17,11 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use crate::locking::lock;
 use crate::path::AbsolutePath;
 use crate::protocol::{write_line, Line, TreeNode};
 use crate::worker::failure_from;
@@ -91,11 +92,6 @@ struct Scan {
     readers_ended: Mutex<usize>,
     /// Signalled when a reading thread ends.
     reader_ended: Condvar,
-}
-
-/// Locks `mutex`, also when a thread panicked while holding it.
-fn lock<Value>(mutex: &Mutex<Value>) -> MutexGuard<'_, Value> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Whether the directory's content is still in the cloud, so reading it would download it.

@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use crate::protocol::{ByteRange, FailureKind, Line, Operation, RequestedRange};
 use crate::server::http::{
-    answer_with_error_and_headers, answer_with_line_and_headers, answer_with_text_and_headers,
-    AnswerHead, BodyLength, IncomingRequest,
+    answer_with_error_and_headers, answer_with_text_and_headers, AnswerHead, BodyLength,
+    IncomingRequest,
 };
 use crate::server::operation::{Operations, Waited};
 use crate::server::options::Limits;
@@ -16,8 +16,37 @@ use crate::server::options::Limits;
 pub enum ErrorAnswers {
     /// 416 for a range the file does not have, 400 for every other kind; the line is the body.
     ByKind,
-    /// 404 with the plain text `Not found.`, whatever the kind.
+    /// 404 with the plain text `Not found.`, whatever the kind. The server's own failures
+    /// (502, 503, 504) keep their status, with a plain sentence that names no path as the body.
     AllNotFound,
+}
+
+/// The body of a 502, 503 or 504 under `ErrorAnswers::AllNotFound`: a running page learns from
+/// it neither a path nor why.
+const NOT_AVAILABLE: &str = "This page is not available right now.\n";
+
+/// The type and the body of an answer with status 502, 503 or 504 for a failure of the server's
+/// own, `line`: the line itself, or under `AllNotFound` a plain sentence without it.
+fn unavailable_body(errors: ErrorAnswers, line: &Line) -> (&'static str, String) {
+    match errors {
+        ErrorAnswers::ByKind => {
+            let text = serde_json::to_string(line).unwrap_or_default();
+            ("application/x-ndjson", format!("{text}\n"))
+        }
+        ErrorAnswers::AllNotFound => ("text/plain; charset=utf-8", NOT_AVAILABLE.to_string()),
+    }
+}
+
+/// Answers a failure of the server's own, with `status` 502, 503 or 504, as `errors` says.
+fn answer_unavailable(
+    request: IncomingRequest,
+    status: u16,
+    line: &Line,
+    errors: ErrorAnswers,
+    headers: Vec<(&'static str, String)>,
+) {
+    let (content_type, body) = unavailable_body(errors, line);
+    answer_with_text_and_headers(request, status, content_type, &body, headers);
 }
 
 /// The one range of bytes that a `Range` header asks for; anything else (no header, another
@@ -26,6 +55,9 @@ pub enum ErrorAnswers {
 pub fn requested_range(header: Option<&str>) -> Option<RequestedRange> {
     let spec = header?.trim().strip_prefix("bytes=")?;
     let (first, last) = spec.trim().split_once('-')?;
+    // One end of the range. The outer `None` is text that is not a number, which makes the
+    // header no range at all; `Some(None)` is an end left out, as the last one in `bytes=4-`;
+    // `Some(Some(number))` is an end that was given.
     let number = |text: &str| -> Option<Option<u64>> {
         if text.is_empty() {
             Some(None)
@@ -59,14 +91,14 @@ pub fn answer_with_bytes(
 ) {
     let mut worker = match operations.start(&operation) {
         Ok(worker) => worker,
-        Err(line) => return answer_with_line_and_headers(request, 503, &line, headers),
+        Err(line) => return answer_unavailable(request, 503, &line, errors, headers),
     };
     let first = match worker.read_line(limits.header) {
         Waited::Got(bytes) => bytes,
         Waited::Silent => {
             worker.abandon();
             let line = Line::error(FailureKind::Other, "the disk did not answer");
-            return answer_with_line_and_headers(request, 504, &line, headers);
+            return answer_unavailable(request, 504, &line, errors, headers);
         }
         Waited::Ended => {
             worker.abandon();
@@ -74,7 +106,7 @@ pub fn answer_with_bytes(
                 FailureKind::WorkerEnded,
                 "the worker ended without an answer",
             );
-            return answer_with_line_and_headers(request, 502, &line, headers);
+            return answer_unavailable(request, 502, &line, errors, headers);
         }
     };
     let (size, range, file_name) = match serde_json::from_slice::<Line>(&first) {
@@ -89,11 +121,7 @@ pub fn answer_with_bytes(
         }
         _ => {
             worker.abandon();
-            let line = Line::error(
-                FailureKind::Other,
-                "the worker wrote something that is not a line of the protocol",
-            );
-            return answer_with_line_and_headers(request, 502, &line, headers);
+            return answer_unavailable(request, 502, &Line::not_of_the_protocol(), errors, headers);
         }
     };
     let (status, length) = match &range {
@@ -106,11 +134,13 @@ pub fn answer_with_bytes(
                 Some(length) => (206, length),
                 None => {
                     worker.abandon();
-                    let line = Line::error(
-                        FailureKind::Other,
-                        "the worker wrote something that is not a line of the protocol",
+                    return answer_unavailable(
+                        request,
+                        502,
+                        &Line::not_of_the_protocol(),
+                        errors,
+                        headers,
                     );
-                    return answer_with_line_and_headers(request, 502, &line, headers);
                 }
             }
         }
@@ -192,6 +222,22 @@ fn answer_with_failure(
 mod tests {
     use super::*;
     use RequestedRange::{From, FromTo, Last};
+
+    #[test]
+    fn a_running_page_is_not_told_the_path_of_a_stuck_read() {
+        let line = Line::error(
+            FailureKind::Stuck,
+            "an earlier read of /Users/you/site has not let go yet",
+        );
+        let (content_type, body) = unavailable_body(ErrorAnswers::AllNotFound, &line);
+        assert_eq!(content_type, "text/plain; charset=utf-8");
+        assert_eq!(body, "This page is not available right now.\n");
+
+        let (content_type, body) = unavailable_body(ErrorAnswers::ByKind, &line);
+        assert_eq!(content_type, "application/x-ndjson");
+        assert!(body.contains("/Users/you/site"), "{body}");
+        assert!(body.ends_with('\n'));
+    }
 
     #[test]
     fn range_headers() {

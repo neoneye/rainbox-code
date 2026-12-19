@@ -193,26 +193,27 @@ fn route(request: IncomingRequest, shared: &Shared) {
             vec![("Allow", allow.to_string())],
         );
     }
-    match (route, below_base) {
-        (Route::Page, _) => shared.static_files.answer_page(request, base_path),
-        (Route::StaticFile, [_, names @ ..]) => shared.static_files.answer(request, names),
-        (Route::ApiList, _) => api_list(request, shared),
-        (Route::ApiFile, _) => api_file(request, shared),
-        (Route::ApiTreemap, _) => api_treemap(request, shared),
-        (Route::ApiRun, _) => answer_run(
+    // What the routes of files are given: the names after `static` or `files`.
+    let file_names = Route::names_after_first(below_base);
+    match route {
+        Route::Page => shared.static_files.answer_page(request, base_path),
+        Route::StaticFile => shared.static_files.answer(request, file_names),
+        Route::ApiList => api_list(request, shared),
+        Route::ApiFile => api_file(request, shared),
+        Route::ApiTreemap => api_treemap(request, shared),
+        Route::ApiRun => answer_run(
             &shared.operations,
             &shared.run_folders,
             request,
             &shared.home,
         ),
-        (Route::File, [_, names @ ..]) => answer_file(
+        Route::File => answer_file(
             &shared.operations,
             request,
-            names,
+            file_names,
             base_path,
             &shared.options.limits,
         ),
-        _ => not_yet(request),
     }
 }
 
@@ -262,22 +263,12 @@ fn api_treemap(request: IncomingRequest, shared: &Shared) {
 
 /// Answers the request with the operation's lines, unchanged.
 fn run(request: IncomingRequest, shared: &Shared, operation: Operation) {
-    answer_in_lines(&shared.operations, operation, request, &|line| line);
+    answer_in_lines(&shared.operations, operation, request, None);
 }
 
 /// Answers 400 with one `Error` line.
 fn bad_request(request: IncomingRequest, message: &str) {
     answer_with_error(request, 400, FailureKind::Other, message);
-}
-
-/// Answers 501 for what a later part of the server answers.
-fn not_yet(request: IncomingRequest) {
-    answer_with_text(
-        request,
-        501,
-        "text/plain; charset=utf-8",
-        "This is not implemented yet.\n",
-    );
 }
 
 /// Answers 404.

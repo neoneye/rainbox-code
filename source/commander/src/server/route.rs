@@ -42,6 +42,12 @@ impl Route {
         }
     }
 
+    /// The names after the route's first one: for `StaticFile` those after `static`, for
+    /// `File` those after `files`; empty for a route of one name or none.
+    pub fn names_after_first(names_below_base: &[String]) -> &[String] {
+        names_below_base.get(1..).unwrap_or_default()
+    }
+
     /// The route for the names below the base path (percent-decoded); `None` when there is none.
     /// The page is the base path followed by `/`, which is `[""]`, or no names at all.
     pub fn find(names_below_base: &[String]) -> Option<Route> {
@@ -103,5 +109,14 @@ mod tests {
         assert_eq!(Route::find(&names(&["static", "other", "x.js"])), None);
         assert_eq!(Route::find(&names(&["static", "vendor", "a", "b"])), None);
         assert_eq!(Route::find(&names(&["nowhere"])), None);
+    }
+
+    #[test]
+    fn the_names_after_the_first_are_what_a_file_route_is_given() {
+        assert_eq!(
+            Route::names_after_first(&names(&["files", "a", "b"])),
+            names(&["a", "b"])
+        );
+        assert!(Route::names_after_first(&[]).is_empty());
     }
 }

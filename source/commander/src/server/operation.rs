@@ -8,9 +8,12 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use serde::Deserialize;
+
+use crate::locking::lock;
 use crate::path::AbsolutePath;
 use crate::protocol::{write_line, FailureKind, Line, Operation};
 use crate::server::http::{AnswerBody, AnswerHead, BodyLength, IncomingRequest};
@@ -81,13 +84,6 @@ pub struct RunningWorker {
     buffered: Vec<u8>,
     /// Whether the worker wrote its last line, so it is let end instead of killed.
     finished: bool,
-}
-
-/// Locks `mutex`, also when a thread panicked while holding it: what it guards stays usable.
-fn lock<Value>(mutex: &Mutex<Value>) -> MutexGuard<'_, Value> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl Operations {
@@ -360,11 +356,13 @@ impl RunningWorker {
     /// has not exited `STUCK_AFTER` later is killed, and is stuck from `STUCK_AFTER` after that.
     pub fn finished(mut self) {
         self.finished = true;
+        // The work is done by `Drop`, when `self` is dropped at the end of this function.
     }
 
     /// Kills the worker without waiting for it; the reaper collects its exit, and until then,
     /// from `STUCK_AFTER` on, it is stuck.
     pub fn abandon(self) {
+        // The work is done by `Drop`, when `self` is dropped here.
         drop(self);
     }
 }
@@ -385,6 +383,8 @@ impl Drop for RunningWorker {
                 let _ = child.kill();
                 lock(&operations.stuck).killed(self.worker_id, place, now);
             }
+            // The stuck entry is noted before the reaper has the child, so the reaper cannot
+            // see its exit first and leave an entry behind that nothing ever removes.
             lock(&operations.reaping).insert(self.worker_id, child);
         }
         let mut open = lock(&operations.open);
@@ -392,14 +392,33 @@ impl Drop for RunningWorker {
     }
 }
 
+/// A change made to the lines of one type on their way to the page, such as the `Page` line of
+/// `/api/run`, which becomes a `RunAddress`.
+pub struct LineChange<'change> {
+    /// The `type` of the lines it changes, as on the wire.
+    pub line_type: &'static str,
+    /// What such a line becomes.
+    pub change: &'change dyn Fn(Line) -> Line,
+}
+
+/// The `type` of a line, read without the rest of it; the other fields are skipped, though
+/// the whole line must still be JSON.
+#[derive(Deserialize)]
+struct TypeOfLine<'line> {
+    /// The `type` field, borrowed from the line's bytes.
+    #[serde(rename = "type")]
+    line_type: &'line str,
+}
+
 /// Answers a request with an operation's lines: 200 in lines at once, then the worker's lines
-/// as they come, a `waiting` line every `WAITING_EVERY` while it is silent, and its last line
-/// through `change`. A write that fails means the request has closed, and the worker is killed.
+/// as they come, a `waiting` line every `WAITING_EVERY` while it is silent. A line is relayed as
+/// the worker wrote it, unless `change` is for its type. A write that fails means the request
+/// has closed, and the worker is killed.
 pub fn answer_in_lines(
     operations: &Arc<Operations>,
     operation: Operation,
     request: IncomingRequest,
-    change: &dyn Fn(Line) -> Line,
+    change: Option<LineChange>,
 ) {
     let started = Instant::now();
     let worker = operations.start(&operation);
@@ -423,32 +442,15 @@ pub fn answer_in_lines(
         Err(line) => return write_last(body, &line),
     };
     loop {
-        match worker.read_line(WAITING_EVERY) {
+        let bytes = match worker.read_line(WAITING_EVERY) {
+            Waited::Got(bytes) => bytes,
             Waited::Silent => {
                 let seconds = started.elapsed().as_millis() as f64 / 1000.0;
                 if write_one(&mut body, &Line::Waiting { seconds }).is_err() {
                     return worker.abandon();
                 }
+                continue;
             }
-            Waited::Got(bytes) => match serde_json::from_slice::<Line>(&bytes) {
-                Ok(line) if line.is_last() => {
-                    worker.finished();
-                    return write_last(body, &change(line));
-                }
-                Ok(_) => {
-                    if body.write_line(&bytes).is_err() {
-                        return worker.abandon();
-                    }
-                }
-                Err(_) => {
-                    worker.abandon();
-                    let line = Line::error(
-                        FailureKind::Other,
-                        "the worker wrote something that is not a line of the protocol",
-                    );
-                    return write_last(body, &line);
-                }
-            },
             Waited::Ended => {
                 worker.abandon();
                 let line = Line::error(
@@ -457,6 +459,32 @@ pub fn answer_in_lines(
                 );
                 return write_last(body, &line);
             }
+        };
+        let Ok(TypeOfLine { line_type }) = serde_json::from_slice::<TypeOfLine>(&bytes) else {
+            worker.abandon();
+            return write_last(body, &Line::not_of_the_protocol());
+        };
+        let is_last = Line::is_last_type(line_type);
+        let change_of_this_line = change
+            .as_ref()
+            .filter(|change| change.line_type == line_type);
+        let written = match change_of_this_line {
+            None => body.write_line(&bytes),
+            Some(change) => {
+                let Ok(line) = serde_json::from_slice::<Line>(&bytes) else {
+                    worker.abandon();
+                    return write_last(body, &Line::not_of_the_protocol());
+                };
+                write_one(&mut body, &(change.change)(line))
+            }
+        };
+        if written.is_err() {
+            return worker.abandon();
+        }
+        if is_last {
+            worker.finished();
+            let _ = body.finish();
+            return;
         }
     }
 }

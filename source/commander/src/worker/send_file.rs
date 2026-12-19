@@ -40,10 +40,8 @@ pub fn send_run_file(
     range: Option<RequestedRange>,
     output: &mut dyn Write,
 ) -> ExitCode {
-    let found = file_of_running_page(folder, url_path).and_then(|path| {
-        path.to_str()
-            .and_then(|text| AbsolutePath::try_from(text.to_string()).ok())
-    });
+    let found =
+        file_of_running_page(folder, url_path).and_then(|path| AbsolutePath::from_resolved(&path));
     match found {
         Some(file) => send_file(&file, range, output),
         None => {

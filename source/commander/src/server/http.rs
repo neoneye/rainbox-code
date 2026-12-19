@@ -438,9 +438,9 @@ pub fn answer_with_line_and_headers(
     extra_headers: Vec<(&'static str, String)>,
 ) {
     let mut bytes = Vec::new();
-    if write_line(&mut bytes, line).is_err() {
-        bytes = b"{\"type\":\"error\",\"kind\":\"other\",\"error\":\"\"}\n".to_vec();
-    }
+    // Writing to memory fails only when the line cannot be made into JSON, and then nothing
+    // has been written, so the body is empty.
+    let _ = write_line(&mut bytes, line);
     let mut headers = vec![("Content-Type", "application/x-ndjson".to_string())];
     headers.extend(extra_headers);
     answer_whole(request, status, headers, &bytes);

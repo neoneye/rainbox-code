@@ -1264,9 +1264,19 @@ fn run_url_of(answer: &common::TestAnswer) -> String {
 /// A server whose home is the running site's empty home directory, with the site's page
 /// running; gives the server, the folder, and the run host's `Host` (name and port).
 fn running(test_name: &str) -> (TestServer, PathBuf, String) {
+    running_with_environment(test_name, &[])
+}
+
+/// The same as `running`, with `environment` set for the server as well.
+fn running_with_environment(
+    test_name: &str,
+    environment: &[(&str, &str)],
+) -> (TestServer, PathBuf, String) {
     let (outer, folder) = running_site(test_name);
     let home = outer.join("home");
-    let server = TestServer::start_with(&[], &[("HOME", text_of(&home))]);
+    let mut all_environment = vec![("HOME", text_of(&home))];
+    all_environment.extend_from_slice(environment);
+    let server = TestServer::start_with(&[], &all_environment);
     let page = folder.join("my page.html");
     let url = run_url_of(&run_request(
         &server,
@@ -1406,6 +1416,49 @@ fn a_running_page_gets_nothing_else() {
         has_run_host_headers(&answer, other_host);
     }
     let _ = std::fs::remove_dir_all(folder.parent().expect("the outer directory"));
+}
+
+#[test]
+fn a_running_pages_path_longer_than_any_path_is_not_found() {
+    let (server, folder, host) = running("run-http-long-path");
+    let path = format!("/{}", "a".repeat(5000));
+    let answer = server.request("GET", &path, &[("Host", &host)], b"");
+    assert_eq!(answer.status, 404);
+    assert_eq!(answer.text(), "Not found.\n");
+    has_run_host_headers(&answer, "a long path");
+    let _ = std::fs::remove_dir_all(folder.parent().expect("the outer directory"));
+}
+
+#[test]
+fn a_running_page_refused_as_busy_is_not_told_why() {
+    let directory = common::fresh_directory("run-http-busy-worker");
+    let worker = stand_in_worker(
+        &directory,
+        "worker.sh",
+        &format!(
+            "read -r line\ncase \"$line\" in\n  *'\"/slow\"'*) exec sleep 60 ;;\nesac\nprintf '%s\\n' \"$line\" | exec '{}' worker",
+            env!("CARGO_BIN_EXE_commander")
+        ),
+    );
+    let (server, folder, host) =
+        running_with_environment("run-http-busy", &[("COMMANDER_WORKER", text_of(&worker))]);
+
+    let open: Vec<common::OpenAnswer> = (0..64)
+        .map(|_| server.open("/api/list?path=/slow"))
+        .collect();
+    let answer = server.request("GET", "/my%20page.html", &[("Host", &host)], b"");
+    assert_eq!(answer.status, 503);
+    assert_eq!(
+        answer.header("content-type"),
+        Some("text/plain; charset=utf-8")
+    );
+    assert_eq!(answer.text(), "This page is not available right now.\n");
+    has_run_host_headers(&answer, "busy");
+    for answer in open {
+        answer.close();
+    }
+    let _ = std::fs::remove_dir_all(folder.parent().expect("the outer directory"));
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
