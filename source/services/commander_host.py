@@ -2,9 +2,15 @@
 
 One `commander serve` per web app process, on a Unix socket in a private
 temporary directory, with `--base-path /commander` and `--exit-with-parent`.
-The program is built with cargo when it is missing or older than its source,
-and the server is started again when it has ended. Both happen in a thread:
-`state()` never waits for them.
+The program is built with cargo when it is missing or older than its source.
+All of it happens in a thread: `state()` never waits.
+
+- A server that has ended is started again.
+- While a server runs, its sources are looked at every few seconds. When one
+  has changed, the program is built again while the running server keeps
+  serving; then the new one starts and the old one is told to end.
+- A build that fails stands until a source changes. A start that fails is
+  tried again a few seconds later.
 
 `forward` passes one request to the server as it came and gives back its
 answer as it arrives. The server's standard input is a pipe that stays open
@@ -13,10 +19,12 @@ the pipe closes and the server ends too, with every worker it started.
 """
 import atexit
 import http.client
+import itertools
 import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -30,6 +38,10 @@ BASE_PATH = "/commander"
 
 # How long the server may take to make its socket after it is started.
 _START_WITHIN = 10.0
+# How long after a failed start the next `state()` tries again.
+_START_AGAIN_AFTER = 5.0
+# How often a running server's sources are looked at for a change.
+_LOOK_AT_SOURCES_EVERY = 2.0
 # How long a connection to the server may stay silent. The server says
 # something every quarter of a second while a worker is busy, and gives up on
 # a silent worker well within this.
@@ -38,23 +50,37 @@ _SILENT_FOR = 60.0
 _BUILD_OUTPUT_TAIL = 2000
 # Headers that belong to one connection, not to the request or the answer.
 HOP_BY_HOP = frozenset({"connection", "keep-alive", "transfer-encoding"})
+# Request headers that are not passed on: those of the connection to Rainbox,
+# and the length, which is the body's as it is sent.
+_NOT_PASSED_ON = HOP_BY_HOP | {"upgrade", "te", "trailer", "proxy-authorization", "expect",
+                               "content-length"}
+# Answer headers that are not passed back: Rainbox's own server writes its own.
+NOT_PASSED_BACK = HOP_BY_HOP | {"server", "date"}
 
 
 @dataclass(frozen=True)
 class State:
     """Whether the Commander can take requests: "ready", "building" (also while
-    the server starts) or "failed", with the reason in `detail`."""
+    the server starts) or "failed", with the reason in `detail`. `again` is
+    true for a failure that is tried again by itself (a start that failed)."""
     kind: str
     detail: str = ""
+    again: bool = False
 
 
 _lock = threading.Lock()
-_preparing = False                       # a thread builds or starts the server
-_failure: str | None = None              # why the last build or start failed
-_failed_sources: float | None = None     # the sources' newest mtime at that failure
+_clock = time.monotonic
+_preparing = False                        # a thread builds or starts a server
+_build_failure: str | None = None         # why the last build failed
+_failed_sources: float | None = None      # the sources' newest mtime at that failure
+_start_failure: str | None = None         # why the last start failed
+_start_failed_at = 0.0                    # when, by `_clock`
+_quiet_failed_sources: float | None = None  # the same, for a rebuild while serving
+_looked_at_sources = 0.0                  # when a running server's sources were last looked at
 _server: subprocess.Popen | None = None
-_socket: str | None = None               # where `_server` listens, once it does
-_directory: str | None = None            # the private directory of the socket
+_socket: str | None = None                # where `_server` listens, once it does
+_directory: str | None = None             # the private directory of the sockets
+_socket_numbers = itertools.count(1)
 
 
 def _sources() -> list[Path]:
@@ -104,17 +130,14 @@ def _build() -> None:
 
 
 def _start() -> tuple[subprocess.Popen, str]:
-    """Starts the server and waits until its socket is there; raises
-    RuntimeError when it ends or does not make its socket in time."""
+    """Starts a server and waits until its socket is there; raises
+    RuntimeError when it ends or does not make its socket in time. Each server
+    has a socket of its own: one that is told to end removes its socket file."""
     global _directory
     if _directory is None:
         _directory = tempfile.mkdtemp(prefix="commander-")   # only this user may enter it
         atexit.register(shutil.rmtree, _directory, ignore_errors=True)
-    path = os.path.join(_directory, "commander.sock")
-    try:
-        os.unlink(path)   # left by a server that has ended; its socket is there once it listens
-    except FileNotFoundError:
-        pass
+    path = os.path.join(_directory, f"commander-{next(_socket_numbers)}.sock")
     server = subprocess.Popen(
         [str(BINARY), "serve", "--socket", path, "--base-path", BASE_PATH,
          "--exit-with-parent"],
@@ -136,40 +159,90 @@ def _start() -> tuple[subprocess.Popen, str]:
 
 
 def _prepare() -> None:
-    """Builds the program if it needs it, and starts the server."""
-    global _preparing, _failure, _failed_sources, _server, _socket
+    """Builds the program if it needs it, and starts a server. Whatever goes
+    wrong is kept as the failure that `state()` shows."""
+    global _preparing, _build_failure, _failed_sources, _start_failure, _start_failed_at
+    global _server, _socket, _looked_at_sources
     try:
-        if _needs_build():
-            _build()
-        server, path = _start()
-    except (OSError, RuntimeError) as exc:
+        try:
+            if _needs_build():
+                _build()
+        except Exception as exc:   # noqa: BLE001 (any failure is shown, none is lost)
+            with _lock:
+                _build_failure, _failed_sources = str(exc) or repr(exc), _newest_source()
+            return
+        try:
+            server, path = _start()
+        except Exception as exc:   # noqa: BLE001
+            with _lock:
+                _start_failure, _start_failed_at = str(exc) or repr(exc), _clock()
+            return
         with _lock:
-            _failure, _failed_sources = str(exc), _newest_source()
+            _server, _socket, _looked_at_sources = server, path, _clock()
+            _build_failure = _failed_sources = _start_failure = None
+    finally:
+        with _lock:
             _preparing = False
-        return
-    with _lock:
-        _server, _socket = server, path
-        _failure = _failed_sources = None
-        _preparing = False
+
+
+def _renew() -> None:
+    """While a server runs: when a source has changed, builds the program
+    again and puts a new server in the place of the old one, which is told to
+    end. A failure is said on standard error, and the old server keeps
+    serving; the next change of a source tries again."""
+    global _preparing, _quiet_failed_sources, _server, _socket
+    try:
+        newest = _newest_source()
+        if newest == _quiet_failed_sources or not _needs_build():
+            return
+        try:
+            _build()
+            server, path = _start()
+        except Exception as exc:   # noqa: BLE001
+            with _lock:
+                _quiet_failed_sources = newest
+            first_line = (str(exc) or repr(exc)).splitlines()[0]
+            print(f"commander_host: the running Commander stays, its rebuild failed: "
+                  f"{first_line}", file=sys.stderr)
+            return
+        with _lock:
+            old, _server, _socket = _server, server, path
+        if old is not None:
+            old.stdin.close()   # it ends by itself, and takes its workers with it
+    finally:
+        with _lock:
+            _preparing = False
+
+
+def _in_a_thread(work) -> None:
+    """Starts `work` in a thread; the caller holds `_lock` and has set `_preparing`."""
+    threading.Thread(target=work, name="commander-host", daemon=True).start()
 
 
 def state() -> State:
-    """Whether the Commander is ready. Never blocks: when the server is not
-    running, a thread builds the program if it needs it and starts it. A
-    failure stands until a source changes."""
-    global _preparing, _server, _socket
+    """Whether the Commander is ready. Never blocks: what has to be done (a
+    build, a start, a look at the sources of a running server) is done in a
+    thread, one at a time."""
+    global _preparing, _server, _socket, _looked_at_sources
     with _lock:
+        now = _clock()
         if _server is not None:
             if _server.poll() is None:
+                if not _preparing and now - _looked_at_sources >= _LOOK_AT_SOURCES_EVERY:
+                    _looked_at_sources = now
+                    _preparing = True
+                    _in_a_thread(_renew)
                 return State("ready")
             _server.stdin.close()
             _server, _socket = None, None
         if _preparing:
             return State("building")
-        if _failure is not None and _newest_source() == _failed_sources:
-            return State("failed", _failure)
+        if _build_failure is not None and _newest_source() == _failed_sources:
+            return State("failed", _build_failure)
+        if _start_failure is not None and now - _start_failed_at < _START_AGAIN_AFTER:
+            return State("failed", _start_failure, again=True)
         _preparing = True
-        threading.Thread(target=_prepare, name="commander-host", daemon=True).start()
+        _in_a_thread(_prepare)
         return State("building")
 
 
@@ -231,7 +304,8 @@ def forward(method: str, raw_path: str, headers: list[tuple[str, str]], body: by
     `Connection: close`, and the body. Gives the status, the headers and the
     body of the answer, which is read as the caller reads it; closing the
     body closes the connection. Raises OSError when no server is ready or it
-    cannot be reached."""
+    cannot be reached, and ValueError for a path or header that cannot be
+    sent."""
     path = socket_path()
     if path is None:
         raise ConnectionRefusedError("the Commander is not running")
@@ -239,13 +313,16 @@ def forward(method: str, raw_path: str, headers: list[tuple[str, str]], body: by
     try:
         connection.putrequest(method, raw_path, skip_host=True, skip_accept_encoding=True)
         for name, value in headers:
-            if name.lower() not in HOP_BY_HOP and name.lower() != "content-length":
+            if name.lower() not in _NOT_PASSED_ON:
                 connection.putheader(name, value)
         if body or method not in ("GET", "HEAD"):
             connection.putheader("Content-Length", str(len(body)))
         connection.putheader("Connection", "close")
         connection.endheaders(body or None)
         answer = connection.getresponse()
+    except ValueError:
+        connection.close()   # a header or path that cannot be sent as it is
+        raise
     except (OSError, http.client.HTTPException) as exc:
         connection.close()
         raise ConnectionError(f"the Commander did not answer: {exc}") from exc

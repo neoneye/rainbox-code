@@ -32,7 +32,7 @@ COMMANDER_TEMPLATE = """
 WAITING_TEMPLATE = """
 <!doctype html>
 <title>Commander &mdash; rainbox</title>
-{% if not failed %}<meta http-equiv="refresh" content="2">{% endif %}
+{% if not failed or again %}<meta http-equiv="refresh" content="2">{% endif %}
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:24px;color:#111827}
   pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:0.8rem;background:#f6f8fa;
@@ -42,6 +42,7 @@ WAITING_TEMPLATE = """
 {% if failed %}
 <p>The Commander could not be built or started.</p>
 <pre>{{ detail }}</pre>
+{% if again %}<p>It is tried again in a moment.</p>{% endif %}
 {% else %}
 <p>Building the Commander. This happens once, and again when its source changes.</p>
 {% endif %}
@@ -61,6 +62,10 @@ def _raw_path() -> str:
     """The path and query as the browser sent them."""
     raw = request.environ.get("RAW_URI")
     if not raw or not raw.startswith("/"):
+        # A server that does not give the raw path (Werkzeug's and gunicorn's
+        # do), or a request in absolute form: the path is made again from the
+        # decoded one, which cannot keep an encoded slash (%2F in a name
+        # becomes a separator).
         raw = quote(request.path)
         if request.query_string:
             raw += "?" + request.query_string.decode("latin-1")
@@ -76,10 +81,12 @@ def _pass_on() -> Response:
     try:
         status, headers, body = commander_host.forward(
             request.method, _raw_path(), list(request.headers.items()), request.get_data())
+    except ValueError:
+        return _plain("The request has a path or a header that cannot be passed on as it is.", 400)
     except OSError as exc:
         return _plain(f"The Commander could not be reached: {exc}", 503)
     headers = [(name, value) for name, value in headers
-               if name.lower() not in commander_host.HOP_BY_HOP]
+               if name.lower() not in commander_host.NOT_PASSED_BACK]
     resp = Response(body, status, headers)
     if not any(name.lower() == "content-type" for name, _ in headers):
         del resp.headers["Content-Type"]
@@ -103,7 +110,8 @@ def commander_page() -> str | tuple[str, int]:
     if current.kind == "ready":
         return render_template_string(COMMANDER_TEMPLATE)
     failed = current.kind == "failed"
-    return (render_template_string(WAITING_TEMPLATE, failed=failed, detail=current.detail),
+    return (render_template_string(WAITING_TEMPLATE, failed=failed, again=current.again,
+                                   detail=current.detail),
             500 if failed else 200)
 
 
