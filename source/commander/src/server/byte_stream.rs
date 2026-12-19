@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use crate::protocol::{ByteRange, FailureKind, Line, Operation, RequestedRange};
 use crate::server::http::{
-    answer_with_error_and_headers, answer_with_text_and_headers, AnswerHead, BodyLength,
-    IncomingRequest,
+    answer_with_error_and_headers, answer_with_line_and_headers, answer_with_text_and_headers,
+    AnswerHead, BodyLength, IncomingRequest,
 };
 use crate::server::operation::{Operations, Waited};
 use crate::server::options::Limits;
@@ -59,14 +59,14 @@ pub fn answer_with_bytes(
 ) {
     let mut worker = match operations.start(&operation) {
         Ok(worker) => worker,
-        Err(line) => return answer_with_line(request, 503, &line, headers),
+        Err(line) => return answer_with_line_and_headers(request, 503, &line, headers),
     };
     let first = match worker.read_line(limits.header) {
         Waited::Got(bytes) => bytes,
         Waited::Silent => {
             worker.abandon();
             let line = Line::error(FailureKind::Other, "the disk did not answer");
-            return answer_with_line(request, 504, &line, headers);
+            return answer_with_line_and_headers(request, 504, &line, headers);
         }
         Waited::Ended => {
             worker.abandon();
@@ -74,7 +74,7 @@ pub fn answer_with_bytes(
                 FailureKind::WorkerEnded,
                 "the worker ended without an answer",
             );
-            return answer_with_line(request, 502, &line, headers);
+            return answer_with_line_and_headers(request, 502, &line, headers);
         }
     };
     let (size, range, file_name) = match serde_json::from_slice::<Line>(&first) {
@@ -93,11 +93,27 @@ pub fn answer_with_bytes(
                 FailureKind::Other,
                 "the worker wrote something that is not a line of the protocol",
             );
-            return answer_with_line(request, 502, &line, headers);
+            return answer_with_line_and_headers(request, 502, &line, headers);
         }
     };
     let (status, length) = match &range {
-        Some(ByteRange { first, last }) => (206, last - first + 1),
+        Some(ByteRange { first, last }) => {
+            match last
+                .checked_sub(*first)
+                .and_then(|span| span.checked_add(1))
+                .filter(|_| *last < size)
+            {
+                Some(length) => (206, length),
+                None => {
+                    worker.abandon();
+                    let line = Line::error(
+                        FailureKind::Other,
+                        "the worker wrote something that is not a line of the protocol",
+                    );
+                    return answer_with_line_and_headers(request, 502, &line, headers);
+                }
+            }
+        }
         None => (200, size),
     };
     let mut head_headers = vec![
@@ -169,21 +185,6 @@ fn answer_with_failure(
             };
             answer_with_error_and_headers(request, status, kind, &message, headers);
         }
-    }
-}
-
-/// Answers `status` with `line`, which is an `Error`, and `headers`.
-fn answer_with_line(
-    request: IncomingRequest,
-    status: u16,
-    line: &Line,
-    headers: Vec<(&'static str, String)>,
-) {
-    match line {
-        Line::Error { kind, error } => {
-            answer_with_error_and_headers(request, status, *kind, error, headers);
-        }
-        _ => answer_with_error_and_headers(request, status, FailureKind::Other, "", headers),
     }
 }
 

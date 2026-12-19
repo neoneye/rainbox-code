@@ -38,13 +38,21 @@ pub fn answer_file(
     } else {
         "http"
     };
-    let host = request.header("host").unwrap_or("localhost");
+    let Some(host) = request.host_with_port() else {
+        return answer_with_error_and_headers(
+            request,
+            400,
+            FailureKind::Other,
+            "the Host header is not a name and a port",
+            Vec::new(),
+        );
+    };
     let headers = vec![
         ("X-Content-Type-Options", "nosniff".to_string()),
         ("Cache-Control", "no-store".to_string()),
         (
             "Content-Security-Policy",
-            content_security_policy(scheme, host, base_path),
+            content_security_policy(scheme, &host, base_path),
         ),
     ];
     let range = requested_range(request.header("range"));

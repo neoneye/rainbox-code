@@ -1049,3 +1049,56 @@ fn bytes_that_stop_coming_end_the_answer() {
     );
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn a_host_header_that_is_more_than_a_name_and_port_is_refused() {
+    let directory = common::fresh_directory("host-injection");
+    std::fs::write(directory.join("s.css"), "h1{}").expect("write the styles");
+    let server = TestServer::start();
+    let address = format!("{}/s.css?page", files_address("", &directory));
+
+    for host in ["localhost:80; script-src *", "localhost:80 evil.example"] {
+        let answer = server.request("GET", &address, &[("Host", host)], b"");
+        assert_eq!(answer.status, 403, "{host}");
+        assert!(answer
+            .header("content-security-policy")
+            .is_none_or(|policy| !policy.contains("script-src")));
+    }
+
+    let answer = server.request("GET", &address, &[("Host", "LOCALHOST:8080")], b"");
+    assert_eq!(answer.status, 200);
+    let policy = answer
+        .header("content-security-policy")
+        .expect("a Content-Security-Policy");
+    assert!(policy.contains("http://localhost:8080/files/"), "{policy}");
+    assert_eq!(
+        policy.matches("http").count(),
+        policy.matches("http://localhost:8080/files/").count()
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_range_that_does_not_add_up_is_a_502() {
+    let directory = common::fresh_directory("bad-range-header");
+    let process_id_file = directory.join("worker.pid");
+    let worker = stand_in_worker(
+        &directory,
+        "worker.sh",
+        &format!(
+            "echo $$ > '{}'\necho '{{\"type\":\"file_header\",\"size\":10,\"range\":{{\"first\":9,\"last\":3}},\"file_name\":\"x.bin\"}}'\nexec sleep 60",
+            text_of(&process_id_file)
+        ),
+    );
+    let server = TestServer::start_with(&[], &[("COMMANDER_WORKER", text_of(&worker))]);
+
+    let answer = server.get("/files/Users/you/x.bin");
+    assert_eq!(answer.status, 502);
+    assert!(is_error_of(&answer.last_line(), FailureKind::Other));
+    let process_id = process_id_in(&process_id_file);
+    assert!(
+        eventually(Duration::from_secs(2), || !is_alive(process_id)),
+        "the worker is still running"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}

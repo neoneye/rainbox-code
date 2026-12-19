@@ -113,9 +113,20 @@ impl IncomingRequest {
             .map(|header| header.value.as_str())
     }
 
-    /// The name in the `Host` header: without its port, in lower case, without a dot at the end.
+    /// The name in the `Host` header: without its port, in lower case, without a dot at the end;
+    /// `None` when the header is missing or not well formed.
     pub fn host_name(&self) -> Option<String> {
-        host_name_of(self.header("host")?)
+        parse_host_header(self.header("host")?).map(|host| host.name)
+    }
+
+    /// The name and, when one was sent, `:PORT` of the `Host` header, rebuilt from its parsed
+    /// parts; `None` when the header is missing or not well formed.
+    pub fn host_with_port(&self) -> Option<String> {
+        let host = parse_host_header(self.header("host")?)?;
+        Some(match host.port {
+            Some(port) => format!("{}:{port}", host.name),
+            None => host.name,
+        })
     }
 
     /// Whether the request came from this machine's loopback; `None` on a Unix socket.
@@ -408,8 +419,19 @@ pub fn answer_with_error_and_headers(
     message: &str,
     extra_headers: Vec<(&'static str, String)>,
 ) {
+    answer_with_line_and_headers(request, status, &Line::error(kind, message), extra_headers);
+}
+
+/// Answers with `line` alone as the body, as `application/x-ndjson`, and `extra_headers` after
+/// the content type.
+pub fn answer_with_line_and_headers(
+    request: IncomingRequest,
+    status: u16,
+    line: &Line,
+    extra_headers: Vec<(&'static str, String)>,
+) {
     let mut bytes = Vec::new();
-    if write_line(&mut bytes, &Line::error(kind, message)).is_err() {
+    if write_line(&mut bytes, line).is_err() {
         bytes = b"{\"type\":\"error\",\"kind\":\"other\",\"error\":\"\"}\n".to_vec();
     }
     let mut headers = vec![("Content-Type", "application/x-ndjson".to_string())];
@@ -505,21 +527,64 @@ fn hex_value(digit: u8) -> Option<u8> {
     }
 }
 
-/// The name in a `Host` header value: without its port, in lower case, without a dot at the end.
-fn host_name_of(value: &str) -> Option<String> {
+/// A well-formed `Host` header, taken apart.
+#[derive(Debug, PartialEq, Eq)]
+struct HostHeader {
+    /// The name in lower case, without a dot at the end; an IPv6 literal keeps its brackets.
+    name: String,
+    /// The port, when one was sent.
+    port: Option<u16>,
+}
+
+/// Takes a `Host` header value apart. It is well formed only when all of it (trimmed, lower-cased)
+/// is `NAME` or `NAME:PORT`: NAME is `a-z 0-9 . -` (one dot at the end is dropped) or an IPv6
+/// literal in brackets, PORT is 1 to 5 digits. Anything else is `None`.
+fn parse_host_header(value: &str) -> Option<HostHeader> {
     let value = value.trim().to_ascii_lowercase();
-    let name = if value.starts_with('[') {
+    let (name, port) = if value.starts_with('[') {
         let end = value.find(']')?;
-        &value[..=end]
+        let inside = &value[1..end];
+        if inside.is_empty()
+            || !inside
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() || byte == b':' || byte == b'.')
+        {
+            return None;
+        }
+        let after = &value[end + 1..];
+        let port = match after {
+            "" => None,
+            _ => Some(after.strip_prefix(':')?),
+        };
+        (value[..=end].to_string(), port)
     } else {
-        value.split(':').next().unwrap_or("")
+        let (name, port) = match value.split_once(':') {
+            Some((name, port)) => (name, Some(port)),
+            None => (value.as_str(), None),
+        };
+        let name = name.strip_suffix('.').unwrap_or(name);
+        if name.is_empty()
+            || !name.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || b".-".contains(&byte)
+            })
+        {
+            return None;
+        }
+        (name.to_string(), port)
     };
-    let name = name.strip_suffix('.').unwrap_or(name);
-    if name.is_empty() {
-        None
-    } else {
-        Some(name.to_string())
-    }
+    let port = match port {
+        None => None,
+        Some(digits) => {
+            if digits.is_empty()
+                || digits.len() > 5
+                || !digits.bytes().all(|byte| byte.is_ascii_digit())
+            {
+                return None;
+            }
+            Some(digits.parse::<u16>().ok()?)
+        }
+    };
+    Some(HostHeader { name, port })
 }
 
 /// Seconds since 1970 by the system's clock.
@@ -613,13 +678,43 @@ mod tests {
         assert_eq!(percent_decode("%zz%4"), b"%zz%4");
     }
 
+    /// The name and port of a well-formed `Host` value.
+    fn host_of(value: &str) -> Option<(String, Option<u16>)> {
+        parse_host_header(value).map(|host| (host.name, host.port))
+    }
+
     #[test]
     fn host_names_lose_port_case_and_dot() {
-        assert_eq!(host_name_of("LocalHost:5000").as_deref(), Some("localhost"));
-        assert_eq!(host_name_of("[::1]:5000").as_deref(), Some("[::1]"));
-        assert_eq!(host_name_of("a.localhost.").as_deref(), Some("a.localhost"));
-        assert_eq!(host_name_of("127.0.0.1").as_deref(), Some("127.0.0.1"));
-        assert_eq!(host_name_of(""), None);
+        assert_eq!(host_of("localhost"), Some(("localhost".into(), None)));
+        assert_eq!(
+            host_of("LOCALHOST:8080"),
+            Some(("localhost".into(), Some(8080)))
+        );
+        assert_eq!(host_of("localhost."), Some(("localhost".into(), None)));
+        assert_eq!(host_of("[::1]:7878"), Some(("[::1]".into(), Some(7878))));
+        assert_eq!(
+            host_of("127.0.0.1:80"),
+            Some(("127.0.0.1".into(), Some(80)))
+        );
+        assert_eq!(host_of("a.localhost."), Some(("a.localhost".into(), None)));
+    }
+
+    #[test]
+    fn host_values_that_are_more_than_a_name_and_port_are_refused() {
+        for value in [
+            "localhost:80; script-src 'unsafe-inline'",
+            "localhost:80 evil.example",
+            "localhost:",
+            "localhost:abc",
+            "localhost:123456",
+            "local host",
+            "[::1",
+            "a/b",
+            "user@localhost",
+            "",
+        ] {
+            assert_eq!(host_of(value), None, "{value:?}");
+        }
     }
 
     #[test]
