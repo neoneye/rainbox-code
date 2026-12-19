@@ -124,6 +124,34 @@ fn links_report_their_target() {
 }
 
 #[test]
+fn a_directory_reached_through_a_link_keeps_its_own_path() {
+    let directory = fresh_directory("list-through-link");
+    fs::create_dir(directory.join("real")).unwrap();
+    fs::write(directory.join("real").join("inside.txt"), b"x").unwrap();
+    symlink("real", directory.join("link")).unwrap();
+    let link = directory.join("link");
+    let lines = run_worker(&Operation::List {
+        directory: absolute(&link),
+    });
+    match &lines[0] {
+        Line::Listing {
+            path,
+            parent,
+            entries,
+        } => {
+            assert_eq!(path.as_str(), link.to_str().unwrap());
+            assert_eq!(
+                parent.as_ref().map(|parent| parent.as_str()),
+                directory.to_str()
+            );
+            let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
+            assert_eq!(names, vec!["inside.txt"]);
+        }
+        other => panic!("expected a listing, got {other:?}"),
+    }
+}
+
+#[test]
 fn a_path_that_cannot_be_listed_is_an_error() {
     let directory = fresh_directory("list-errors");
     let file = directory.join("plain.txt");
@@ -224,6 +252,13 @@ fn only_regular_files_are_read() {
         assert_eq!(kind, FailureKind::NotARegularFile);
         assert!(started.elapsed() < Duration::from_secs(2));
     }
+    let missing = directory.join("missing");
+    let (kind, error) = failure_of(&Operation::ReadPart {
+        file: absolute(&missing),
+        offset: 0,
+    });
+    assert_eq!(kind, FailureKind::NotFound);
+    assert!(error.starts_with("cannot read "), "{error}");
 }
 
 #[test]

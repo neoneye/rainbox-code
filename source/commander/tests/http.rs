@@ -793,6 +793,24 @@ fn a_path_that_is_too_long_is_refused() {
     );
 }
 
+#[test]
+fn a_path_with_a_zero_byte_is_refused() {
+    let server = TestServer::start();
+    for address in [
+        "/api/list?path=/a%00b",
+        "/api/file?path=/a%00b&offset=0",
+        "/api/treemap?path=/a%00b",
+    ] {
+        let answer = server.get(address);
+        assert_eq!(answer.status, 400, "{address}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "the path contains a zero byte",
+            "{address}"
+        );
+    }
+}
+
 /// The test server's address for a file at `path` under `/files/`, with the base path.
 fn files_address(base_path: &str, path: &Path) -> String {
     format!("{base_path}/files{}", encoded(text_of(path)))

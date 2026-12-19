@@ -222,6 +222,7 @@
   let item = null;          // what the inspector shows
   let itemTimer = null;
   let wantedKey = null;     // a mode key pressed before the item it was for was ready
+  let wantedRow = null;     // the row under the cursor when that key was pressed
 
   // The inspector holds one request too, and waits in its body.
   const inspector = {
@@ -485,7 +486,7 @@
       panels[inspectorSide].filesView.hidden = false;
       inspectorSide = null;
       item = null;
-      wantedKey = null;
+      wantedKey = wantedRow = null;
       clearTimeout(itemTimer);
       setActive(files);
       return;
@@ -510,6 +511,8 @@
     const p = panels[other(inspectorSide)];
     const row = again || p.rows[p.cursor];
     const el = panels[inspectorSide].el;
+    // A key remembered for another row, or for none, is not used.
+    if (!row || row !== wantedRow) wantedKey = wantedRow = null;
     if (!row) return;
     stop(inspector);
     const it = item = {
@@ -554,11 +557,12 @@
     return !mode || (mode === 'run' && !isPage(it.row)) ? null : mode;
   }
 
-  // The mode a key pressed before `it` was ready asked for, if `it` has it;
-  // the key is used up either way.
+  // The mode a key pressed for `it` before it was ready asked for, if `it` has
+  // it; the key is used up either way. A key pressed for another row is kept.
   function takeWantedMode(it) {
+    if (wantedRow !== it.row) return null;
     const key = wantedKey;
-    wantedKey = null;
+    wantedKey = wantedRow = null;
     return key === null ? null : modeOfKey(it, key);
   }
 
@@ -569,6 +573,7 @@
     const p = panels[other(inspectorSide)];
     if (!item || !item.ready || item.row !== p.rows[p.cursor]) {
       wantedKey = key;
+      wantedRow = p.rows[p.cursor];
       return;
     }
     const mode = modeOfKey(item, key);
