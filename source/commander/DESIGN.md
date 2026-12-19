@@ -17,6 +17,8 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | Bytes as base64 text | `src/base64.rs` |
 | Accepting requests, one thread each, and routing them | `src/server/mod.rs`, `src/server/route.rs` |
 | The only use of the HTTP library; the answers are written there | `src/server/http.rs` |
+| Percent-coding, the query and the `Host` header, taken apart without the library | `src/server/address.rs` |
+| The date of the `Date` header | `src/server/http_date.rs` |
 | The options of `serve` | `src/server/options.rs` |
 | Who may ask | `src/server/access.rs` |
 | Starting a worker, relaying its lines, the waiting line, stopping | `src/server/operation.rs`, `src/server/stuck.rs` |

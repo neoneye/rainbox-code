@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crate::server::http::is_host_name;
+use crate::server::address::is_host_name;
 
 /// Where the server takes requests.
 #[derive(Clone, Debug, PartialEq, Eq)]

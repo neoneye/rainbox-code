@@ -9,9 +9,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::path::AbsolutePath;
 use crate::protocol::{FailureKind, Line, Operation};
+use crate::server::address::percent_encode;
 use crate::server::byte_stream::{answer_with_bytes, requested_range, ErrorAnswers};
 use crate::server::http::{
-    answer_with_error, answer_with_text_and_headers, percent_encode, IncomingRequest, Method,
+    answer_with_error, answer_with_text_and_headers, IncomingRequest, Method,
 };
 use crate::server::operation::{answer_in_lines, Operations};
 use crate::server::options::Limits;

@@ -1,9 +1,11 @@
 //! `commander serve`: takes requests, one thread each, and routes them.
 
 pub mod access;
+pub mod address;
 pub mod byte_stream;
 pub mod files_route;
 pub mod http;
+pub mod http_date;
 pub mod operation;
 pub mod options;
 pub mod route;
