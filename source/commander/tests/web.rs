@@ -150,6 +150,35 @@ fn the_last_line_of_an_answer_is_its_result() {
     );
 }
 
+#[test]
+fn an_answer_without_a_result_is_no_answer() {
+    let result = |text: &str| {
+        let text = serde_json::to_string(text).expect("a text as JSON");
+        node_value("commander.js", &format!("m.resultOf({text})"))
+    };
+    let Some(listing) = result(
+        "{\"type\":\"waiting\",\"seconds\":0.25}\n{\"type\":\"waiting\",\"seconds\":0.5}\n\
+         {\"type\":\"listing\",\"path\":\"/\"}\n",
+    ) else {
+        return;
+    };
+    assert_eq!(listing, json!({"type": "listing", "path": "/"}));
+    let no_answer = json!({
+        "type": "error",
+        "kind": "other",
+        "error": "no answer from the Commander's server",
+    });
+    assert_eq!(
+        result("{\"type\":\"waiting\",\"seconds\":0.25}\n{\"type\":\"waiting\",\"seconds\":0.5}\n"),
+        Some(no_answer.clone())
+    );
+    assert_eq!(
+        result("{\"type\":\"progress\",\"items\":3,\"bytes\":4096}\n"),
+        Some(no_answer.clone())
+    );
+    assert_eq!(result(""), Some(no_answer));
+}
+
 /// Every file under `directory`, the `vendor` directory left out.
 fn files_outside_vendor(directory: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();

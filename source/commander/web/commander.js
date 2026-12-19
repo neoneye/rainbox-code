@@ -73,8 +73,22 @@
     return lines.length ? JSON.parse(lines[lines.length - 1]) : null;
   }
 
+  const NO_ANSWER = 'no answer from the Commander\'s server';
+
+  // What a request was answered with: the last line when it is a result or an
+  // error, and the no-answer error when the answer ended without one (nothing
+  // at all, or only lines that say how far it is).
+  function resultOf(text) {
+    let line;
+    try { line = lastLine(text); } catch (error) { line = null; }
+    if (!line || line.type === 'waiting' || line.type === 'progress') {
+      return { type: 'error', kind: 'other', error: NO_ANSWER };
+    }
+    return line;
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine };
+    module.exports = { selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf };
     return;
   }
 
@@ -89,7 +103,6 @@
     const at = path.lastIndexOf('/static/');
     return at < 0 ? '' : path.slice(0, at);
   })();
-  const NO_ANSWER = 'no answer from the Commander\'s server';
   // How long a request goes without an answer before its panel says it waits.
   const WAITING_AFTER = 300;
 
@@ -208,6 +221,7 @@
   let inspectorSide = null; // the panel the inspector covers; null = hidden
   let item = null;          // what the inspector shows
   let itemTimer = null;
+  let wantedKey = null;     // a mode key pressed before the item it was for was ready
 
   // The inspector holds one request too, and waits in its body.
   const inspector = {
@@ -245,7 +259,7 @@
 
   // Asks the server for `name` (`run` is a POST, the others GETs) on behalf
   // of `holder`, a panel or the inspector, which holds one request: asking
-  // again closes the one before. Returns the answer's last line; a request
+  // again closes the one before. Returns the answer's result (resultOf); a request
   // that fails or is stopped returns an error line of kind 'other' or
   // 'stopped'. Without an answer after a moment the holder says that it waits,
   // by this page's clock (a request the browser holds back waits as well), at
@@ -296,7 +310,7 @@
         }
       }
       answer += decoder.decode();
-      return lastLine(answer) || { type: 'error', kind: 'other', error: NO_ANSWER };
+      return resultOf(answer);
     } catch (error) {
       if (request.signal.aborted) return { type: 'error', kind: 'stopped', error: 'Stopped.' };
       return { type: 'error', kind: 'other', error: NO_ANSWER };
@@ -471,6 +485,7 @@
       panels[inspectorSide].filesView.hidden = false;
       inspectorSide = null;
       item = null;
+      wantedKey = null;
       clearTimeout(itemTimer);
       setActive(files);
       return;
@@ -489,13 +504,17 @@
     itemTimer = setTimeout(loadItem, now ? 0 : 80);
   }
 
-  async function loadItem() {
+  // Shows the item under the cursor, or `again`, the row of the item to ask
+  // for once more.
+  async function loadItem(again) {
     const p = panels[other(inspectorSide)];
-    const row = p.rows[p.cursor];
+    const row = again || p.rows[p.cursor];
     const el = panels[inspectorSide].el;
     if (!row) return;
     stop(inspector);
-    const it = item = { row, el, mode: null, size: 0, parts: [], loaded: 0, loading: false, decoder: null };
+    const it = item = {
+      row, el, mode: null, ready: false, size: 0, parts: [], loaded: 0, loading: false, decoder: null,
+    };
     // The sound of the item before this one ends now, not when this one shows.
     el.body.querySelectorAll('audio, video').forEach(m => m.pause());
     el.itemPath.textContent = row.path;
@@ -507,19 +526,69 @@
       el.modes.querySelector('[data-mode=' + m + ']').hidden = mediaKind(row.name) !== m;
     });
     el.dirModes.hidden = !isDir(row);
-    if (row.kind !== 'file') return setDirMode('info');
+    if (row.kind !== 'file') {
+      it.ready = true;
+      return setDirMode(takeWantedMode(it) || 'info');
+    }
     const ticket = ++inspector.asked;
     const d = await ask('file', { path: row.path, offset: 0 }, inspector, { what: row.name });
     if (ticket !== inspector.asked || item !== it) return;
+    it.ready = true;
+    const wanted = takeWantedMode(it);
     if (d.type === 'error') {
       el.modes.hidden = true;
       el.body.classList.remove('framed');
-      el.body.replaceChildren(note(d.error));
       el.itemFoot.textContent = '';
+      if (canAskAgain(d)) startAgain(it, d.error, () => loadItem(row));
+      else el.body.replaceChildren(note(d.error));
       return;
     }
     addPart(it, d);
-    setMode(defaultMode(row.name, it.parts[0]));
+    setMode(wanted || defaultMode(row.name, it.parts[0]));
+  }
+
+  // The mode a key asks for in the item `it`, or null when it has none such.
+  function modeOfKey(it, key) {
+    if (isDir(it.row)) return DIR_MODES[key] || null;
+    const mode = key === '6' ? mediaKind(it.row.name) : MODES[key];
+    return !mode || (mode === 'run' && !isPage(it.row)) ? null : mode;
+  }
+
+  // The mode a key pressed before `it` was ready asked for, if `it` has it;
+  // the key is used up either way.
+  function takeWantedMode(it) {
+    const key = wantedKey;
+    wantedKey = null;
+    return key === null ? null : modeOfKey(it, key);
+  }
+
+  // A mode key. Before the item under the cursor knows its modes (its first
+  // answer has not come, or it is not asked for yet) the key is remembered,
+  // and used when it does.
+  function modeKey(key) {
+    const p = panels[other(inspectorSide)];
+    if (!item || !item.ready || item.row !== p.rows[p.cursor]) {
+      wantedKey = key;
+      return;
+    }
+    const mode = modeOfKey(item, key);
+    if (mode) setMode(mode);
+  }
+
+  // Whether asking once more may give another answer: the reader stopped the
+  // request, or the server turned it away for now.
+  const canAskAgain = answer => ['stopped', 'stuck', 'busy'].includes(answer.kind);
+
+  // The inspector says why it shows nothing, with a button that asks again.
+  function startAgain(it, message, again) {
+    const box = document.createElement('div'), button = document.createElement('button');
+    box.className = 'cmd-scan';
+    button.type = 'button';
+    button.textContent = 'Start again';
+    button.addEventListener('mousedown', event => event.preventDefault());
+    button.addEventListener('click', () => { if (item === it) again(); });
+    box.append(note(message), button);
+    it.el.body.replaceChildren(box);
   }
 
   const isDir = row => row.kind === 'dir' || row.kind === 'up';
@@ -557,6 +626,10 @@
       const ticket = ++inspector.asked;
       const d = await ask('list', { path: row.path }, inspector, { what: nameOf(row.path) });
       if (ticket !== inspector.asked || item !== it) return;
+      if (d.type === 'error' && canAskAgain(d)) {
+        startAgain(it, d.error, () => setDirMode('info'));
+        return;
+      }
       const listed = d.type !== 'error';
       const dirs = listed ? d.entries.filter(e => e.kind === 'dir').length : 0;
       facts.push(['Contains', listed
@@ -610,14 +683,8 @@
     });
     if (ticket !== inspector.asked || item !== it) return;
     if (answer.type !== 'tree') {
-      const box = document.createElement('div'), again = document.createElement('button');
-      box.className = 'cmd-scan';
-      again.type = 'button';
-      again.textContent = 'Start again';
-      again.addEventListener('mousedown', event => event.preventDefault());
-      again.addEventListener('click', () => { if (item === it) setDirMode('treemap'); });
-      box.append(note(answer.type === 'error' ? answer.error : 'the measuring ended early'), again);
-      it.el.body.replaceChildren(box);
+      startAgain(it, answer.type === 'error' ? answer.error : 'the measuring ended early',
+        () => setDirMode('treemap'));
       return;
     }
     const box = document.createElement('div');
@@ -942,8 +1009,7 @@
     let used = true;
     if (e.key === 'Tab') setActive(other(active));
     else if (e.key === ' ') { if (!e.repeat) toggleInspector(); }
-    else if (MODES[e.key] && inspecting()) setMode((item && isDir(item.row) ? DIR_MODES : MODES)[e.key]);
-    else if (e.key === '6' && inspecting()) { if (item && mediaKind(item.row.name)) setMode(mediaKind(item.row.name)); }
+    else if ((MODES[e.key] || e.key === '6') && inspecting()) modeKey(e.key);
     else if (e.key.toLowerCase() === 'p') { if (!e.repeat) playPause(); }
     else used = inspectorSide === active ? inspectorKey(e) : filesKey(e);
     if (used) e.preventDefault();
