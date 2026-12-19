@@ -891,8 +891,9 @@
     });
     media.addEventListener('error', async () => {
       if (!current()) return;
-      const why = await whyNotRead(it.row.path);
-      if (current()) el.body.replaceChildren(note(why || 'This browser cannot show the file as ' + mode + '. Raw and hex show its bytes.'));
+      const why = await whyNotRead(it);
+      // The waiting line may have taken the player's place, so `current` no longer holds.
+      if (item === it && it.mode === mode) el.body.replaceChildren(note(why || 'This browser cannot show the file as ' + mode + '. Raw and hex show its bytes.'));
     });
     if (mode === 'image') media.alt = it.row.name;
     else { media.controls = true; media.preload = 'metadata'; }
@@ -905,17 +906,15 @@
     if (mode !== 'image' && autoplay()) media.play().catch(() => {});
   }
 
-  // Why the file at `path` cannot be read, by asking for its first part once:
-  // the error the answer gives, or null when there is none (the file reads, and
-  // it is the browser that cannot show it).
-  async function whyNotRead(path) {
-    try {
-      const response = await fetch(BASE + '/api/file?' + new URLSearchParams({ path, offset: 0 }));
-      const answer = answerOf(response.status, await response.text());
-      return answer.type === 'error' ? answer.error : null;
-    } catch (error) {
-      return null;
-    }
+  // Why the inspected file cannot be read, by asking for its first part once,
+  // as the inspector's request: the error the answer gives, or null when there
+  // is none (the file reads, and it is the browser that cannot show it), when
+  // the reader stopped the request, or when the inspector moved on.
+  async function whyNotRead(it) {
+    const ticket = ++inspector.asked;
+    const answer = await ask('file', { path: it.row.path, offset: 0 }, inspector, { what: it.row.name });
+    if (ticket !== inspector.asked || answer.kind === 'stopped') return null;
+    return answer.type === 'error' ? answer.error : null;
   }
 
   function formatDuration(seconds) {
