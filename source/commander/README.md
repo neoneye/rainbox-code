@@ -126,7 +126,8 @@ server {
     }
 }
 ```
- The address of a running page always begins with `http://`, so the host answers these names over plain HTTP. Run works only when the browser reaches the host as `localhost`, `127.0.0.1` or `[::1]`: for any other name, such as `files.example`, the server refuses to start a page, with "a page runs only in a browser on the machine the Commander runs on".
+
+The address of a running page always begins with `http://`, so the host answers these names over plain HTTP. Run works only when the browser reaches the host as `localhost`, `127.0.0.1` or `[::1]`: for any other name, such as `files.example`, the server refuses to start a page, with "a page runs only in a browser on the machine the Commander runs on".
 
 An example host in Python is in the Rainbox repository: `source/services/commander_host.py` starts the server and forwards requests, and `source/webapp/commander_views.py` serves the page and applies the rules above.
 

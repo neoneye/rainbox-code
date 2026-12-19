@@ -93,7 +93,9 @@ low priority (`nice -n 10`).
 **Ending.** With `--exit-with-parent` the server watches its standard input;
 when that closes, it removes its socket, kills every worker and exits. A server
 that can take no more requests, because it has run out of open files, kills
-every worker and exits with status 1. A plain
+every worker and exits with status 1, and so does a server that panics, in any
+of its threads, the HTTP library's included (a library can panic when it runs
+out of open files). A plain
 termination signal ends the server but leaves a worker that is in the middle
 of a long read until that worker's next write.
 
@@ -157,7 +159,10 @@ the worker after it has followed links, and nothing hidden, so a `.env` beside
 the page stays private. A page directly in the home directory is refused, as
 its folder is everything. Whatever the worker refuses is a plain 404, and the
 server's own failures there (busy, stuck, a disk that does not answer) keep
-their status with a plain sentence, so a running page is never told a path. What is left to the page: the web, and those files.
+their status with a plain sentence, so a running page is never told a path.
+The one other answer there is the server's 503 for a request it has no thread
+for, the same `busy` line on every host, which names no path either. What is
+left to the page: the web, and those files.
 The token is 32 hex digits from `/dev/urandom`; a folder keeps its token until
 the server restarts, and with it the page's storage and permissions. A page
 is only run for a browser whose own `Host` is `localhost`, `127.0.0.1` or
