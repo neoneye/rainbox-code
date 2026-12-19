@@ -1,7 +1,8 @@
 //! Sending a file's bytes: a header line, then the bytes themselves.
 
 use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -79,7 +80,8 @@ pub fn resolve_range(range: RequestedRange, size: u64) -> Option<ByteRange> {
 }
 
 /// The file a running page asks for, or `None`: only inside the real path of `folder`, also
-/// after following links, and nothing hidden. A directory means its `index.html`.
+/// after following links, and nothing hidden, neither in the names asked for nor in the names
+/// that links lead to below the folder. A directory means its `index.html`.
 pub fn file_of_running_page(folder: &AbsolutePath, url_path: &str) -> Option<PathBuf> {
     let real_folder = fs::canonicalize(folder.as_path()).ok()?;
     let mut wanted = real_folder.clone();
@@ -93,7 +95,11 @@ pub fn file_of_running_page(folder: &AbsolutePath, url_path: &str) -> Option<Pat
     if real.is_dir() {
         real = fs::canonicalize(real.join("index.html")).ok()?;
     }
-    if !real.starts_with(&real_folder) || !real.is_file() {
+    let below_folder = real.strip_prefix(&real_folder).ok()?;
+    let hidden = below_folder
+        .components()
+        .any(|component| component.as_os_str().as_bytes().starts_with(b"."));
+    if hidden || !real.is_file() {
         return None;
     }
     Some(real)
@@ -123,6 +129,7 @@ fn send_opened(
     let (first, count, sent_range) = match range {
         None => (0, size, None),
         Some(requested) => match resolve_range(requested, size) {
+            // `resolve_range` gives a part only when `first <= last`, so this cannot underflow.
             Some(part) => (part.first, part.last - part.first + 1, Some(part)),
             None => {
                 return Err(Some(Line::error(
@@ -143,15 +150,18 @@ fn send_opened(
 }
 
 /// Copies up to `count` bytes from `source` to `output`; a source that ends early ends the
-/// copy without padding.
+/// copy without padding. A read that was interrupted is tried again; a read that fails is
+/// `Err(None)`, since the header is out and nothing more can be said.
 fn copy_bytes(source: &mut File, count: u64, output: &mut dyn Write) -> Result<(), Option<Line>> {
     let mut piece = vec![0u8; PIECE];
     let mut left = count;
     while left > 0 {
         let want = left.min(PIECE as u64) as usize;
         let got = match source.read(&mut piece[..want]) {
-            Ok(0) | Err(_) => break,
+            Ok(0) => break,
             Ok(got) => got,
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(_) => return Err(None),
         };
         output.write_all(&piece[..got]).map_err(|_| None)?;
         left -= got as u64;

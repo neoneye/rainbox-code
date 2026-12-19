@@ -441,7 +441,10 @@ fn a_treemap_needs_a_path() {
             "{address}"
         );
     }
-    assert_eq!(server.get("/api/treemap?path=/").status, 200);
+    let directory = common::fresh_directory("treemap-path");
+    let address = format!("/api/treemap?path={}", encoded(text_of(&directory)));
+    assert_eq!(server.get(&address).status, 200);
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -1100,5 +1103,281 @@ fn a_range_that_does_not_add_up_is_a_502() {
         eventually(Duration::from_secs(2), || !is_alive(process_id)),
         "the worker is still running"
     );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// The folder of today's running page, in a fresh directory that also holds an empty home
+/// directory: a page, a script, an index in a subfolder, and things that must stay out of
+/// reach. Gives the outer directory and the (real) folder.
+fn running_site(test_name: &str) -> (PathBuf, PathBuf) {
+    use std::os::unix::fs::symlink;
+    let outer = common::fresh_directory(test_name)
+        .canonicalize()
+        .expect("a real path");
+    let folder = outer.join("site");
+    std::fs::create_dir_all(folder.join("sub")).expect("make the folder");
+    std::fs::create_dir(outer.join("home")).expect("make the home directory");
+    std::fs::write(folder.join("my page.html"), "<script>1</script>").expect("write the page");
+    std::fs::write(folder.join("app.mjs"), "export {}").expect("write the script");
+    std::fs::write(folder.join("sub").join("index.html"), "sub").expect("write the index");
+    std::fs::write(folder.join(".env"), "secret").expect("write a hidden file");
+    std::fs::create_dir(folder.join(".git")).expect("make a hidden directory");
+    std::fs::write(folder.join(".git").join("config"), "secret").expect("write a hidden file");
+    std::fs::write(outer.join("outside.txt"), "secret").expect("write a file outside");
+    symlink(outer.join("outside.txt"), folder.join("leak.txt")).expect("link outside");
+    symlink(&outer, folder.join("leakdir")).expect("link to the outer directory");
+    (outer, folder)
+}
+
+/// POST /api/run for `file`, with `headers`.
+fn run_request(server: &TestServer, file: &str, headers: &[(&str, &str)]) -> common::TestAnswer {
+    let body = serde_json::json!({ "path": file }).to_string();
+    server.request("POST", "/api/run", headers, body.as_bytes())
+}
+
+/// The address a `RunAddress` line names; fails the test on any other line.
+fn run_url_of(answer: &common::TestAnswer) -> String {
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::RunAddress { url } => url,
+        other => panic!("not a run address: {other:?}"),
+    }
+}
+
+/// A server whose home is the running site's empty home directory, with the site's page
+/// running; gives the server, the folder, and the run host's `Host` (name and port).
+fn running(test_name: &str) -> (TestServer, PathBuf, String) {
+    let (outer, folder) = running_site(test_name);
+    let home = outer.join("home");
+    let server = TestServer::start_with(&[], &[("HOME", text_of(&home))]);
+    let page = folder.join("my page.html");
+    let url = run_url_of(&run_request(
+        &server,
+        text_of(&page),
+        &[("Host", "127.0.0.1:5055")],
+    ));
+    let rest = url.strip_prefix("http://").expect("an http address");
+    let (host, name) = rest.split_once('/').expect("a host and a path");
+    let token = host
+        .strip_prefix("run-")
+        .and_then(|rest| rest.strip_suffix(".localhost:5055"))
+        .unwrap_or_else(|| panic!("not a run host: {host}"));
+    assert_eq!(token.len(), 32, "{token}");
+    assert!(
+        token
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
+        "{token}"
+    );
+    assert_eq!(name, "my%20page.html");
+    (server, folder, host.to_string())
+}
+
+/// Checks that an answer of the run host says what a browser may do with it.
+fn has_run_host_headers(answer: &common::TestAnswer, what: &str) {
+    assert_eq!(
+        answer.header("referrer-policy"),
+        Some("no-referrer"),
+        "{what}"
+    );
+    assert_eq!(
+        answer.header("x-content-type-options"),
+        Some("nosniff"),
+        "{what}"
+    );
+    assert_eq!(answer.header("cache-control"), Some("no-store"), "{what}");
+}
+
+#[test]
+fn a_running_page_gets_the_files_of_its_folder() {
+    let (server, folder, host) = running("run-http-files");
+    let get = |path: &str| server.request("GET", path, &[("Host", &host)], b"");
+
+    let page = get("/my%20page.html");
+    assert_eq!(page.status, 200);
+    assert!(page
+        .header("content-type")
+        .is_some_and(|value| value.starts_with("text/html")));
+    assert_eq!(page.body, b"<script>1</script>");
+    has_run_host_headers(&page, "the page");
+    let script = get("/app.mjs");
+    assert!(script
+        .header("content-type")
+        .is_some_and(|value| value.contains("javascript")));
+    assert_eq!(get("/sub/").body, b"sub");
+    let from_another_site = server.request(
+        "GET",
+        "/my%20page.html",
+        &[("Host", &host), ("Sec-Fetch-Site", "cross-site")],
+        b"",
+    );
+    assert_eq!(from_another_site.status, 200);
+
+    let page = folder.join("my page.html");
+    let again = run_url_of(&run_request(
+        &server,
+        text_of(&page),
+        &[("Host", "127.0.0.1:5055")],
+    ));
+    assert_eq!(again, format!("http://{host}/my%20page.html"));
+    let without_port = run_url_of(&run_request(&server, text_of(&page), &[]));
+    assert_eq!(
+        without_port,
+        format!(
+            "http://{}/my%20page.html",
+            host.strip_suffix(":5055").expect("the port")
+        )
+    );
+    let _ = std::fs::remove_dir_all(folder.parent().expect("the outer directory"));
+}
+
+#[test]
+fn a_running_page_gets_nothing_else() {
+    let (server, folder, host) = running("run-http-nothing-else");
+    for path in [
+        "/.env",
+        "/.git/config",
+        "/leak.txt",
+        "/leakdir/outside.txt",
+        "/../outside.txt",
+        "/%2e%2e/outside.txt",
+        "/missing",
+        "/",
+        "/a%00b",
+        "/sub//index.html",
+        "/sub%2Findex.html",
+        "/./app.mjs",
+        "/git",
+        "/commander",
+        "/git/api/tree",
+        "/static/git.js",
+        "/commander/api/list?path=/",
+        "/api/list?path=/",
+        "/static/commander.js",
+    ] {
+        let answer = server.request("GET", path, &[("Host", &host)], b"");
+        assert_eq!(answer.status, 404, "{path}");
+        assert!(!answer.text().contains("secret"), "{path}");
+        has_run_host_headers(&answer, path);
+    }
+    for method in ["POST", "PUT", "DELETE"] {
+        let answer = server.request(method, "/my%20page.html", &[("Host", &host)], b"");
+        assert_eq!(answer.status, 405, "{method}");
+        has_run_host_headers(&answer, method);
+    }
+    for other_host in [
+        "run-unknown.localhost",
+        "x.localhost:5000",
+        "RUN-1.LOCALHOST",
+        "a.localhost.",
+    ] {
+        let answer = server.request("GET", "/my%20page.html", &[("Host", other_host)], b"");
+        assert_eq!(answer.status, 404, "{other_host}");
+        assert_eq!(
+            answer.text(),
+            "This page is no longer running. Run it again from the Commander.\n"
+        );
+        has_run_host_headers(&answer, other_host);
+    }
+    let _ = std::fs::remove_dir_all(folder.parent().expect("the outer directory"));
+}
+
+#[test]
+fn a_page_in_the_home_directory_does_not_run() {
+    let outer = common::fresh_directory("run-http-home")
+        .canonicalize()
+        .expect("a real path");
+    let home = outer.join("home");
+    std::fs::create_dir(&home).expect("make the home directory");
+    let server = TestServer::start_with(&[], &[("HOME", text_of(&home))]);
+    for folder in [&outer, &home] {
+        let page = folder.join("p.html");
+        std::fs::write(&page, "x").expect("write the page");
+        let answer = run_request(&server, text_of(&page), &[]);
+        let error = error_text_of(&answer.last_line(), FailureKind::NotRunnable);
+        assert!(error.contains("every file under it"), "{error}");
+    }
+    let _ = std::fs::remove_dir_all(&outer);
+}
+
+#[test]
+fn only_an_html_page_runs_and_only_for_the_commander() {
+    let (outer, folder) = running_site("run-http-only-html");
+    std::fs::write(folder.join("a.txt"), "x").expect("write a file");
+    let server = TestServer::start_with(&[], &[("HOME", text_of(&outer.join("home")))]);
+    for file in [
+        folder.join("a.txt"),
+        folder.join("missing.html"),
+        folder.clone(),
+    ] {
+        let answer = run_request(&server, text_of(&file), &[]);
+        assert!(
+            is_error_of(&answer.last_line(), FailureKind::NotRunnable),
+            "{file:?}"
+        );
+    }
+    for body in [
+        serde_json::json!({ "path": "" }).to_string(),
+        serde_json::json!({ "path": 1 }).to_string(),
+        serde_json::json!({}).to_string(),
+        "x".to_string(),
+    ] {
+        let answer = server.request("POST", "/api/run", &[], body.as_bytes());
+        assert_eq!(answer.status, 400, "{body}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "a path is required",
+            "{body}"
+        );
+    }
+    let page = folder.join("my page.html");
+    for headers in [
+        [("Host", "evil.example")],
+        [("Sec-Fetch-Site", "cross-site")],
+        [("Sec-Fetch-Site", "same-site")],
+    ] {
+        assert_eq!(
+            run_request(&server, text_of(&page), &headers).status,
+            403,
+            "{headers:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&outer);
+}
+
+#[test]
+fn run_needs_a_browser_on_this_machine() {
+    let (outer, folder) = running_site("run-http-this-machine");
+    let server = TestServer::start_with(
+        &["--allowed-host", "router.example"],
+        &[("HOME", text_of(&outer.join("home")))],
+    );
+    let page = folder.join("my page.html");
+    let answer = run_request(&server, text_of(&page), &[("Host", "router.example")]);
+    assert_eq!(
+        error_text_of(&answer.last_line(), FailureKind::NotRunnable),
+        "a page runs only in a browser on the machine the Commander runs on"
+    );
+    let _ = std::fs::remove_dir_all(&outer);
+}
+
+#[test]
+fn a_directory_is_measured_over_http() {
+    let directory = common::fresh_directory("measured-over-http");
+    std::fs::write(directory.join("notes.txt"), vec![b'x'; 10_000]).expect("write a file");
+    let server = TestServer::start();
+    let answer = server.get(&format!(
+        "/api/treemap?path={}",
+        encoded(text_of(&directory))
+    ));
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Tree { items, bytes, .. } => {
+            assert_eq!(items, 1);
+            assert!(bytes >= 10_000, "{bytes}");
+        }
+        other => panic!("not a tree: {other:?}"),
+    }
+    assert_eq!(server.get("/api/treemap").status, 400);
     let _ = std::fs::remove_dir_all(&directory);
 }

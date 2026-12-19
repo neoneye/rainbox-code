@@ -129,6 +129,12 @@ impl IncomingRequest {
         })
     }
 
+    /// The port of the `Host` header; `None` when none was sent, or when the header is missing
+    /// or not well formed.
+    pub fn host_port(&self) -> Option<u16> {
+        parse_host_header(self.header("host")?)?.port
+    }
+
     /// Whether the request came from this machine's loopback; `None` on a Unix socket.
     pub fn peer_is_loopback(&self) -> Option<bool> {
         self.inner
@@ -517,6 +523,26 @@ fn percent_decode(text: &str) -> Vec<u8> {
     decoded
 }
 
+/// `text` with every byte but ASCII letters, digits and `-._~` written as `%XX`, so it stands
+/// in an address as one name.
+pub fn percent_encode(text: &str) -> String {
+    let mut encoded = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+/// Whether `name` is exactly what a `Host` header without a port is taken apart into: a name
+/// in lower case of `a-z 0-9 . -` without a dot at the end, or an IPv6 literal in brackets.
+pub fn is_host_name(name: &str) -> bool {
+    parse_host_header(name).is_some_and(|host| host.port.is_none() && host.name == name)
+}
+
 /// The value of one hex digit.
 fn hex_value(digit: u8) -> Option<u8> {
     match digit {
@@ -670,6 +696,32 @@ mod tests {
     fn the_path_is_without_its_query() {
         assert_eq!(path_of("/api/list?path=%2F"), "/api/list");
         assert_eq!(path_of("/a%20b"), "/a%20b");
+    }
+
+    #[test]
+    fn a_name_is_percent_encoded_whole() {
+        assert_eq!(percent_encode("my page.html"), "my%20page.html");
+        assert_eq!(percent_encode("a/b?c#d%é"), "a%2Fb%3Fc%23d%25%C3%A9");
+        assert_eq!(percent_encode("A-z_0.9~"), "A-z_0.9~");
+        let odd = "a b/c%d#é";
+        assert_eq!(percent_decode(&percent_encode(odd)), odd.as_bytes());
+    }
+
+    #[test]
+    fn host_names_are_what_the_parser_gives() {
+        for name in ["localhost", "files.example", "127.0.0.1", "[::1]", "a-1.b"] {
+            assert!(is_host_name(name), "{name}");
+        }
+        for name in [
+            "Files.example",
+            "files.example.",
+            "a:80",
+            "[::1]:80",
+            "a b",
+            "",
+        ] {
+            assert!(!is_host_name(name), "{name}");
+        }
     }
 
     #[test]

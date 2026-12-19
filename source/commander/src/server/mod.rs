@@ -7,6 +7,7 @@ pub mod http;
 pub mod operation;
 pub mod options;
 pub mod route;
+pub mod run_host;
 pub mod static_files;
 pub mod stuck;
 
@@ -24,6 +25,7 @@ use crate::server::http::{
 use crate::server::operation::{answer_in_lines, Operations};
 use crate::server::options::{ListenOn, ServeOptions};
 use crate::server::route::Route;
+use crate::server::run_host::{answer_run, answer_run_host, RunFolders};
 use crate::server::static_files::StaticFiles;
 
 /// What every request's thread shares.
@@ -34,6 +36,8 @@ struct Shared {
     home: AbsolutePath,
     /// The workers of every request.
     operations: Arc<Operations>,
+    /// The folders that pages run from, with their tokens.
+    run_folders: Arc<RunFolders>,
 }
 
 /// Reads the home directory, listens, says where on standard error, and answers each request on
@@ -75,6 +79,7 @@ pub fn serve(options: ServeOptions) -> ExitCode {
         options,
         home,
         operations,
+        run_folders: Arc::new(RunFolders::new()),
     });
     loop {
         match listener.next_request() {
@@ -91,7 +96,7 @@ pub fn serve(options: ServeOptions) -> ExitCode {
 }
 
 /// Answers one request. The gate comes first, for every request: a refused one gets 403, and a
-/// run host's is not looked at further. Then the base path is stripped, the route found, its
+/// run host's is answered by the run host alone. Then the base path is stripped, the route found, its
 /// method checked, and the route's answer given.
 fn route(request: IncomingRequest, shared: &Shared) {
     let host_name = request.host_name();
@@ -105,7 +110,15 @@ fn route(request: IncomingRequest, shared: &Shared) {
         Verdict::Refused(message) => {
             return answer_with_error(request, 403, FailureKind::PermissionDenied, message);
         }
-        Verdict::RunHost { .. } => return not_yet(request),
+        Verdict::RunHost { token } => {
+            return answer_run_host(
+                &shared.operations,
+                &shared.run_folders,
+                request,
+                &token,
+                &shared.options.limits,
+            );
+        }
     }
     let base_path = shared.options.base_path.as_str();
     let Some(names) = request.path_names() else {
@@ -153,6 +166,12 @@ fn route(request: IncomingRequest, shared: &Shared) {
         (Route::ApiList, _) => api_list(request, shared),
         (Route::ApiFile, _) => api_file(request, shared),
         (Route::ApiTreemap, _) => api_treemap(request, shared),
+        (Route::ApiRun, _) => answer_run(
+            &shared.operations,
+            &shared.run_folders,
+            request,
+            &shared.home,
+        ),
         (Route::File, [_, names @ ..]) => answer_file(
             &shared.operations,
             request,

@@ -4,6 +4,8 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::server::http::is_host_name;
+
 /// Where the server takes requests.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ListenOn {
@@ -79,6 +81,12 @@ impl ServeOptions {
                     let name = name.strip_suffix('.').unwrap_or(&name).to_string();
                     if name.is_empty() {
                         return Err("--allowed-host takes a name, not nothing".to_string());
+                    }
+                    if !is_host_name(&name) {
+                        return Err(
+                            "an allowed host is a name without a port, such as files.example"
+                                .to_string(),
+                        );
                     }
                     allowed_hosts.push(name);
                 }
@@ -234,5 +242,34 @@ mod tests {
             let error = parse(&arguments).unwrap_err();
             assert!(error.contains(named), "{arguments:?}: {error}");
         }
+    }
+
+    #[test]
+    fn an_allowed_host_is_a_name_without_a_port() {
+        for name in [
+            "files.example:80",
+            "[::1]:7878",
+            "[::1",
+            "a b",
+            "user@files.example",
+            "files.example/x",
+            "files_example",
+        ] {
+            let error = parse(&["--socket", "/tmp/c.sock", "--allowed-host", name]).unwrap_err();
+            assert_eq!(
+                error, "an allowed host is a name without a port, such as files.example",
+                "{name}"
+            );
+        }
+        let options = parse(&[
+            "--socket",
+            "/tmp/c.sock",
+            "--allowed-host",
+            "[::1]",
+            "--allowed-host",
+            "Files-1.Example.",
+        ])
+        .unwrap();
+        assert_eq!(options.allowed_hosts, ["[::1]", "files-1.example"]);
     }
 }

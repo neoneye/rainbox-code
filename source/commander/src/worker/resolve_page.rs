@@ -8,7 +8,8 @@ use crate::worker::send_file::file_of_running_page;
 
 /// `Page` with the real folder and the name of `file` when it is an HTML page that may run
 /// from its folder; otherwise an `Error` of kind `NotRunnable`. A page in the home directory
-/// or above it is refused, because it would be given every file under it.
+/// or above it is refused, because it would be given every file under it; so is every page
+/// when the home directory's real path cannot be found.
 pub fn resolve_page(file: &AbsolutePath, home: &AbsolutePath) -> Line {
     let refused = || {
         Line::error(
@@ -37,13 +38,13 @@ pub fn resolve_page(file: &AbsolutePath, home: &AbsolutePath) -> Line {
     if !is_page {
         return refused();
     }
-    let real_home = fs::canonicalize(home.as_path())
-        .ok()
-        .and_then(|path| {
-            path.to_str()
-                .and_then(|text| AbsolutePath::try_from(text.to_string()).ok())
-        })
-        .unwrap_or_else(|| home.clone());
+    // A home directory whose real path is not known could be anywhere, so no page runs.
+    let Some(real_home) = fs::canonicalize(home.as_path()).ok().and_then(|path| {
+        path.to_str()
+            .and_then(|text| AbsolutePath::try_from(text.to_string()).ok())
+    }) else {
+        return refused();
+    };
     if real_home.is_inside(&folder) {
         return Line::error(
             FailureKind::NotRunnable,

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use commander::path::AbsolutePath;
 use commander::protocol::{
-    ByteRange, Entry, EntryKind, FailureKind, Line, Operation, RequestedRange,
+    ByteRange, Entry, EntryKind, FailureKind, Line, Operation, RequestedRange, TreeNode,
 };
 use common::{fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_input};
 
@@ -457,4 +457,217 @@ fn only_an_html_page_runs() {
         resolved(&folder.join("P.HTM"), &home),
         Line::Page { .. }
     ));
+}
+
+#[test]
+fn a_link_inside_the_folder_to_a_hidden_file_is_not_served() {
+    let folder = running_site("run-hidden-link");
+    symlink(folder.join(".env"), folder.join("visible.txt")).unwrap();
+    symlink(folder.join(".git"), folder.join("gitdir")).unwrap();
+    for url_path in ["visible.txt", "gitdir/config"] {
+        let (line, bytes) = sent_to_page(&folder, url_path);
+        assert!(
+            matches!(
+                line,
+                Line::Error {
+                    kind: FailureKind::NotFound,
+                    ..
+                }
+            ),
+            "{url_path:?}: {line:?}"
+        );
+        assert!(bytes.is_empty());
+    }
+}
+
+#[test]
+fn a_page_in_a_folder_below_home_runs() {
+    let outer = fresh_directory("page-below-home").canonicalize().unwrap();
+    let home = outer.join("home");
+    let folder = home.join("site");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("p.html"), "x").unwrap();
+    assert_eq!(
+        resolved(&folder.join("p.html"), &home),
+        Line::Page {
+            folder: absolute(&folder),
+            name: "p.html".to_string()
+        }
+    );
+}
+
+#[test]
+fn a_home_that_cannot_be_resolved_runs_no_page() {
+    let folder = running_site("page-home-missing");
+    let home = folder.parent().unwrap().join("no such home");
+    assert!(is_not_runnable(&resolved(
+        &folder.join("my page.html"),
+        &home
+    )));
+}
+
+/// Measures `directory` and gives the `Tree` line; fails the test on anything else.
+fn tree_of(directory: &Path) -> Line {
+    let lines = run_worker(&Operation::Measure {
+        directory: absolute(directory),
+    });
+    let (last, before) = lines.split_last().expect("at least one line");
+    assert!(
+        before
+            .iter()
+            .all(|line| matches!(line, Line::Progress { .. })),
+        "{before:?}"
+    );
+    assert!(matches!(last, Line::Tree { .. }), "{last:?}");
+    last.clone()
+}
+
+/// The size in bytes of a node of the tree.
+fn bytes_of(node: &TreeNode) -> u64 {
+    match node {
+        TreeNode::Directory { bytes, .. }
+        | TreeNode::File { bytes, .. }
+        | TreeNode::Rest { bytes, .. } => *bytes,
+    }
+}
+
+/// Adds the names of `node` and of everything below it to `names`, checking on the way that
+/// each directory's children add up to the directory.
+fn walk(node: &TreeNode, names: &mut Vec<String>) {
+    match node {
+        TreeNode::Directory {
+            name,
+            bytes,
+            children,
+            ..
+        } => {
+            names.push(name.clone());
+            for child in children {
+                walk(child, names);
+            }
+            assert_eq!(children.iter().map(bytes_of).sum::<u64>(), *bytes, "{name}");
+        }
+        TreeNode::File { name, .. } => names.push(name.clone()),
+        TreeNode::Rest { .. } => {}
+    }
+}
+
+#[test]
+fn measure_counts_like_du() {
+    let directory = fresh_directory("measure-du");
+    fs::create_dir_all(directory.join("a").join("b")).unwrap();
+    let odd = "odd \"name\"\n\\.bin";
+    fs::write(directory.join("a").join("b").join(odd), vec![b'x'; 300_000]).unwrap();
+    fs::write(directory.join("top.txt"), vec![b'x'; 100_000]).unwrap();
+    fs::hard_link(
+        directory.join("top.txt"),
+        directory.join("a").join("same file.txt"),
+    )
+    .unwrap();
+    symlink(&directory, directory.join("loop")).unwrap();
+    let Line::Tree {
+        items,
+        bytes,
+        unreadable,
+        root,
+    } = tree_of(&directory)
+    else {
+        unreachable!()
+    };
+    let output = Command::new("du")
+        .arg("-sk")
+        .arg(&directory)
+        .output()
+        .unwrap();
+    let du: u64 = String::from_utf8(output.stdout)
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(bytes, du * 1024);
+    assert_eq!(bytes_of(&root), du * 1024);
+    assert_eq!((items, unreadable), (6, 0));
+    let mut names = Vec::new();
+    walk(&root, &mut names);
+    assert!(names.iter().any(|name| name == odd), "{names:?}");
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn measure_gathers_small_items() {
+    let directory = fresh_directory("measure-small");
+    fs::write(directory.join("big"), vec![b'x'; 40_000_000]).unwrap();
+    for index in 0..300 {
+        fs::write(directory.join(format!("s{index}")), b"x").unwrap();
+    }
+    let Line::Tree { root, .. } = tree_of(&directory) else {
+        unreachable!()
+    };
+    let TreeNode::Directory { children, .. } = root else {
+        panic!("the root is not a directory: {root:?}")
+    };
+    assert_eq!(children.len(), 2, "{children:?}");
+    assert!(
+        matches!(&children[0], TreeNode::File { name, .. } if name == "big"),
+        "{children:?}"
+    );
+    assert!(
+        matches!(&children[1], TreeNode::Rest { count: 300, .. }),
+        "{children:?}"
+    );
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn measure_ends_when_nobody_reads() {
+    use std::io::{BufRead, BufReader, Write};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_commander"))
+        .arg("worker")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = serde_json::to_vec(&Operation::Measure {
+        directory: AbsolutePath::try_from("/".to_string()).unwrap(),
+    })
+    .unwrap();
+    input.push(b'\n');
+    child.stdin.take().unwrap().write_all(&input).unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    assert!(
+        matches!(serde_json::from_str(&line), Ok(Line::Progress { .. })),
+        "{line}"
+    );
+    drop(reader);
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if started.elapsed() > Duration::from_secs(5) {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let Some(status) = status else {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("the worker went on measuring with nobody reading");
+    };
+    assert!(!status.success());
+}
+
+#[test]
+fn a_directory_that_cannot_be_measured_is_an_error() {
+    let lines = run_worker(&Operation::Measure {
+        directory: AbsolutePath::try_from("/nowhere".to_string()).unwrap(),
+    });
+    match lines.last() {
+        Some(Line::Error { error, .. }) => assert!(error.contains("/nowhere"), "{error}"),
+        other => panic!("expected an error, got {other:?}"),
+    }
 }

@@ -1,6 +1,7 @@
 //! The worker: reads one operation, does the disk work, and writes lines.
 
 mod list;
+mod measure;
 mod read_part;
 mod resolve_page;
 mod send_file;
@@ -39,9 +40,7 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             url_path,
             range,
         } => return send_file::send_run_file(&folder, &url_path, range, output),
-        Operation::Measure { .. } => {
-            Line::error(FailureKind::Other, "this operation is not available yet")
-        }
+        Operation::Measure { directory } => return measure::measure(&directory, output),
     };
     finish(output, &line)
 }
