@@ -2,6 +2,8 @@
 
 mod list;
 mod read_part;
+mod resolve_page;
+mod send_file;
 
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
@@ -30,7 +32,16 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
     let line = match operation {
         Operation::List { directory } => list::list(&directory),
         Operation::ReadPart { file, offset } => read_part::read_part(&file, offset),
-        _ => Line::error(FailureKind::Other, "this operation is not available yet"),
+        Operation::ResolvePage { file, home } => resolve_page::resolve_page(&file, &home),
+        Operation::SendFile { file, range } => return send_file::send_file(&file, range, output),
+        Operation::SendRunFile {
+            folder,
+            url_path,
+            range,
+        } => return send_file::send_run_file(&folder, &url_path, range, output),
+        Operation::Measure { .. } => {
+            Line::error(FailureKind::Other, "this operation is not available yet")
+        }
     };
     finish(output, &line)
 }

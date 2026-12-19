@@ -21,13 +21,25 @@ pub fn read_part(file: &AbsolutePath, offset: u64) -> Line {
             format!("not a regular file: {}", file.as_str()),
         );
     }
+    let mut opened = match File::open(file.as_path()) {
+        Ok(opened) => opened,
+        Err(error) => return failure_from(&error, "read", file),
+    };
+    // The file may have been replaced between the two looks.
+    match opened.metadata() {
+        Ok(handle) if handle.is_file() => {}
+        Ok(_) => {
+            return Line::error(
+                FailureKind::NotARegularFile,
+                format!("not a regular file: {}", file.as_str()),
+            )
+        }
+        Err(error) => return failure_from(&error, "read", file),
+    }
     let mut data = Vec::new();
-    let read = File::open(file.as_path())
-        .and_then(|mut opened| {
-            opened.seek(SeekFrom::Start(offset))?;
-            opened.take(MAX_PART).read_to_end(&mut data)
-        })
-        .map(|_| ());
+    let read = opened
+        .seek(SeekFrom::Start(offset))
+        .and_then(|_| opened.take(MAX_PART).read_to_end(&mut data));
     if let Err(error) = read {
         return failure_from(&error, "read", file);
     }

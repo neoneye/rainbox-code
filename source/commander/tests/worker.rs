@@ -1,4 +1,4 @@
-//! The worker process, run for real: list and read.
+//! The worker process, run for real: list, read, send, and decide whether a page runs.
 
 mod common;
 
@@ -9,8 +9,10 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use commander::path::AbsolutePath;
-use commander::protocol::{Entry, EntryKind, FailureKind, Line, Operation};
-use common::{fresh_directory, run_worker, run_worker_with_input};
+use commander::protocol::{
+    ByteRange, Entry, EntryKind, FailureKind, Line, Operation, RequestedRange,
+};
+use common::{fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_input};
 
 /// A path that must be absolute already.
 fn absolute(path: &Path) -> AbsolutePath {
@@ -170,6 +172,7 @@ fn twenty_thousand_entries_are_listed() {
     let entries = entries_of(&directory);
     assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(entries.len(), 20_000);
+    fs::remove_dir_all(&directory).unwrap();
 }
 
 #[test]
@@ -235,4 +238,223 @@ fn a_bad_operation_is_an_error_line() {
         }
     ));
     assert_eq!(code, Some(1));
+}
+
+/// The first line and the bytes of sending `file` with `range`.
+fn sent(file: &Path, range: Option<RequestedRange>) -> (Line, Vec<u8>) {
+    run_worker_for_bytes(&Operation::SendFile {
+        file: absolute(file),
+        range,
+    })
+}
+
+/// The first line and the bytes of a running page asking `url_path` of `folder`.
+fn sent_to_page(folder: &Path, url_path: &str) -> (Line, Vec<u8>) {
+    run_worker_for_bytes(&Operation::SendRunFile {
+        folder: absolute(folder),
+        url_path: url_path.to_string(),
+        range: None,
+    })
+}
+
+/// A header line, to compare with.
+fn header(size: u64, range: Option<(u64, u64)>, file_name: &str) -> Line {
+    Line::FileHeader {
+        size,
+        range: range.map(|(first, last)| ByteRange { first, last }),
+        file_name: file_name.to_string(),
+    }
+}
+
+#[test]
+fn a_file_is_sent_whole_or_in_a_range() {
+    let directory = fresh_directory("send-ranges");
+    let file = directory.join("digits.txt");
+    fs::write(&file, b"0123456789").unwrap();
+    assert_eq!(
+        sent(&file, None),
+        (header(10, None, "digits.txt"), b"0123456789".to_vec())
+    );
+    let part = Some(RequestedRange::FromTo { first: 4, last: 6 });
+    assert_eq!(
+        sent(&file, part),
+        (header(10, Some((4, 6)), "digits.txt"), b"456".to_vec())
+    );
+    let (line, bytes) = sent(&file, Some(RequestedRange::From { first: 10 }));
+    assert!(matches!(
+        line,
+        Line::Error {
+            kind: FailureKind::RangeNotSatisfiable,
+            ..
+        }
+    ));
+    assert!(bytes.is_empty());
+    let empty = directory.join("empty.txt");
+    fs::write(&empty, b"").unwrap();
+    assert_eq!(sent(&empty, None), (header(0, None, "empty.txt"), vec![]));
+    let big: Vec<u8> = (0..200_000u32).map(|index| (index % 251) as u8).collect();
+    let big_file = directory.join("big.bin");
+    fs::write(&big_file, &big).unwrap();
+    assert_eq!(sent(&big_file, None).1, big);
+}
+
+#[test]
+fn only_a_regular_file_is_sent() {
+    let directory = fresh_directory("send-regular");
+    let (line, bytes) = sent(&directory, None);
+    assert!(matches!(
+        line,
+        Line::Error {
+            kind: FailureKind::NotARegularFile,
+            ..
+        }
+    ));
+    assert!(bytes.is_empty());
+    let (line, _) = sent(&directory.join("missing"), None);
+    assert!(matches!(
+        line,
+        Line::Error {
+            kind: FailureKind::NotFound,
+            ..
+        }
+    ));
+}
+
+/// The folder of today's running page: a page, a script, an index in a subfolder, and things
+/// that must stay out of reach. Gives the (real) folder.
+fn running_site(test_name: &str) -> std::path::PathBuf {
+    let outer = fresh_directory(test_name).canonicalize().unwrap();
+    let folder = outer.join("site");
+    fs::create_dir_all(folder.join("sub")).unwrap();
+    fs::write(folder.join("my page.html"), "<script>1</script>").unwrap();
+    fs::write(folder.join("app.mjs"), "export {}").unwrap();
+    fs::write(folder.join("sub").join("index.html"), "sub").unwrap();
+    fs::write(folder.join(".env"), "secret").unwrap();
+    fs::create_dir(folder.join(".git")).unwrap();
+    fs::write(folder.join(".git").join("config"), "secret").unwrap();
+    fs::write(outer.join("outside.txt"), "secret").unwrap();
+    symlink(outer.join("outside.txt"), folder.join("leak.txt")).unwrap();
+    symlink(&outer, folder.join("leakdir")).unwrap();
+    folder
+}
+
+#[test]
+fn a_running_page_gets_the_files_of_its_folder() {
+    let folder = running_site("run-files");
+    assert_eq!(
+        sent_to_page(&folder, "my page.html"),
+        (
+            header(18, None, "my page.html"),
+            b"<script>1</script>".to_vec()
+        )
+    );
+    assert_eq!(
+        sent_to_page(&folder, "/app.mjs"),
+        (header(9, None, "app.mjs"), b"export {}".to_vec())
+    );
+    assert_eq!(
+        sent_to_page(&folder, "sub/"),
+        (header(3, None, "index.html"), b"sub".to_vec())
+    );
+}
+
+#[test]
+fn a_running_page_gets_nothing_else() {
+    let folder = running_site("run-nothing-else");
+    for url_path in [
+        ".env",
+        ".git/config",
+        "leak.txt",
+        "leakdir/outside.txt",
+        "../outside.txt",
+        "missing",
+        "",
+        "a\0b",
+    ] {
+        let (line, bytes) = sent_to_page(&folder, url_path);
+        assert!(
+            matches!(
+                line,
+                Line::Error {
+                    kind: FailureKind::NotFound,
+                    ..
+                }
+            ),
+            "{url_path:?}: {line:?}"
+        );
+        assert!(bytes.is_empty());
+    }
+}
+
+/// What `ResolvePage` answers for `file` with `home` as the home directory.
+fn resolved(file: &Path, home: &Path) -> Line {
+    let lines = run_worker(&Operation::ResolvePage {
+        file: absolute(file),
+        home: absolute(home),
+    });
+    assert_eq!(lines.len(), 1);
+    lines.into_iter().next().unwrap()
+}
+
+/// Whether `line` is an error of kind `NotRunnable`.
+fn is_not_runnable(line: &Line) -> bool {
+    matches!(
+        line,
+        Line::Error {
+            kind: FailureKind::NotRunnable,
+            ..
+        }
+    )
+}
+
+#[test]
+fn a_page_may_run_from_a_folder_of_its_own() {
+    let folder = running_site("page-runs");
+    let home = folder.parent().unwrap().join("home");
+    fs::create_dir(&home).unwrap();
+    assert_eq!(
+        resolved(&folder.join("my page.html"), &home),
+        Line::Page {
+            folder: absolute(&folder),
+            name: "my page.html".to_string()
+        }
+    );
+}
+
+#[test]
+fn a_page_in_the_home_directory_does_not_run() {
+    let outer = fresh_directory("page-home").canonicalize().unwrap();
+    let home = outer.join("home");
+    fs::create_dir(&home).unwrap();
+    for folder in [&outer, &home] {
+        fs::write(folder.join("p.html"), "x").unwrap();
+        match resolved(&folder.join("p.html"), &home) {
+            Line::Error { kind, error } => {
+                assert_eq!(kind, FailureKind::NotRunnable);
+                assert!(error.contains("every file under it"), "{error}");
+            }
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn only_an_html_page_runs() {
+    let outer = fresh_directory("page-html").canonicalize().unwrap();
+    let home = outer.join("home");
+    let folder = outer.join("site");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(folder.join("dir.html")).unwrap();
+    fs::write(folder.join("a.txt"), "x").unwrap();
+    fs::write(folder.join("P.HTM"), "x").unwrap();
+    for name in ["a.txt", "missing.html", "dir.html"] {
+        assert!(
+            is_not_runnable(&resolved(&folder.join(name), &home)),
+            "{name}"
+        );
+    }
+    assert!(matches!(
+        resolved(&folder.join("P.HTM"), &home),
+        Line::Page { .. }
+    ));
 }
