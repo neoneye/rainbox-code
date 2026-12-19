@@ -195,10 +195,17 @@ pub enum Operation {
     /// Whether `file` is a page that may be run, and the folder it gets.
     ResolvePage { file: AbsolutePath, home: AbsolutePath },
     /// The bytes of a regular file, for the browser to read itself.
-    SendFile { file: AbsolutePath, range: Option<ByteRange> },
+    SendFile { file: AbsolutePath, range: Option<RequestedRange> },
     /// The same for a running page: only inside `folder`, also after
     /// following links, and nothing hidden.
-    SendRunFile { folder: AbsolutePath, url_path: String, range: Option<ByteRange> },
+    SendRunFile { folder: AbsolutePath, url_path: String, range: Option<RequestedRange> },
+}
+
+/// The part of a file a browser asked for, before the file's size is known.
+pub enum RequestedRange {
+    FromTo { first: u64, last: u64 },   // bytes=100-199
+    From { first: u64 },                // bytes=100-
+    Last { count: u64 },                // bytes=-100
 }
 ```
 
@@ -234,7 +241,7 @@ pub enum Line {
 #[serde(rename_all = "snake_case")]
 pub enum FailureKind {
     NotFound, PermissionDenied, NotADirectory, NotARegularFile,
-    NotRunnable, Stuck, Busy, WorkerEnded, Other,
+    NotRunnable, RangeNotSatisfiable, Stuck, Busy, WorkerEnded, Other,
 }
 
 pub struct Entry {
@@ -265,10 +272,12 @@ page reads today. The rules of each operation are today's:
   directory or one above it.
 
 `SendFile` and `SendRunFile` answer with one line, `{"type":"file_header",
-"size":N,"range":[first,last]}` (`range` absent for the whole file) or an
-`Error`, and then the bytes. The server turns that into an HTTP answer:
-200, or 206 with `Content-Range`, with `Content-Length`, `Accept-Ranges: bytes`
-and the type by the file's extension (`content_type.rs`; the table has the types a browser shows
+"size":N,"range":{"first":A,"last":B}}` (`range` absent for the whole file)
+or an `Error`, and then the bytes. The worker, which knows the file's size,
+turns what was asked for into `first` and `last`; a range that the file does
+not have is an `Error` of kind `range_not_satisfiable`, a 416. The server
+turns the header into an HTTP answer: 200, or 206 with `Content-Range`, with
+`Content-Length`, `Accept-Ranges: bytes` and the type by the file's extension (`content_type.rs`; the table has the types a browser shows
 or plays, so it does not depend on the system's).
 
 ### Waiting, stopping, killing
@@ -282,7 +291,8 @@ or plays, so it does not depend on the system's).
   cancel.
 - Killing does not wait. A thread of the server collects exits as they come.
 - **A process the kernel will not let go** (a dead network volume can hold one
-  past its kill) is *stuck* until it exits. While a stuck worker exists for a
+  past its kill) is *stuck* from half a second after its kill until it exits.
+  While a stuck worker exists for a
   directory (for a file, the directory it is in), an operation on that
   directory or anything under it is refused at once with an `Error` of kind
   `stuck`: "an earlier read of DIRECTORY has not let go yet". So a dead volume
@@ -458,7 +468,8 @@ to check against before it is cut down. New cases, for what is new:
   time limit, and a request that asked for `Connection: close` sees the
   connection closed.
 - A second read under a directory with a stuck worker is `stuck`, and is
-  answered again once that worker has exited.
+  answered again once that worker has exited. No test can make a process
+  survive its kill, so this one is of the list of stuck workers by itself.
 - A request to a `run-<token>.localhost` name is answered although the browser
   marks it as cross-site.
 - The server ends, with its workers, when standard input closes.
@@ -466,7 +477,8 @@ to check against before it is cut down. New cases, for what is new:
 
 `tests/http.rs` uses a stand-in worker for the hanging cases: the server takes
 the worker's program from the environment variable `COMMANDER_WORKER` when it
-is set, which exists for these tests.
+is set, and the two time limits for bytes from `COMMANDER_HEADER_LIMIT_MS` and
+`COMMANDER_BYTES_LIMIT_MS`. The three exist for these tests.
 
 ## Left to the builder
 
