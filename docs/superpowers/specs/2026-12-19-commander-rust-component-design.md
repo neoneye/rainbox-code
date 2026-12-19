@@ -259,7 +259,7 @@ page reads today. The rules of each operation are today's:
 
 - **List**: hidden files included; directories first, then the rest, each by
   name without regard to case. A link reports what it points at. `parent` is
-  absent at the root.
+  `null` at the root, which is what the page tests for.
 - **ReadPart**: at most 256 KiB (a multiple of 16, so each part begins a hex
   row). Only a regular file; the worker looks before it opens, so a named pipe
   is refused and not waited on.
@@ -272,7 +272,7 @@ page reads today. The rules of each operation are today's:
   directory or one above it.
 
 `SendFile` and `SendRunFile` answer with one line, `{"type":"file_header",
-"size":N,"range":{"first":A,"last":B},"file_name":"…"}` (`range` absent for
+"size":N,"range":{"first":A,"last":B},"file_name":"…"}` (`range` is `null` for
 the whole file; `file_name` is the file that is sent, which for a directory
 of a running page is its `index.html`) or an `Error`, and then the bytes. The worker, which knows the file's size,
 turns what was asked for into `first` and `last`; a range that the file does
