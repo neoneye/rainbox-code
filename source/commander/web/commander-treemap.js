@@ -1,5 +1,6 @@
 // The Commander's treemap: what a directory is made of, by size on disk.
-// The tree comes from native/dirsize (its format is described there).
+// The tree is the `root` of a `tree` line from /api/treemap: `TreeNode` in
+// src/protocol.rs (n name, s bytes, c items, k children, rest gathered items).
 (function (root) {
   'use strict';
 

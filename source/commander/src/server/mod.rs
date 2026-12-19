@@ -162,7 +162,7 @@ fn route(request: IncomingRequest, shared: &Shared) {
     }
     match (route, below_base) {
         (Route::Page, _) => shared.static_files.answer_page(request, base_path),
-        (Route::StaticFile, [_, name]) => shared.static_files.answer(request, name),
+        (Route::StaticFile, [_, names @ ..]) => shared.static_files.answer(request, names),
         (Route::ApiList, _) => api_list(request, shared),
         (Route::ApiFile, _) => api_file(request, shared),
         (Route::ApiTreemap, _) => api_treemap(request, shared),

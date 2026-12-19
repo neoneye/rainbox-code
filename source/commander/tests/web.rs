@@ -1,0 +1,220 @@
+//! The page's own files: the functions that need no page, run through node, and what the
+//! files may hold.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::{json, Value};
+
+/// The component's `web/` directory.
+fn web_directory() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("web")
+}
+
+/// The value of `expression`, evaluated by node with `m` holding the exports of `web/<file>`,
+/// as JSON; `None`, after a printed note, when node is not installed.
+fn node_value(file: &str, expression: &str) -> Option<Value> {
+    let script = web_directory().join(file);
+    let script_text =
+        serde_json::to_string(script.to_str().expect("a UTF-8 path")).expect("a path as JSON");
+    let program =
+        format!("const m = require({script_text}); console.log(JSON.stringify({expression}));");
+    let output = match Command::new("node").arg("-e").arg(&program).output() {
+        Ok(output) => output,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            println!("node is not installed: the test is skipped");
+            return None;
+        }
+        Err(error) => panic!("cannot run node: {error}"),
+    };
+    assert!(
+        output.status.success(),
+        "node failed on {expression}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Some(serde_json::from_slice(&output.stdout).expect("JSON from node"))
+}
+
+/// The selection `selectRange` gives over the rows `..`, a, b, c and d, sorted.
+fn selected(base: &[&str], anchor: u32, cursor: u32, on: bool) -> Option<Value> {
+    let base = serde_json::to_string(base).expect("names as JSON");
+    node_value(
+        "commander.js",
+        &format!(
+            "[...m.selectRange(new Set({base}),[null,'a','b','c','d'],{anchor},{cursor},{on})].sort()"
+        ),
+    )
+}
+
+#[test]
+fn shift_selection_grows_shrinks_and_deselects() {
+    let Some(grown) = selected(&[], 1, 3, true) else {
+        return;
+    };
+    assert_eq!(grown, json!(["a", "b", "c"]));
+    // Back by one.
+    assert_eq!(selected(&[], 1, 2, true), Some(json!(["a", "b"])));
+    // Upwards, keeping d.
+    assert_eq!(selected(&["d"], 2, 1, true), Some(json!(["a", "b", "d"])));
+    assert_eq!(selected(&["a", "b", "c"], 1, 2, false), Some(json!(["c"])));
+    // Never '..'.
+    assert_eq!(selected(&[], 1, 0, true), Some(json!(["a"])));
+}
+
+#[test]
+fn hex_rows() {
+    let Some(rows) = node_value(
+        "commander.js",
+        "m.hexRows(Uint8Array.from([...Array(15).fill(65),10,255]),16)",
+    ) else {
+        return;
+    };
+    let expected = format!(
+        "00000010  41 41 41 41 41 41 41 41  41 41 41 41 41 41 41 0a  AAAAAAAAAAAAAAA.\n\
+         00000020  ff {} {} .\n",
+        "   ".repeat(7),
+        "   ".repeat(8)
+    );
+    assert_eq!(rows, json!(expected));
+}
+
+#[test]
+fn mode_and_size() {
+    let mode = |name: &str, data: &str| {
+        let name = serde_json::to_string(name).expect("a name as JSON");
+        node_value(
+            "commander.js",
+            &format!("m.defaultMode({name},Uint8Array.from({data}))"),
+        )
+    };
+    let Some(markdown) = mode("README.md", "[35, 32]") else {
+        return;
+    };
+    assert_eq!(markdown, json!("markdown"));
+    assert_eq!(mode("a.py", "[35, 32]"), Some(json!("raw")));
+    assert_eq!(mode("a.md", "[35, 0]"), Some(json!("hex")));
+    assert_eq!(mode("index.html", "[60]"), Some(json!("html")));
+    assert_eq!(mode("A.HTM", "[60]"), Some(json!("html")));
+    assert_eq!(mode("a.PNG", "[137, 0]"), Some(json!("image")));
+    assert_eq!(mode("a.svg", "[60]"), Some(json!("image")));
+    assert_eq!(mode("a.mp3", "[73]"), Some(json!("audio")));
+    assert_eq!(mode("png", "[60]"), Some(json!("raw")));
+    assert_eq!(mode("a.mp4", "[0]"), Some(json!("video")));
+    assert_eq!(mode("a.MOV", "[0]"), Some(json!("video")));
+    assert_eq!(mode("a.ts", "[60]"), Some(json!("raw")));
+    assert_eq!(
+        node_value("commander.js", "[0,999,1000,999999,null].map(m.formatSize)"),
+        Some(json!(["0 B", "999 B", "1.0 kB", "1.0 MB", ""]))
+    );
+}
+
+#[test]
+fn squarify_fills_the_rectangle() {
+    let Some(value) = node_value(
+        "commander-treemap.js",
+        "[m.squarify([{s:1},{s:6},{s:3},{s:0}], 0, 0, 100, 50), m.kindOf('a.PNG')[0], m.kindOf('x')[0]]",
+    ) else {
+        return;
+    };
+    let boxes = value[0].as_array().expect("the boxes");
+    let sizes: Vec<u64> = boxes
+        .iter()
+        .map(|placed| placed["node"]["s"].as_u64().expect("a size"))
+        .collect();
+    assert_eq!(sizes, [6, 3, 1]);
+    let areas: Vec<i64> = boxes
+        .iter()
+        .map(|placed| {
+            let width = placed["w"].as_f64().expect("a width");
+            let height = placed["h"].as_f64().expect("a height");
+            (width * height).round() as i64
+        })
+        .collect();
+    assert_eq!(areas, [3000, 1500, 500]);
+    assert_eq!(value[1], json!("image"));
+    assert_eq!(value[2], json!("other"));
+}
+
+#[test]
+fn the_last_line_of_an_answer_is_its_result() {
+    let Some(last) = node_value(
+        "commander.js",
+        r#"m.lastLine('{"type":"waiting","seconds":1}\n{"type":"listing","path":"/"}\n')"#,
+    ) else {
+        return;
+    };
+    assert_eq!(last, json!({"type": "listing", "path": "/"}));
+    assert_eq!(
+        node_value("commander.js", "m.lastLine('')"),
+        Some(Value::Null)
+    );
+}
+
+/// Every file under `directory`, the `vendor` directory left out.
+fn files_outside_vendor(directory: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(directory).expect("read the web directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            if path.file_name().is_some_and(|name| name != "vendor") {
+                files.extend(files_outside_vendor(&path));
+            }
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+#[test]
+fn the_page_fetches_nothing_from_elsewhere() {
+    let files = files_outside_vendor(&web_directory());
+    assert!(files.iter().any(|file| file.ends_with("commander.js")));
+    for file in files {
+        let text = std::fs::read_to_string(&file).expect("a text file");
+        let rest = text
+            .replace("http://disk", "")
+            .replace(r"/^https?:\/\//i", "");
+        assert!(
+            !rest.contains("://"),
+            "{} names another site",
+            file.display()
+        );
+    }
+}
+
+#[test]
+fn vendored_files_match_their_checksums() {
+    let vendor = web_directory().join("vendor");
+    let versions = std::fs::read_to_string(vendor.join("VERSIONS")).expect("read VERSIONS");
+    let lines: Vec<&str> = versions.lines().filter(|line| !line.is_empty()).collect();
+    assert_eq!(lines.len(), 4, "{versions}");
+    for line in lines {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!(
+            fields.len(),
+            4,
+            "file, version, address and SHA-256: {line}"
+        );
+        let (file, recorded) = (fields[0], fields[3]);
+        let output = match Command::new("shasum")
+            .args(["-a", "256"])
+            .arg(vendor.join(file))
+            .output()
+        {
+            Ok(output) => output,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                println!("shasum is not installed: the test is skipped");
+                return;
+            }
+            Err(error) => panic!("cannot run shasum: {error}"),
+        };
+        assert!(output.status.success(), "shasum failed on {file}");
+        let checksum = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(
+            checksum.split_whitespace().next(),
+            Some(recorded),
+            "{file} is not the file that was recorded"
+        );
+    }
+}

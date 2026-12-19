@@ -8,7 +8,7 @@ use crate::server::http::Method;
 pub enum Route {
     /// The page.
     Page,
-    /// One of the page's own files.
+    /// One of the page's own files: `/static/NAME`, or `/static/vendor/NAME` for a library.
     StaticFile,
     /// `/api/list`: a directory's entries.
     ApiList,
@@ -48,7 +48,7 @@ impl Route {
         let names: Vec<&str> = names_below_base.iter().map(String::as_str).collect();
         match names.as_slice() {
             [] | [""] => Some(Route::Page),
-            ["static", _] => Some(Route::StaticFile),
+            ["static", _] | ["static", "vendor", _] => Some(Route::StaticFile),
             ["api", "list"] => Some(Route::ApiList),
             ["api", "file"] => Some(Route::ApiFile),
             ["api", "treemap"] => Some(Route::ApiTreemap),
@@ -96,6 +96,12 @@ mod tests {
         assert_eq!(Route::find(&names(&["files", "a", "b"])), Some(Route::File));
         assert_eq!(Route::find(&names(&["api", "nope"])), None);
         assert_eq!(Route::find(&names(&["static"])), None);
+        assert_eq!(
+            Route::find(&names(&["static", "vendor", "x.js"])),
+            Some(Route::StaticFile)
+        );
+        assert_eq!(Route::find(&names(&["static", "other", "x.js"])), None);
+        assert_eq!(Route::find(&names(&["static", "vendor", "a", "b"])), None);
         assert_eq!(Route::find(&names(&["nowhere"])), None);
     }
 }

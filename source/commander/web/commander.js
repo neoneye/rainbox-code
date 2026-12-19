@@ -1,6 +1,7 @@
-// The /commander page: a read-only file browser with two panels.
-// Shell + CSS: webapp/commander_views.py. Data: webapp/commander_api.py.
-// Design: notes/commander-design.md.
+// The Commander's page: a read-only file browser with two panels, built inside
+// the element `#commander` of whatever page loads this script. Its styles are
+// commander.css; its answers come from the Commander's server, in lines of JSON
+// (src/protocol.rs).
 (function () {
   'use strict';
 
@@ -65,12 +66,108 @@
     return /\.(md|markdown|mdown|mkd)$/i.test(name) ? 'markdown' : 'raw';
   }
 
+  // The result of an answer in lines: its last line that holds something, or
+  // null when there is none.
+  function lastLine(text) {
+    const lines = text.split('\n').filter(line => line.trim() !== '');
+    return lines.length ? JSON.parse(lines[lines.length - 1]) : null;
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { selectRange, hexRows, formatSize, mediaKind, defaultMode };
+    module.exports = { selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine };
     return;
   }
 
   // ---- the page -----------------------------------------------------------
+
+  // Where the Commander lives: this script's own address up to `/static/`, so
+  // the page works under any prefix a host gives it. Read now: the script's
+  // address is known only while it first runs.
+  const BASE = (() => {
+    const script = document.currentScript;
+    const path = script ? new URL(script.src, location.href).pathname : '';
+    const at = path.lastIndexOf('/static/');
+    return at < 0 ? '' : path.slice(0, at);
+  })();
+  const NO_ANSWER = 'no answer from the Commander\'s server';
+  // How long a request goes without an answer before its panel says it waits.
+  const WAITING_AFTER = 300;
+
+  const root = document.getElementById('commander');
+  if (!root) return;
+  root.classList.add('cmd-root');
+  buildPage(root);
+
+  // The two panels and the key legend: the whole of the page's markup.
+  function buildPage(element) {
+    const side = name => `
+      <section class="cmd-side" id="cmd-${name}" aria-label="${name} panel">
+        <div class="cmd-view" data-view="files">
+          <div class="cmd-head"><span class="cmd-path"><bdi data-el="path"></bdi></span></div>
+          <div class="cmd-list" data-el="list"></div>
+          <div class="cmd-foot" data-el="foot"></div>
+        </div>
+        <div class="cmd-view" data-view="inspector" hidden>
+          <div class="cmd-head">
+            <span class="cmd-path"><bdi data-el="itemPath"></bdi></span>
+            <span class="cmd-modes" data-el="dirModes" hidden>
+              <button type="button" data-mode="info" title="Show the facts about the directory (1)">info</button>
+              <button type="button" data-mode="treemap" title="Measure everything in it, and show what takes up the space (2)">treemap</button>
+            </span>
+            <span class="cmd-modes" data-el="modes">
+              <button type="button" data-mode="image" title="Show the image (6)" hidden>image</button>
+              <button type="button" data-mode="audio" title="Play the sound (6)" hidden>audio</button>
+              <button type="button" data-mode="video" title="Play the video (6)" hidden>video</button>
+              <button type="button" data-mode="raw" title="Show as text (1)">raw</button>
+              <button type="button" data-mode="hex" title="Show the bytes (2)">hex</button>
+              <button type="button" data-mode="markdown" title="Show as formatted markdown (3)">markdown</button>
+              <button type="button" data-mode="html" title="Show as a web page, with its scripts off (4)">html</button>
+              <button type="button" data-mode="run" title="Show as a web page and run its scripts (5). They can use the web, and read the files in the page's folder.">run</button>
+            </span>
+          </div>
+          <div class="cmd-body" data-el="body"></div>
+          <div class="cmd-foot" data-el="itemFoot"></div>
+        </div>
+      </section>`;
+    element.innerHTML = `
+      <div class="cmd-split">${side('left')}${side('right')}</div>
+      <div class="cmd-keys">
+        <span><kbd>Tab</kbd> switch panel</span>
+        <span><kbd>&uarr; &darr;</kbd> move</span>
+        <span><kbd>Enter</kbd> open directory</span>
+        <span><kbd>Backspace</kbd> parent directory</span>
+        <span><kbd>Space</kbd> inspect, or stop inspecting</span>
+        <span><kbd>1 2 3 4 5</kbd> raw, hex, markdown, html, run</span>
+        <span><kbd>6</kbd> image, audio, video</span>
+        <span><kbd>1 2</kbd> info, treemap of a directory</span>
+        <span><kbd>P</kbd> play, pause</span>
+        <span><kbd>Shift &uarr; &darr;</kbd> select</span>
+        <span><kbd>Esc</kbd> clear selection, or stop waiting</span>
+      </div>`;
+  }
+
+  // Loads a file of the component; true once it is there, false when it
+  // cannot be loaded. The page goes on without it.
+  function loadScript(name) {
+    return new Promise(resolve => {
+      const script = document.createElement('script');
+      script.src = BASE + '/static/' + name;
+      script.addEventListener('load', () => resolve(true));
+      script.addEventListener('error', () => resolve(false));
+      (document.head || document.documentElement).append(script);
+    });
+  }
+
+  function loadStyle(name) {
+    return new Promise(resolve => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = BASE + '/static/' + name;
+      link.addEventListener('load', () => resolve(true));
+      link.addEventListener('error', () => resolve(false));
+      (document.head || document.documentElement).append(link);
+    });
+  }
 
   const ICON = p => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
@@ -81,20 +178,29 @@
   const AUTOPLAY_KEY = 'commander.autoplay';
 
   function makePanel(side) {
-    const root = document.getElementById('cmd-' + side);
+    const element = root.querySelector('#cmd-' + side);
     const el = {};
-    root.querySelectorAll('[data-el]').forEach(e => { el[e.dataset.el] = e; });
-    return {
-      side, root, el,
-      filesView: root.querySelector('[data-view=files]'),
-      inspectorView: root.querySelector('[data-view=inspector]'),
+    element.querySelectorAll('[data-el]').forEach(e => { el[e.dataset.el] = e; });
+    const panel = {
+      side, root: element, el,
+      filesView: element.querySelector('[data-view=files]'),
+      inspectorView: element.querySelector('[data-view=inspector]'),
       path: null,
       rows: [],          // what is listed; the first is '..' except at the root
       cursor: 0,
       marks: new Set(),  // names of the selected items
       gesture: null,     // {anchor, base, on} while selecting with Shift
-      request: 0,        // the newest listing asked for; older answers are dropped
+      request: null,     // the open request (an AbortController), at most one
+      waiting: false,    // whether the foot says that the request waits
+      asked: 0,          // the newest listing asked for; older answers are dropped
     };
+    // The panel waits in its foot.
+    panel.place = { inFoot: true, put: box => {
+      el.foot.classList.remove('err');
+      el.foot.title = '';
+      el.foot.replaceChildren(box);
+    } };
+    return panel;
   }
 
   const panels = [makePanel('left'), makePanel('right')];
@@ -103,16 +209,115 @@
   let item = null;          // what the inspector shows
   let itemTimer = null;
 
+  // The inspector holds one request too, and waits in its body.
+  const inspector = {
+    request: null,
+    waiting: false,
+    asked: 0,
+    place: { inFoot: false, put: box => {
+      if (inspectorSide === null) return;
+      panels[inspectorSide].el.body.replaceChildren(box);
+    } },
+  };
+
   const inspecting = () => inspectorSide !== null;
   const other = i => 1 - i;
 
-  async function api(name, params) {
-    try {
-      const r = await fetch('/commander/api/' + name + '?' + new URLSearchParams(params));
-      return await r.json();
-    } catch (e) {
-      return { ok: false, error: 'no answer from Rainbox' };
+  // The line that says a request waits, with its Stop button: a line of text
+  // for a foot, a box for the inspector's body.
+  function waitingBox(inFoot, stopRequest) {
+    const box = document.createElement(inFoot ? 'span' : 'div');
+    const says = document.createElement(inFoot ? 'span' : 'div');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Stop';
+    // A clicked button must not take the keyboard: Space would press it again.
+    button.addEventListener('mousedown', event => event.preventDefault());
+    button.addEventListener('click', stopRequest);
+    if (inFoot) {
+      box.append(button, says);
+    } else {
+      box.className = 'cmd-scan';
+      box.append(says, button);
     }
+    return { box, says };
+  }
+
+  // Asks the server for `name` (`run` is a POST, the others GETs) on behalf
+  // of `holder`, a panel or the inspector, which holds one request: asking
+  // again closes the one before. Returns the answer's last line; a request
+  // that fails or is stopped returns an error line of kind 'other' or
+  // 'stopped'. Without an answer after a moment the holder says that it waits,
+  // by this page's clock (a request the browser holds back waits as well), at
+  // `options.place` or the holder's own place.
+  //   options.what     what is waited for, in the waiting line
+  //   options.text     seconds -> the waiting line, instead of the usual one
+  //   options.after    milliseconds before the waiting line shows
+  //   options.onLine   is given each line as it comes
+  async function ask(name, params, holder, options) {
+    options = options || {};
+    if (holder.request) holder.request.abort();
+    const request = holder.request = new AbortController();
+    holder.waiting = false;
+    const place = options.place || holder.place;
+    const started = performance.now();
+    const after = options.after === undefined ? WAITING_AFTER : options.after;
+    const text = options.text || (seconds => 'Waiting for ' + options.what + ' … ' + seconds + ' s');
+    const waiting = waitingBox(place.inFoot, () => request.abort());
+    const tick = () => {
+      const elapsed = performance.now() - started;
+      if (elapsed < after || request.signal.aborted) return;
+      waiting.says.textContent = text(Math.floor(elapsed / 1000));
+      if (!holder.waiting && holder.request === request) {
+        holder.waiting = true;
+        place.put(waiting.box);
+      }
+    };
+    const timer = setInterval(tick, 100);
+    tick();
+    try {
+      const init = name === 'run'
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) }
+        : { method: 'GET' };
+      const address = BASE + '/api/' + name + (name === 'run' ? '' : '?' + new URLSearchParams(params));
+      const response = await fetch(address, Object.assign(init, { signal: request.signal }));
+      const reader = response.body.getReader(), decoder = new TextDecoder();
+      let answer = '', handed = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        answer += decoder.decode(value, { stream: true });
+        const end = answer.lastIndexOf('\n');
+        if (options.onLine && end > handed) {
+          answer.slice(handed, end).split('\n')
+            .filter(line => line.trim() !== '')
+            .forEach(line => options.onLine(JSON.parse(line)));
+          handed = end + 1;
+        }
+      }
+      answer += decoder.decode();
+      return lastLine(answer) || { type: 'error', kind: 'other', error: NO_ANSWER };
+    } catch (error) {
+      if (request.signal.aborted) return { type: 'error', kind: 'stopped', error: 'Stopped.' };
+      return { type: 'error', kind: 'other', error: NO_ANSWER };
+    } finally {
+      clearInterval(timer);
+      waiting.box.remove();
+      if (holder.request === request) {
+        holder.request = null;
+        holder.waiting = false;
+      }
+    }
+  }
+
+  // Closes the request `holder` has open, if any.
+  function stop(holder) {
+    if (holder.request) holder.request.abort();
+  }
+
+  // The last name of a path, for a waiting line.
+  function nameOf(path) {
+    return path.replace(/\/+$/, '').split('/').pop() || path || 'the home directory';
   }
 
   function joinPath(dir, name) { return dir.replace(/\/$/, '') + '/' + name; }
@@ -129,11 +334,16 @@
   // ---- panels -------------------------------------------------------------
 
   // Show a directory. On failure the panel stays where it was and says why.
+  // Returns the answer, or null when a newer one was asked for.
   async function openDir(p, path, cursorName) {
-    const request = ++p.request;
-    const d = await api('list', { path });
-    if (request !== p.request) return false;
-    if (!d.ok) { showFoot(p, d.error); return false; }
+    const ticket = ++p.asked;
+    const d = await ask('list', { path }, p, { what: nameOf(path) });
+    if (ticket !== p.asked) return null;
+    if (d.type === 'error') {
+      if (d.kind === 'stopped') showFoot(p, null, d.error);
+      else showFoot(p, d.error);
+      return d;
+    }
     p.path = d.path;
     p.rows = (d.parent === null ? [] : [{ name: '..', kind: 'up', path: d.parent }])
       .concat(d.entries.map(e => Object.assign(e, { path: joinPath(d.path, e.name) })));
@@ -143,9 +353,8 @@
     renderRows(p);
     rememberPaths();
     if (p === panels[active]) inspectCurrent();
-    return true;
+    return d;
   }
-
   function span(cls, text) {
     const s = document.createElement('span');
     s.className = cls;
@@ -195,7 +404,10 @@
       (bytes ? ', ' + formatSize(bytes) + ' in the files' : ''));
   }
 
+  // The line under the list. While the panel waits, the foot is the waiting
+  // line, and it stays until the answer comes.
   function showFoot(p, error, text) {
+    if (p.waiting) return;
     p.el.foot.classList.toggle('err', !!error);
     p.el.foot.textContent = error || text;
     p.el.foot.title = error || '';
@@ -243,7 +455,7 @@
   function rememberPaths() {
     if (panels.some(p => p.path === null)) return;
     const q = new URLSearchParams({ left: panels[0].path, right: panels[1].path });
-    history.replaceState(null, '', '/commander?' + q.toString().replace(/%2F/g, '/'));
+    history.replaceState(null, '', location.pathname + '?' + q.toString().replace(/%2F/g, '/'));
     try { localStorage.setItem(STORE_KEY, JSON.stringify(panels.map(p => p.path))); } catch (e) {}
   }
 
@@ -251,7 +463,7 @@
 
   function toggleInspector() {
     if (inspecting()) {
-      stopScan(item);
+      stop(inspector);
       const files = other(inspectorSide);
       panels[inspectorSide].inspectorView.hidden = true;
       // Ends what it holds: a sound, or the scripts of a running page.
@@ -282,7 +494,7 @@
     const row = p.rows[p.cursor];
     const el = panels[inspectorSide].el;
     if (!row) return;
-    stopScan(item);
+    stop(inspector);
     const it = item = { row, el, mode: null, size: 0, parts: [], loaded: 0, loading: false, decoder: null };
     // The sound of the item before this one ends now, not when this one shows.
     el.body.querySelectorAll('audio, video').forEach(m => m.pause());
@@ -296,9 +508,10 @@
     });
     el.dirModes.hidden = !isDir(row);
     if (row.kind !== 'file') return setDirMode('info');
-    const d = await api('file', { path: row.path, offset: 0 });
-    if (item !== it) return;
-    if (!d.ok) {
+    const ticket = ++inspector.asked;
+    const d = await ask('file', { path: row.path, offset: 0 }, inspector, { what: row.name });
+    if (ticket !== inspector.asked || item !== it) return;
+    if (d.type === 'error') {
       el.modes.hidden = true;
       el.body.classList.remove('framed');
       el.body.replaceChildren(note(d.error));
@@ -341,10 +554,12 @@
     if (row.link) facts.push(['Links to', row.link]);
     if (row.mtime) facts.push(['Modified', formatTime(row.mtime)]);
     if (row.kind === 'dir' || row.kind === 'up') {
-      const d = await api('list', { path: row.path });
-      if (item !== it) return;
-      const dirs = d.ok ? d.entries.filter(e => e.kind === 'dir').length : 0;
-      facts.push(['Contains', d.ok
+      const ticket = ++inspector.asked;
+      const d = await ask('list', { path: row.path }, inspector, { what: nameOf(row.path) });
+      if (ticket !== inspector.asked || item !== it) return;
+      const listed = d.type !== 'error';
+      const dirs = listed ? d.entries.filter(e => e.kind === 'dir').length : 0;
+      facts.push(['Contains', listed
         ? plural(dirs, 'directory', 'directories') + ', ' + plural(d.entries.length - dirs, 'file', 'files')
         : d.error]);
     }
@@ -361,7 +576,7 @@
 
   function setDirMode(mode) {
     const it = item;
-    stopScan(it);
+    stop(inspector);
     it.mode = mode;
     it.treemap = null;
     it.el.dirModes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
@@ -372,64 +587,46 @@
     else showInfo(it);
   }
 
-  // Closing the request is what kills the process that reads the disk.
-  function stopScan(it) {
-    if (it && it.scan) { it.scan.abort(); it.scan = null; }
-  }
-
   // Measuring a large directory takes a while, so it runs only when asked
-  // for, says how far it is, and can be stopped: by the button, or by looking
-  // at anything else.
+  // for, says how far it is, and can be stopped: by the button, by Esc, or by
+  // looking at anything else. Closing the request is what kills the process
+  // that reads the disk.
   async function showTreemap(it) {
-    const scan = it.scan = new AbortController();
-    const started = performance.now();
-    const box = document.createElement('div'), says = document.createElement('div'), button = document.createElement('button');
-    box.className = 'cmd-scan';
-    says.textContent = 'Starting…';
-    button.type = 'button';
-    button.textContent = 'Stop';
-    button.addEventListener('mousedown', e => e.preventDefault());
-    button.addEventListener('click', () => {
-      if (it.scan === scan) { stopScan(it); ended('Stopped. ' + says.textContent); }
-      else if (item === it) setDirMode('treemap');
-    });
-    box.append(says, button);
-    it.el.body.replaceChildren(box);
-    const ended = text => {
-      if (item !== it || !box.isConnected) return;
-      says.className = 'cmd-note';
-      says.textContent = text;
-      button.textContent = 'Start again';
-    };
-    try {
-      const r = await fetch('/commander/api/treemap?' + new URLSearchParams({ path: it.row.path }), { signal: scan.signal });
-      if (!r.ok) throw new Error((await r.json()).error);
-      const reader = r.body.getReader(), decoder = new TextDecoder();
-      let text = '', last = null;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        text += decoder.decode(value, { stream: true });
-        const lines = text.split('\n');
-        text = lines.pop();
-        if (!lines.length) continue;
-        last = JSON.parse(lines[lines.length - 1]);
-        if (last.type === 'progress') says.textContent = last.items.toLocaleString() + ' items, ' + formatSize(last.bytes);
-        else if (last.type === 'building') says.textContent = 'Building the program that measures directories. This happens once.';
-      }
-      if (it.scan !== scan) return;
-      it.scan = null;
-      if (!last || last.type !== 'tree') throw new Error(last && last.error || 'the scan ended early');
-      box.className = 'cmd-tree';
-      it.treemap = commanderTreemap.show(box, last.root, it.row.path, formatSize);
-      it.el.itemFoot.textContent = formatSize(last.bytes) + ' on the disk — ' + last.items.toLocaleString() +
-        ' items — read in ' + ((performance.now() - started) / 1000).toFixed(1) + ' s' +
-        (last.unreadable ? ' — ' + plural(last.unreadable, 'directory', 'directories') + ' could not be read' : '');
-    } catch (e) {
-      if (scan.signal.aborted) return;
-      it.scan = null;
-      ended(e.message);
+    if (!window.commanderTreemap) {
+      it.el.body.replaceChildren(note('The treemap could not be loaded. Reload the page to try again.'));
+      return;
     }
+    const ticket = ++inspector.asked;
+    const started = performance.now();
+    const name = nameOf(it.row.path);
+    let progress = null;
+    it.el.body.replaceChildren();
+    const answer = await ask('treemap', { path: it.row.path }, inspector, {
+      after: 0,
+      onLine: line => { if (line.type === 'progress') progress = line; },
+      text: seconds => progress
+        ? 'Measuring ' + name + ' … ' + progress.items.toLocaleString() + ' items'
+        : 'Waiting for ' + name + ' … ' + seconds + ' s',
+    });
+    if (ticket !== inspector.asked || item !== it) return;
+    if (answer.type !== 'tree') {
+      const box = document.createElement('div'), again = document.createElement('button');
+      box.className = 'cmd-scan';
+      again.type = 'button';
+      again.textContent = 'Start again';
+      again.addEventListener('mousedown', event => event.preventDefault());
+      again.addEventListener('click', () => { if (item === it) setDirMode('treemap'); });
+      box.append(note(answer.type === 'error' ? answer.error : 'the measuring ended early'), again);
+      it.el.body.replaceChildren(box);
+      return;
+    }
+    const box = document.createElement('div');
+    box.className = 'cmd-tree';
+    it.el.body.replaceChildren(box);
+    it.treemap = commanderTreemap.show(box, answer.root, it.row.path, formatSize);
+    it.el.itemFoot.textContent = formatSize(answer.bytes) + ' on the disk — ' + answer.items.toLocaleString() +
+      ' items — read in ' + ((performance.now() - started) / 1000).toFixed(1) + ' s' +
+      (answer.unreadable ? ' — ' + plural(answer.unreadable, 'directory', 'directories') + ' could not be read' : '');
   }
 
   function setMode(mode) {
@@ -440,6 +637,8 @@
     }
     if (!it || !it.parts.length || (mode === 'run' && !isPage(it.row))) return;
     if (MEDIA.includes(mode) && mediaKind(it.row.name) !== mode) return;
+    // A page asked to run is not wanted any more; the next part of the file is.
+    if (!it.loading) stop(inspector);
     it.mode = mode;
     it.el.modes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
     it.el.body.scrollTop = 0;
@@ -477,6 +676,7 @@
     const paged = !readByBrowser(it.mode);
     it.el.itemFoot.textContent = formatSize(it.size) +
       (it.mode === 'html' ? ' — scripts are off, and nothing is loaded from the web' : '') +
+      (it.mode === 'markdown' && !window.hljs ? ' — code is not coloured: its library could not be loaded' : '') +
       (paged && it.loaded < it.size ? ' — the first ' + formatSize(it.loaded) + ' is shown; scroll to the end for more' : '') +
       (it.row.mtime ? ' — modified ' + formatTime(it.row.mtime) : '');
     loadMoreIfNeeded();
@@ -490,10 +690,15 @@
     if (b.scrollTop + b.clientHeight < b.scrollHeight - 400) return;
     it.loading = true;
     const offset = it.loaded;
-    const d = await api('file', { path: it.row.path, offset });
+    const ticket = ++inspector.asked;
+    // More of what is shown: the waiting line goes in the foot, under it.
+    const d = await ask('file', { path: it.row.path, offset }, inspector, {
+      what: it.row.name,
+      place: { inFoot: true, put: box => it.el.itemFoot.replaceChildren(box) },
+    });
     it.loading = false;
-    if (item !== it) return;
-    if (!d.ok) { it.el.itemFoot.textContent = d.error; return; }
+    if (ticket !== inspector.asked || item !== it) return;
+    if (d.type === 'error') { it.el.itemFoot.textContent = d.error; return; }
     addPart(it, d);
     if (readByBrowser(it.mode)) return;   // switched while the part was read
     if (it.mode === 'markdown') renderMarkdown(it);
@@ -514,7 +719,7 @@
     const base = 'http://disk' + file.split('/').map(encodeURIComponent).join('/');
     let url;
     try { url = new URL(src, base); } catch (e) { return null; }
-    return src && url.origin === 'http://disk' ? '/commander/files' + url.pathname : null;
+    return src && url.origin === 'http://disk' ? BASE + '/files' + url.pathname : null;
   }
 
   // A file may come from anyone's repository, so showing it must not reach
@@ -565,7 +770,7 @@
   }
 
   function fileUrl(path) {
-    return '/commander/files' + path.split('/').map(encodeURIComponent).join('/');
+    return BASE + '/files' + path.split('/').map(encodeURIComponent).join('/');
   }
 
   function showMedia(it) {
@@ -655,23 +860,17 @@
   // and a click on the files takes it back.
   async function runPage(it) {
     it.el.body.replaceChildren(note('Starting…'));
-    let d;
-    try {
-      const r = await fetch('/commander/api/run', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: it.row.path }),
-      });
-      d = await r.json();
-    } catch (e) { d = { ok: false, error: 'no answer from Rainbox' }; }
-    if (item !== it || it.mode !== 'run') return;
-    if (!d.ok) {
+    const ticket = ++inspector.asked;
+    const d = await ask('run', { path: it.row.path }, inspector, { what: it.row.name });
+    if (ticket !== inspector.asked || item !== it || it.mode !== 'run') return;
+    if (d.type === 'error') {
       it.el.body.classList.remove('framed');
       it.el.body.replaceChildren(note(d.error));
       return;
     }
     const frame = document.createElement('iframe');
     // No camera or microphone here: in a frame the browser would go by what
-    // Rainbox itself was allowed. In a tab of its own the page has to ask.
+    // the host's page itself was allowed. In a tab of its own the page has to ask.
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
     frame.title = it.row.name;
     frame.src = d.url;
@@ -707,7 +906,7 @@
     else if (e.key === 'ArrowRight') b.scrollLeft += 40;
     else if (e.key === 'Home') b.scrollTop = 0;
     else if (e.key === 'End') b.scrollTop = b.scrollHeight;
-    else if (e.key === 'Escape') toggleInspector();
+    else if (e.key === 'Escape') { if (inspector.waiting) stop(inspector); else toggleInspector(); }
     else if (e.key === 'Backspace') { if (item && item.treemap) item.treemap.zoomOut(); }
     else return false;
     return true;
@@ -722,15 +921,24 @@
     else if (e.key === 'End') moveCursor(p, p.rows.length - 1, e.shiftKey);
     else if (e.key === 'Enter') enterDir(p);
     else if (e.key === 'Backspace') goUp(p);
+    else if (e.key === 'Escape' && p.waiting) stop(p);
     else if (e.key === 'Escape') { p.marks = new Set(); p.gesture = null; renderState(p); }
     else return false;
     return true;
   }
 
+  // Whether a key belongs to the host's page: the keyboard is in a link, a
+  // button or a field of its own, outside the Commander.
+  function keyIsTheHosts(event) {
+    const target = event.target;
+    if (!target || target.ownerDocument !== document || root.contains(target)) return false;
+    return target.isContentEditable ||
+      (target.matches && target.matches('a[href], area[href], button, input, select, textarea'));
+  }
+
   function onKey(e) {
-    // Keys with a modifier are the browser's, and keys in the sidebar are its.
-    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
-    if (e.target.closest && e.target.closest('.pp-nav')) return;
+    // Keys with a modifier are the browser's.
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || keyIsTheHosts(e)) return;
     let used = true;
     if (e.key === 'Tab') setActive(other(active));
     else if (e.key === ' ') { if (!e.repeat) toggleInspector(); }
@@ -796,12 +1004,26 @@
     return ['', ''];   // home
   }
 
+  // A panel that has listed nothing yet and whose directory did not answer
+  // (it is gone, or it was stopped) starts at home, and keeps saying why.
+  async function openFirst(p, path) {
+    const answer = await openDir(p, path);
+    if (!answer || answer.type !== 'error' || !path || p.path !== null) return;
+    const stopped = answer.kind === 'stopped';
+    const message = stopped ? 'Stopped waiting for ' + path + '.' : answer.error;
+    const home = await openDir(p, '');
+    if (home && home.type !== 'error') showFoot(p, stopped ? null : message, message);
+  }
+
   setActive(0);
   const first = firstPaths();
-  panels.forEach(async (p, i) => {
-    if (await openDir(p, first[i]) || !first[i] || p.path !== null) return;
-    // The directory is gone: start at home, and keep saying why.
-    const error = p.el.foot.textContent;
-    if (await openDir(p, '')) showFoot(p, error);
-  });
+  // The first listing waits for the rest of the page; whatever cannot be
+  // loaded is missed where it is used, and the panels list all the same.
+  Promise.all([
+    loadStyle('vendor/github.min.css'),
+    loadScript('commander-treemap.js'),
+    loadScript('vendor/marked.min.js'),
+    loadScript('vendor/purify.min.js'),
+    loadScript('vendor/highlight.min.js'),
+  ]).then(() => panels.forEach((p, i) => openFirst(p, first[i])));
 })();

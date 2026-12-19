@@ -47,6 +47,41 @@ fn the_page_and_its_files_are_served() {
 }
 
 #[test]
+fn the_page_has_its_styles_and_libraries() {
+    let server = TestServer::start();
+    for (path, kind) in [
+        ("/static/commander.css", "text/css"),
+        ("/static/commander-treemap.js", "text/javascript"),
+        ("/static/vendor/marked.min.js", "text/javascript"),
+        ("/static/vendor/purify.min.js", "text/javascript"),
+        ("/static/vendor/highlight.min.js", "text/javascript"),
+        ("/static/vendor/github.min.css", "text/css"),
+    ] {
+        let answer = server.get(path);
+        assert_eq!(answer.status, 200, "{path}");
+        assert!(
+            answer
+                .header("content-type")
+                .is_some_and(|value| value.starts_with(kind)),
+            "{path}"
+        );
+        assert!(answer.header("etag").is_some(), "{path}");
+        assert!(!answer.body.is_empty(), "{path}");
+    }
+    for path in [
+        "/static/vendor/..%2Fcommander.js",
+        "/static/vendor/..",
+        "/static/vendor/",
+        "/static/vendor/.hidden",
+        "/static/vendor/missing.js",
+        "/static/other/x.js",
+        "/static/vendor/a/b.js",
+    ] {
+        assert_eq!(server.get(path).status, 404, "{path}");
+    }
+}
+
+#[test]
 fn a_base_path_is_where_everything_lives() {
     let server = TestServer::start_with(&["--base-path", "/commander"], &[]);
 
@@ -269,6 +304,15 @@ fn a_web_directory_is_served_and_stays_inside() {
     assert_eq!(answer.status, 200);
     assert_eq!(answer.text(), "hi\n");
     assert_eq!(server.get("/static/..%2Fx").status, 404);
+    std::fs::create_dir(directory.join("vendor")).expect("make the vendor directory");
+    std::fs::write(directory.join("vendor").join("library.js"), "1;\n").expect("write a file");
+    std::fs::create_dir(directory.join("other")).expect("make another directory");
+    std::fs::write(directory.join("other").join("x.js"), "2;\n").expect("write a file");
+    let vendored = server.get("/static/vendor/library.js");
+    assert_eq!(vendored.status, 200);
+    assert_eq!(vendored.text(), "1;\n");
+    assert_eq!(server.get("/static/other/x.js").status, 404);
+    assert_eq!(server.get("/static/vendor/..%2Fhello.txt").status, 404);
     let _ = std::fs::remove_dir_all(&directory);
 }
 
