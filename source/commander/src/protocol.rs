@@ -1,0 +1,479 @@
+//! The messages between server, worker and page: operations asked, lines answered.
+
+use std::io::Write;
+
+use serde::{Deserialize, Serialize};
+
+use crate::base64::Base64Text;
+use crate::path::AbsolutePath;
+
+/// The most bytes one `ReadPart` answers with (a multiple of 16, so a part begins a hex row).
+pub const MAX_PART: u64 = 256 * 1024;
+
+/// One thing asked of the disk. Each runs as a process of its own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case")]
+pub enum Operation {
+    /// Everything in a directory.
+    List { directory: AbsolutePath },
+    /// Up to MAX_PART bytes of a regular file.
+    ReadPart { file: AbsolutePath, offset: u64 },
+    /// What a directory takes up on the disk.
+    Measure { directory: AbsolutePath },
+    /// Whether `file` is a page that may be run, and the folder it gets.
+    ResolvePage {
+        file: AbsolutePath,
+        home: AbsolutePath,
+    },
+    /// The bytes of a regular file, for the browser to read itself.
+    SendFile {
+        file: AbsolutePath,
+        range: Option<RequestedRange>,
+    },
+    /// The same for a running page: only inside `folder`, also after
+    /// following links, and nothing hidden.
+    SendRunFile {
+        folder: AbsolutePath,
+        url_path: String,
+        range: Option<RequestedRange>,
+    },
+}
+
+/// The part of a file a browser asked for, before the file's size is known.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestedRange {
+    /// `bytes=100-199`
+    FromTo { first: u64, last: u64 },
+    /// `bytes=100-`
+    From { first: u64 },
+    /// `bytes=-100`
+    Last { count: u64 },
+}
+
+/// The part of a file that is sent, with both ends included.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ByteRange {
+    /// The first byte sent.
+    pub first: u64,
+    /// The last byte sent.
+    pub last: u64,
+}
+
+/// What a directory entry is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EntryKind {
+    /// A directory.
+    Dir,
+    /// A regular file.
+    File,
+    /// Anything else.
+    Other,
+}
+
+/// One item of a directory listing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Entry {
+    /// The item's name.
+    pub name: String,
+    /// What the item is.
+    pub kind: EntryKind,
+    /// The size of a regular file.
+    pub size: Option<u64>,
+    /// Seconds since 1970.
+    pub mtime: Option<f64>,
+    /// Where a link points.
+    pub link: Option<String>,
+    /// A link that points at nothing.
+    pub broken: bool,
+}
+
+/// A node of the size tree that `Measure` answers with.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TreeNode {
+    /// A directory with what is below it.
+    Directory {
+        /// The directory's name.
+        #[serde(rename = "n")]
+        name: String,
+        /// Everything below it, in bytes.
+        #[serde(rename = "s")]
+        bytes: u64,
+        /// The number of items below it.
+        #[serde(rename = "c")]
+        items: u64,
+        /// The largest items directly inside it.
+        #[serde(rename = "k")]
+        children: Vec<TreeNode>,
+    },
+    /// A file.
+    File {
+        /// The file's name.
+        #[serde(rename = "n")]
+        name: String,
+        /// Its size in bytes.
+        #[serde(rename = "s")]
+        bytes: u64,
+    },
+    /// Small items gathered into one.
+    Rest {
+        /// How many items were gathered.
+        #[serde(rename = "rest")]
+        count: u64,
+        /// Their size together, in bytes.
+        #[serde(rename = "s")]
+        bytes: u64,
+    },
+}
+
+/// One line on the way to the page.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Line {
+    /// From the server, while the worker has said nothing.
+    Waiting { seconds: f64 },
+    /// From Measure, several times a second.
+    Progress { items: u64, bytes: u64 },
+    /// The answer of `List`.
+    Listing {
+        path: AbsolutePath,
+        parent: Option<AbsolutePath>,
+        entries: Vec<Entry>,
+    },
+    /// The answer of `ReadPart`.
+    FilePart {
+        path: AbsolutePath,
+        size: u64,
+        offset: u64,
+        length: u64,
+        data: Base64Text,
+    },
+    /// The answer of `Measure`.
+    Tree {
+        items: u64,
+        bytes: u64,
+        unreadable: u64,
+        root: TreeNode,
+    },
+    /// From ResolvePage; the server answers the page with RunAddress instead.
+    Page { folder: AbsolutePath, name: String },
+    /// Where a running page can be reached.
+    RunAddress { url: String },
+    /// The first line of `SendFile` and `SendRunFile`, before the bytes; `file_name` is the
+    /// file that is sent, which for a directory of a running page is its `index.html`.
+    FileHeader {
+        size: u64,
+        range: Option<ByteRange>,
+        file_name: String,
+    },
+    /// Why an operation failed.
+    Error { kind: FailureKind, error: String },
+}
+
+/// The reason an operation failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FailureKind {
+    /// The path does not exist.
+    NotFound,
+    /// The disk refused to open it.
+    PermissionDenied,
+    /// A directory was expected.
+    NotADirectory,
+    /// A regular file was expected.
+    NotARegularFile,
+    /// The file is not a page that may be run.
+    NotRunnable,
+    /// The file does not have the requested range.
+    RangeNotSatisfiable,
+    /// The worker did not answer in time.
+    Stuck,
+    /// Too many operations are running.
+    Busy,
+    /// The worker ended without an answer.
+    WorkerEnded,
+    /// Anything else.
+    Other,
+}
+
+impl Operation {
+    /// The directory the operation is about; for a file, the directory it is in.
+    pub fn place(&self) -> AbsolutePath {
+        match self {
+            Operation::List { directory } | Operation::Measure { directory } => directory.clone(),
+            Operation::ReadPart { file, .. }
+            | Operation::ResolvePage { file, .. }
+            | Operation::SendFile { file, .. } => file.parent().unwrap_or_else(|| file.clone()),
+            Operation::SendRunFile { folder, .. } => folder.clone(),
+        }
+    }
+}
+
+impl Line {
+    /// An `Error` line.
+    pub fn error(kind: FailureKind, message: impl Into<String>) -> Line {
+        Line::Error {
+            kind,
+            error: message.into(),
+        }
+    }
+
+    /// Whether nothing follows this line: everything but `Waiting`, `Progress` and `FileHeader`.
+    pub fn is_last(&self) -> bool {
+        !matches!(
+            self,
+            Line::Waiting { .. } | Line::Progress { .. } | Line::FileHeader { .. }
+        )
+    }
+}
+
+/// Writes `line` as JSON followed by a newline, and flushes.
+pub fn write_line(output: &mut dyn Write, line: &Line) -> std::io::Result<()> {
+    serde_json::to_writer(&mut *output, line)?;
+    output.write_all(b"\n")?;
+    output.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A path that must be absolute already.
+    fn path(text: &str) -> AbsolutePath {
+        AbsolutePath::try_from(text.to_string()).unwrap()
+    }
+
+    /// A value as JSON text.
+    fn json<Value: Serialize>(value: &Value) -> String {
+        serde_json::to_string(value).unwrap()
+    }
+
+    /// A directory entry.
+    fn entry_of_a_directory() -> Entry {
+        Entry {
+            name: "docs".into(),
+            kind: EntryKind::Dir,
+            size: None,
+            mtime: Some(915148800.5),
+            link: None,
+            broken: false,
+        }
+    }
+
+    /// Asserts that `value` is unchanged by a trip through JSON.
+    fn survives_json<Value>(value: Value)
+    where
+        Value: Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
+    {
+        let text = json(&value);
+        let back: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, value, "{text}");
+    }
+
+    #[test]
+    fn every_operation_survives_json() {
+        let operations = vec![
+            Operation::List {
+                directory: path("/a"),
+            },
+            Operation::ReadPart {
+                file: path("/a/b.txt"),
+                offset: 16,
+            },
+            Operation::Measure {
+                directory: path("/a"),
+            },
+            Operation::ResolvePage {
+                file: path("/a/p.html"),
+                home: path("/Users/you"),
+            },
+            Operation::SendFile {
+                file: path("/a/b.mp3"),
+                range: None,
+            },
+            Operation::SendFile {
+                file: path("/a/b.mp3"),
+                range: Some(RequestedRange::FromTo { first: 1, last: 9 }),
+            },
+            Operation::SendRunFile {
+                folder: path("/a"),
+                url_path: "/index.html".into(),
+                range: Some(RequestedRange::From { first: 100 }),
+            },
+            Operation::SendRunFile {
+                folder: path("/a"),
+                url_path: "/".into(),
+                range: Some(RequestedRange::Last { count: 100 }),
+            },
+        ];
+        for operation in operations {
+            survives_json(operation);
+        }
+    }
+
+    #[test]
+    fn every_line_survives_json() {
+        let tree = TreeNode::Directory {
+            name: "a".into(),
+            bytes: 1205,
+            items: 3,
+            children: vec![
+                TreeNode::File {
+                    name: "b".into(),
+                    bytes: 5,
+                },
+                TreeNode::Rest {
+                    count: 300,
+                    bytes: 1200,
+                },
+            ],
+        };
+        let lines = vec![
+            Line::Waiting { seconds: 0.25 },
+            Line::Progress { items: 3, bytes: 9 },
+            Line::Listing {
+                path: path("/a"),
+                parent: Some(path("/")),
+                entries: vec![entry_of_a_directory()],
+            },
+            Line::Listing {
+                path: path("/"),
+                parent: None,
+                entries: vec![],
+            },
+            Line::FilePart {
+                path: path("/a/b"),
+                size: 3,
+                offset: 0,
+                length: 3,
+                data: Base64Text::encode(b"foo"),
+            },
+            Line::Tree {
+                items: 3,
+                bytes: 1205,
+                unreadable: 1,
+                root: tree,
+            },
+            Line::Page {
+                folder: path("/a"),
+                name: "p.html".into(),
+            },
+            Line::RunAddress {
+                url: "http://127.0.0.1:1/".into(),
+            },
+            Line::FileHeader {
+                size: 10,
+                range: Some(ByteRange { first: 0, last: 9 }),
+                file_name: "index.html".into(),
+            },
+            Line::FileHeader {
+                size: 10,
+                range: None,
+                file_name: "b.mp3".into(),
+            },
+            Line::error(FailureKind::Other, "cannot open /a: gone"),
+        ];
+        for line in lines {
+            survives_json(line);
+        }
+    }
+
+    #[test]
+    fn every_failure_kind_survives_json() {
+        for kind in [
+            FailureKind::NotFound,
+            FailureKind::PermissionDenied,
+            FailureKind::NotADirectory,
+            FailureKind::NotARegularFile,
+            FailureKind::NotRunnable,
+            FailureKind::RangeNotSatisfiable,
+            FailureKind::Stuck,
+            FailureKind::Busy,
+            FailureKind::WorkerEnded,
+            FailureKind::Other,
+        ] {
+            survives_json(kind);
+        }
+    }
+
+    #[test]
+    fn wire_shapes_are_the_pages() {
+        assert_eq!(
+            json(&Line::Waiting { seconds: 0.25 }),
+            r#"{"type":"waiting","seconds":0.25}"#
+        );
+        assert_eq!(
+            json(&TreeNode::Rest {
+                count: 300,
+                bytes: 1200
+            }),
+            r#"{"rest":300,"s":1200}"#
+        );
+        assert_eq!(
+            json(&TreeNode::File {
+                name: "a".into(),
+                bytes: 5
+            }),
+            r#"{"n":"a","s":5}"#
+        );
+        assert!(json(&entry_of_a_directory()).contains(r#""kind":"dir""#));
+        assert!(json(&Line::error(FailureKind::NotARegularFile, "x"))
+            .contains(r#""kind":"not_a_regular_file""#));
+    }
+
+    #[test]
+    fn absent_values_are_null() {
+        assert!(json(&entry_of_a_directory()).contains(r#""size":null"#));
+        let root_listing = Line::Listing {
+            path: path("/"),
+            parent: None,
+            entries: vec![],
+        };
+        assert!(json(&root_listing).contains(r#""parent":null"#));
+        let header = Line::FileHeader {
+            size: 1,
+            range: None,
+            file_name: "a".into(),
+        };
+        assert_eq!(
+            json(&header),
+            r#"{"type":"file_header","size":1,"range":null,"file_name":"a"}"#
+        );
+    }
+
+    #[test]
+    fn a_files_place_is_its_directory() {
+        let read = Operation::ReadPart {
+            file: path("/a/b.txt"),
+            offset: 0,
+        };
+        assert_eq!(read.place(), path("/a"));
+        let list = Operation::List {
+            directory: path("/a"),
+        };
+        assert_eq!(list.place(), path("/a"));
+    }
+
+    #[test]
+    fn only_the_final_lines_are_last() {
+        assert!(!Line::Waiting { seconds: 1.0 }.is_last());
+        assert!(!Line::Progress { items: 0, bytes: 0 }.is_last());
+        let header = Line::FileHeader {
+            size: 0,
+            range: None,
+            file_name: "a".into(),
+        };
+        assert!(!header.is_last());
+        assert!(Line::error(FailureKind::Other, "x").is_last());
+        assert!(Line::RunAddress { url: "u".into() }.is_last());
+    }
+
+    #[test]
+    fn write_line_ends_with_a_newline() {
+        let mut output: Vec<u8> = Vec::new();
+        write_line(&mut output, &Line::Waiting { seconds: 0.25 }).unwrap();
+        assert_eq!(output, b"{\"type\":\"waiting\",\"seconds\":0.25}\n");
+    }
+}
