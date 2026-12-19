@@ -5,6 +5,10 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+/// The longest text a path may be made from, in bytes; a longer one is refused, so an operation
+/// always fits in one write to a worker.
+pub const MAX_PATH_BYTES: usize = 4096;
+
 /// A path that is always absolute and UTF-8, with `.` and `..` already resolved by the text.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -21,6 +25,8 @@ pub enum PathRefused {
     NotAbsolute,
     /// The home directory is not known.
     HomeUnknown,
+    /// The text is longer than `MAX_PATH_BYTES`.
+    TooLong,
 }
 
 impl fmt::Display for PathRefused {
@@ -30,6 +36,9 @@ impl fmt::Display for PathRefused {
             PathRefused::ContainsZeroByte => "the path contains a zero byte",
             PathRefused::NotAbsolute => "the path is not absolute",
             PathRefused::HomeUnknown => "the home directory is not known",
+            PathRefused::TooLong => {
+                return write!(formatter, "the path is longer than {MAX_PATH_BYTES} bytes");
+            }
         };
         formatter.write_str(sentence)
     }
@@ -39,8 +48,11 @@ impl std::error::Error for PathRefused {}
 
 impl AbsolutePath {
     /// Makes a path from what a request carries: empty is `home`, a leading `~` is `home`,
-    /// and anything else must start with `/`.
+    /// and anything else must start with `/`. Text longer than `MAX_PATH_BYTES` is refused.
     pub fn from_request(text: &str, home: &AbsolutePath) -> Result<AbsolutePath, PathRefused> {
+        if text.len() > MAX_PATH_BYTES {
+            return Err(PathRefused::TooLong);
+        }
         if text.contains('\0') {
             return Err(PathRefused::ContainsZeroByte);
         }
@@ -101,8 +113,12 @@ impl AbsolutePath {
         &self.text
     }
 
-    /// Resolves `.` and `..` in text that starts with `/`; `..` stops at the root.
+    /// Resolves `.` and `..` in text that starts with `/`; `..` stops at the root. Every path
+    /// is made here, so the refusals here hold for each of them.
     fn from_absolute_text(text: &str) -> Result<AbsolutePath, PathRefused> {
+        if text.len() > MAX_PATH_BYTES {
+            return Err(PathRefused::TooLong);
+        }
         if text.contains('\0') {
             return Err(PathRefused::ContainsZeroByte);
         }
@@ -202,6 +218,20 @@ mod tests {
     #[test]
     fn relative_is_refused() {
         assert!(matches!(try_from("a/b"), Err(PathRefused::NotAbsolute)));
+    }
+    #[test]
+    fn a_path_longer_than_the_limit_is_refused() {
+        let longest = format!("/{}", "a".repeat(MAX_PATH_BYTES - 1));
+        assert_eq!(from(&longest).as_str(), longest);
+        let longer = format!("/{}", "a".repeat(MAX_PATH_BYTES));
+        assert!(matches!(try_from(&longer), Err(PathRefused::TooLong)));
+        let tilde = format!("~/{}", "a".repeat(MAX_PATH_BYTES - 4));
+        assert!(matches!(try_from(&tilde), Err(PathRefused::TooLong)));
+        assert!(serde_json::from_str::<AbsolutePath>(&format!("\"{longer}\"")).is_err());
+        assert_eq!(
+            PathRefused::TooLong.to_string(),
+            "the path is longer than 4096 bytes"
+        );
     }
     #[test]
     fn inside_is_by_whole_names() {

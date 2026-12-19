@@ -169,13 +169,15 @@ fn api_list(request: IncomingRequest, shared: &Shared) {
     }
 }
 
-/// `/api/file?path=P&offset=N`: up to `MAX_PART` bytes of the file from `offset`.
+/// `/api/file?path=P&offset=N`: up to `MAX_PART` bytes of the file from `offset`; both are
+/// required, and an empty path is no path.
 fn api_file(request: IncomingRequest, shared: &Shared) {
     let offset = request
         .query_value("offset")
         .filter(|text| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
         .and_then(|text| text.parse::<u64>().ok());
-    let (Some(text), Some(offset)) = (request.query_value("path"), offset) else {
+    let path = request.query_value("path").filter(|text| !text.is_empty());
+    let (Some(text), Some(offset)) = (path, offset) else {
         return bad_request(request, "a path and an offset of 0 or more are required");
     };
     match AbsolutePath::from_request(&text, &shared.home) {
@@ -184,9 +186,10 @@ fn api_file(request: IncomingRequest, shared: &Shared) {
     }
 }
 
-/// `/api/treemap?path=P`: what the directory takes up on the disk.
+/// `/api/treemap?path=P`: what the directory takes up on the disk; the path is required, and an
+/// empty path is no path.
 fn api_treemap(request: IncomingRequest, shared: &Shared) {
-    let Some(text) = request.query_value("path") else {
+    let Some(text) = request.query_value("path").filter(|text| !text.is_empty()) else {
         return bad_request(request, "a path is required");
     };
     match AbsolutePath::from_request(&text, &shared.home) {

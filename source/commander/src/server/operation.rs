@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdout, Command, Stdio};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,10 @@ const REAP_EVERY: Duration = Duration::from_millis(100);
 
 /// The most bytes the reading thread takes from a worker in one piece.
 const PIECE_SIZE: usize = 64 * 1024;
+
+/// The most pieces read from a worker and not taken yet; past them the reading thread waits,
+/// and so does the worker, so a slow reader never fills the server's memory.
+const PIECES_AHEAD: usize = 4;
 
 /// What a wait for a worker's output gave.
 #[derive(Debug, PartialEq, Eq)]
@@ -48,10 +52,19 @@ pub struct Operations {
     open: Mutex<usize>,
     /// The workers that were killed and have not exited.
     stuck: Mutex<StuckWorkers>,
-    /// The children of the `RunningWorker`s, by process id.
-    running: Mutex<HashMap<u32, Child>>,
+    /// The children of the `RunningWorker`s, and whether the server is closing.
+    running: Mutex<Running>,
     /// The children handed to the reaper, finished or killed, by process id.
     reaping: Mutex<HashMap<u32, Child>>,
+}
+
+/// The children of the `RunningWorker`s, and whether `kill_all` has run.
+#[derive(Default)]
+struct Running {
+    /// The children, by process id.
+    children: HashMap<u32, Child>,
+    /// Set by `kill_all`: a child started after it is killed at once.
+    closing: bool,
 }
 
 /// A worker that is running for one request, with the output it has written so far.
@@ -85,7 +98,7 @@ impl Operations {
             worker_program,
             open: Mutex::new(0),
             stuck: Mutex::new(StuckWorkers::default()),
-            running: Mutex::new(HashMap::new()),
+            running: Mutex::new(Running::default()),
             reaping: Mutex::new(HashMap::new()),
         });
         let weak = Arc::downgrade(&operations);
@@ -137,10 +150,15 @@ impl Operations {
         }
     }
 
-    /// Kills every child still running or still being collected.
+    /// Kills every child still running or still being collected, and every child started
+    /// from now on.
     pub fn kill_all(&self) {
-        for child in lock(&self.running).values_mut() {
-            let _ = child.kill();
+        {
+            let mut running = lock(&self.running);
+            running.closing = true;
+            for child in running.children.values_mut() {
+                let _ = child.kill();
+            }
         }
         for child in lock(&self.reaping).values_mut() {
             let _ = child.kill();
@@ -180,15 +198,20 @@ impl Operations {
                 let _ = input.write_all(&bytes);
             }
         }
-        let (sender, pieces) = mpsc::channel();
+        let (sender, pieces) = mpsc::sync_channel(PIECES_AHEAD);
         if let Some(output) = child.stdout.take() {
             std::thread::spawn(move || read_output(output, sender));
         }
-        lock(&self.running).insert(worker_id, child);
+        let mut running = lock(&self.running);
+        if running.closing {
+            let _ = child.kill();
+        }
+        running.children.insert(worker_id, child);
         Ok((worker_id, pieces))
     }
 
-    /// Collects the exits of the children handed to the reaper, and tells the stuck workers.
+    /// Collects the exits of the children handed to the reaper and tells the stuck workers;
+    /// then kills the finished children that have had `STUCK_AFTER` to exit and have not.
     fn collect_exits(&self) {
         let mut exited = Vec::new();
         lock(&self.reaping).retain(|worker_id, child| match child.try_wait() {
@@ -198,9 +221,20 @@ impl Operations {
                 false
             }
         });
-        let mut stuck = lock(&self.stuck);
-        for worker_id in exited {
-            stuck.exited(worker_id);
+        let overdue = {
+            let mut stuck = lock(&self.stuck);
+            for worker_id in exited {
+                stuck.exited(worker_id);
+            }
+            stuck.overdue(Instant::now())
+        };
+        if !overdue.is_empty() {
+            let mut reaping = lock(&self.reaping);
+            for worker_id in overdue {
+                if let Some(child) = reaping.get_mut(&worker_id) {
+                    let _ = child.kill();
+                }
+            }
         }
     }
 }
@@ -225,7 +259,9 @@ fn reap(operations: Weak<Operations>) {
 }
 
 /// Sends the worker's output in pieces as it comes, until the output closes or nobody receives.
-fn read_output(mut output: ChildStdout, sender: Sender<Vec<u8>>) {
+/// `send` waits while `PIECES_AHEAD` pieces are not taken, and fails once the receiver is
+/// dropped, which ends the thread.
+fn read_output(mut output: ChildStdout, sender: SyncSender<Vec<u8>>) {
     let mut buffer = vec![0; PIECE_SIZE];
     loop {
         match output.read(&mut buffer) {
@@ -279,7 +315,8 @@ impl RunningWorker {
         }
     }
 
-    /// The worker wrote its last line: it is let end, and the reaper collects its exit.
+    /// The worker wrote its last line: it is let end, and the reaper collects its exit; one that
+    /// has not exited `STUCK_AFTER` later is killed, and is stuck from `STUCK_AFTER` after that.
     pub fn finished(mut self) {
         self.finished = true;
     }
@@ -292,14 +329,20 @@ impl RunningWorker {
 }
 
 impl Drop for RunningWorker {
-    /// Hands the child to the reaper, killing it first unless it finished, and counts the
-    /// operation as closed. However the request ends, this is where its worker goes.
+    /// Hands the child to the reaper, killing it first unless it finished, notes it with the
+    /// stuck workers, and counts the operation as closed. However the request ends, this is
+    /// where its worker goes. No lock is held while another is taken.
     fn drop(&mut self) {
         let operations = &self.operations;
-        if let Some(mut child) = lock(&operations.running).remove(&self.worker_id) {
-            if !self.finished {
+        let child = lock(&operations.running).children.remove(&self.worker_id);
+        if let Some(mut child) = child {
+            let now = Instant::now();
+            let place = self.place.clone();
+            if self.finished {
+                lock(&operations.stuck).finished(self.worker_id, place, now);
+            } else {
                 let _ = child.kill();
-                lock(&operations.stuck).killed(self.worker_id, self.place.clone(), Instant::now());
+                lock(&operations.stuck).killed(self.worker_id, place, now);
             }
             lock(&operations.reaping).insert(self.worker_id, child);
         }
@@ -388,5 +431,48 @@ fn write_one(body: &mut AnswerBody, line: &Line) -> std::io::Result<()> {
 fn write_last(mut body: AnswerBody, line: &Line) {
     if write_one(&mut body, line).is_ok() {
         let _ = body.finish();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// Writes a shell script with `body` after its `#!/bin/sh` line into a fresh directory named
+    /// for `test_name`, with mode 0755; gives the directory and the script.
+    fn stand_in_worker(test_name: &str, body: &str) -> (PathBuf, PathBuf) {
+        let directory =
+            std::env::temp_dir().join(format!("commander-unit-{}-{test_name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let script = directory.join("worker.sh");
+        std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (directory, script)
+    }
+
+    #[test]
+    fn a_reader_that_takes_nothing_holds_the_worker_back() {
+        let (directory, script) = stand_in_worker("holds-back", "exec head -c 8388608 /dev/zero");
+        let operations = Operations::new(script);
+        let operation = Operation::List {
+            directory: AbsolutePath::try_from("/".to_string()).unwrap(),
+        };
+        let mut worker = operations.start(&operation).unwrap();
+
+        assert!(matches!(
+            worker.read_bytes(Duration::from_secs(2)),
+            Waited::Got(_)
+        ));
+        std::thread::sleep(Duration::from_millis(500));
+        let state = lock(&operations.running)
+            .children
+            .get_mut(&worker.worker_id)
+            .map(|child| child.try_wait().ok());
+        assert_eq!(state, Some(Some(None)), "the worker wrote everything");
+
+        worker.abandon();
+        let _ = std::fs::remove_dir_all(&directory);
     }
 }

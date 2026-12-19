@@ -341,6 +341,26 @@ fn is_error_of(line: &Line, kind: FailureKind) -> bool {
     matches!(line, Line::Error { kind: found, .. } if *found == kind)
 }
 
+/// The message of `line`, which must be an `Error` of `kind`.
+fn error_text_of(line: &Line, kind: FailureKind) -> String {
+    match line {
+        Line::Error { kind: found, error } if *found == kind => error.clone(),
+        other => panic!("not an error of kind {kind:?}: {other:?}"),
+    }
+}
+
+/// The process ids of the children of `process_id` (`pgrep -P`).
+fn children_of(process_id: u32) -> Vec<u32> {
+    let output = std::process::Command::new("pgrep")
+        .args(["-P", &process_id.to_string()])
+        .output()
+        .expect("run pgrep");
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.trim().parse().ok())
+        .collect()
+}
+
 #[test]
 fn a_directory_is_listed_over_http() {
     let directory = common::fresh_directory("listed-over-http");
@@ -394,11 +414,13 @@ fn a_file_is_read_over_http() {
         format!("/api/file?path={path}&offset=-1"),
         format!("/api/file?path={path}&offset=x"),
         "/api/file?offset=0".to_string(),
+        "/api/file?path=&offset=0".to_string(),
     ] {
         let answer = server.get(&address);
         assert_eq!(answer.status, 400, "{address}");
-        assert!(
-            is_error_of(&answer.last_line(), FailureKind::Other),
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "a path and an offset of 0 or more are required",
             "{address}"
         );
     }
@@ -410,9 +432,15 @@ fn a_file_is_read_over_http() {
 #[test]
 fn a_treemap_needs_a_path() {
     let server = TestServer::start();
-    let answer = server.get("/api/treemap");
-    assert_eq!(answer.status, 400);
-    assert!(is_error_of(&answer.last_line(), FailureKind::Other));
+    for address in ["/api/treemap", "/api/treemap?path="] {
+        let answer = server.get(address);
+        assert_eq!(answer.status, 400, "{address}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "a path is required",
+            "{address}"
+        );
+    }
     assert_eq!(server.get("/api/treemap?path=/").status, 200);
 }
 
@@ -638,4 +666,82 @@ fn http_1_0_answers_in_lines_only_when_the_connection_closes() {
         Line::Listing { path, .. } => assert_eq!(path.as_str(), "/"),
         other => panic!("not a listing: {other:?}"),
     }
+}
+
+#[test]
+fn a_worker_that_answers_and_does_not_exit_is_killed() {
+    let directory = common::fresh_directory("answers-and-hangs");
+    let process_id_file = directory.join("worker.pid");
+    let worker = stand_in_worker(
+        &directory,
+        "worker.sh",
+        &format!(
+            "echo $$ > '{}'\necho '{{\"type\":\"listing\",\"path\":\"/\",\"parent\":null,\"entries\":[]}}'\nexec sleep 60",
+            text_of(&process_id_file)
+        ),
+    );
+    let server = TestServer::start_with(&[], &[("COMMANDER_WORKER", text_of(&worker))]);
+
+    let answer = server.get("/api/list?path=/");
+    assert!(matches!(answer.last_line(), Line::Listing { .. }));
+    let process_id = process_id_in(&process_id_file);
+    assert!(
+        eventually(Duration::from_secs(2), || !is_alive(process_id)),
+        "the worker that answered is still running"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_head_request_ends_its_worker() {
+    let directory = common::fresh_directory("head-ends-worker");
+    let worker = stand_in_worker(&directory, "worker.sh", "exec sleep 60");
+    let server = TestServer::start_with(&[], &[("COMMANDER_WORKER", text_of(&worker))]);
+
+    let answer = server.request("HEAD", "/api/list?path=/", &[], b"");
+    assert_eq!(answer.status, 200);
+    assert!(answer.body.is_empty());
+    let server_id = server.process_id();
+    assert!(
+        eventually(Duration::from_secs(1), || children_of(server_id).is_empty()),
+        "a worker outlived the HEAD request"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_line_that_is_not_of_the_protocol_ends_the_operation() {
+    let directory = common::fresh_directory("not-of-the-protocol");
+    let process_id_file = directory.join("worker.pid");
+    let worker = stand_in_worker(
+        &directory,
+        "worker.sh",
+        &format!(
+            "echo $$ > '{}'\necho 'hello there'\nexec sleep 60",
+            text_of(&process_id_file)
+        ),
+    );
+    let server = TestServer::start_with(&[], &[("COMMANDER_WORKER", text_of(&worker))]);
+
+    let answer = server.get("/api/list?path=/");
+    assert_eq!(answer.status, 200);
+    assert!(is_error_of(&answer.last_line(), FailureKind::Other));
+    let process_id = process_id_in(&process_id_file);
+    assert!(
+        eventually(Duration::from_secs(1), || !is_alive(process_id)),
+        "the worker is still running"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_path_that_is_too_long_is_refused() {
+    let server = TestServer::start();
+    let path = format!("/{}", "a".repeat(4096));
+    let answer = server.get(&format!("/api/list?path={path}"));
+    assert_eq!(answer.status, 400);
+    assert_eq!(
+        error_text_of(&answer.last_line(), FailureKind::Other),
+        "the path is longer than 4096 bytes"
+    );
 }
