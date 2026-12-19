@@ -90,6 +90,7 @@ of a long read until that worker's next write.
 |---|---|---|
 | Tab | switch to the other panel | the same |
 | ↑ ↓ PageUp PageDown Home End | move the cursor | scroll |
+| ← → | — | scroll sideways |
 | Shift + those | select from where Shift went down to the cursor | scroll |
 | Enter | open the directory | — |
 | Backspace | parent directory, cursor on the one just left | zoom out of the treemap |
@@ -98,7 +99,7 @@ of a long read until that worker's next write.
 | 1 2 | info, treemap (while inspecting a directory) | the same |
 | 6 | image, audio or video, for a file that is one | the same |
 | P | play or pause a sound or a video that is inspected | the same |
-| Esc | clear the selection | hide the inspector |
+| Esc | stop a wait, else clear the selection | stop a wait, else hide the inspector |
 
 Keys with Cmd, Ctrl or Alt are left to the browser. With the mouse: click moves
 the cursor, Shift-click selects a range, Cmd/Ctrl-click selects one item, and a

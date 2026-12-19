@@ -23,7 +23,7 @@ Two tests use tools outside Rust: one checks the page's libraries with `shasum`,
 target/release/commander serve --listen 127.0.0.1:7878
 ```
 
-Then open `http://127.0.0.1:7878/`. The program says where it listens on its standard error. It starts in the home directory (read from `HOME`) when the page names no directory.
+Then open `http://127.0.0.1:7878/`. The program says where it listens on its standard error. It starts in the home directory when the page names no directory. The home directory is read from `HOME`, which must be set to an absolute path; otherwise the program says "cannot start" and exits with status 1.
 
 ## Options
 
@@ -83,7 +83,7 @@ The element with the id `commander` is filled with the two panels, and takes the
 ### nginx
 
 ```nginx
-location /commander {
+location ~ ^/commander(/|$) {
     proxy_pass http://unix:/path/to/private/commander.sock;
     proxy_http_version 1.1;
     proxy_buffering off;
@@ -92,9 +92,9 @@ location /commander {
 }
 ```
 
-By default nginx forwards HTTP/1.0, which works; `proxy_http_version 1.1` is recommended. `proxy_buffering off`, `proxy_set_header Host $host` and `proxy_set_header Connection close` are required: the first for the waiting lines, the second for the `Host` check, and the third so that the connection closes when the browser's does. `proxy_pass` has no path after the socket, so the path reaches the server unchanged. Restrict who may reach the location with `allow` and `deny`, or with a login.
+By default nginx forwards HTTP/1.0, which works; `proxy_http_version 1.1` is recommended. `proxy_buffering off`, `proxy_set_header Host $host` and `proxy_set_header Connection close` are required: the first for the waiting lines, the second for the `Host` check, and the third so that the connection closes when the browser's does. For Run, when the host listens on a port other than 80, use `proxy_set_header Host $http_host;` instead of `$host`, in both blocks: `$host` drops the port, and the address of a running page is built from the `Host` header including its port. The pattern matches `/commander` and everything under `/commander/`, and not `/commanderx`. `proxy_pass` has no path after the socket, so the path reaches the server unchanged. Restrict who may reach the location with `allow` and `deny`, or with a login.
 
-For run mode add a `server` block with `server_name .localhost;` on the same port that forwards every path (`location /`) with the same four `proxy_` lines. The address of a running page always begins with `http://`, so the host answers these names over plain HTTP.
+For run mode add a `server` block with `server_name *.localhost;` on the same port that forwards every path (`location /`) with the same `proxy_` lines. The address of a running page always begins with `http://`, so the host answers these names over plain HTTP. Run works only when the browser reaches the host as `localhost`, `127.0.0.1` or `[::1]`: for any other name, such as `files.example`, the server refuses to start a page, with "a page runs only in a browser on the machine the Commander runs on".
 
 An example host in Python is in the Rainbox repository: `source/services/commander_host.py` starts the server and forwards requests, and `source/webapp/commander_views.py` serves the page and applies the rules above.
 
