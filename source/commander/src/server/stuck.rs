@@ -1,6 +1,7 @@
 //! Workers that have not exited after their operation ended: those that were killed, and those
 //! that wrote their last line and are given `STUCK_AFTER` to exit before they are killed. Which
-//! places the stuck ones block, and how many there are. Pure: the caller says what time it is.
+//! places the stuck ones block (each its own place only), and how many there are. Pure: the
+//! caller says what time it is.
 
 use std::time::{Duration, Instant};
 
@@ -91,11 +92,15 @@ impl StuckWorkers {
         }
     }
 
-    /// The place of a stuck worker that `place` is inside, if there is one.
+    /// The place of a stuck worker when it is `place` itself, if there is one. Directories
+    /// above and below a stuck worker's place are not blocked: the operation that hangs is
+    /// usually on the parent of what is dead, so blocking what is below it could refuse a whole
+    /// disk after one treemap of `/`. Each other directory tried on a dead volume costs one more
+    /// process instead, up to `MAX_STUCK`.
     pub fn blocking(&self, place: &AbsolutePath, now: Instant) -> Option<&AbsolutePath> {
         self.stuck_at(now)
             .map(|worker| &worker.place)
-            .find(|stuck_place| place.is_inside(stuck_place))
+            .find(|stuck_place| *stuck_place == place)
     }
 
     /// How many workers are stuck: killed at least `STUCK_AFTER` ago and not exited.
@@ -148,22 +153,59 @@ mod tests {
     }
 
     #[test]
-    fn it_blocks_its_place_and_below_and_nothing_else() {
+    fn it_blocks_its_own_place() {
         let start = Instant::now();
         let later = start + Duration::from_secs(1);
         let mut stuck = StuckWorkers::default();
         stuck.killed(7, path("/mnt/dead/a"), start);
 
-        for blocked in ["/mnt/dead/a", "/mnt/dead/a/b"] {
-            assert_eq!(
-                stuck.blocking(&path(blocked), later),
-                Some(&path("/mnt/dead/a")),
-                "{blocked}"
-            );
-        }
-        for free in ["/mnt/dead", "/mnt/dead/ab", "/home"] {
-            assert_eq!(stuck.blocking(&path(free), later), None, "{free}");
-        }
+        assert_eq!(
+            stuck.blocking(&path("/mnt/dead/a"), later),
+            Some(&path("/mnt/dead/a"))
+        );
+    }
+
+    #[test]
+    fn it_does_not_block_a_directory_below_its_place() {
+        let start = Instant::now();
+        let mut stuck = StuckWorkers::default();
+        stuck.killed(7, path("/mnt/dead/a"), start);
+
+        let later = start + Duration::from_secs(1);
+        assert_eq!(stuck.blocking(&path("/mnt/dead/a/b"), later), None);
+    }
+
+    #[test]
+    fn it_does_not_block_a_directory_above_its_place() {
+        let start = Instant::now();
+        let mut stuck = StuckWorkers::default();
+        stuck.killed(7, path("/mnt/dead/a"), start);
+
+        let later = start + Duration::from_secs(1);
+        assert_eq!(stuck.blocking(&path("/mnt/dead"), later), None);
+        assert_eq!(stuck.blocking(&path("/"), later), None);
+    }
+
+    #[test]
+    fn it_does_not_block_a_sibling_of_its_place() {
+        let start = Instant::now();
+        let mut stuck = StuckWorkers::default();
+        stuck.killed(7, path("/mnt/dead/a"), start);
+
+        let later = start + Duration::from_secs(1);
+        assert_eq!(stuck.blocking(&path("/mnt/dead/ab"), later), None);
+        assert_eq!(stuck.blocking(&path("/mnt/dead/b"), later), None);
+    }
+
+    #[test]
+    fn a_stuck_root_blocks_only_the_root() {
+        let start = Instant::now();
+        let mut stuck = StuckWorkers::default();
+        stuck.killed(7, path("/"), start);
+
+        let later = start + Duration::from_secs(1);
+        assert_eq!(stuck.blocking(&path("/"), later), Some(&path("/")));
+        assert_eq!(stuck.blocking(&path("/Users/you"), later), None);
     }
 
     #[test]

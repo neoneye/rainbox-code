@@ -64,17 +64,24 @@ another (30 seconds) is killed and the answer ends where it is.
 does not exit; it stays until the read returns. The server cannot make it
 exit, but it can avoid piling more on it. A worker that has not exited 500 ms
 after it was killed is *stuck*, and the server remembers the directory it was
-about. Until the worker exits, an operation about that directory, or inside it,
-is refused at once with "an earlier read of PATH has not let go yet", so
-pressing a key on a dead mount does not start a new hung process each time. A
-worker that wrote its last line is given the same 500 ms to exit before it is
-killed, and counts the same way if it will not. A separate thread collects the
-exits, so no request waits for one.
+about. Until the worker exits, an operation about that same directory is
+refused at once with "an earlier read of PATH has not let go yet", so pressing
+a key on a dead mount does not start a new hung process each time. Directories
+above and below it are not refused: the read that hangs is usually on the
+parent of what is dead (a listing looks at every entry, a treemap walks the
+whole tree), so refusing everything below it would refuse the whole disk after
+one treemap of `/`. Each further directory tried on a dead volume costs one
+more process instead, up to the limit below. A worker that wrote its last line
+is given the same 500 ms to exit before it is killed, and counts the same way
+if it will not. A separate thread collects the exits, so no request waits for
+one.
 
 **Limits.** At most 64 operations are open at a time, counting those whose
-request is still open, and at most 256 workers may be stuck; past either, the
+request is still open, and at most 32 workers may be stuck; past either, the
 server refuses with "too many operations are still waiting; stop one and try
-again". A worker's output is read in pieces of up to 64 KiB and four pieces at
+again". Both fit in the 256 open files that macOS gives a process started by
+launchd. When the system makes no more threads, a request or an operation is
+refused the same way, with "the server cannot start another thread; try again". A worker's output is read in pieces of up to 64 KiB and four pieces at
 most are kept ahead of the reader, so a browser that reads slowly holds the
 worker back instead of filling the server's memory. A treemap worker runs at a
 low priority (`nice -n 10`).

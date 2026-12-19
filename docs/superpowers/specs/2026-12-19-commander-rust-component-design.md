@@ -294,12 +294,16 @@ or plays, so it does not depend on the system's).
 - **A process the kernel will not let go** (a dead network volume can hold one
   past its kill) is *stuck* from half a second after its kill until it exits.
   While a stuck worker exists for a
-  directory (for a file, the directory it is in), an operation on that
-  directory or anything under it is refused at once with an `Error` of kind
-  `stuck`: "an earlier read of DIRECTORY has not let go yet". So a dead volume
-  gathers one process for each directory the reader tries, not one for each
-  key press, and everything elsewhere is answered as usual. The refusal ends
-  by itself when the process exits.
+  directory (for a file, the directory it is in), an operation on that same
+  directory is refused at once with an `Error` of kind `stuck`: "an earlier
+  read of DIRECTORY has not let go yet". Directories above and below it are
+  not refused: the operation that hangs is usually on the parent of what is
+  dead (a listing stats every entry, a treemap walks a whole tree), so
+  refusing everything below it would refuse the whole disk after one treemap
+  of `/`. So a dead volume gathers one process for each directory the reader
+  tries, not one for each key press, up to the cap on stuck workers, and
+  everything elsewhere is answered as usual. The refusal ends by itself when
+  the process exits.
 - An operation that answers in lines has no time limit of its own. The reader
   decides how long a slow disk is worth.
 - **Bytes that stop coming.** Bytes have no room for a `waiting` line, and a
@@ -313,8 +317,9 @@ or plays, so it does not depend on the system's).
   the image or the player.
 - At most 64 operations at a time, counting those whose request is still
   open. One more is answered with an `Error` of kind `busy` that says
-  operations are still waiting. Stuck workers are counted apart, and 256 of
-  them give the same answer.
+  operations are still waiting. Stuck workers are counted apart, and 32 of
+  them give the same answer; 64 open operations and 32 stuck workers fit in
+  the 256 open files that macOS gives a process started by launchd.
 - A worker that ends without a last line gives `worker_ended`.
 
 Refusals that need no disk (who is asking, a missing parameter) are ordinary
@@ -468,8 +473,9 @@ to check against before it is cut down. New cases, for what is new:
 - A byte answer whose worker stops halfway: the worker is killed after the
   time limit, and a request that asked for `Connection: close` sees the
   connection closed.
-- A second read under a directory with a stuck worker is `stuck`, and is
-  answered again once that worker has exited. No test can make a process
+- A second read of a directory with a stuck worker is `stuck`, a read of a
+  directory above or below it is not, and the directory is answered again once
+  that worker has exited. No test can make a process
   survive its kill, so this one is of the list of stuck workers by itself.
 - A request to a `run-<token>.localhost` name is answered although the browser
   marks it as cross-site.

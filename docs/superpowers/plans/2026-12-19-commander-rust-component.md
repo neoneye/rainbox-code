@@ -456,12 +456,12 @@ impl Route {
 ```rust
 // server/stuck.rs — pure; the caller says what time it is
 pub const STUCK_AFTER: Duration = Duration::from_millis(500);
-pub const MAX_STUCK: usize = 256;
+pub const MAX_STUCK: usize = 32;
 pub struct StuckWorkers { /* (worker id, place, when it was killed) */ }
 impl StuckWorkers {
     pub fn killed(&mut self, worker_id: u32, place: AbsolutePath, now: Instant);
     pub fn exited(&mut self, worker_id: u32);
-    pub fn blocking(&self, place: &AbsolutePath, now: Instant) -> Option<&AbsolutePath>;  // a stuck worker's place that `place` is inside
+    pub fn blocking(&self, place: &AbsolutePath, now: Instant) -> Option<&AbsolutePath>;  // a stuck worker's place that is `place` itself
     pub fn count(&self, now: Instant) -> usize;                                            // those past STUCK_AFTER
 }
 
@@ -493,7 +493,7 @@ Routes wired here: `ApiList` (`path`, may be empty), `ApiFile` (`path` and `offs
 ```rust
 // stuck.rs, unit, with made-up Instants
 #[test] fn a_killed_worker_is_stuck_after_half_a_second()   // blocking() None at +400 ms, Some at +600 ms; None again after exited()
-#[test] fn it_blocks_its_place_and_below_and_nothing_else() // killed at /mnt/dead/a blocks /mnt/dead/a and /mnt/dead/a/b; not /mnt/dead, not /mnt/dead/ab, not /home
+#[test] fn it_blocks_its_own_place()                       // killed at /mnt/dead/a blocks /mnt/dead/a; not /mnt/dead/a/b, not /mnt/dead, not /mnt/dead/ab (one test each)
 
 // tests/http.rs
 #[test] fn a_directory_is_listed_over_http()        // last_line is Listing with the fixture's names; status 200; application/x-ndjson; Cache-Control: no-store
