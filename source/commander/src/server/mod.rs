@@ -14,6 +14,7 @@ pub mod static_files;
 pub mod stuck;
 
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 
 use crate::path::AbsolutePath;
@@ -86,6 +87,7 @@ pub fn serve(options: ServeOptions) -> ExitCode {
             return ExitCode::from(1);
         }
     }
+    end_the_server_on_a_panic(Arc::clone(&operations));
     eprintln!("listening on {}", listener.address());
     let shared = Arc::new(Shared {
         static_files: StaticFiles::new(options.web_directory.clone()),
@@ -104,6 +106,31 @@ pub fn serve(options: ServeOptions) -> ExitCode {
             }
         }
     }
+}
+
+/// Makes a panic anywhere in the server end it, with its workers. A panic is a thread stopping
+/// at a failure it was not written for; it can happen in the HTTP library's own threads, for
+/// example when it runs out of open files. Without this, a release build (which stops the whole
+/// process at a panic) would end without killing its workers, and a test build (which stops only
+/// that thread) could live on without the thread that takes requests. The function given here
+/// runs on the panicking thread before anything else: it prints the message as usual, kills every
+/// worker it can reach, and ends the process with status 1.
+fn end_the_server_on_a_panic(operations: Arc<Operations>) {
+    // Set by the first panic. A panic on another thread while the first one is being handled
+    // waits for the first to end the process, so the work is done once. (A panic inside this
+    // function itself is not run through it again: Rust stops the process at once then.)
+    static ENDING: AtomicBool = AtomicBool::new(false);
+    let print_as_usual = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        print_as_usual(panic);
+        if ENDING.swap(true, Ordering::SeqCst) {
+            loop {
+                std::thread::park();
+            }
+        }
+        operations.kill_all_in_a_panic();
+        std::process::exit(1);
+    }));
 }
 
 /// Answers `request` on a thread of its own. When the system makes no more threads, the request

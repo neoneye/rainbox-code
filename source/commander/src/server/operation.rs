@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
-use crate::locking::lock;
+use crate::locking::{lock, try_lock_within};
 use crate::path::AbsolutePath;
 use crate::protocol::{write_line, FailureKind, Line, Operation};
 use crate::server::http::{AnswerBody, AnswerHead, BodyLength, IncomingRequest};
@@ -24,6 +24,9 @@ pub const WAITING_EVERY: Duration = Duration::from_millis(250);
 
 /// The most operations at a time, counting those whose request is still open.
 pub const MAX_OPERATIONS: usize = 64;
+
+/// The longest a panic waits for each lock that holds children, before it ends the server.
+const PANIC_LOCK_WAIT: Duration = Duration::from_millis(500);
 
 /// How often the reaper looks for workers that have exited.
 const REAP_EVERY: Duration = Duration::from_millis(100);
@@ -163,6 +166,26 @@ impl Operations {
         }
     }
 
+    /// Kills every child as `kill_all` does, for a panic: the panicking thread may hold one of
+    /// the two locks itself, and a lock a thread holds cannot be taken again by it, so each lock
+    /// is waited for at most `PANIC_LOCK_WAIT`. When one cannot be taken in that time, the
+    /// children under it are not killed. That is accepted: none of the server's own code panics
+    /// while it holds one of them (they are held only to insert, remove or kill), so it would
+    /// take a thread stopped with a lock held for good, and then the server ends all the same.
+    pub fn kill_all_in_a_panic(&self) {
+        if let Some(mut running) = try_lock_within(&self.running, PANIC_LOCK_WAIT) {
+            running.closing = true;
+            for child in running.children.values_mut() {
+                let _ = child.kill();
+            }
+        }
+        if let Some(mut reaping) = try_lock_within(&self.reaping, PANIC_LOCK_WAIT) {
+            for child in reaping.values_mut() {
+                let _ = child.kill();
+            }
+        }
+    }
+
     /// Starts the child and notes it as running, then starts the thread that writes the
     /// operation as one line to the child's standard input, closes it, and reads the child's
     /// output. Gives the child's process id and the pieces of its output. When the thread
@@ -225,6 +248,9 @@ impl Operations {
             let child = lock(&self.running).children.remove(&worker_id);
             if let Some(mut child) = child {
                 let _ = child.kill();
+                // As in `Drop` for `RunningWorker`: the stuck entry first, then the reaper, so
+                // the reaper cannot see the exit first and leave an entry nothing removes.
+                lock(&self.stuck).killed(worker_id, operation.place(), Instant::now());
                 lock(&self.reaping).insert(worker_id, child);
             }
             return Err(no_thread());

@@ -677,10 +677,24 @@ fn held_listing(server: &TestServer) -> Option<std::os::unix::net::UnixStream> {
 
 #[test]
 fn a_server_out_of_open_files_takes_its_workers_with_it() {
-    let directory = common::fresh_directory("out-of-open-files");
+    // Each held listing costs the server three open files, so these three limits leave it out
+    // of files at a different step each: when it accepts a connection (an error it is given),
+    // or when the HTTP library copies one (a panic in the library's thread).
+    for open_files in [64, 65, 66] {
+        server_out_of_open_files_takes_its_workers_with_it(open_files);
+    }
+}
+
+/// Starts a server with at most `open_files` open files and a stand-in worker that sleeps,
+/// holds listings until the server ends, and checks that it ended and took every worker with it.
+fn server_out_of_open_files_takes_its_workers_with_it(open_files: u32) {
+    let directory = common::fresh_directory(&format!("out-of-open-files-{open_files}"));
     let worker = stand_in_worker(&directory, "worker.sh", "exec sleep 60");
-    let server =
-        TestServer::start_with_open_file_limit(64, &[], &[("COMMANDER_WORKER", text_of(&worker))]);
+    let server = TestServer::start_with_open_file_limit(
+        open_files,
+        &[],
+        &[("COMMANDER_WORKER", text_of(&worker))],
+    );
     let server_id = server.process_id();
 
     let mut held = Vec::new();
@@ -696,7 +710,7 @@ fn a_server_out_of_open_files_takes_its_workers_with_it() {
     }
     assert!(
         eventually(Duration::from_secs(5), || !is_alive(server_id)),
-        "the server took {} requests and is still running",
+        "with {open_files} open files the server took {} requests and is still running",
         held.len()
     );
     assert!(!worker_ids.is_empty(), "no worker was started");
@@ -704,7 +718,7 @@ fn a_server_out_of_open_files_takes_its_workers_with_it() {
         eventually(Duration::from_secs(5), || worker_ids
             .iter()
             .all(|worker_id| !is_alive(*worker_id))),
-        "a worker outlived the server"
+        "with {open_files} open files a worker outlived the server"
     );
     drop(held);
 }
