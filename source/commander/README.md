@@ -25,6 +25,12 @@ target/release/commander serve --listen 127.0.0.1:7878
 
 Then open `http://127.0.0.1:7878/`. The program says where it listens on its standard error. It starts in the home directory when the page names no directory. The home directory is read from `HOME`, which must be set to an absolute path; otherwise the program says "cannot start" and exits with status 1.
 
+Give the server at least 1024 open files. It holds a few for each connection, each read in progress and each worker that has not let go, and a process started by macOS's launchd may have only 256; a server that runs out stops taking requests, kills its workers and exits. In the shell that starts it:
+
+```
+ulimit -n 1024
+```
+
 ## Options
 
 Exactly one of `--listen` and `--socket` is needed. An unknown option, or a value that is wrong, stops the program with a sentence that names it and exit status 2. There is no `--help`.
@@ -35,7 +41,7 @@ Exactly one of `--listen` and `--socket` is needed. An unknown option, or a valu
 | `--socket PATH` | Listen on a Unix socket, for a program that hosts the Commander. The socket file is made with mode 0600. A file left by a server that has ended is replaced; one that is in use is refused. |
 | `--base-path PREFIX` | The prefix the host forwards, such as `/commander`. It begins with `/` and holds only letters, digits and `-._~/`. Default: none, so the page is at `/`. |
 | `--allowed-host NAME` | A name a browser may address the server by, without a port. May be repeated. Default: `localhost`, `127.0.0.1` and `[::1]`. A name ending in `.localhost` is refused here; those belong to run mode, below. |
-| `--exit-with-parent` | End, and end every worker, when standard input closes. |
+| `--exit-with-parent` | End, and end every worker, when standard input closes. Standard input must be a pipe the host holds open: a closed input, or `/dev/null`, which a service manager often gives a program, ends the server at once. |
 | `--web-directory PATH` | Read the page's files from this directory instead of from inside the program, so the page can be worked on without a rebuild. |
 
 `commander worker` is for the server's own use. It takes no options.
@@ -46,7 +52,7 @@ Three environment variables exist so that the tests can stand in a slow or silen
 
 ### Stopping the server
 
-A host starts the server with `--exit-with-parent` and keeps the server's standard input open. When that closes, because the host has ended or has closed it on purpose, the server ends every worker, removes its socket and exits. A plain termination signal ends the server but can leave a worker that is in the middle of a long read until that worker's next write.
+A host starts the server with `--exit-with-parent` and keeps the server's standard input open, as a pipe that it never writes to. When that closes, because the host has ended or has closed it on purpose, the server ends every worker, removes its socket and exits. A plain termination signal ends the server but can leave a worker that is in the middle of a long read until that worker's next write.
 
 ## Hosting it
 
@@ -56,11 +62,13 @@ A host is a web application, or a proxy such as nginx, that lets browsers reach 
 commander serve --socket /path/to/private/commander.sock --base-path /commander --exit-with-parent
 ```
 
-Add `--allowed-host files.example` for the name browsers use for the host, unless it is `localhost`, `127.0.0.1` or `[::1]`. The prefix in `--base-path` is the one the host forwards.
+Add `--allowed-host files.example` for the name browsers use for the host, unless it is `localhost`, `127.0.0.1` or `[::1]`. The prefix in `--base-path` is the one the host forwards. The host starts the server with at least 1024 open files, as under "Run it alone".
+
+A host that browsers reach by a name that is not a loopback name, such as `files.example`, must be served over HTTPS. Browsers send `Sec-Fetch-Site` only to HTTPS addresses and to loopback names, and without it the server cannot tell a page elsewhere that embeds the host's files (an image, a script) from the Commander's own page.
 
 What the host does:
 
-1. **Forwards the prefix as it came.** Every request under the prefix goes to the socket with its path and query unchanged and its `Host` header unchanged. The server tells its own address from a running page's by `Host`, and builds addresses from it.
+1. **Forwards the prefix as it came.** Every request under the prefix goes to the socket with its path and query unchanged and its `Host` header unchanged. The server tells its own address from a running page's by `Host`, and builds addresses from it. When the browser reaches the host over HTTPS, the host also sets `X-Forwarded-Proto: https`: html mode's Content-Security-Policy names the address of the files beside a page, and with this header that address begins with `https://`.
 2. **Does not buffer answers.** While the disk is slow the server sends a short "waiting" line four times a second, and the page's Stop button depends on seeing it. A host that holds an answer back until it is complete shows nothing and cannot stop anything.
 3. **Closes its connection to the server when the browser closes its own.** That is the only way an operation on the disk ends: the server notices that the connection is gone and kills the worker doing the read. A host that keeps the connection open lets a read run on after the reader has left.
 4. **Decides which browsers may ask.** Over a Unix socket the server cannot see where a browser is, so it cannot tell a browser on this machine from one on the other side of the world. The Commander can read whatever the server's user can read. The host must refuse browsers that are not on this machine, or put a login in front. The server still checks the `Host` header and the browser's `Sec-Fetch-Site` header, but that does not replace this.
@@ -84,17 +92,41 @@ The element with the id `commander` is filled with the two panels, and takes the
 
 ```nginx
 location ~ ^/commander(/|$) {
+    # Only browsers on this machine; a login may take the place of these lines.
+    allow 127.0.0.1;
+    allow ::1;
+    deny all;
     proxy_pass http://unix:/path/to/private/commander.sock;
     proxy_http_version 1.1;
     proxy_buffering off;
     proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header Connection close;
 }
 ```
 
-By default nginx forwards HTTP/1.0, which works; `proxy_http_version 1.1` is recommended. `proxy_buffering off`, `proxy_set_header Host $host` and `proxy_set_header Connection close` are required: the first for the waiting lines, the second for the `Host` check, and the third so that the connection closes when the browser's does. For Run, when the host listens on a port other than 80, use `proxy_set_header Host $http_host;` instead of `$host`, in both blocks: `$host` drops the port, and the address of a running page is built from the `Host` header including its port. The pattern matches `/commander` and everything under `/commander/`, and not `/commanderx`. `proxy_pass` has no path after the socket, so the path reaches the server unchanged. Restrict who may reach the location with `allow` and `deny`, or with a login.
+By default nginx forwards HTTP/1.0, which works; `proxy_http_version 1.1` is recommended. `proxy_buffering off`, `proxy_set_header Host $host` and `proxy_set_header Connection close` are required: the first for the waiting lines, the second for the `Host` check, and the third so that the connection closes when the browser's does. For Run, when the host listens on a port other than 80, use `proxy_set_header Host $http_host;` instead of `$host`, in both blocks: `$host` drops the port, and the address of a running page is built from the `Host` header including its port. The pattern matches `/commander` and everything under `/commander/`, and not `/commanderx`. `proxy_pass` has no path after the socket, so the path reaches the server unchanged. The `allow` and `deny` lines let only browsers on this machine reach the location; without them, anyone who can reach nginx can read every file the server's user can, since a client that is not a browser sends whatever `Host` it likes and no `Sec-Fetch-Site`. A login may take their place.
 
-For run mode add a `server` block with `server_name *.localhost;` on the same port that forwards every path (`location /`) with the same `proxy_` lines. The address of a running page always begins with `http://`, so the host answers these names over plain HTTP. Run works only when the browser reaches the host as `localhost`, `127.0.0.1` or `[::1]`: for any other name, such as `files.example`, the server refuses to start a page, with "a page runs only in a browser on the machine the Commander runs on".
+For run mode add a `server` block on the same port that forwards every path with the same lines:
+
+```nginx
+server {
+    listen 80;
+    server_name *.localhost;
+    location / {
+        # Only browsers on this machine; a login may take the place of these lines.
+        allow 127.0.0.1;
+        allow ::1;
+        deny all;
+        proxy_pass http://unix:/path/to/private/commander.sock;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_set_header Host $host;
+        proxy_set_header Connection close;
+    }
+}
+```
+ The address of a running page always begins with `http://`, so the host answers these names over plain HTTP. Run works only when the browser reaches the host as `localhost`, `127.0.0.1` or `[::1]`: for any other name, such as `files.example`, the server refuses to start a page, with "a page runs only in a browser on the machine the Commander runs on".
 
 An example host in Python is in the Rainbox repository: `source/services/commander_host.py` starts the server and forwards requests, and `source/webapp/commander_views.py` serves the page and applies the rules above.
 

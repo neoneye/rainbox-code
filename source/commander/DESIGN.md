@@ -22,6 +22,7 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | The options of `serve` | `src/server/options.rs` |
 | Who may ask | `src/server/access.rs` |
 | Starting a worker, relaying its lines, the waiting line, stopping | `src/server/operation.rs`, `src/server/stuck.rs` |
+| Taking a lock that a panicking thread left behind | `src/locking.rs` |
 | A worker's bytes as an HTTP answer, with ranges | `src/server/byte_stream.rs` |
 | `/files/<path>`: a file for the inspector | `src/server/files_route.rs` |
 | Run mode, at `run-<token>.localhost` | `src/server/run_host.rs` |
@@ -83,13 +84,16 @@ request is still open, and at most 32 workers may be stuck; past either, the
 server refuses with "too many operations are still waiting; stop one and try
 again". Both fit in the 256 open files that macOS gives a process started by
 launchd. When the system makes no more threads, a request or an operation is
-refused the same way, with "the server cannot start another thread; try again". A worker's output is read in pieces of up to 64 KiB and four pieces at
+refused as busy too, with "the server cannot start another thread; try
+again". A worker's output is read in pieces of up to 64 KiB and four pieces at
 most are kept ahead of the reader, so a browser that reads slowly holds the
 worker back instead of filling the server's memory. A treemap worker runs at a
 low priority (`nice -n 10`).
 
 **Ending.** With `--exit-with-parent` the server watches its standard input;
-when that closes, it removes its socket, kills every worker and exits. A plain
+when that closes, it removes its socket, kills every worker and exits. A server
+that can take no more requests, because it has run out of open files, kills
+every worker and exits with status 1. A plain
 termination signal ends the server but leaves a worker that is in the middle
 of a long read until that worker's next write.
 
@@ -151,7 +155,9 @@ answers every request to a name ending in `.localhost` before it looks at any
 route, with the files of the page's folder and the folders under it, found by
 the worker after it has followed links, and nothing hidden, so a `.env` beside
 the page stays private. A page directly in the home directory is refused, as
-its folder is everything. What is left to the page: the web, and those files.
+its folder is everything. Whatever the worker refuses is a plain 404, and the
+server's own failures there (busy, stuck, a disk that does not answer) keep
+their status with a plain sentence, so a running page is never told a path. What is left to the page: the web, and those files.
 The token is 32 hex digits from `/dev/urandom`; a folder keeps its token until
 the server restarts, and with it the page's storage and permissions. A page
 is only run for a browser whose own `Host` is `localhost`, `127.0.0.1` or
@@ -161,7 +167,7 @@ Commander (browsers resolve `.localhost` names to the machine itself).
 
 Keys do not leave a running page that has been clicked; a click on the files
 takes them back. The frame is not given the camera or the microphone, because
-the browser would go by what Rainbox itself was allowed. "Open in a tab" is for
+the browser would go by what the host's own page was allowed. "Open in a tab" is for
 a page that needs them: there it asks for itself.
 
 ## Treemap
@@ -201,13 +207,17 @@ the host allows. Three checks, for every request:
    this check is the host's: it refuses browsers that are not on this machine
    (or puts a login in front), and keeps the socket in a directory only its user
    can enter. The socket file itself has mode 0600.
-2. **The `Host` header.** It must be a name from `--allowed-host` (default
-   `localhost`, `127.0.0.1`, `[::1]`), without a port. This stops a web page
+2. **The `Host` header.** Its name, with any port taken off, must be one from
+   `--allowed-host` (default `localhost`, `127.0.0.1`, `[::1]`); the allowed
+   names are given without a port. This stops a web page
    whose domain has been pointed at 127.0.0.1 (DNS rebinding). A name ending in
    `.localhost` can never be an allowed host; it belongs to run mode.
 3. **The site.** A request that the browser marks as made by another site
    (`Sec-Fetch-Site` other than `same-origin` or `none`) is refused, so no page
-   elsewhere can probe for files by embedding them.
+   elsewhere can probe for files by embedding them. Browsers send that header
+   only to HTTPS addresses and to loopback names, so a host reached by any
+   other name is not protected by it from pages elsewhere embedding its files;
+   such a host must be served over HTTPS.
 
 A refusal is `403`, in one line saying that files are shown only to a browser
 the Commander's host allows. A name ending in `.localhost` is judged by run
