@@ -1,0 +1,69 @@
+//! The worker: reads one operation, does the disk work, and writes lines.
+
+mod list;
+mod read_part;
+
+use std::io::{BufRead, Write};
+use std::process::ExitCode;
+
+use crate::path::AbsolutePath;
+use crate::protocol::{write_line, FailureKind, Line, Operation};
+
+/// Reads one operation from `input`, runs it, and writes its lines to `output`.
+/// The exit code is 0 after a result and 1 after an `Error` line.
+pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
+    let mut request = String::new();
+    if let Err(error) = input.read_line(&mut request) {
+        let line = Line::error(
+            FailureKind::Other,
+            format!("cannot read the operation: {}", reason_of(&error)),
+        );
+        return finish(output, &line);
+    }
+    let operation: Operation = match serde_json::from_str(&request) {
+        Ok(operation) => operation,
+        Err(error) => {
+            let line = Line::error(FailureKind::Other, format!("bad operation: {error}"));
+            return finish(output, &line);
+        }
+    };
+    let line = match operation {
+        Operation::List { directory } => list::list(&directory),
+        Operation::ReadPart { file, offset } => read_part::read_part(&file, offset),
+        _ => Line::error(FailureKind::Other, "this operation is not available yet"),
+    };
+    finish(output, &line)
+}
+
+/// Writes the last line and chooses the exit code from it.
+fn finish(output: &mut dyn Write, line: &Line) -> ExitCode {
+    if write_line(output, line).is_err() {
+        return ExitCode::FAILURE;
+    }
+    match line {
+        Line::Error { .. } => ExitCode::FAILURE,
+        _ => ExitCode::SUCCESS,
+    }
+}
+
+/// The disk's own words for an error, without the standard library's ` (os error N)` suffix.
+fn reason_of(error: &std::io::Error) -> String {
+    let text = error.to_string();
+    match text.rfind(" (os error ") {
+        Some(cut) if text.ends_with(')') => text[..cut].to_string(),
+        _ => text,
+    }
+}
+
+/// An `Error` line for a failed disk call: "cannot WHAT PATH: REASON", with the kind taken
+/// from the error.
+pub fn failure_from(error: &std::io::Error, what: &str, path: &AbsolutePath) -> Line {
+    let kind = match error.kind() {
+        std::io::ErrorKind::NotFound => FailureKind::NotFound,
+        std::io::ErrorKind::PermissionDenied => FailureKind::PermissionDenied,
+        std::io::ErrorKind::NotADirectory => FailureKind::NotADirectory,
+        _ => FailureKind::Other,
+    };
+    let message = format!("cannot {what} {}: {}", path.as_str(), reason_of(error));
+    Line::error(kind, message)
+}

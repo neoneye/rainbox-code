@@ -229,10 +229,12 @@ impl Line {
     }
 }
 
-/// Writes `line` as JSON followed by a newline, and flushes.
+/// Writes `line` as JSON followed by a newline, and flushes; the line goes out in one write,
+/// so it is never half written.
 pub fn write_line(output: &mut dyn Write, line: &Line) -> std::io::Result<()> {
-    serde_json::to_writer(&mut *output, line)?;
-    output.write_all(b"\n")?;
+    let mut bytes = serde_json::to_vec(line)?;
+    bytes.push(b'\n');
+    output.write_all(&bytes)?;
     output.flush()
 }
 
