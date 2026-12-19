@@ -82,6 +82,12 @@ impl ServeOptions {
                     if name.is_empty() {
                         return Err("--allowed-host takes a name, not nothing".to_string());
                     }
+                    if name.ends_with(".localhost") {
+                        return Err(
+                            "a name ending in .localhost is a run host and cannot be an allowed host"
+                                .to_string(),
+                        );
+                    }
                     if !is_host_name(&name) {
                         return Err(
                             "an allowed host is a name without a port, such as files.example"
@@ -271,5 +277,17 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(options.allowed_hosts, ["[::1]", "files-1.example"]);
+    }
+
+    #[test]
+    fn a_run_host_name_is_not_an_allowed_host() {
+        for name in ["run-abc.localhost", "files.localhost", "A.LOCALHOST."] {
+            let error = parse(&["--socket", "/tmp/c.sock", "--allowed-host", name]).unwrap_err();
+            assert_eq!(
+                error, "a name ending in .localhost is a run host and cannot be an allowed host",
+                "{name}"
+            );
+        }
+        assert!(parse(&["--socket", "/tmp/c.sock", "--allowed-host", "localhost"]).is_ok());
     }
 }

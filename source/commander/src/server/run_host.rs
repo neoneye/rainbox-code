@@ -88,8 +88,8 @@ fn random_token() -> std::io::Result<String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// `POST /api/run` with `{"path": P}`: the address where the page at P runs. The page runs
-/// only for a browser on this machine; the worker's `ResolvePage` decides whether it may run,
+/// `POST /api/run` with `{"path": P}` as `application/json`: the address where the page at P
+/// runs. The page runs only for a browser on this machine; the worker's `ResolvePage` decides whether it may run,
 /// and only a folder it gives back gets a token.
 pub fn answer_run(
     operations: &Arc<Operations>,
@@ -97,15 +97,6 @@ pub fn answer_run(
     mut request: IncomingRequest,
     home: &AbsolutePath,
 ) {
-    let text = request
-        .read_body(MAX_RUN_BODY)
-        .ok()
-        .and_then(|body| serde_json::from_slice::<serde_json::Value>(&body).ok())
-        .and_then(|value| value.get("path")?.as_str().map(str::to_string))
-        .filter(|text| !text.is_empty() && !text.contains('\0'));
-    let Some(text) = text else {
-        return answer_with_error(request, 400, FailureKind::Other, "a path is required");
-    };
     let on_this_machine = request
         .host_name()
         .is_some_and(|name| LOOPBACK_NAMES.contains(&name.as_str()));
@@ -117,6 +108,25 @@ pub fn answer_run(
             "a page runs only in a browser on the machine the Commander runs on",
         );
     }
+    // A body of type `application/json` cannot be sent from another site without a preflight,
+    // which this server never answers; any other type could, so it is no request at all.
+    let is_json = request.header("content-type").is_some_and(|value| {
+        let media_type = value.split(';').next().unwrap_or_default().trim();
+        media_type.eq_ignore_ascii_case("application/json")
+    });
+    let text = if is_json {
+        request
+            .read_body(MAX_RUN_BODY)
+            .ok()
+            .and_then(|body| serde_json::from_slice::<serde_json::Value>(&body).ok())
+            .and_then(|value| value.get("path")?.as_str().map(str::to_string))
+            .filter(|text| !text.is_empty() && !text.contains('\0'))
+    } else {
+        None
+    };
+    let Some(text) = text else {
+        return answer_with_error(request, 400, FailureKind::Other, "a path is required");
+    };
     let file = match AbsolutePath::from_request(&text, home) {
         Ok(file) => file,
         Err(refusal) => {

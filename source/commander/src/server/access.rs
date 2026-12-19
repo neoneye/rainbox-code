@@ -17,7 +17,7 @@ pub enum Verdict {
     Allowed,
     /// The request is for a running page, settled by the run host's own rules.
     RunHost {
-        /// The name before `.localhost`, without a leading `run-`.
+        /// The name before `.localhost` after a leading `run-`; empty when it has none.
         token: String,
     },
     /// The request is refused with 403; the text says why.
@@ -27,7 +27,8 @@ pub enum Verdict {
 /// The message of every refusal.
 pub const REFUSAL: &str = "files are only shown to a browser that the Commander's host allows";
 
-/// Decides whether a request may go on. A name ending in `.localhost` is the run host's (unless
+/// Decides whether a request may go on. A name ending in `.localhost` is the run host's, with
+/// the token after `run-` or an empty one without it (unless
 /// the request came from beyond loopback); any other request is refused when it came from beyond
 /// loopback, when its host name is missing or not allowed, or when the browser says another site
 /// made it.
@@ -38,7 +39,9 @@ pub fn judge(asker: &Asker, allowed_hosts: &[String]) -> Verdict {
             if from_beyond_loopback {
                 return Verdict::Refused(REFUSAL);
             }
-            let token = token.strip_prefix("run-").unwrap_or(token);
+            // One address per folder: a name without `run-` is still a run host, never the
+            // Commander, and its empty token is no folder's.
+            let token = token.strip_prefix("run-").unwrap_or_default();
             return Verdict::RunHost {
                 token: token.to_string(),
             };
@@ -103,7 +106,7 @@ mod tests {
                 None,
                 run("abc"),
             ),
-            (Some("x.localhost"), None, None, run("x")),
+            (Some("x.localhost"), None, None, run("")),
             (Some("run-abc.localhost"), None, Some(false), refused),
             (
                 Some("localhost.evil.example"),
@@ -111,7 +114,8 @@ mod tests {
                 None,
                 Verdict::Refused(REFUSAL),
             ),
-            (Some("evil.localhost"), None, None, run("evil")),
+            (Some("evil.localhost"), None, None, run("")),
+            (Some("run-.localhost"), None, None, run("")),
         ] {
             let asker = Asker {
                 host_name: host,

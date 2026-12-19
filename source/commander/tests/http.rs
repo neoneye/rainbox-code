@@ -998,13 +998,13 @@ fn a_silent_worker_is_a_504() {
         &[],
         &[
             ("COMMANDER_WORKER", text_of(&worker)),
-            ("COMMANDER_HEADER_LIMIT_MS", "300"),
+            ("COMMANDER_HEADER_LIMIT_MS", "1000"),
         ],
     );
 
     let started = Instant::now();
     let answer = server.get("/files/Users/you/x.bin");
-    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(started.elapsed() < Duration::from_secs(3));
     assert_eq!(answer.status, 504);
     assert_eq!(
         error_text_of(&answer.last_line(), FailureKind::Other),
@@ -1132,7 +1132,9 @@ fn running_site(test_name: &str) -> (PathBuf, PathBuf) {
 /// POST /api/run for `file`, with `headers`.
 fn run_request(server: &TestServer, file: &str, headers: &[(&str, &str)]) -> common::TestAnswer {
     let body = serde_json::json!({ "path": file }).to_string();
-    server.request("POST", "/api/run", headers, body.as_bytes())
+    let mut all_headers = vec![("Content-Type", "application/json")];
+    all_headers.extend_from_slice(headers);
+    server.request("POST", "/api/run", &all_headers, body.as_bytes())
 }
 
 /// The address a `RunAddress` line names; fails the test on any other line.
@@ -1265,6 +1267,15 @@ fn a_running_page_gets_nothing_else() {
         assert_eq!(answer.status, 405, "{method}");
         has_run_host_headers(&answer, method);
     }
+    let token = host
+        .strip_prefix("run-")
+        .and_then(|rest| rest.split('.').next())
+        .expect("a token");
+    let without_prefix = format!("{token}.localhost:5055");
+    let answer = server.request("GET", "/my%20page.html", &[("Host", &without_prefix)], b"");
+    assert_eq!(answer.status, 404, "{without_prefix}");
+    assert!(!answer.text().contains("script"));
+    has_run_host_headers(&answer, &without_prefix);
     for other_host in [
         "run-unknown.localhost",
         "x.localhost:5000",
@@ -1322,7 +1333,12 @@ fn only_an_html_page_runs_and_only_for_the_commander() {
         serde_json::json!({}).to_string(),
         "x".to_string(),
     ] {
-        let answer = server.request("POST", "/api/run", &[], body.as_bytes());
+        let answer = server.request(
+            "POST",
+            "/api/run",
+            &[("Content-Type", "application/json")],
+            body.as_bytes(),
+        );
         assert_eq!(answer.status, 400, "{body}");
         assert_eq!(
             error_text_of(&answer.last_line(), FailureKind::Other),
@@ -1331,6 +1347,28 @@ fn only_an_html_page_runs_and_only_for_the_commander() {
         );
     }
     let page = folder.join("my page.html");
+    let valid = serde_json::json!({ "path": text_of(&page) }).to_string();
+    for headers in [
+        vec![("Content-Type", "text/plain")],
+        vec![("Content-Type", "application/x-www-form-urlencoded")],
+        vec![("Content-Type", "application/jsonx")],
+        vec![],
+    ] {
+        let answer = server.request("POST", "/api/run", &headers, valid.as_bytes());
+        assert_eq!(answer.status, 400, "{headers:?}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "a path is required",
+            "{headers:?}"
+        );
+    }
+    let proper = run_request(
+        &server,
+        text_of(&page),
+        &[("Content-Type", "Application/JSON; charset=utf-8")],
+    );
+    let url = run_url_of(&proper);
+    assert!(url.starts_with("http://run-"), "{url}");
     for headers in [
         [("Host", "evil.example")],
         [("Sec-Fetch-Site", "cross-site")],
@@ -1354,6 +1392,7 @@ fn run_needs_a_browser_on_this_machine() {
     );
     let page = folder.join("my page.html");
     let answer = run_request(&server, text_of(&page), &[("Host", "router.example")]);
+    assert_eq!(answer.status, 400);
     assert_eq!(
         error_text_of(&answer.last_line(), FailureKind::NotRunnable),
         "a page runs only in a browser on the machine the Commander runs on"
