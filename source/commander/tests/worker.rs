@@ -8,12 +8,8 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-// `protocol.rs` names `crate::base64` and `crate::path`, so this crate root re-exports them.
-#[allow(unused_imports)]
-use common::base64;
-use common::path;
-use common::path::AbsolutePath;
-use common::protocol::{Entry, EntryKind, FailureKind, Line, Operation};
+use commander::path::AbsolutePath;
+use commander::protocol::{Entry, EntryKind, FailureKind, Line, Operation};
 use common::{fresh_directory, run_worker, run_worker_with_input};
 
 /// A path that must be absolute already.

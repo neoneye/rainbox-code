@@ -2,18 +2,11 @@
 
 #![allow(dead_code)]
 
-#[path = "../../src/base64.rs"]
-pub mod base64;
-#[path = "../../src/path.rs"]
-pub mod path;
-#[path = "../../src/protocol.rs"]
-pub mod protocol;
-
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use protocol::{Line, Operation};
+use commander::protocol::{Line, Operation};
 
 /// An empty directory under the system's temporary directory, named for the test; one that
 /// is already there is removed first.
