@@ -231,12 +231,17 @@ class _FakeServer:
         self.name = name
         self.stdin = self
         self.ended = False
+        self.waited = threading.Event()
 
     def poll(self):
         return 0 if self.ended else None
 
     def close(self):
         self.ended = True
+
+    def wait(self):
+        self.waited.set()
+        return 0
 
 
 class _Host:
@@ -371,6 +376,7 @@ def test_a_change_of_source_while_ready_builds_once_and_swaps_the_server(host):
     assert host.settled().kind == "ready"
     assert (host.builds, host.starts) == (2, 2)
     assert commander_host.socket_path() == "/nowhere/2.sock" and first.ended
+    assert first.waited.wait(5), "the old server's exit is collected"
     host.now += 2
     host.settled()
     assert host.settled().kind == "ready" and host.builds == 2
@@ -397,3 +403,11 @@ def test_a_failed_rebuild_keeps_the_running_server(host, monkeypatch):
     commander_host.state()
     assert host.settled().kind == "ready" and host.builds == 3
     assert commander_host.socket_path() == "/nowhere/2.sock"
+
+
+def test_the_server_starts_with_room_for_many_open_files():
+    command = commander_host._server_command("/tmp/commander-1999/commander-1.sock")
+    assert command == [
+        "/bin/sh", "-c", 'ulimit -n 4096 2>/dev/null; exec "$0" "$@"',
+        str(commander_host.BINARY), "serve", "--socket", "/tmp/commander-1999/commander-1.sock",
+        "--base-path", "/commander", "--exit-with-parent"]

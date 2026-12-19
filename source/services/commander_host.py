@@ -129,6 +129,17 @@ def _build() -> None:
     os.utime(BINARY)   # also when cargo found nothing to change
 
 
+def _server_command(path: str) -> list[str]:
+    """The command line of a server on the socket `path`. It goes through
+    /bin/sh to raise the limit of open files first: a server holds a few for
+    each request and each worker, and a process started by launchd may have
+    only 256. The shell does it, not a `preexec_fn`, because the web app runs
+    threads, and Python code between fork and exec is not safe then. `exec`
+    replaces the shell, so the process is the server's own."""
+    return ["/bin/sh", "-c", 'ulimit -n 4096 2>/dev/null; exec "$0" "$@"', str(BINARY),
+            "serve", "--socket", path, "--base-path", BASE_PATH, "--exit-with-parent"]
+
+
 def _start() -> tuple[subprocess.Popen, str]:
     """Starts a server and waits until its socket is there; raises
     RuntimeError when it ends or does not make its socket in time. Each server
@@ -138,10 +149,8 @@ def _start() -> tuple[subprocess.Popen, str]:
         _directory = tempfile.mkdtemp(prefix="commander-")   # only this user may enter it
         atexit.register(shutil.rmtree, _directory, ignore_errors=True)
     path = os.path.join(_directory, f"commander-{next(_socket_numbers)}.sock")
-    server = subprocess.Popen(
-        [str(BINARY), "serve", "--socket", path, "--base-path", BASE_PATH,
-         "--exit-with-parent"],
-        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+    server = subprocess.Popen(_server_command(path), stdin=subprocess.PIPE,
+                              stdout=subprocess.DEVNULL)
     deadline = time.monotonic() + _START_WITHIN
     while not os.path.exists(path):
         if server.poll() is not None:
@@ -209,6 +218,8 @@ def _renew() -> None:
             old, _server, _socket = _server, server, path
         if old is not None:
             old.stdin.close()   # it ends by itself, and takes its workers with it
+            # Its exit is collected, so it does not stay behind as a zombie.
+            threading.Thread(target=old.wait, name="commander-host-wait", daemon=True).start()
     finally:
         with _lock:
             _preparing = False
