@@ -594,15 +594,15 @@
               <button type="button" data-mode="treemap" title="Measure everything in it, and show what takes up the space (2)"><kbd>2</kbd>treemap</button>
             </span>
             <span class="cmd-modes" data-el="modes">
-              <button type="button" data-mode="image" title="Show the image (6)" hidden><kbd>6</kbd>image</button>
-              <button type="button" data-mode="audio" title="Play the sound (6)" hidden><kbd>6</kbd>audio</button>
-              <button type="button" data-mode="video" title="Play the video (6)" hidden><kbd>6</kbd>video</button>
-              <button type="button" data-mode="raw" title="Show as text (1)"><kbd>1</kbd>raw</button>
-              <button type="button" data-mode="hex" title="Show the bytes (2)"><kbd>2</kbd>hex</button>
-              <button type="button" data-mode="markdown" title="Show as formatted markdown (3)"><kbd>3</kbd>markdown</button>
-              <button type="button" data-mode="html" title="Show as a web page, with its scripts off (4)"><kbd>4</kbd>html</button>
-              <button type="button" data-mode="run" title="Show as a web page and run its scripts (5). They can use the web, and read the files in the page's folder."><kbd>5</kbd>run</button>
-              <button type="button" data-mode="info" title="Show the facts about the file: its size, its times, and who may do what with it (7)"><kbd>7</kbd>info</button>
+              <button type="button" data-mode="info" title="Show the facts about the file: its size, its times, and who may do what with it (1)"><kbd>1</kbd>info</button>
+              <button type="button" data-mode="image" title="Show the image (7)" hidden><kbd>7</kbd>image</button>
+              <button type="button" data-mode="audio" title="Play the sound (7)" hidden><kbd>7</kbd>audio</button>
+              <button type="button" data-mode="video" title="Play the video (7)" hidden><kbd>7</kbd>video</button>
+              <button type="button" data-mode="raw" title="Show as text (2)"><kbd>2</kbd>raw</button>
+              <button type="button" data-mode="hex" title="Show the bytes (3)"><kbd>3</kbd>hex</button>
+              <button type="button" data-mode="markdown" title="Show as formatted markdown (4)"><kbd>4</kbd>markdown</button>
+              <button type="button" data-mode="html" title="Show as a web page, with its scripts off (5)"><kbd>5</kbd>html</button>
+              <button type="button" data-mode="run" title="Show as a web page and run its scripts (6). They can use the web, and read the files in the page's folder."><kbd>6</kbd>run</button>
             </span>
           </div>
           <div class="cmd-body" data-el="body"></div>
@@ -1180,7 +1180,7 @@
   // The mode a key asks for in the item `it`, or null when it has none such.
   function modeOfKey(it, key) {
     if (isDir(it.row)) return DIR_MODES[key] || null;
-    const mode = key === '6' ? mediaKind(it.row.name) : MODES[key];
+    const mode = key === MEDIA_KEY ? mediaKind(it.row.name) : MODES[key];
     return !mode || (mode === 'run' && !isPage(it.row)) ? null : mode;
   }
 
@@ -2825,7 +2825,10 @@
 
   // ---- keyboard and mouse -------------------------------------------------
 
-  const MODES = { 1: 'raw', 2: 'hex', 3: 'markdown', 4: 'html', 5: 'run', 7: 'info' };
+  // The keys of a file's views. Info has the key it has for a directory. The
+  // last key is the one of image, audio or video, whichever the file is.
+  const MODES = { 1: 'info', 2: 'raw', 3: 'hex', 4: 'markdown', 5: 'html', 6: 'run' };
+  const MEDIA_KEY = '7';
   const DIR_MODES = { 1: 'info', 2: 'treemap' };
 
   function inspectorKey(e) {
@@ -2875,7 +2878,7 @@
     if (e.key === 'Tab') setActive(other(active));
     else if (e.key === ' ' && e.shiftKey) { if (!e.repeat) openWizard(); }
     else if (e.key === ' ') { if (!e.repeat) toggleInspector(); }
-    else if ((MODES[e.key] || e.key === '6') && inspecting()) modeKey(e.key);
+    else if ((MODES[e.key] || e.key === MEDIA_KEY) && inspecting()) modeKey(e.key);
     else if (e.key.toLowerCase() === 'p') { if (!e.repeat) playPause(); }
     else used = inspectorSide === active ? inspectorKey(e) : filesKey(e);
     if (used) e.preventDefault();
