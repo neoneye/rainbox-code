@@ -825,6 +825,16 @@ the access control list that deny, or says that it is not the letters. Under
 that is what the Commander said about the reading. Any other failure shows
 that sentence alone, and a reading that was stopped can be started again.
 
+An item that is neither a file nor a directory has the same two views. The
+listing says which special kind it is (a character device, a block device, a
+pipe or a socket), `info` names the kind, and `raw` says that the content
+cannot be shown and why: what such an item is, and what reading it would mean.
+A pipe would be waited for and emptied, a device may never end. That is told
+from what the item is, not found out by trying, because the Commander reads
+the content of regular files only. A symlink that points at nothing says where
+it points and that nothing is there. So every item has `info` under the key 1,
+whatever it is.
+
 ## Treemap
 
 The `info` of a directory is a few facts: what it is, when it was made and

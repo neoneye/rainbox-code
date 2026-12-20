@@ -299,9 +299,64 @@
   function kindInWords(row) {
     let what = 'directory';
     if (row.broken) what = 'something that is missing';
-    else if (row.kind === 'other') what = 'special file';
+    else if (row.kind === 'other') what = specialKindOf(row) ? specialKindOf(row).name : 'special file';
     else if (row.kind === 'file') what = 'file';
     return row.link ? 'symlink to ' + what : what;
+  }
+
+  // The kinds of item that are neither a file nor a directory, by the name
+  // the Commander has for the kind: what the kind is called, what such an
+  // item is, and what reading it would mean. None of them has content that is
+  // kept on a disk.
+  const SPECIAL_KINDS = {
+    character_device: {
+      name: 'character device',
+      is: 'a name for a device or a service of the system, such as a terminal or /dev/null, and not a file with content on a disk',
+      reading: 'Reading it asks the device for bytes. That may never end, may wait for input that never comes, ' +
+        'or may take input away from the program it was meant for.',
+    },
+    block_device: {
+      name: 'block device',
+      is: 'a name for a whole disk, or a part of one, and not a file with content on a disk',
+      reading: 'Reading it gives the disk itself, under its files and directories, which the system lets only an administrator do.',
+    },
+    pipe: {
+      name: 'pipe',
+      is: 'what one program writes into it, another program reads out of it, and nothing of it is kept on a disk',
+      reading: 'Reading it waits until a program writes, and takes what was written away from the program it was meant for.',
+    },
+    socket: {
+      name: 'socket',
+      is: 'a place where programs connect to talk to each other, with no content of its own',
+      reading: 'The system does not let it be opened like a file.',
+    },
+  };
+
+  // The special kind of the item of a row, or null when the Commander did not
+  // say which it is.
+  function specialKindOf(row) {
+    return row.special && Object.hasOwn(SPECIAL_KINDS, row.special) ? SPECIAL_KINDS[row.special] : null;
+  }
+
+  // Why the item of a row has no content to show, for an item that is neither
+  // a file nor a directory: the sentence that says so, and the lines under it
+  // that say what the item is and what reading it would mean. It is told from
+  // what the item is, not found out by trying: the Commander reads the content
+  // of files only.
+  function whyNoContent(row) {
+    if (row.broken) {
+      return {
+        heading: 'There is no content to show.',
+        lines: ['The symlink points at ' + row.link + ', and nothing is there.'],
+      };
+    }
+    const itIs = row.link ? 'The symlink points at ' + row.link + ', which is ' : 'It is ';
+    const special = specialKindOf(row);
+    const lines = special
+      ? [itIs + 'a ' + special.name + ': ' + special.is + '.', special.reading]
+      : [itIs + 'neither a file nor a directory, and the Commander cannot tell what it is.'];
+    lines.push('The Commander reads the content of files only.');
+    return { heading: 'The content of this item cannot be shown.', lines };
   }
 
   // The times the inspector's info tells about the item of a row, as pairs of
@@ -666,7 +721,7 @@
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
-      kindInWords, timeFacts, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
+      kindInWords, whyNoContent, timeFacts, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
   }
@@ -1256,6 +1311,9 @@
       row, el, mode: null, ready: false, size: 0, parts: [], loaded: 0, loading: false, decoder: null,
       // What the Commander said when the file could not be read, or null.
       unread: null,
+      // For an item that is neither a file nor a directory: why it has no
+      // content to show. null for a file and for a directory.
+      noContent: null,
       // The mode a file opens in by itself, known when its first part is read.
       usual: null,
     };
@@ -1264,18 +1322,27 @@
     el.itemPath.textContent = row.path;
     el.itemPath.parentElement.title = row.path;
     el.body.scrollTop = 0;
-    el.modes.hidden = row.kind !== 'file';
+    // Every item has the info: a directory among its own modes, and anything
+    // else among those of a file.
+    el.modes.hidden = isDir(row);
     el.modes.querySelectorAll('button').forEach(button => { button.hidden = false; });
     el.modes.querySelector('[data-mode=run]').hidden = !isPage(row);
     MEDIA.forEach(m => {
       el.modes.querySelector('[data-mode=' + m + ']').hidden = mediaKind(row.name) !== m;
     });
     el.dirModes.hidden = !isDir(row);
-    if (row.kind !== 'file') {
+    if (isDir(row)) {
       it.ready = true;
       const wanted = takeWantedMode(it);
       if (wanted && chooseMode(wanted)) return;
       return setDirMode(dirModeToShow(keptModes.dir, row.kind));
+    }
+    if (row.kind !== 'file') {
+      // A device, a pipe, a socket, a link that points at nothing: it is not
+      // read, and raw says why there is no content to show.
+      it.ready = true;
+      it.noContent = whyNoContent(row);
+      return showWithoutContent(it, takeWantedMode(it));
     }
     const ticket = ++inspector.asked;
     const d = await ask('file', { path: row.path, offset: 0 }, inspector, { what: row.name });
@@ -1283,15 +1350,8 @@
     it.ready = true;
     const wanted = takeWantedMode(it);
     if (d.type === 'error') {
-      // A file that cannot be read keeps two views: info, which is not made
-      // of its content, and raw, which says why there is no content to show.
       it.unread = d;
-      it.usual = 'raw';
-      el.modes.querySelectorAll('button').forEach(button => {
-        button.hidden = !['info', 'raw'].includes(button.dataset.mode);
-      });
-      if (wanted && chooseMode(wanted)) return;
-      return setMode(keptModes.file === 'info' ? 'info' : 'raw');
+      return showWithoutContent(it, wanted);
     }
     addPart(it, d);
     it.usual = defaultMode(row.name, it.parts[0]);
@@ -1299,6 +1359,20 @@
     // the file has no such mode, it opens in the kept one.
     if (wanted && chooseMode(wanted)) return;
     setMode(fileModeToShow(keptModes.file, it.usual));
+  }
+
+  // An item whose content cannot be shown keeps two views: info, which is not
+  // made of its content, and raw, which says why there is no content to show.
+  // It opens in `wanted`, the mode a key asked for while it was looked up,
+  // when it has that mode; otherwise in info when that is the kept mode, and
+  // in raw when the reader keeps a mode that shows content.
+  function showWithoutContent(it, wanted) {
+    it.usual = 'raw';
+    it.el.modes.querySelectorAll('button').forEach(button => {
+      button.hidden = !['info', 'raw'].includes(button.dataset.mode);
+    });
+    if (wanted && chooseMode(wanted)) return;
+    setMode(keptModes.file === 'info' ? 'info' : 'raw');
   }
 
   // The modes the browser keeps, as the page starts: preview for files and
@@ -1317,10 +1391,10 @@
     setMode(mode);
     const it = item;
     if (!it || it.mode !== mode) return false;
-    if (it.row.kind === 'file') {
+    if (!isDir(it.row)) {
       keptModes.file = fileModeToKeep(mode, it.usual);
       try { localStorage.setItem(FILE_MODE_KEY, keptModes.file); } catch (e) {}
-    } else if (isDir(it.row)) {
+    } else {
       keptModes.dir = mode;
       try { localStorage.setItem(DIR_MODE_KEY, keptModes.dir); } catch (e) {}
     }
@@ -1536,7 +1610,7 @@
       showInfo(it);
       return;
     }
-    if (it && it.unread) {
+    if (it && (it.unread || it.noContent)) {
       if (mode !== 'raw') return;
       stop(inspector);
       it.mode = mode;
@@ -1576,19 +1650,16 @@
     afterRender(it);
   }
 
-  // The raw view of a file that could not be read: why not. A reading that
-  // was stopped, or that the Commander had no room for, can be started again.
-  // Any other failure shows what the Commander said about it. When the file
-  // may not be read, the view says so first, and then asks for the file's
-  // permissions to tell which of them stand in the way; when those cannot be
-  // told, what the Commander said stays as it is.
+  // The raw view of an item whose content cannot be shown: why not. An item
+  // that is neither a file nor a directory says what it is. For a file that
+  // could not be read: a reading that was stopped, or that the Commander had
+  // no room for, can be started again. Any other failure shows what the
+  // Commander said about it. When the file may not be read, the view says so
+  // first, and then asks for the file's permissions to tell which of them
+  // stand in the way; when those cannot be told, what the Commander said
+  // stays as it is.
   async function showUnread(it) {
     const { row, el } = it;
-    const failure = it.unread;
-    if (canAskAgain(failure)) {
-      startAgain(it, failure.error, () => loadItem(row));
-      return;
-    }
     // `heading` says in a sentence what is the matter, and the lines under it
     // say more; without a heading there are only lines.
     const show = (heading, lines) => {
@@ -1602,6 +1673,15 @@
       lines.forEach(line => box.append(note(line)));
       el.body.replaceChildren(box);
     };
+    if (it.noContent) {
+      show(it.noContent.heading, it.noContent.lines);
+      return;
+    }
+    const failure = it.unread;
+    if (canAskAgain(failure)) {
+      startAgain(it, failure.error, () => loadItem(row));
+      return;
+    }
     if (failure.kind !== 'permission_denied') {
       show(null, [failure.error]);
       return;

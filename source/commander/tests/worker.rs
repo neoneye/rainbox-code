@@ -352,6 +352,55 @@ fn the_files_a_worker_has_open_are_listed_without_the_listing_itself() {
 }
 
 #[test]
+fn a_listing_says_which_special_kind_an_item_is() {
+    use commander::protocol::SpecialKind;
+
+    let directory = fresh_directory("list-special-kinds");
+    fs::write(directory.join("plain.txt"), "x").unwrap();
+    fs::create_dir(directory.join("folder")).unwrap();
+    let made = Command::new("mkfifo")
+        .arg(directory.join("pipe"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    // A socket's path must be short, so it is made in /tmp and moved to its place.
+    let short_path = format!("/tmp/commander-test-kinds-{}.socket", std::process::id());
+    let _ = fs::remove_file(&short_path);
+    let _socket = std::os::unix::net::UnixListener::bind(&short_path).unwrap();
+    fs::rename(&short_path, directory.join("socket")).unwrap();
+    symlink("pipe", directory.join("to-pipe")).unwrap();
+    symlink("/dev/null", directory.join("to-null")).unwrap();
+    symlink("missing", directory.join("to-nothing")).unwrap();
+
+    let entries = entries_of(&directory);
+    let special_of = |name: &str| {
+        let entry = entries.iter().find(|entry| entry.name == name).unwrap();
+        (entry.kind, entry.special)
+    };
+    assert_eq!(
+        special_of("pipe"),
+        (EntryKind::Other, Some(SpecialKind::Pipe))
+    );
+    assert_eq!(
+        special_of("socket"),
+        (EntryKind::Other, Some(SpecialKind::Socket))
+    );
+    // A link has the kind of what it points at.
+    assert_eq!(
+        special_of("to-pipe"),
+        (EntryKind::Other, Some(SpecialKind::Pipe))
+    );
+    assert_eq!(
+        special_of("to-null"),
+        (EntryKind::Other, Some(SpecialKind::CharacterDevice))
+    );
+    // A link that points at nothing, a file and a directory have none.
+    assert_eq!(special_of("to-nothing"), (EntryKind::Other, None));
+    assert_eq!(special_of("plain.txt"), (EntryKind::File, None));
+    assert_eq!(special_of("folder"), (EntryKind::Dir, None));
+}
+
+#[test]
 fn a_directory_that_links_to_itself_is_listed_with_the_link() {
     // Only the reading itself is left out of a listing: a link that leads back to the
     // directory it is in is an item of the disk, and stays.

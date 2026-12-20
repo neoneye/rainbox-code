@@ -1,11 +1,11 @@
 //! Listing a directory.
 
 use std::fs::{self, DirEntry, Metadata};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::time::UNIX_EPOCH;
 
 use crate::path::AbsolutePath;
-use crate::protocol::{Entry, EntryKind, Line, LinkTimes};
+use crate::protocol::{Entry, EntryKind, Line, LinkTimes, SpecialKind};
 use crate::worker::failure_from;
 
 /// Everything in `directory`, hidden files included: directories first, then the rest,
@@ -74,6 +74,7 @@ fn entry_of(item: &DirEntry) -> Entry {
     let mut entry = Entry {
         name: item.file_name().to_string_lossy().into_owned(),
         kind: EntryKind::Other,
+        special: None,
         size: None,
         mtime: None,
         created: None,
@@ -112,8 +113,27 @@ fn entry_of(item: &DirEntry) -> Entry {
     } else if metadata.is_file() {
         entry.kind = EntryKind::File;
         entry.size = Some(metadata.len());
+    } else {
+        entry.special = special_kind_of(&metadata);
     }
     entry
+}
+
+/// Which special kind an item is that is neither a directory nor a regular file; `None`
+/// for a link that points at nothing, and for a kind this list does not have.
+fn special_kind_of(metadata: &Metadata) -> Option<SpecialKind> {
+    let kind = metadata.file_type();
+    if kind.is_char_device() {
+        Some(SpecialKind::CharacterDevice)
+    } else if kind.is_block_device() {
+        Some(SpecialKind::BlockDevice)
+    } else if kind.is_fifo() {
+        Some(SpecialKind::Pipe)
+    } else if kind.is_socket() {
+        Some(SpecialKind::Socket)
+    } else {
+        None
+    }
 }
 
 /// The modification time as seconds since 1970, with the fraction.

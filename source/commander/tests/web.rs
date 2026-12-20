@@ -1220,6 +1220,11 @@ fn the_inspector_says_what_a_symlink_points_at_and_tells_its_times_apart() {
         "commander.js",
         "[m.kindInWords({kind:'other',link:null,broken:false}), \
           m.kindInWords({kind:'other',link:'pipe',broken:false}), \
+          m.kindInWords({kind:'other',special:'pipe',link:null,broken:false}), \
+          m.kindInWords({kind:'other',special:'character_device',link:'/dev/null',broken:false}), \
+          m.kindInWords({kind:'other',special:'block_device',link:null,broken:false}), \
+          m.kindInWords({kind:'other',special:'socket',link:null,broken:false}), \
+          m.kindInWords({kind:'other',special:'toString',link:null,broken:false}), \
           m.kindInWords({kind:'file',link:'notes.txt',broken:false}), \
           m.timeFacts({kind:'dir',mtime:0,link:null,broken:false}), \
           m.timeFacts({kind:'dir',mtime:915148800,link:'docs',broken:false,link_times:{mtime:915149900}}), \
@@ -1231,6 +1236,11 @@ fn the_inspector_says_what_a_symlink_points_at_and_tells_its_times_apart() {
         json!([
             "special file",
             "symlink to special file",
+            "pipe",
+            "symlink to character device",
+            "block device",
+            "socket",
+            "special file",
             "symlink to file",
             [["Modified", 0]],
             [
@@ -1410,6 +1420,43 @@ fn a_file_that_may_not_be_read_says_which_permission_letters_stand_in_the_way() 
         json!([
             "The Commander runs as root (0): the owner of the file.",
             "The permissions, --- --- --- (000), do not hold root back, so something else refuses: a protection the system keeps for this place, or the permissions of a directory above the file."
+        ])
+    );
+}
+
+#[test]
+fn an_item_that_is_no_file_says_why_it_has_no_content_to_show() {
+    let Some(why) = node_value(
+        "commander.js",
+        "[{kind:'other',special:'pipe',link:null,broken:false}, \
+          {kind:'other',special:'character_device',link:'/dev/null',broken:false}, \
+          {kind:'other',link:null,broken:false}, \
+          {kind:'other',link:'gone.txt',broken:true}].map(m.whyNoContent)",
+    ) else {
+        return;
+    };
+    let cannot = "The content of this item cannot be shown.";
+    let files_only = "The Commander reads the content of files only.";
+    assert_eq!(
+        why,
+        json!([
+            {"heading": cannot, "lines": [
+                "It is a pipe: what one program writes into it, another program reads out of it, and nothing of it is kept on a disk.",
+                "Reading it waits until a program writes, and takes what was written away from the program it was meant for.",
+                files_only
+            ]},
+            {"heading": cannot, "lines": [
+                "The symlink points at /dev/null, which is a character device: a name for a device or a service of the system, such as a terminal or /dev/null, and not a file with content on a disk.",
+                "Reading it asks the device for bytes. That may never end, may wait for input that never comes, or may take input away from the program it was meant for.",
+                files_only
+            ]},
+            {"heading": cannot, "lines": [
+                "It is neither a file nor a directory, and the Commander cannot tell what it is.",
+                files_only
+            ]},
+            {"heading": "There is no content to show.", "lines": [
+                "The symlink points at gone.txt, and nothing is there."
+            ]}
         ])
     );
 }

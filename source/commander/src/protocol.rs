@@ -231,6 +231,21 @@ pub enum EntryKind {
     Other,
 }
 
+/// What an item is that is neither a directory nor a regular file. None of these has
+/// content that is kept on a disk, and none of them is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpecialKind {
+    /// A device that gives and takes bytes one after another: a terminal, `/dev/null`.
+    CharacterDevice,
+    /// A device that holds blocks: a disk, or a part of one.
+    BlockDevice,
+    /// A named pipe: what one program writes into it, another reads out of it.
+    Pipe,
+    /// A socket: a place where programs connect to talk to each other.
+    Socket,
+}
+
 /// One item of a directory listing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
@@ -238,6 +253,11 @@ pub struct Entry {
     pub name: String,
     /// What the item is.
     pub kind: EntryKind,
+    /// For an item of the kind `Other`: which of the special kinds it is. For a link it is
+    /// the kind of what it points at. `None` when the system has another kind for it, or
+    /// could not be asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub special: Option<SpecialKind>,
     /// The size of a regular file.
     pub size: Option<u64>,
     /// When the item was last modified, in seconds since 1970. For a link this is the time
@@ -570,6 +590,7 @@ mod tests {
         Entry {
             name: "docs".into(),
             kind: EntryKind::Dir,
+            special: None,
             size: None,
             mtime: Some(915148800.5),
             created: Some(915148700.25),
