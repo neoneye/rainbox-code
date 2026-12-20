@@ -116,13 +116,26 @@ fn finish(output: &mut dyn Write, line: &Line) -> ExitCode {
     }
 }
 
+/// The number the system has for "Bad file descriptor", on macOS and on Linux.
+const BAD_FILE_DESCRIPTOR: i32 = 9;
+
 /// The disk's own words for an error, without the standard library's ` (os error N)` suffix.
+///
+/// "Bad file descriptor" for a path says little, so it is followed by what it means: the
+/// path is a name like `/dev/fd/3`, which stands for a file that a program has open.
 pub(crate) fn reason_of(error: &std::io::Error) -> String {
     let text = error.to_string();
-    match text.rfind(" (os error ") {
+    let words = match text.rfind(" (os error ") {
         Some(cut) if text.ends_with(')') => text[..cut].to_string(),
         _ => text,
+    };
+    if error.raw_os_error() == Some(BAD_FILE_DESCRIPTOR) {
+        return format!(
+            "{words}: the name stands for a file that a program has open, and it means \
+             something only to that program while it has the file open"
+        );
     }
+    words
 }
 
 /// An `Error` line for a failed disk call: "cannot WHAT PATH: REASON", with the kind taken

@@ -35,17 +35,28 @@ pub fn permissions(path: &AbsolutePath) -> Line {
         Ok(metadata) => metadata,
         Err(error) => return failure_from(&error, "read", path),
     };
+    let runs_as = runs_as(Desktop::of_this_build());
+    // An owner `stat` gave no name for has one all the same when it is the user the worker
+    // runs as, whose name `id` gave.
+    let with_the_known_name = |mut permissions: ItemPermissions| {
+        if let Some(runs_as) = &runs_as {
+            if permissions.owner.name.is_none() && permissions.owner.id == runs_as.user.id {
+                permissions.owner.name = runs_as.user.name.clone();
+            }
+        }
+        permissions
+    };
     let target = if of_item.file_type().is_symlink() {
         fs::metadata(path.as_path())
             .ok()
-            .map(|of_target| Box::new(described(&of_target, path, true)))
+            .map(|of_target| Box::new(with_the_known_name(described(&of_target, path, true))))
     } else {
         None
     };
     Line::Permissions {
-        item: Box::new(described(&of_item, path, false)),
+        item: Box::new(with_the_known_name(described(&of_item, path, false))),
         target,
-        runs_as: runs_as(Desktop::of_this_build()).map(Box::new),
+        runs_as: runs_as.map(Box::new),
     }
 }
 
@@ -138,7 +149,8 @@ fn beside_the_bits(
     match desktop {
         Desktop::MacOs => {
             let (program, arguments) = macos_list_command(&asked_about);
-            let listed = output_of(program, &arguments).map(|written| macos_listed_in(&written));
+            let listed = output_of(program, &arguments)
+                .and_then(|written| macos_listed_in(&written, metadata.ino()));
             let (access_control, extended_attributes) = match listed {
                 Some((entries, names)) => (Some(entries), Some(names)),
                 None => (None, None),
@@ -224,18 +236,28 @@ fn macos_flag_bits(_metadata: &Metadata) -> Option<u32> {
 }
 
 /// `ls` for the one item at `path` itself, in the long form with its access control list
-/// (`e`) and its extended attributes (`@`). `d` keeps it from listing a directory, and `q`
-/// has it write `?` for a character of the name that is no letter to print, so that the
-/// name stays on the first line whatever it holds.
+/// (`e`) and its extended attributes (`@`), and with the number of the file first (`i`).
+/// `d` keeps it from listing a directory, and `q` has it write `?` for a character of the
+/// name that is no letter to print, so that the name stays on the first line whatever it
+/// holds.
 pub fn macos_list_command(path: &str) -> (&'static str, Vec<String>) {
-    ("/bin/ls", vec!["-lde@q".to_string(), path.to_string()])
+    ("/bin/ls", vec!["-ldei@q".to_string(), path.to_string()])
 }
 
 /// The entries of the access control list and the names of the extended attributes in what
 /// that `ls` wrote. Under the line of the item itself, an attribute is a line that begins
 /// with a tab, with its size after another tab; an entry is a line with its number and a
 /// colon before it, ` 0: group:everyone deny delete`.
-pub fn macos_listed_in(written: &str) -> (Vec<String>, Vec<String>) {
+///
+/// `None` when `ls` wrote about another file than the one the worker read, which has the
+/// number `file_number`: a name in `/dev/fd` stands for one file to the worker and for
+/// another to `ls`, and what `ls` says about its own is nothing to tell about the item.
+pub fn macos_listed_in(written: &str, file_number: u64) -> Option<(Vec<String>, Vec<String>)> {
+    let of_the_item = written.lines().next()?;
+    let number_written = of_the_item.split_whitespace().next()?.parse::<u64>().ok()?;
+    if number_written != file_number {
+        return None;
+    }
     let mut entries: Vec<String> = Vec::new();
     let mut attributes: Vec<String> = Vec::new();
     for line in written.lines().skip(1) {
@@ -251,7 +273,7 @@ pub fn macos_listed_in(written: &str) -> (Vec<String>, Vec<String>) {
             }
         }
     }
-    (entries, attributes)
+    Some((entries, attributes))
 }
 
 /// The letters `lsattr` and `chattr` have for the flags of a file system, with what the
@@ -309,9 +331,9 @@ pub fn lines_that_are_no_comment(written: &str) -> Vec<String> {
         .collect()
 }
 
-/// The program, with its arguments, that writes the name of the owner of the item at `path`
-/// and under it the name of its group; with `of_target`, of what the link there points at.
-/// `None` on a desktop that has no such program.
+/// The program, with its arguments, that writes four lines about the item at `path`: the
+/// numbers of its owner and its group, and then their names; with `of_target`, about what
+/// the link there points at. `None` on a desktop that has no such program.
 ///
 /// macOS has the `stat` of BSD, where `%n` in a format is a new line; elsewhere `stat` takes
 /// the format after `-c`, and the new line is in the format itself.
@@ -321,8 +343,8 @@ pub fn names_command(
     of_target: bool,
 ) -> Option<(String, Vec<String>)> {
     let (program, format) = match desktop {
-        Desktop::MacOs => ("/usr/bin/stat", ["-f", "%Su%n%Sg"]),
-        Desktop::Other => ("stat", ["-c", "%U\n%G"]),
+        Desktop::MacOs => ("/usr/bin/stat", ["-f", "%u%n%g%n%Su%n%Sg"]),
+        Desktop::Other => ("stat", ["-c", "%u\n%g\n%U\n%G"]),
         Desktop::Windows => return None,
     };
     let mut arguments: Vec<String> = Vec::new();
@@ -349,19 +371,23 @@ fn output_of(program: &str, arguments: &[String]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// The names of the owner and the group in what `stat` wrote: the first line and the second.
-/// For a number it has no name for, `stat` writes the number itself, or `UNKNOWN`; that is no
-/// name, and neither is an empty line.
+/// The names of the owner and the group in what `stat` wrote: four lines, the numbers of the
+/// owner and the group and then their names. For a number it has no name for, `stat` writes
+/// the number itself, or `UNKNOWN`; that is no name, and neither is an empty line.
+///
+/// A name is taken only when `stat` wrote the number the worker read from the item,
+/// `owner_id` or `group_id`. A name in `/dev/fd` stands for one file to the worker and for
+/// another to `stat`, and the name of who holds the other file is not the name of who holds
+/// this one.
 fn names_in(written: &str, owner_id: u32, group_id: u32) -> (Option<String>, Option<String>) {
-    let mut lines = written.lines();
-    let mut name_for = |id: u32| {
-        let name = lines.next()?.trim();
+    let lines: Vec<&str> = written.lines().map(str::trim).collect();
+    let name_for = |id: u32, number_line: usize, name_line: usize| {
+        let number_written = lines.get(number_line)?.parse::<u32>().ok()?;
+        let name = *lines.get(name_line)?;
         let is_a_name = !name.is_empty() && name != "UNKNOWN" && name != id.to_string();
-        is_a_name.then(|| name.to_string())
+        (number_written == id && is_a_name).then(|| name.to_string())
     };
-    let owner = name_for(owner_id);
-    let group = name_for(group_id);
-    (owner, group)
+    (name_for(owner_id, 0, 2), name_for(group_id, 1, 3))
 }
 
 #[cfg(test)]
@@ -385,21 +411,21 @@ mod tests {
             names_command(Desktop::MacOs, &item, false),
             Some((
                 "/usr/bin/stat".to_string(),
-                texts(&["-f", "%Su%n%Sg", "/Users/you/notes.txt"])
+                texts(&["-f", "%u%n%g%n%Su%n%Sg", "/Users/you/notes.txt"])
             ))
         );
         assert_eq!(
             names_command(Desktop::MacOs, &item, true),
             Some((
                 "/usr/bin/stat".to_string(),
-                texts(&["-L", "-f", "%Su%n%Sg", "/Users/you/notes.txt"])
+                texts(&["-L", "-f", "%u%n%g%n%Su%n%Sg", "/Users/you/notes.txt"])
             ))
         );
         assert_eq!(
             names_command(Desktop::Other, &item, true),
             Some((
                 "stat".to_string(),
-                texts(&["-L", "-c", "%U\n%G", "/Users/you/notes.txt"])
+                texts(&["-L", "-c", "%u\n%g\n%U\n%G", "/Users/you/notes.txt"])
             ))
         );
         assert_eq!(names_command(Desktop::Windows, &item, false), None);
@@ -435,29 +461,31 @@ mod tests {
     fn the_list_and_the_attributes_are_the_lines_under_the_item() {
         assert_eq!(
             macos_list_command("/Users/you/notes.txt"),
-            ("/bin/ls", texts(&["-lde@q", "/Users/you/notes.txt"]))
+            ("/bin/ls", texts(&["-ldei@q", "/Users/you/notes.txt"]))
         );
-        let written = "-rw-r--r--@ 1 you  staff  0 Jan  1  1999 /Users/you/notes.txt\n\
+        let written = "4711 -rw-r--r--@ 1 you  staff  0 Jan  1  1999 /Users/you/notes.txt\n\
                        \tcom.apple.provenance\t11 \n\
                        \tcom.example.note\t5 \n \
                        0: group:everyone deny delete\n \
                        1: user:you inherited allow read,write\n";
         assert_eq!(
-            macos_listed_in(written),
-            (
+            macos_listed_in(written, 4711),
+            Some((
                 texts(&[
                     "group:everyone deny delete",
                     "user:you inherited allow read,write"
                 ]),
                 texts(&["com.apple.provenance", "com.example.note"])
-            )
+            ))
         );
+        // What is written about another file than the worker's is no answer.
+        assert_eq!(macos_listed_in(written, 4712), None);
         // An item that has neither, and a name that looks like an entry: it is on the
         // first line, which is the item's.
         let plain =
-            "-rw-r--r--  1 you  staff  0 Jan  1  1999 /Users/you/odd? 0: user:x allow write\n";
-        assert_eq!(macos_listed_in(plain), (vec![], vec![]));
-        assert_eq!(macos_listed_in(""), (vec![], vec![]));
+            "12 -rw-r--r--  1 you  staff  0 Jan  1  1999 /Users/you/odd? 0: user:x allow write\n";
+        assert_eq!(macos_listed_in(plain, 12), Some((vec![], vec![])));
+        assert_eq!(macos_listed_in("", 12), None);
     }
 
     #[test]
@@ -506,13 +534,30 @@ mod tests {
                 (!group.is_empty()).then(|| group.to_string()),
             )
         };
-        assert_eq!(names_in("you\nstaff\n", 501, 20), named("you", "staff"));
+        assert_eq!(
+            names_in("501\n20\nyou\nstaff\n", 501, 20),
+            named("you", "staff")
+        );
         // A number without a name comes back as the number, or as UNKNOWN.
-        assert_eq!(names_in("501\nstaff\n", 501, 20), named("", "staff"));
-        assert_eq!(names_in("you\nUNKNOWN\n", 501, 20), named("you", ""));
+        assert_eq!(
+            names_in("501\n20\n501\nstaff\n", 501, 20),
+            named("", "staff")
+        );
+        assert_eq!(
+            names_in("501\n20\nyou\nUNKNOWN\n", 501, 20),
+            named("you", "")
+        );
         // A name that is another number than the holder's own is a name.
-        assert_eq!(names_in("20\n501\n", 501, 20), named("20", "501"));
-        assert_eq!(names_in("you\n", 501, 20), named("you", ""));
+        assert_eq!(names_in("501\n20\n20\n501\n", 501, 20), named("20", "501"));
+        assert_eq!(names_in("501\n20\nyou\n", 501, 20), named("you", ""));
         assert_eq!(names_in("", 501, 20), named("", ""));
+        // What `stat` wrote about a file of another owner, or of another group, names
+        // nobody for this one.
+        assert_eq!(names_in("0\n0\nroot\nwheel\n", 501, 20), named("", ""));
+        assert_eq!(names_in("501\n0\nyou\nwheel\n", 501, 20), named("you", ""));
+        assert_eq!(
+            names_in("0\n20\nroot\nstaff\n", 501, 20),
+            named("", "staff")
+        );
     }
 }

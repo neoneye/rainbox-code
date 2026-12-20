@@ -289,6 +289,80 @@ fn a_link_has_its_own_permissions_and_those_of_what_it_points_at() {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn the_files_a_worker_has_open_are_listed_without_the_listing_itself() {
+    use std::os::unix::fs::MetadataExt;
+
+    // `/dev/fd` shows the files the program that looks has open. The worker has its three
+    // channels open, and, while it reads the directory, the directory.
+    let open_files = Path::new("/dev/fd");
+    let entries = entries_of(open_files);
+    let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
+    for channel in ["0", "1", "2"] {
+        assert!(names.contains(&channel), "{names:?}");
+    }
+    // The system keeps no time of making for a channel, and says the start of 1970; the
+    // listing has no such time to show.
+    for entry in &entries {
+        assert_eq!(entry.created, None, "{entry:?}");
+    }
+    // The directory that is being read is not among them: it would be a directory with
+    // the times of `/dev/fd` itself, and the next worker could not be asked about it.
+    let of_directory = fs::metadata(open_files).unwrap();
+    let modified = of_directory
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs_f64();
+    for entry in &entries {
+        let is_the_directory = entry.kind == EntryKind::Dir
+            && entry
+                .mtime
+                .is_some_and(|mtime| (mtime - modified).abs() < 0.001);
+        assert!(!is_the_directory, "{entry:?}");
+    }
+
+    // What is told about a channel is what the worker read from it: it belongs to the
+    // user the worker runs as, and nothing a program said about a channel of its own is
+    // taken for the access control list or the extended attributes.
+    let (of_input, _) = permissions_of(Path::new("/dev/fd/0"));
+    let me = fs::metadata(fresh_directory("whose-channel"))
+        .unwrap()
+        .uid();
+    assert_eq!(of_input.owner.id, me);
+    assert!(of_input.owner.name.is_some(), "{:?}", of_input.owner);
+    assert_eq!(of_input.access_control, None);
+    assert_eq!(of_input.extended_attributes, None);
+
+    // A name there that no file is open under says more than the system's two words.
+    let lines = run_worker(&Operation::Permissions {
+        path: absolute(Path::new("/dev/fd/250")),
+    });
+    match &lines[0] {
+        Line::Error { error, .. } => {
+            assert!(
+                error.starts_with("cannot read /dev/fd/250: Bad file descriptor: the name stands for a file that a program has open"),
+                "{error}"
+            );
+        }
+        other => panic!("expected an error, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_directory_that_links_to_itself_is_listed_with_the_link() {
+    // Only the reading itself is left out of a listing: a link that leads back to the
+    // directory it is in is an item of the disk, and stays.
+    let directory = fresh_directory("list-link-to-itself");
+    fs::create_dir(directory.join("inner")).unwrap();
+    symlink(".", directory.join("here")).unwrap();
+    let entries = entries_of(&directory);
+    let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(names, vec!["here", "inner"]);
+}
+
 #[test]
 fn a_link_has_its_own_times_beside_those_of_what_it_points_at() {
     let directory = fresh_directory("list-link-times");

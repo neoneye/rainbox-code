@@ -694,6 +694,32 @@ destination, its original is whole, and the rest are untouched. The
 unfinished copy goes to the Trash through Delete, and its name is refused
 until then.
 
+## What a listing leaves out
+
+A listing shows everything in a directory, hidden files included, with one
+exception: what is there only because the directory is being read. `/dev/fd`
+holds no items of a disk. It shows the files that the program looking at it
+has open, each under its number. To read it the worker opens it, the open
+directory is then one of the worker's open files, and so it appears in its own
+listing as a directory named with the next free number. When the listing is
+done it is closed, and the next worker, asked about the item, gets "Bad file
+descriptor" from the system. The worker leaves that entry out. It tells it by
+what it is, not by where: an item that is no link and is the very directory
+being listed, the same file on the same device, which no directory of a disk
+holds under a name.
+
+The other names in `/dev/fd` are the worker's own three channels, the same in
+every worker. A name there stands for one file to the worker and for another
+to a program the worker asks, so what `stat` and `ls` write about such a name
+is about their own files. The worker takes the names of the owner and the
+group from `stat` only when it wrote the numbers the worker read from the
+item, and the access control list and the extended attributes from `ls` only
+when it wrote about the file with the same number; what is not taken is left
+out of the info. So is the time an item was made where the disk keeps none
+and answers with the start of 1970, as `/dev` does. Where the system does say "Bad file descriptor" about a path,
+the worker adds what it means: the name stands for a file that a program has
+open, and means something only to that program.
+
 ## Inspector
 
 It covers the opposite panel and follows the cursor. An image is shown, and

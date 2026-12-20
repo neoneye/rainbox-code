@@ -9,15 +9,18 @@ use crate::protocol::{Entry, EntryKind, Line, LinkTimes};
 use crate::worker::failure_from;
 
 /// Everything in `directory`, hidden files included: directories first, then the rest,
-/// each in name order without regard to case.
+/// each in name order without regard to case. What is there only because the directory is
+/// being read is left out (`is_the_reading_itself`).
 pub fn list(directory: &AbsolutePath) -> Line {
     let reader = match fs::read_dir(directory.as_path()) {
         Ok(reader) => reader,
         Err(error) => return failure_from(&error, "open", directory),
     };
+    let of_directory = fs::metadata(directory.as_path()).ok();
     let mut entries = Vec::new();
     for item in reader {
         match item {
+            Ok(item) if is_the_reading_itself(&item, of_directory.as_ref()) => {}
             Ok(item) => entries.push(entry_of(&item)),
             Err(error) => return failure_from(&error, "open", directory),
         }
@@ -34,6 +37,34 @@ pub fn list(directory: &AbsolutePath) -> Line {
         parent: directory.parent(),
         entries,
     }
+}
+
+/// Whether `item` is there only because its directory is being read.
+///
+/// `/dev/fd` holds no items of a disk: it shows the files that the program looking at it
+/// has open, each under its number. To read the directory this worker has to open it, and
+/// that open directory is then one of the files the worker has open, so it shows up in its
+/// own listing, as a directory with the next free number for a name. When the listing is
+/// done it is closed, and the name means nothing to the next worker: asked about the item,
+/// the system answers "Bad file descriptor". An item that cannot be asked about afterwards
+/// is no item to show.
+///
+/// It is told by what it is and not by where: an item that is no link and is the very
+/// directory being listed, the same file on the same device. No directory of a disk holds
+/// itself under a name; `.` does, and the listing has no `.`.
+fn is_the_reading_itself(item: &DirEntry, of_directory: Option<&Metadata>) -> bool {
+    let Some(of_directory) = of_directory else {
+        return false;
+    };
+    // The kind comes with the name on most disks, so only directories cost a look.
+    if !item.file_type().is_ok_and(|kind| kind.is_dir()) {
+        return false;
+    }
+    fs::symlink_metadata(item.path()).is_ok_and(|of_item| {
+        of_item.is_dir()
+            && of_item.dev() == of_directory.dev()
+            && of_item.ino() == of_directory.ino()
+    })
 }
 
 /// One row. A link reports what it points at, and its own times beside; a link that points
@@ -91,9 +122,14 @@ fn seconds_since_1970(metadata: &Metadata) -> f64 {
 }
 
 /// When the item was made, as seconds since 1970 with the fraction: negative for a time
-/// before then, and `None` where the system or the disk does not keep the time.
+/// before then, and `None` where the system or the disk does not keep the time. A disk that
+/// keeps none may answer with the very start of 1970 instead of refusing, as `/dev` does;
+/// that is no time either.
 fn created_since_1970(metadata: &Metadata) -> Option<f64> {
     let created = metadata.created().ok()?;
+    if created == UNIX_EPOCH {
+        return None;
+    }
     Some(match created.duration_since(UNIX_EPOCH) {
         Ok(after) => after.as_secs_f64(),
         Err(before) => -before.duration().as_secs_f64(),
