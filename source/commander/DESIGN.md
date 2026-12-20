@@ -146,7 +146,7 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload, Open, New directory, New file and Go to, the
+   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to and Filter, the
    first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
@@ -160,7 +160,7 @@ three pages, and its title says where in them the reader is:
    off, as Copy and Move are when the other panel lists such a directory. A
    directory where only the owner of an item may remove it, as `/tmp`, counts
    as one that may be changed, and what the system refuses there is said
-   when it is tried. Swap is about the panels, Sort and Reload about a
+   when it is tried. Swap is about the panels, Sort, Reload and Filter about a
    panel's list, and Go to about where a panel is, so they are never off. New directory and New file are about
    the directory a panel lists and need no item.
 2. **Action → Delete** says what the chosen action would do, and names the
@@ -169,7 +169,7 @@ three pages, and its title says where in them the reader is:
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
-   is. Reveal, Rename, Duplicate, Sort, New directory, New file and Go to are
+   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to and Filter are
    started from their second page, and Swap, Copy path and Reload from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
@@ -184,8 +184,10 @@ Letters narrow the list instead: it shows the actions whose name has the typed
 letters in their order, with whatever else between them, in either case. So
 `eee` leaves Delete alone, as the pattern `e.*e.*e` would, and `op` leaves
 Copy, Copy path and Open. A row keeps its digit while the list is narrowed, and
-the choice goes to the first row that is left and can be chosen, unless the
-chosen one is still there. Under the list a line shows the letters; Backspace
+the choice goes to the first row whose name begins with the letters, so `fi`
+is Filter though New file has the letters too; when no name begins with them
+it goes to the first row that is left and can be chosen, unless the chosen one
+is still there. Under the list a line shows the letters; Backspace
 takes the last one back, and Esc all of them, before the next Esc closes the
 wizard. When no name has the letters the page says so, and Enter does nothing.
 Shift + Space closes the wizard from any page, and while it
@@ -400,6 +402,43 @@ The names `.` and `..` in a path are followed on the page, and doubled
 slashes and one at the end are left out, since the Commander takes a path
 without them. Go to has no digit as its key: it is reached with ↑ ↓, or by
 typing `g`.
+
+**Filter** shows only some of the items of one panel: the panel with the
+keyboard, or the one beside the inspector when the wizard is opened there. Its
+page lists what to show of the files, chosen with ↑ ↓ or 1 2 3:
+
+| Choice | Shows |
+|---|---|
+| All files | every file |
+| Images | the files the inspector shows as an image, by the end of their name |
+| Text | the typical files of text: `txt`, `md`, `json`, `csv`, source code and the like, and names such as `README` and `Makefile` |
+
+Directories stay in the list whatever is chosen, so the way on stays open, and
+an item that is neither a file nor a directory is shown only among all files.
+Enter, Show filter, puts the **filter bar** over the panel's list and gives its
+field the keyboard. The bar says what it shows, and has a field for a name and
+four ways to look for what is typed there, in either case:
+
+| Way | A name is shown when |
+|---|---|
+| Fuzzy | it has the typed letters in their order, with anything between them: `abc` as the pattern `a.*b.*c` |
+| Prefix | it begins with what is typed |
+| Infix | it has what is typed somewhere in it |
+| Suffix | it ends with what is typed |
+
+The typed name is looked for in the names of directories as well, and never in
+the row of the directory above. The list follows each letter, with the cursor
+on the item it was on while that is shown, and else on the first item. The
+foot counts what the filter hides. What is selected stays selected only while
+it is shown, so an action never takes an item that cannot be seen. The field
+is the row over the list: ↓ or Enter gives the keyboard to the list, and ↑ on
+the first row of the list gives it back. In the field Esc hides the filter, as
+the button Hide filter does, Tab goes to the other panel, and Shift + Space
+opens the wizard; Space is a space of a name there. In another directory the
+bar stays with what it shows of the files and the way of looking, and the
+typed name is gone. The filter is on the page only: it is not kept over a
+reload, and the Commander lists the whole directory as before. Filter has no
+digit as its key: typing `fi` chooses it.
 
 **Sort** puts the list of one panel in another order: the panel with the
 keyboard, or the one beside the inspector when the wizard is opened there. Its

@@ -249,7 +249,67 @@
       choice('newdir', 'New directory', 'makes an empty directory here', lockedHere, false),
       choice('newfile', 'New file', 'makes an empty file here', lockedHere, false),
       choice('goto', 'Go to', 'a path you type or paste', null, false),
+      choice('filter', 'Filter', 'shows only some of the items', null, false),
     ];
+  }
+
+  // What a filter can show of the files in a panel's list, as the page of
+  // Filter lists it. `shows` is how the filter bar names it.
+  const FILTER_KINDS = [
+    { id: 'all', label: 'All files', shows: 'all files', detail: 'whatever they are' },
+    { id: 'images', label: 'Images', shows: 'images', detail: 'png, jpg, gif, svg, heic and other pictures' },
+    { id: 'text', label: 'Text', shows: 'text files', detail: 'txt, md, json, csv, source code and other files of text' },
+  ];
+
+  // The ways the name typed into the filter bar is looked for in a name.
+  const FILTER_MODES = [
+    { id: 'fuzzy', label: 'Fuzzy', title: 'The typed letters in their order, with anything between them: abc finds a-b-c' },
+    { id: 'prefix', label: 'Prefix', title: 'The name begins with what is typed' },
+    { id: 'infix', label: 'Infix', title: 'The name has what is typed somewhere in it' },
+    { id: 'suffix', label: 'Suffix', title: 'The name ends with what is typed' },
+  ];
+
+  // The endings of the names of the typical files of text, and the names
+  // some of them have without an ending.
+  const TEXT_ENDINGS = new RegExp('\\.(' + [
+    'txt', 'md', 'markdown', 'rst', 'log', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'xml', 'csv', 'tsv',
+    'ini', 'cfg', 'conf', 'env', 'plist', 'html', 'htm', 'css', 'js', 'mjs', 'cjs', 'ts', 'jsx', 'tsx',
+    'py', 'rs', 'go', 'rb', 'java', 'kt', 'swift', 'c', 'h', 'cc', 'cpp', 'hpp', 'm', 'cs', 'php', 'pl',
+    'lua', 'r', 'sql', 'sh', 'bash', 'zsh', 'fish', 'bat', 'ps1', 'tex', 'srt', 'vtt', 'diff', 'patch', 'lock',
+  ].join('|') + ')$', 'i');
+  const TEXT_NAMES = /^(readme|license|licence|copying|authors|changelog|makefile|dockerfile|gemfile|rakefile|procfile|\.gitignore|\.gitattributes|\.editorconfig)$/i;
+
+  // Whether a file of this name is one of the typical files of text.
+  function isTextName(name) {
+    return TEXT_ENDINGS.test(name) || TEXT_NAMES.test(name);
+  }
+
+  // Whether `name` has what is `typed` into the filter bar, looked for in the
+  // way called `mode` (an id of FILTER_MODES), in either case. Fuzzy takes the
+  // typed letters in their order with anything between them, as the pattern
+  // a.*b.*c would. Nothing typed is in every name.
+  function nameMatches(name, typed, mode) {
+    const letters = name.toLowerCase(), wanted = typed.toLowerCase();
+    if (mode === 'prefix') return letters.startsWith(wanted);
+    if (mode === 'infix') return letters.includes(wanted);
+    if (mode === 'suffix') return letters.endsWith(wanted);
+    return hasLettersInOrder(name, typed);
+  }
+
+  // Whether a `filter` shows a row of a panel's list:
+  //   kind   which files it shows, an id of FILTER_KINDS
+  //   mode   how the typed name is looked for, an id of FILTER_MODES
+  //   text   the name that is typed
+  // The row of the directory above is always shown. The typed name is looked
+  // for in every other name. A directory is shown whatever the files are kept
+  // to, so that the way on stays open; what is neither a file nor a directory
+  // is shown only among all files.
+  function filterLetsThrough(row, filter) {
+    if (row.kind === 'up') return true;
+    if (!nameMatches(row.name, filter.text, filter.mode)) return false;
+    if (row.kind === 'dir' || filter.kind === 'all') return true;
+    if (row.kind !== 'file') return false;
+    return filter.kind === 'images' ? mediaKind(row.name) === 'image' : isTextName(row.name);
   }
 
   // What a reader typed or pasted into the field of Go to, read as a path.
@@ -777,7 +837,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
-      actionChoices, pathTyped, pathFrom, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
+      actionChoices, pathTyped, pathFrom, FILTER_KINDS, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
@@ -811,6 +871,16 @@
     const side = name => `
       <section class="cmd-side" id="cmd-${name}" aria-label="${name} panel">
         <div class="cmd-view" data-view="files">
+          <div class="cmd-filter" data-el="filterBar" hidden>
+            <div class="cmd-filter-top">
+              <span class="what">Filter</span>
+              <span class="shows" data-el="filterShows"></span>
+              <span class="cmd-filter-modes" data-el="filterModes"></span>
+              <button type="button" class="hide" data-el="filterHide" title="Show every item again (Esc in the field)">Hide filter</button>
+            </div>
+            <input type="text" data-el="filterField" aria-label="Name to filter by" placeholder="Type letters of a name"
+              spellcheck="false" autocomplete="off" autocapitalize="off">
+          </div>
           <div class="cmd-head"><span class="cmd-path"><bdi data-el="path"></bdi></span></div>
           <div class="cmd-list" data-el="list"></div>
           <div class="cmd-foot" data-el="foot"></div>
@@ -899,6 +969,7 @@
       parent: null,      // the directory above the listed one; null at the root
       listed: [],        // the items as the Commander listed them, in name order
       sort: 'name',      // the order the rows are in, an id of SORT_ORDERS
+      filter: null,      // {kind, mode, text} while the filter bar is shown (filterLetsThrough)
       cursor: 0,
       marks: new Set(),  // names of the selected items
       gesture: null,     // {anchor, base, on} while selecting with Shift
@@ -1122,6 +1193,12 @@
   // rows in the panel's order, nothing selected, and the cursor on the item
   // called `cursorName`, or on the first row when there is no such item.
   function showListing(p, d, cursorName) {
+    // In another directory the name typed into the filter bar is not looked
+    // for any more. The bar stays, with what it shows of the files.
+    if (p.filter && d.path !== p.path) {
+      p.filter.text = '';
+      renderFilterBar(p);
+    }
     p.path = d.path;
     p.parent = d.parent;
     // Whether the Commander may not change the directory. Only a plain no
@@ -1139,8 +1216,76 @@
   // The rows of a panel: '..' first, except at the root, then what is listed,
   // in the panel's order.
   function rowsInOrder(p) {
+    const shown = p.filter ? p.listed.filter(entry => filterLetsThrough(entry, p.filter)) : p.listed;
     return (p.parent === null ? [] : [{ name: '..', kind: 'up', path: p.parent }])
-      .concat(sortEntries(p.listed, p.sort));
+      .concat(sortEntries(shown, p.sort));
+  }
+
+  // ---- filter -------------------------------------------------------------
+
+  // The filter bar of a panel, as its filter is: hidden without one; with
+  // one, what it shows of the files, the way of looking that is on, and the
+  // typed name in the field.
+  function renderFilterBar(p) {
+    const filter = p.filter;
+    p.el.filterBar.hidden = !filter;
+    if (!filter) return;
+    p.el.filterShows.textContent = FILTER_KINDS.find(kind => kind.id === filter.kind).shows;
+    p.el.filterModes.querySelectorAll('button').forEach(button => {
+      button.classList.toggle('on', button.dataset.match === filter.mode);
+    });
+    if (p.el.filterField.value !== filter.text) p.el.filterField.value = filter.text;
+  }
+
+  // Lists a panel's rows again after its filter changed. The cursor stays on
+  // the item it is on while that is shown, and else goes to the first item
+  // that is. What is selected stays selected only where it is still shown,
+  // so that an action never takes an item that cannot be seen.
+  function applyFilter(p) {
+    const under = p.rows[p.cursor];
+    p.rows = rowsInOrder(p);
+    const names = new Set(p.rows.map(row => row.name));
+    p.marks = new Set([...p.marks].filter(name => names.has(name)));
+    p.gesture = null;
+    const same = p.rows.findIndex(row => under && under.kind !== 'up' && row.name === under.name);
+    const firstItem = p.rows.findIndex(row => row.kind !== 'up');
+    p.cursor = Math.max(0, same >= 0 ? same : firstItem);
+    renderRows(p);
+    inspectCurrent();
+  }
+
+  // Shows the filter bar of a panel, keeping its files to `kind` (an id of
+  // FILTER_KINDS), and gives its field the keyboard. A bar that is shown
+  // keeps the name typed into it and the way that name is looked for.
+  function showFilter(p, kind) {
+    if (p.filter) p.filter.kind = kind;
+    else p.filter = { kind, mode: 'fuzzy', text: '' };
+    renderFilterBar(p);
+    applyFilter(p);
+    p.el.filterField.focus();
+  }
+
+  // Takes the filter bar of a panel away: every item is shown again.
+  function hideFilter(p) {
+    p.filter = null;
+    p.el.filterField.blur();
+    renderFilterBar(p);
+    applyFilter(p);
+  }
+
+  // The keys the field of a filter bar does not take as typing. The field is
+  // the row over the list: \u2193 and Enter give the keyboard to the list, as
+  // \u2191 on the list's first row gives it to the field. Esc hides the filter,
+  // Tab goes to the other panel, and Shift + Space opens the wizard, as they
+  // do in the list. Every other key is typed: Space is a space of a name
+  // here, and does not open the inspector. Returns whether the key was used.
+  function filterKey(event, p) {
+    if (event.key === 'Escape') hideFilter(p);
+    else if (event.key === 'ArrowDown' || event.key === 'Enter') p.el.filterField.blur();
+    else if (event.key === 'Tab') setActive(other(active));
+    else if (event.key === ' ' && event.shiftKey) { if (!event.repeat) openWizard(); }
+    else return false;
+    return true;
   }
 
   // Puts the rows of a panel in the order called `order`. The cursor stays on
@@ -1235,8 +1380,11 @@
     const marked = items.filter(r => p.marks.has(r.name));
     // An order other than by name is named at the end of the line.
     const order = SORT_ORDERS.find(one => one.id === p.sort);
+    // What the filter keeps from showing is counted at the end.
+    const hidden = p.listed.length - items.length;
     showFoot(p, null, (marked.length ? 'Selected: ' : '') + summaryOf(marked.length ? marked : items) +
-      (order && order.id !== 'name' ? ' \u00b7 sorted by ' + order.by : ''));
+      (order && order.id !== 'name' ? ' \u00b7 sorted by ' + order.by : '') +
+      (hidden > 0 ? ' \u00b7 ' + plural(hidden, 'item', 'items') + ' hidden by the filter' : ''));
   }
 
   // What these rows are, in a line: "2 directories, 1 file, 6.1 kB in the files".
@@ -1303,7 +1451,11 @@
 
   function setActive(i) {
     active = i;
-    panels.forEach((p, n) => p.root.classList.toggle('active', n === i));
+    panels.forEach((p, n) => {
+      p.root.classList.toggle('active', n === i);
+      // The field of a filter bar has the keyboard only in the panel that has it.
+      if (n !== i && document.activeElement === p.el.filterField) p.el.filterField.blur();
+    });
   }
 
   // Puts each panel on the side its place in `panels` says. The elements stay
@@ -2084,6 +2236,7 @@
   //   listing     the panel whose list Sort orders and Reload lists again:
   //               the one with the keyboard, or the one beside the inspector
   //   sortChosen  which of SORT_ORDERS is chosen on the page of Sort
+  //   filterChosen  which of FILTER_KINDS is chosen on the page of Filter
   //   typed       the letters typed on the first page: its list shows only
   //               the actions whose name has them, in that order
   //   asking      while the Commander is asked which apps open the item
@@ -2156,10 +2309,12 @@
     bar.setAttribute('aria-valuemax', '100');
     bar.append(wizardPart('div', ''));
     const listing = panels[fromInspector ? other(active) : active];
-    const siblings = listing.rows.filter(row => row.kind !== 'up').map(row => row.name);
+    // Every item of the directory, also one a filter keeps from showing.
+    const siblings = listing.listed.map(entry => entry.name);
     wizard = {
       fromInspector, subject, origin, destination, choices, blocker, box, outcome, field, hint, bar, siblings,
       listing, sortChosen: Math.max(0, SORT_ORDERS.findIndex(order => order.id === listing.sort)),
+      filterChosen: Math.max(0, FILTER_KINDS.findIndex(kind => !!listing.filter && kind.id === listing.filter.kind)),
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
       step: 'choose',
       request: null, waiting: false, asked: 0,
@@ -2229,12 +2384,20 @@
     return hasLettersInOrder(wizard.choices[index].label, wizard.typed);
   }
 
-  // After the typed letters changed: the choice stays where it is while its
-  // row is still shown, and else goes to the first row that is shown and can
-  // be chosen. There is none chosen when no such row is left.
+  // After the typed letters changed: the choice goes to the first row that
+  // can be chosen whose name begins with the letters, so that "fi" is Filter
+  // though New file has the letters too. When no name begins with them, the
+  // choice stays where it is while its row is still shown, and else goes to
+  // the first row that is shown and can be chosen. There is none chosen when
+  // no such row is left.
   function typedChanged() {
     const canBeChosen = index => index >= 0 && choiceIsShown(index) && wizard.choices[index].available;
-    if (!canBeChosen(wizard.chosen)) {
+    const beginsWithTyped = index => wizard.typed !== '' && canBeChosen(index) &&
+      wizard.choices[index].label.toLowerCase().startsWith(wizard.typed);
+    if (beginsWithTyped(wizard.chosen)) return;
+    const beginning = wizard.choices.findIndex((choice, index) => beginsWithTyped(index));
+    if (beginning >= 0) chooseAction(beginning);
+    else if (!canBeChosen(wizard.chosen)) {
       chooseAction(wizard.choices.findIndex((choice, index) => canBeChosen(index)));
     }
   }
@@ -2288,14 +2451,36 @@
   }
 
   // Whether the page that is shown is about the directory a panel lists, and
-  // not about the selected items: the pages of Sort and Go to, and those of
-  // New directory and New file. Such a page names the directory under its
+  // not about the selected items: the pages of Sort, Go to and Filter, and
+  // those of New directory and New file. Such a page names the directory under its
   // title.
   function onPanelPage() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.step === 'choose' || !chosen) return false;
     const named = NAME_ACTIONS[chosen.id];
-    return chosen.id === 'sort' || chosen.id === 'goto' || (!!named && !!named.makes);
+    return ['sort', 'goto', 'filter'].includes(chosen.id) || (!!named && !!named.makes);
+  }
+
+  // Whether the page that is shown is the one of Filter, which has a list of
+  // its own to choose in: what to show of the files.
+  function onFilterPage() {
+    const chosen = wizard.choices[wizard.chosen];
+    return wizard.step === 'review' && !!chosen && chosen.id === 'filter';
+  }
+
+  // The page of Filter: what a filter can show of the files, one to a row.
+  function kindsOfWizard() {
+    return FILTER_KINDS.map((kind, index) => {
+      const row = wizardPart('div', 'cmd-wizard-choice');
+      row.setAttribute('role', 'radio');
+      row.setAttribute('aria-checked', String(index === wizard.filterChosen));
+      row.classList.toggle('chosen', index === wizard.filterChosen);
+      const detail = wizardPart('span', 'detail one-line');
+      detail.append(wizardPart('bdi', '', kind.detail));
+      row.append(wizardPart('kbd', '', String(index + 1)), wizardPart('span', 'label', kind.label), detail);
+      row.addEventListener('click', () => { wizard.filterChosen = index; renderWizard(); });
+      return row;
+    });
   }
 
   // The page of Sort: the orders, one to a row.
@@ -2535,6 +2720,16 @@
       wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
       buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
       pathFieldTyped();
+    } else if (wizard.step === 'review' && chosen.id === 'filter') {
+      // What to show of the files, with what the panel's filter shows chosen.
+      // Enter puts the filter bar over the panel's list.
+      const keys = wizardPart('div', 'cmd-wizard-keys');
+      const numbers = FILTER_KINDS.map((kind, index) => index + 1).join(' ');
+      keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', numbers), ' choose');
+      const about = wizardPart('div', 'cmd-wizard-keys',
+        'Directories stay in the list. The bar over the list has a field for a name, which narrows the list further.');
+      body.append(...kindsOfWizard(), keys, about);
+      buttons.append(back(), wizardButton('Enter', 'Show filter', wizardRun));
     } else if (wizard.step === 'review' && chosen.id === 'sort') {
       // The orders, with the one the panel is in chosen. Enter sorts.
       const keys = wizardPart('div', 'cmd-wizard-keys');
@@ -2924,6 +3119,14 @@
       reloadPanel(listing);
     }
     else if (chosen.id === 'goto') wizardGoTo();
+    else if (chosen.id === 'filter') {
+      // The panel whose list is filtered gets the keyboard, also from the
+      // inspector: the field of the bar is in it.
+      const listing = wizard.listing, kind = FILTER_KINDS[wizard.filterChosen].id;
+      closeWizard();
+      setActive(panels.indexOf(listing));
+      showFilter(listing, kind);
+    }
     else if (chosen.id === 'paths') wizardCopyPaths();
     else if (chosen.id === 'reveal') wizardReveal();
     else if (chosen.id === 'open') wizardOpen({ app: wizard.openers.apps[wizard.appChosen].id });
@@ -2971,7 +3174,7 @@
     mine.field.readOnly = false;
     mine.failure = answer.kind === 'stopped' ? action.stopped(to) : answer.error;
     const listing = panels.find(panel => panel.path === mine.origin);
-    if (listing) mine.siblings = listing.rows.filter(one => one.kind !== 'up').map(one => one.name);
+    if (listing) mine.siblings = listing.listed.map(one => one.name);
     renderWizard();
   }
 
@@ -3261,6 +3464,13 @@
       else if (event.key === 'ArrowUp') wizard.sortChosen = Math.max(0, wizard.sortChosen - 1);
       else if (SORT_ORDERS[Number(event.key) - 1]) wizard.sortChosen = Number(event.key) - 1;
     }
+    else if (onFilterPage()) {
+      // So has the page of Filter: what to show of the files.
+      const last = FILTER_KINDS.length - 1;
+      if (event.key === 'ArrowDown') wizard.filterChosen = Math.min(last, wizard.filterChosen + 1);
+      else if (event.key === 'ArrowUp') wizard.filterChosen = Math.max(0, wizard.filterChosen - 1);
+      else if (FILTER_KINDS[Number(event.key) - 1]) wizard.filterChosen = Number(event.key) - 1;
+    }
     else if (onOpenPage()) {
       // Open's page has a list of its own: the two ways to open. A way that
       // is off is not chosen, and nothing is while the app is started.
@@ -3320,7 +3530,9 @@
     const p = panels[active];
     const page = Math.max(1, Math.floor(p.el.list.clientHeight / 24) - 1);
     const by = { ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page }[e.key];
-    if (by) moveCursor(p, p.cursor + by, e.shiftKey ? 'passed' : false);
+    // The field of the filter bar is the row over the list.
+    if (e.key === 'ArrowUp' && !e.shiftKey && p.cursor === 0 && p.filter) p.el.filterField.focus();
+    else if (by) moveCursor(p, p.cursor + by, e.shiftKey ? 'passed' : false);
     else if (e.key === 'Home') moveCursor(p, 0, e.shiftKey ? 'through' : false);
     else if (e.key === 'End') moveCursor(p, p.rows.length - 1, e.shiftKey ? 'through' : false);
     else if (e.key === 'Enter') enterDir(p);
@@ -3344,6 +3556,9 @@
     // Keys with a modifier are the browser's.
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || keyIsTheHosts(e)) return;
     if (wizard) { if (wizardKey(e)) e.preventDefault(); return; }
+    // The field of a filter bar takes what is typed, and a few keys are read from it.
+    const filtering = panels.find(p => e.target === p.el.filterField);
+    if (filtering) { if (filterKey(e, filtering)) e.preventDefault(); return; }
     let used = true;
     if (e.key === 'Tab') setActive(other(active));
     else if (e.key === ' ' && e.shiftKey) { if (!e.repeat) openWizard(); }
@@ -3394,6 +3609,34 @@
       });
     });
     p.el.body.addEventListener('scroll', loadMoreIfNeeded);
+    // The filter bar: the ways of looking for the typed name, one button
+    // each. A click on the bar must not take the keyboard from the field,
+    // or give it to a button.
+    FILTER_MODES.forEach(mode => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.match = mode.id;
+      button.textContent = mode.label;
+      button.title = mode.title;
+      p.el.filterModes.append(button);
+    });
+    p.el.filterBar.addEventListener('mousedown', e => {
+      if (e.target !== p.el.filterField) e.preventDefault();
+    });
+    p.el.filterModes.addEventListener('click', e => {
+      const button = e.target.closest('button');
+      if (!button || !p.filter) return;
+      p.filter.mode = button.dataset.match;
+      renderFilterBar(p);
+      applyFilter(p);
+    });
+    p.el.filterHide.addEventListener('click', () => { if (p.filter) hideFilter(p); });
+    p.el.filterField.addEventListener('focus', () => setActive(panels.indexOf(p)));
+    p.el.filterField.addEventListener('input', () => {
+      if (!p.filter) return;
+      p.filter.text = p.el.filterField.value;
+      applyFilter(p);
+    });
   });
 
   // ---- start --------------------------------------------------------------

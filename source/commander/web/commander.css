@@ -9,6 +9,21 @@
 .cmd-head{display:flex;align-items:center;gap:8px;height:34px;box-sizing:border-box;padding:0 10px;
   border-bottom:1px solid #e5e7eb;background:#f3f4f6;color:#6b7280}
 .cmd-side.active .cmd-head{background:#2563eb;color:#fff}
+/* The filter bar, over the head of a panel's list: what it shows, the ways of looking for the typed name,
+   and under them the field for the name. */
+.cmd-filter{flex:none;padding:6px 10px 8px;border-bottom:1px solid #c7d2fe;background:#eef2ff;color:#374151}
+.cmd-filter[hidden]{display:none}
+.cmd-filter-top{display:flex;align-items:center;gap:10px;min-width:0}
+.cmd-filter-top .what{font-weight:600;color:#1f2937}
+.cmd-filter-top .shows{color:#6b7280;white-space:nowrap}
+.cmd-filter-modes{display:flex;gap:2px}
+.cmd-filter button{font:inherit;font-size:0.78rem;padding:1px 8px;border:1px solid transparent;border-radius:5px;
+  background:none;color:#374151;cursor:pointer}
+.cmd-filter-modes button.on{background:#1e293b;border-color:#1e293b;color:#fff}
+.cmd-filter button.hide{margin-left:auto;border-color:#cbd5e1;background:#fff;white-space:nowrap}
+.cmd-filter input{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:3px 6px;font:inherit;
+  border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#111827}
+.cmd-filter input:focus{outline:2px solid #2563eb;outline-offset:-1px}
 /* A long path is cut at its start: the end says where you are. */
 .cmd-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   direction:rtl;text-align:left;font-family:ui-monospace,monospace}

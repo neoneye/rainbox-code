@@ -70,7 +70,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["open", true],
             ["newdir", true],
             ["newfile", true],
-            ["goto", true]
+            ["goto", true],
+            ["filter", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
@@ -91,7 +92,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["open", false],
             ["newdir", true],
             ["newfile", true],
-            ["goto", true]
+            ["goto", true],
+            ["filter", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -111,7 +113,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["open", true],
             ["newdir", true],
             ["newfile", true],
-            ["goto", true]
+            ["goto", true],
+            ["filter", true]
         ]))
     );
     // Both panels list the same directory.
@@ -131,7 +134,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["open", true],
             ["newdir", true],
             ["newfile", true],
-            ["goto", true]
+            ["goto", true],
+            ["filter", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -151,7 +155,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["open", true],
             ["newdir", true],
             ["newfile", true],
-            ["goto", true]
+            ["goto", true],
+            ["filter", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -172,7 +177,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["open", false],
             ["newdir", true],
             ["newfile", true],
-            ["goto", true]
+            ["goto", true],
+            ["filter", true]
         ]))
     );
 }
@@ -205,7 +211,8 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
             ["open", true, null],
             ["newdir", false, locked],
             ["newfile", false, locked],
-            ["goto", true, null]
+            ["goto", true, null],
+            ["filter", true, null]
         ])
     );
     // The other panel lists such a directory: nothing can be transferred to it.
@@ -303,6 +310,92 @@ fn a_path_typed_for_go_to_is_read_in_the_ways_it_may_be_written() {
 }
 
 #[test]
+fn a_typed_name_is_looked_for_in_four_ways() {
+    let Some(found) = node_value(
+        "commander.js",
+        "['fuzzy', 'prefix', 'infix', 'suffix'].map(mode => \
+           ['com.apple.Safari.plist', 'Application Support', 'Accounts', 'Pictures', 'notes.CAP']\
+           .filter(name => m.nameMatches(name, 'cap', mode)))",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        found,
+        json!([
+            // c, a and p in that order, with anything between them: appliCAtion suPport.
+            ["com.apple.Safari.plist", "Application Support", "notes.CAP"],
+            [],
+            ["notes.CAP"],
+            ["notes.CAP"]
+        ])
+    );
+    let more = node_value(
+        "commander.js",
+        "[m.nameMatches('Application Support', 'APP', 'prefix'), \
+          m.nameMatches('Application Support', 'app', 'suffix'), \
+          m.nameMatches('Application Support', 'n S', 'infix'), \
+          m.nameMatches('Application Support', 'asu', 'fuzzy'), \
+          m.nameMatches('Application Support', 'usa', 'fuzzy'), \
+          ...['fuzzy', 'prefix', 'infix', 'suffix'].map(mode => m.nameMatches('anything', '', mode))]",
+    )
+    .unwrap();
+    assert_eq!(
+        more,
+        json!([true, false, true, true, false, true, true, true, true])
+    );
+}
+
+#[test]
+fn a_filter_keeps_the_files_to_a_kind_and_the_names_to_what_is_typed() {
+    let rows = "[{name:'..',kind:'up'}, {name:'photos',kind:'dir'}, {name:'cat.PNG',kind:'file'}, \
+                 {name:'holiday.jpeg',kind:'file'}, {name:'notes.md',kind:'file'}, {name:'data.json',kind:'file'}, \
+                 {name:'README',kind:'file'}, {name:'archive.zip',kind:'file'}, {name:'pipe',kind:'other'}]";
+    let shown = |filter: &str| {
+        node_value(
+            "commander.js",
+            &format!(
+                "{rows}.filter(row => m.filterLetsThrough(row, {filter})).map(row => row.name)"
+            ),
+        )
+    };
+    let Some(all) = shown("{kind:'all',mode:'fuzzy',text:''}") else {
+        return;
+    };
+    assert_eq!(all.as_array().map(Vec::len), Some(9));
+    // Directories stay, whatever the files are kept to; what is neither does not.
+    assert_eq!(
+        shown("{kind:'images',mode:'fuzzy',text:''}"),
+        Some(json!(["..", "photos", "cat.PNG", "holiday.jpeg"]))
+    );
+    assert_eq!(
+        shown("{kind:'text',mode:'fuzzy',text:''}"),
+        Some(json!(["..", "photos", "notes.md", "data.json", "README"]))
+    );
+    // The typed name is looked for in directories too, and never in the row above.
+    assert_eq!(
+        shown("{kind:'all',mode:'fuzzy',text:'pho'}"),
+        Some(json!(["..", "photos"]))
+    );
+    assert_eq!(
+        shown("{kind:'images',mode:'prefix',text:'c'}"),
+        Some(json!(["..", "cat.PNG"]))
+    );
+    assert_eq!(
+        shown("{kind:'text',mode:'suffix',text:'.json'}"),
+        Some(json!(["..", "data.json"]))
+    );
+    assert_eq!(
+        shown("{kind:'all',mode:'infix',text:'zzz'}"),
+        Some(json!([".."]))
+    );
+    // The page of Filter lists the three kinds in this order.
+    assert_eq!(
+        node_value("commander.js", "m.FILTER_KINDS.map(kind => kind.id)"),
+        Some(json!(["all", "images", "text"]))
+    );
+}
+
+#[test]
 fn an_action_that_is_not_offered_says_why() {
     let Some(choices) = node_value(
         "commander.js",
@@ -381,6 +474,7 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(true),
+            &json!(false),
             &json!(false),
             &json!(false),
             &json!(false)
@@ -531,7 +625,9 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["newdir", true, false],
             ["newfile", true, false],
             // It is about the panel's directory too, and asks for a path first.
-            ["goto", true, false]
+            ["goto", true, false],
+            // It is about the panel's list, and asks first what to show of the files.
+            ["filter", true, false]
         ])
     );
 }
@@ -1213,7 +1309,8 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
     assert_eq!(
         round_trip,
         json!([
-            true, true, true, true, true, true, true, true, true, true, false, false, false, false
+            true, true, true, true, true, true, true, true, true, true, false, false, false, false,
+            false
         ])
     );
 }
@@ -1249,7 +1346,8 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
             "Reload",
             "Open",
             "New directory",
-            "New file"
+            "New file",
+            "Filter"
         ]))
     );
     assert_eq!(
@@ -1278,7 +1376,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     assert_eq!(actions_with_letters("x"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(14));
+    assert_eq!(all.as_array().map(Vec::len), Some(15));
 }
 
 #[test]
