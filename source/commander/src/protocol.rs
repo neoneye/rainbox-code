@@ -126,6 +126,16 @@ pub struct ItemPermissions {
     pub extended_attributes: Option<Vec<String>>,
 }
 
+/// Who the Commander is to the system: the user its worker runs as, and the groups that
+/// user is in. With an item's permissions it tells which of them count for the Commander.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunsAs {
+    /// The user the worker runs as.
+    pub user: Holder,
+    /// The numbers of the groups that user is a member of.
+    pub groups: Vec<u32>,
+}
+
 /// A user or a group that holds an item.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Holder {
@@ -378,6 +388,8 @@ pub enum Line {
         item: Box<ItemPermissions>,
         /// For a link that leads somewhere: those of what it points at.
         target: Option<Box<ItemPermissions>>,
+        /// Who the Commander runs as; `None` when the system could not be asked.
+        runs_as: Option<Box<RunsAs>>,
     },
     /// The answer of `Openers`: the applications the desktop has for the item.
     Openers {
@@ -809,6 +821,13 @@ mod tests {
                     extended_attributes: None,
                 }),
                 target: None,
+                runs_as: Some(Box::new(RunsAs {
+                    user: Holder {
+                        id: 501,
+                        name: Some("you".into()),
+                    },
+                    groups: vec![20, 12],
+                })),
             },
             Line::Assessment {
                 directories: 2,

@@ -339,6 +339,51 @@
     return linesOf('Symlink', answer.item).concat(answer.target ? linesOf('Target', answer.target) : []);
   }
 
+  // Why the Commander may not read a file, in sentences, from the file's
+  // permissions and from who the Commander runs as; both are of the answer
+  // about the file's permissions.
+  //
+  // Of the nine permission letters only three count for one reader: the first
+  // three for the owner of the file, the middle three for a member of its
+  // group who is not the owner, and the last three for everyone else. The
+  // first sentence says which the Commander is, the second what those three
+  // letters are. When they do allow reading, or the Commander runs as root,
+  // whom the letters do not hold back, something else refuses: the second
+  // sentence then names the entries of the access control list that deny, or
+  // says that it is not the letters.
+  function whyNotReadable(permissions, runsAs) {
+    const who = holderInWords(runsAs.user);
+    const owner = holderInWords(permissions.owner), group = holderInWords(permissions.group);
+    const letters = permissionsInWords(permissions.mode);
+    let whoItIs, whose, which, first;
+    if (runsAs.user.id === permissions.owner.id) {
+      whoItIs = 'the owner of the file';
+      whose = 'the owner'; which = 'first'; first = 0;
+    } else if (runsAs.groups.includes(permissions.group.id)) {
+      whoItIs = 'not the owner, ' + owner + ', but a member of the group ' + group;
+      whose = 'the group'; which = 'middle'; first = 3;
+    } else {
+      whoItIs = 'neither the owner, ' + owner + ', nor a member of the group ' + group;
+      whose = 'everyone else'; which = 'last'; first = 6;
+    }
+    const three = letters.slice(first, first + 3);
+    const sentences = ['The Commander runs as ' + who + ': ' + whoItIs + '.'];
+    const isRoot = runsAs.user.id === 0;
+    if (three[0] !== 'r' && !isRoot) {
+      sentences.push('The permissions are ' + letters + ', and ' + whose + ' may not read: the '
+        + which + ' three letters, ' + three + ', have no r.');
+      return sentences;
+    }
+    const denying = (permissions.access_control || []).filter(entry => /\bdeny\b/.test(entry));
+    const allowed = isRoot
+      ? 'The permissions, ' + letters + ', do not hold root back'
+      : 'The permissions, ' + letters + ', let ' + whose + ' read';
+    sentences.push(allowed + ', so something else refuses: ' + (denying.length
+      ? 'the access control list of the file has ' + denying.join('; ') + '.'
+      : 'a protection the system keeps for this place, or the permissions of a directory above the file.'));
+    return sentences;
+  }
+
   // What an assessment counted, in words: "2 directories, 40 files, 1 other
   // item, 1.2 MB in the files". A kind there is none of is left out. The
   // bytes are those of the files, as the foot of a panel counts them.
@@ -553,7 +598,7 @@
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
-      kindInWords, timeFacts, permissionsInWords, holderInWords, permissionFacts, sizeInWords,
+      kindInWords, timeFacts, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
   }
@@ -1139,6 +1184,8 @@
     stop(inspector);
     const it = item = {
       row, el, mode: null, ready: false, size: 0, parts: [], loaded: 0, loading: false, decoder: null,
+      // What the Commander said when the file could not be read, or null.
+      unread: null,
     };
     // The sound of the item before this one ends now, not when this one shows.
     el.body.querySelectorAll('audio, video').forEach(m => m.pause());
@@ -1162,16 +1209,13 @@
     it.ready = true;
     const wanted = takeWantedMode(it);
     if (d.type === 'error') {
-      // A file that cannot be read shows why. Its info can still be told, and
-      // says who may read it, so that is the one view left to choose.
-      el.modes.querySelectorAll('button').forEach(button => { button.hidden = button.dataset.mode !== 'info'; });
-      el.modes.querySelector('[data-mode=info]').classList.remove('on');
-      el.body.classList.remove('framed');
-      el.itemFoot.textContent = '';
-      if (wanted === 'info') return setMode('info');
-      if (canAskAgain(d)) startAgain(it, d.error, () => loadItem(row));
-      else el.body.replaceChildren(note(d.error));
-      return;
+      // A file that cannot be read keeps two views: info, which is not made
+      // of its content, and raw, which says why there is no content to show.
+      it.unread = d;
+      el.modes.querySelectorAll('button').forEach(button => {
+        button.hidden = !['info', 'raw'].includes(button.dataset.mode);
+      });
+      return setMode(wanted === 'info' ? 'info' : 'raw');
     }
     addPart(it, d);
     setMode(wanted || defaultMode(row.name, it.parts[0]));
@@ -1368,6 +1412,17 @@
       showInfo(it);
       return;
     }
+    if (it && it.unread) {
+      if (mode !== 'raw') return;
+      stop(inspector);
+      it.mode = mode;
+      it.el.modes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+      it.el.body.scrollTop = 0;
+      it.el.body.classList.remove('framed');
+      it.el.itemFoot.textContent = '';
+      showUnread(it);
+      return;
+    }
     if (!it || !it.parts.length || (mode === 'run' && !isPage(it.row))) return;
     if (MEDIA.includes(mode) && mediaKind(it.row.name) !== mode) return;
     // A page asked to run is not wanted any more; the next part of the file is.
@@ -1395,6 +1450,47 @@
       it.parts.forEach(bytes => { appendPart(it, bytes, offset); offset += bytes.length; });
     }
     afterRender(it);
+  }
+
+  // The raw view of a file that could not be read: why not. A reading that
+  // was stopped, or that the Commander had no room for, can be started again.
+  // Any other failure shows what the Commander said about it. When the file
+  // may not be read, the view says so first, and then asks for the file's
+  // permissions to tell which of them stand in the way; when those cannot be
+  // told, what the Commander said stays as it is.
+  async function showUnread(it) {
+    const { row, el } = it;
+    const failure = it.unread;
+    if (canAskAgain(failure)) {
+      startAgain(it, failure.error, () => loadItem(row));
+      return;
+    }
+    // `heading` says in a sentence what is the matter, and the lines under it
+    // say more; without a heading there are only lines.
+    const show = (heading, lines) => {
+      const box = document.createElement('div');
+      box.className = 'cmd-unread';
+      if (heading) {
+        const says = note(heading);
+        says.classList.add('heading');
+        box.append(says);
+      }
+      lines.forEach(line => box.append(note(line)));
+      el.body.replaceChildren(box);
+    };
+    if (failure.kind !== 'permission_denied') {
+      show(null, [failure.error]);
+      return;
+    }
+    const denied = "You don't have permission to read this file.";
+    show(denied, [failure.error]);
+    const ticket = ++inspector.asked;
+    const answer = await ask('permissions', { path: row.path }, inspector, { what: 'the permissions of ' + nameOf(row.path) });
+    if (ticket !== inspector.asked || item !== it || it.mode !== 'raw') return;
+    // Through a link it is what the link points at that is read.
+    const permissions = answer.type === 'permissions' ? (row.link ? answer.target : answer.item) : null;
+    const why = permissions && answer.runs_as ? whyNotReadable(permissions, answer.runs_as) : [];
+    show(denied, why.concat([failure.error]));
   }
 
   // Raw and hex grow at the end. The decoder keeps a character that is split

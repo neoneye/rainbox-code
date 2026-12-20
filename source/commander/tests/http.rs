@@ -479,7 +479,7 @@ fn the_permissions_of_an_item_are_told_over_http() {
     assert_eq!(answer.status, 200);
     assert_eq!(answer.header("cache-control"), Some("no-store"));
     match answer.last_line() {
-        Line::Permissions { item, target } => {
+        Line::Permissions { item, target, .. } => {
             assert_eq!(item.mode, 0o640);
             assert!(target.is_none());
         }

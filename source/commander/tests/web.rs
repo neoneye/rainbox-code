@@ -1265,6 +1265,93 @@ fn the_size_of_a_file_is_told_short_and_from_a_thousand_bytes_on_also_exactly() 
 }
 
 #[test]
+fn a_file_that_may_not_be_read_says_which_permission_letters_stand_in_the_way() {
+    let file = |mode: &str, acl: &str| {
+        format!(
+            "{{mode:{mode},owner:{{id:0,name:'root'}},group:{{id:10,name:'wheel'}},access_control:{acl}}}"
+        )
+    };
+    let why = |file: String, runs_as: &str| {
+        node_value(
+            "commander.js",
+            &format!("m.whyNotReadable({file}, {runs_as})"),
+        )
+    };
+    let you = "{user:{id:501,name:'you'},groups:[20,12]}";
+
+    // Neither the owner nor in the group: the last three letters count.
+    let Some(as_another) = why(file("0o640", "[]"), you) else {
+        return;
+    };
+    assert_eq!(
+        as_another,
+        json!([
+            "The Commander runs as you (501): neither the owner, root (0), nor a member of the group wheel (10).",
+            "The permissions are rw-r----- (640), and everyone else may not read: the last three letters, ---, have no r."
+        ])
+    );
+
+    // In the group: the middle three count.
+    let in_the_group = why(
+        file("0o604", "[]"),
+        "{user:{id:501,name:'you'},groups:[20,10]}",
+    )
+    .unwrap();
+    assert_eq!(
+        in_the_group,
+        json!([
+            "The Commander runs as you (501): not the owner, root (0), but a member of the group wheel (10).",
+            "The permissions are rw----r-- (604), and the group may not read: the middle three letters, ---, have no r."
+        ])
+    );
+
+    // The owner: the first three count, also when the group and everyone else may read.
+    let owned = why(
+        "{mode:0o244,owner:{id:501,name:'you'},group:{id:20,name:'staff'},access_control:[]}"
+            .to_string(),
+        you,
+    )
+    .unwrap();
+    assert_eq!(
+        owned,
+        json!([
+            "The Commander runs as you (501): the owner of the file.",
+            "The permissions are -w-r--r-- (244), and the owner may not read: the first three letters, -w-, have no r."
+        ])
+    );
+
+    // The letters allow it: an entry of the access control list that denies is named,
+    // and without one the sentence says that it is not the letters.
+    let by_the_list = why(
+        file(
+            "0o644",
+            "['group:everyone deny read', 'user:you allow write']",
+        ),
+        you,
+    )
+    .unwrap();
+    assert_eq!(
+        by_the_list[1],
+        json!("The permissions, rw-r--r-- (644), let everyone else read, so something else refuses: the access control list of the file has group:everyone deny read.")
+    );
+    let by_something_else = why(file("0o644", "null"), you).unwrap();
+    assert_eq!(
+        by_something_else[1],
+        json!("The permissions, rw-r--r-- (644), let everyone else read, so something else refuses: a protection the system keeps for this place, or the permissions of a directory above the file.")
+    );
+
+    // Root is not held back by the letters.
+    let as_root = why(file("0o000", "[]"), "{user:{id:0,name:'root'},groups:[0]}").unwrap();
+    assert_eq!(
+        as_root,
+        json!([
+            "The Commander runs as root (0): the owner of the file.",
+            "The permissions, --------- (000), do not hold root back, so something else refuses: a protection the system keeps for this place, or the permissions of a directory above the file."
+        ])
+    );
+}
+
+#[test]
 fn permissions_are_written_as_letters_with_the_number_beside() {
     let Some(written) = node_value(
         "commander.js",

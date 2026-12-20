@@ -144,7 +144,7 @@ fn permissions_of(
     });
     assert_eq!(lines.len(), 1);
     match lines.into_iter().next().unwrap() {
-        Line::Permissions { item, target } => (*item, target.map(|target| *target)),
+        Line::Permissions { item, target, .. } => (*item, target.map(|target| *target)),
         other => panic!("not permissions: {other:?}"),
     }
 }
@@ -177,6 +177,20 @@ fn the_permissions_of_an_item_are_its_bits_and_who_holds_it() {
     let (of_folder, _) = permissions_of(&folder);
     assert_eq!(of_folder.mode, 0o1775);
     assert_eq!(of_folder.owner, of_file.owner);
+
+    // The answer says who the worker runs as: the user this test runs as, who made the
+    // file and so owns it, and who is in a group at least.
+    let lines = run_worker(&Operation::Permissions {
+        path: absolute(&file),
+    });
+    match &lines[0] {
+        Line::Permissions { runs_as, .. } => {
+            let runs_as = runs_as.as_ref().expect("who the worker runs as");
+            assert_eq!(runs_as.user, of_file.owner);
+            assert!(!runs_as.groups.is_empty());
+        }
+        other => panic!("not permissions: {other:?}"),
+    }
 }
 
 /// Whether `program` ran with `arguments` and said that it succeeded.

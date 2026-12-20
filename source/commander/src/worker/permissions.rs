@@ -5,6 +5,9 @@
 //! accounts wherever they are kept: one run names both. When it cannot be asked, or has no
 //! name for a number, the answer has the number alone.
 //!
+//! The answer also says who the Commander runs as, from `id`: with the permissions of an
+//! item that tells which of them count for the Commander, and so why it may not read a file.
+//!
 //! Beside the bits a system keeps more that decides what may be done with an item: flags
 //! (macOS hides an item or locks it with one), an access control list, and extended
 //! attributes (macOS marks a downloaded file with one). They are asked of the system's own
@@ -17,7 +20,7 @@ use std::os::unix::fs::MetadataExt;
 use std::process::{Command, Stdio};
 
 use crate::path::AbsolutePath;
-use crate::protocol::{Holder, ItemPermissions, Line};
+use crate::protocol::{Holder, ItemPermissions, Line, RunsAs};
 use crate::worker::desktop::Desktop;
 use crate::worker::failure_from;
 
@@ -42,6 +45,7 @@ pub fn permissions(path: &AbsolutePath) -> Line {
     Line::Permissions {
         item: Box::new(described(&of_item, path, false)),
         target,
+        runs_as: runs_as(Desktop::of_this_build()).map(Box::new),
     }
 }
 
@@ -69,6 +73,36 @@ fn described(metadata: &Metadata, path: &AbsolutePath, of_target: bool) -> ItemP
         access_control: beside.access_control,
         extended_attributes: beside.extended_attributes,
     }
+}
+
+/// Who this worker runs as, which is who the Commander is to the system: `id` is asked for
+/// the number of the user, for the name, and for the numbers of the user's groups. `None`
+/// on a desktop without `id`, or when it does not answer with numbers.
+fn runs_as(desktop: Desktop) -> Option<RunsAs> {
+    let program = match desktop {
+        Desktop::MacOs => "/usr/bin/id",
+        Desktop::Other => "id",
+        Desktop::Windows => return None,
+    };
+    let ask = |option: &str| output_of(program, &[option.to_string()]);
+    let user_id = numbers_in(&ask("-u")?)?.first().copied()?;
+    let groups = numbers_in(&ask("-G")?)?;
+    let name = ask("-un")
+        .map(|written| written.trim().to_string())
+        .filter(|name| !name.is_empty() && *name != user_id.to_string());
+    Some(RunsAs {
+        user: Holder { id: user_id, name },
+        groups,
+    })
+}
+
+/// The numbers in what `id` wrote, which has spaces between them; `None` when a word of it
+/// is no number.
+pub fn numbers_in(written: &str) -> Option<Vec<u32>> {
+    written
+        .split_whitespace()
+        .map(|word| word.parse::<u32>().ok())
+        .collect()
 }
 
 /// What a system keeps about an item beside its permission bits; each part is `None` when
@@ -369,6 +403,15 @@ mod tests {
             ))
         );
         assert_eq!(names_command(Desktop::Windows, &item, false), None);
+    }
+
+    #[test]
+    fn the_numbers_of_id_are_read_and_anything_else_is_no_answer() {
+        assert_eq!(numbers_in("501\n"), Some(vec![501]));
+        assert_eq!(numbers_in("20 12 61 80\n"), Some(vec![20, 12, 61, 80]));
+        assert_eq!(numbers_in(""), Some(vec![]));
+        assert_eq!(numbers_in("20 staff\n"), None);
+        assert_eq!(numbers_in("-1\n"), None);
     }
 
     #[test]

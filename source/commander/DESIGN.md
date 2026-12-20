@@ -751,7 +751,20 @@ show its content, with the key the view has for a directory, 1. Its size
 stands in place of what a directory contains: the short form and, from a
 thousand bytes on, the exact count (`245.5 kB (245 512 bytes)`).
 The view is not made of the file's content, so a file that cannot be read has
-it too, as the one view left to choose: it says who may read the file.
+it too.
+
+A file that cannot be read keeps two views, `info` and `raw`, and opens as
+`raw`, which says why there is no content to show. When the system refused the
+reading, the view says that there is no permission to read the file, and under
+it which permissions stand in the way: the answer about a file's permissions
+also says who the Commander runs as, the user (from `id`) and the numbers of
+that user's groups, and of the nine permission letters only three count for
+one reader. The view says which three those are for the Commander (the
+owner's, the group's, or everyone else's) and that they have no `r`. When they
+do allow reading, something else refuses, and the view names the entries of
+the access control list that deny, or says that it is not the letters. Under
+that is what the Commander said about the reading. Any other failure shows
+that sentence alone, and a reading that was stopped can be started again.
 
 ## Treemap
 
