@@ -62,7 +62,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["move", true],
             ["reveal", true],
             ["rename", true],
-            ["swap", true]
+            ["swap", true],
+            ["paths", true]
         ])
     );
     // Several items: Reveal shows one, and Rename names one.
@@ -74,7 +75,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["move", true],
             ["reveal", false],
             ["rename", false],
-            ["swap", true]
+            ["swap", true],
+            ["paths", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -86,7 +88,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["move", false],
             ["reveal", true],
             ["rename", true],
-            ["swap", true]
+            ["swap", true],
+            ["paths", true]
         ]))
     );
     // Both panels list the same directory.
@@ -98,7 +101,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["move", false],
             ["reveal", true],
             ["rename", true],
-            ["swap", true]
+            ["swap", true],
+            ["paths", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -110,7 +114,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["move", false],
             ["reveal", true],
             ["rename", true],
-            ["swap", true]
+            ["swap", true],
+            ["paths", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -123,7 +128,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["move", false],
             ["reveal", false],
             ["rename", false],
-            ["swap", true]
+            ["swap", true],
+            ["paths", false]
         ]))
     );
 }
@@ -187,6 +193,7 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(true),
             &json!(false),
             &json!(false),
+            &json!(false),
             &json!(false)
         ]
     );
@@ -241,7 +248,7 @@ fn a_delete_goes_on_only_after_a_counting_that_found_nothing_in_the_way() {
 }
 
 #[test]
-fn swap_is_the_one_action_that_is_done_from_the_list() {
+fn swap_and_copy_path_are_done_from_the_list() {
     let Some(choices) = node_value(
         "commander.js",
         "m.actionChoices({where:'inspector',count:0,destination:null,sameDirectory:false,onThisMachine:false})\
@@ -258,7 +265,39 @@ fn swap_is_the_one_action_that_is_done_from_the_list() {
             ["reveal", false, false],
             ["rename", false, false],
             // It is about the panels, so it needs no item and no directory to transfer to.
-            ["swap", true, true]
+            ["swap", true, true],
+            ["paths", false, true]
+        ])
+    );
+}
+
+#[test]
+fn copy_path_is_named_by_how_many_items_there_are() {
+    let Some(named) = node_value(
+        "commander.js",
+        "[0, 1, 3].map(count => m.actionChoices({where:'files',count,destination:null,sameDirectory:false})[6])\
+         .map(choice => [choice.label, choice.detail, choice.why])",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        named,
+        json!([
+            ["Copy path", "to the clipboard", "Nothing is selected."],
+            ["Copy path", "to the clipboard", null],
+            ["Copy paths", "to the clipboard, one to a line", null]
+        ])
+    );
+    let said = node_value(
+        "commander.js",
+        "[['notes.txt'], ['a', 'b', 'c']].map(m.copiedInWords)",
+    )
+    .expect("node ran a moment ago");
+    assert_eq!(
+        said,
+        json!([
+            "Copied the path of notes.txt to the clipboard.",
+            "Copied 3 paths to the clipboard."
         ])
     );
 }

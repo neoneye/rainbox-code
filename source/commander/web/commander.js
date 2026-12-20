@@ -134,6 +134,8 @@
   // started from the page that says what it does; one that is done `atOnce`
   // has no page at all, and is started from the list. Copy and Move are not
   // built. Swap is about the panels, not the items, so it is always there.
+  // Copy path puts the paths of the items on the clipboard, and is named by
+  // how many there are.
   function actionChoices(situation) {
     const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
     let nowhere = null;
@@ -155,6 +157,8 @@
       choice('reveal', 'Reveal', 'in ' + (situation.fileManager || 'the file manager'), nothing || notOne, false),
       choice('rename', 'Rename', 'gives it another name', nothing || notOneName, false),
       choice('swap', 'Swap', 'left panel \u2194 right panel', null, false, true),
+      choice('paths', situation.count > 1 ? 'Copy paths' : 'Copy path',
+        situation.count > 1 ? 'to the clipboard, one to a line' : 'to the clipboard', nothing, false, true),
     ];
   }
 
@@ -173,6 +177,15 @@
   // directory lets items out, and no item would stay.
   function mayDelete(assessment) {
     return !!assessment && !assessment.closed && assessment.kept.length === 0;
+  }
+
+  // What the foot of a panel says after the paths of the items called
+  // `names` were copied. One item is named, since a path would be cut off
+  // before its end there.
+  function copiedInWords(names) {
+    return names.length === 1
+      ? 'Copied the path of ' + names[0] + ' to the clipboard.'
+      : 'Copied ' + plural(names.length, 'path', 'paths') + ' to the clipboard.';
   }
 
   // Whether `typed` can be the new name of the item called `current`, in a
@@ -202,7 +215,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
-      actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength,
+      actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
     };
     return;
   }
@@ -463,6 +476,48 @@
     const d = new Date(seconds * 1000), p = n => String(n).padStart(2, '0');
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
       ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  // ---- clipboard ----------------------------------------------------------
+
+  // Copies `text` through a selection, and says whether the browser did it:
+  // 'ok', 'blocked' (it said so, and nothing was copied), or 'unavailable'
+  // (this way cannot be gone here). That the browser says it copied is no
+  // proof: an extension that guards the clipboard answers the same and copies
+  // nothing. The browser's own `copy` event is the proof, so this waits for
+  // it.
+  function copyThroughSelection(text) {
+    if (!document.execCommand) return 'unavailable';
+    const holder = document.createElement('textarea');
+    holder.value = text;
+    holder.readOnly = true;
+    holder.style.position = 'fixed';
+    holder.style.opacity = '0';
+    root.append(holder);
+    const hadKeyboard = document.activeElement;
+    holder.select();
+    let copied = false;
+    const witness = () => { copied = true; };
+    document.addEventListener('copy', witness, true);
+    let claimed = false;
+    try { claimed = document.execCommand('copy'); } catch (error) { claimed = false; }
+    document.removeEventListener('copy', witness, true);
+    holder.remove();
+    if (hadKeyboard && hadKeyboard.focus) hadKeyboard.focus();
+    if (claimed && copied) return 'ok';
+    return claimed ? 'blocked' : 'unavailable';
+  }
+
+  // Puts `text` on the clipboard; true when it is there. The way whose
+  // outcome the browser confirms is gone first. The clipboard's own call says
+  // the same whether it wrote or was kept from it, so it is used only where
+  // the first way cannot be gone; a copy that was blocked is not tried again
+  // another way, and is said to have failed.
+  async function copyToClipboard(text) {
+    const through = copyThroughSelection(text);
+    if (through !== 'unavailable') return through === 'ok';
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return false;
+    try { await navigator.clipboard.writeText(text); return true; } catch (error) { return false; }
   }
 
   // ---- panels -------------------------------------------------------------
@@ -1150,7 +1205,9 @@
   // is done and nothing does, Next leads to the third, where Enter deletes.
   // Rename has a field for the new name on its second page, and Enter there
   // renames: the name that was typed is what is confirmed. Swap exchanges the
-  // panels, which is undone by doing it again, so it is started from the list. Copy and Move end
+  // panels, which is undone by doing it again, so it is started from the list.
+  // So is Copy path, which changes only the clipboard; when the browser does
+  // not let it, the list says so. Copy and Move end
   // on the third with a button that is off: they are not built.
 
   // The wizard's pages, in the order Enter goes through them and Esc goes
@@ -1318,7 +1375,7 @@
       detail.append(wizardPart('bdi', '', choice.available ? choice.detail : choice.why));
       if (choice.available) detail.title = choice.detail;
       row.append(wizardPart('kbd', '', String(index + 1)), wizardPart('span', 'label', choice.label), detail);
-      if (choice.available) row.addEventListener('click', () => { wizard.chosen = index; renderWizard(); });
+      if (choice.available) row.addEventListener('click', () => { chooseAction(index); renderWizard(); });
       return row;
     });
   }
@@ -1395,7 +1452,8 @@
       const keys = wizardPart('div', 'cmd-wizard-keys');
       const numbers = wizard.choices.map((choice, index) => index + 1).join(' ');
       keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', numbers), ' choose');
-      body.append(...choicesOfWizard(), keys);
+      // Under the list: what went wrong with an action that is done from it.
+      body.append(...choicesOfWizard(), keys, outcomeOfWizard());
       // Enter goes to the chosen action's page, or does the action when it
       // has none.
       buttons.append(
@@ -1501,6 +1559,7 @@
       if (wizard.failure) return wizardAssess();
       if (!mayDelete(wizard.assessment)) return;
     }
+    wizard.failure = null;
     wizard.step = steps[at + 1];
     if (chosen.id === 'delete' && wizard.step === 'review') wizardAssess();
     if (chosen.id === 'rename' && wizard.step === 'review') renameOpens();
@@ -1554,12 +1613,13 @@
   }
 
   // Starts the chosen action on its last page: Reveal, Rename, Delete, or
-  // Swap, whose last page is the list. The others are not built, and nothing
-  // is started for them.
+  // Swap and Copy path, whose last page is the list. The others are not
+  // built, and nothing is started for them.
   function wizardRun() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.running || wizard.finished) return;
     if (chosen.id === 'swap') { closeWizard(); swapPanels(); }
+    else if (chosen.id === 'paths') wizardCopyPaths();
     else if (chosen.id === 'reveal') wizardReveal();
     else if (chosen.id === 'rename') wizardRename();
     else if (chosen.id === 'delete' && mayDelete(wizard.assessment)) wizardDelete();
@@ -1595,6 +1655,26 @@
     const listing = panels.find(panel => panel.path === mine.origin);
     if (listing) mine.siblings = listing.rows.filter(one => one.kind !== 'up').map(one => one.name);
     renderWizard();
+  }
+
+  // Puts the paths of the items on the clipboard, one to a line. When they
+  // are there the wizard closes, and the foot of the panel that lists the
+  // items says so until the cursor moves. When the browser did not copy, the
+  // wizard stays and says that.
+  async function wizardCopyPaths() {
+    const mine = wizard;
+    const ticket = ++mine.asked;
+    const paths = mine.subject.map(row => row.path);
+    const listing = panels[mine.fromInspector ? other(active) : active];
+    const copied = await copyToClipboard(paths.join('\n'));
+    if (wizard !== mine || ticket !== mine.asked) return;   // closed meanwhile
+    if (copied) {
+      closeWizard();
+      showFoot(listing, null, copiedInWords(mine.subject.map(row => row.name)));
+    } else {
+      mine.failure = 'The browser did not copy to the clipboard. An extension that guards the clipboard can be the reason.';
+      renderWizard();
+    }
   }
 
   // Shows the item in the file manager. The wizard closes when it is done,
@@ -1673,8 +1753,15 @@
   // it stays where it is when there is none that way.
   function chooseTowards(direction) {
     for (let index = wizard.chosen + direction; wizard.choices[index]; index += direction) {
-      if (wizard.choices[index].available) { wizard.chosen = index; return; }
+      if (wizard.choices[index].available) return chooseAction(index);
     }
+  }
+
+  // Chooses the action at `index` in the list. What the list said about the
+  // one chosen before is not about this one.
+  function chooseAction(index) {
+    wizard.chosen = index;
+    wizard.failure = null;
   }
 
   // While the wizard is open every key is its own. Enter goes to the next
@@ -1697,7 +1784,7 @@
     else if (wizard.step !== 'choose') return true;
     else if (event.key === 'ArrowDown') chooseTowards(1);
     else if (event.key === 'ArrowUp') chooseTowards(-1);
-    else if (numbered && numbered.available) wizard.chosen = Number(event.key) - 1;
+    else if (numbered && numbered.available) chooseAction(Number(event.key) - 1);
     if (wizard) renderWizard();
     return true;
   }

@@ -139,7 +139,7 @@
 .cmd-wizard-about{padding:2px 12px 8px;border-bottom:1px solid #e5e7eb;color:#6b7280;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
 .cmd-wizard-body{padding:8px}
-.cmd-wizard-choice{display:grid;grid-template-columns:14px 56px minmax(0,1fr);gap:8px;align-items:baseline;
+.cmd-wizard-choice{display:grid;grid-template-columns:14px 76px minmax(0,1fr);gap:8px;align-items:baseline;
   padding:5px 6px;border:1px solid transparent;border-radius:4px}
 .cmd-wizard-choice kbd{font-family:inherit;font-weight:600;color:#6b7280}
 .cmd-wizard-choice .label{font-weight:600}
