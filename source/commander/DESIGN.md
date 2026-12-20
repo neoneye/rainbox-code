@@ -744,6 +744,38 @@ takes them back. The frame is not given the camera or the microphone, because
 the browser would go by what the host's own page was allowed. "Open in a tab" is for
 a page that needs them: there it asks for itself.
 
+## Inspection modes
+
+The modes of an inspected item are of two sorts, and a line stands between
+their buttons. `info`, the first, tells about the item: its name, what it is,
+its times and who may do what with it. The modes after it show what is in the
+item: the content of a file, and for a directory the treemap.
+
+The browser keeps the reader's last choice, one for files and one for
+directories (`commander.fileInspectionMode` and `commander.dirInspectionMode`
+in its local storage), and the next item opens in it, so that the reader can
+move down a listing looking at the same thing in every item.
+
+- For a directory the kept mode is `info` or `treemap`. With `treemap` kept, a
+  directory under the cursor is measured without being asked for, and moving
+  on stops the measuring. The row of the directory above always opens as
+  `info`: the cursor is on it whenever a directory is entered, and it holds
+  far more than the reader is looking at.
+- For a file the kept mode is `info`, `raw`, `hex` or `preview`. `raw` and
+  `hex` show every file as its bytes. `preview` shows each file as what it is,
+  the mode it opens in by itself: an image as an image, a sound or a video
+  with its player, a page as html with its scripts off, markdown formatted,
+  text as raw, and bytes that are no text as hex. Choosing markdown, html, run
+  or the image, sound or video keeps `preview`, and so does choosing the mode
+  a file opens in anyway; `raw` and `hex` are kept as themselves when they are
+  chosen for a file that would open as something else. `run` is never the
+  mode a file opens in, so no script of a page runs without being asked for.
+- A choice the item does not have keeps nothing, and a kept mode the item
+  does not have (`hex` for a file that cannot be read) opens it as it would
+  open by itself.
+
+With nothing kept, a file opens as `preview` and a directory as `info`.
+
 ## Info
 
 A file has the same facts as a directory, as the view `info` beside those that
@@ -754,7 +786,8 @@ The view is not made of the file's content, so a file that cannot be read has
 it too.
 
 A file that cannot be read keeps two views, `info` and `raw`, and opens as
-`raw`, which says why there is no content to show. When the system refused the
+`raw` unless `info` is the kept mode. `raw` says why there is no content to
+show. When the system refused the
 reading, the view says that there is no permission to read the file, and under
 it which permissions stand in the way: the answer about a file's permissions
 also says who the Commander runs as, the user (from `id`) and the numbers of
@@ -768,7 +801,7 @@ that sentence alone, and a reading that was stopped can be started again.
 
 ## Treemap
 
-A directory opens as `info`, a few facts: what it is, when it was made and
+The `info` of a directory is a few facts: what it is, when it was made and
 last modified, who may do what with it, and what it contains. The permissions
 are written as `ls` writes them, with the number beside (`rwxr-xr-x (755)`),
 and the owner and the group by name, with their numbers (`you (501)`). They
@@ -796,7 +829,8 @@ are told apart the same way. A symlink that points at nothing has
 only its own. When an item was made is left out where the system or the disk
 does not keep it. `treemap` measures everything under
 it and shows what takes up the space on the disk; a click zooms into a
-directory. It is never started by itself, since a large tree takes a minute.
+directory. A large tree takes a minute, so it is started only when it is asked
+for, or when `treemap` is the kept mode for directories.
 
 The measuring is a worker like the others, so that it can be killed, and it
 runs at a low priority with four threads. Its life is tied to the request:

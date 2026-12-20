@@ -17,6 +17,10 @@
 .cmd-modes button{font:inherit;font-size:0.78rem;padding:1px 8px;border:1px solid #cbd5e1;border-radius:5px;
   background:#fff;color:#374151;cursor:pointer}
 .cmd-modes button.on{background:#1e293b;border-color:#1e293b;color:#fff}
+/* Info tells about the item, and the modes after it show what is in it: a line stands between them. */
+.cmd-modes button[data-mode=info]{position:relative;margin-right:11px}
+.cmd-modes button[data-mode=info]::after{content:"";position:absolute;top:1px;bottom:1px;right:-9px;width:1px;
+  background:#cbd5e1}
 /* The key of a mode, before its name on the button. */
 .cmd-modes button kbd{font-family:inherit;font-weight:600;margin-right:5px;color:#9ca3af}
 .cmd-modes button.on kbd{color:#cbd5e1}

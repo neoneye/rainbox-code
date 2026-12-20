@@ -1243,6 +1243,69 @@ fn the_inspector_says_what_a_symlink_points_at_and_tells_its_times_apart() {
 }
 
 #[test]
+fn the_kept_mode_for_files_is_info_the_bytes_or_each_file_as_what_it_is() {
+    // What a choice keeps: info as itself; raw and hex as themselves when the file would
+    // open as something else; everything else, and the mode the file opens in anyway,
+    // as preview.
+    let Some(kept) = node_value(
+        "commander.js",
+        "[['info','raw'], ['info','image'], ['raw','markdown'], ['hex','raw'], ['raw','image'], \
+          ['raw','raw'], ['hex','hex'], ['markdown','markdown'], ['markdown','raw'], ['html','html'], \
+          ['run','html'], ['image','image'], ['audio','audio'], ['video','video']]\
+         .map(([mode, usual]) => m.fileModeToKeep(mode, usual))",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        kept,
+        json!([
+            "info", "info", "raw", "hex", "raw", "preview", "preview", "preview", "preview",
+            "preview", "preview", "preview", "preview", "preview"
+        ])
+    );
+
+    // What the next file opens in: the kept mode, and for preview its own.
+    let shown = node_value(
+        "commander.js",
+        "[['info','image'], ['raw','image'], ['hex','markdown'], ['preview','image'], \
+          ['preview','raw'], ['preview','hex'], ['preview','html']]\
+         .map(([kept, usual]) => m.fileModeToShow(kept, usual))",
+    )
+    .unwrap();
+    assert_eq!(
+        shown,
+        json!(["info", "raw", "hex", "image", "raw", "hex", "html"])
+    );
+}
+
+#[test]
+fn the_kept_mode_for_directories_measures_only_a_directory_of_the_listing() {
+    let Some(shown) = node_value(
+        "commander.js",
+        "[['treemap','dir'], ['treemap','up'], ['treemap','other'], ['info','dir'], ['info','up']]\
+         .map(([kept, kind]) => m.dirModeToShow(kept, kind))",
+    ) else {
+        return;
+    };
+    assert_eq!(shown, json!(["treemap", "info", "info", "info", "info"]));
+
+    // What the browser kept is used when it is a mode that is kept, and nothing else is.
+    let read = node_value(
+        "commander.js",
+        "[m.keptMode('hex', ['info','raw','hex','preview'], 'preview'), \
+          m.keptMode('run', ['info','raw','hex','preview'], 'preview'), \
+          m.keptMode(null, ['info','raw','hex','preview'], 'preview'), \
+          m.keptMode('treemap', ['info','treemap'], 'info'), \
+          m.keptMode('', ['info','treemap'], 'info')]",
+    )
+    .unwrap();
+    assert_eq!(
+        read,
+        json!(["hex", "preview", "preview", "treemap", "info"])
+    );
+}
+
+#[test]
 fn the_size_of_a_file_is_told_short_and_from_a_thousand_bytes_on_also_exactly() {
     let Some(sizes) = node_value(
         "commander.js",

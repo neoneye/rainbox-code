@@ -79,6 +79,50 @@
     return /\.(md|markdown|mdown|mkd)$/i.test(name) ? 'markdown' : 'raw';
   }
 
+  // The inspection mode the browser keeps for files, and the one it keeps for
+  // directories: the reader's last choice, which the next item opens in.
+  //
+  // For a directory that is info or treemap. For a file it is one of four.
+  // Info shows what is known about the file, the others its content: raw and
+  // hex show every file that way, and preview shows each file as what it is,
+  // the mode it opens in by itself (an image as an image, a page as html,
+  // markdown formatted, text raw, bytes that are no text as hex).
+  const FILE_MODES_KEPT = ['info', 'raw', 'hex', 'preview'];
+  const DIR_MODES_KEPT = ['info', 'treemap'];
+
+  // What is kept when the reader chooses `mode` for a file that opens by
+  // itself as `usual`. Choosing the mode a file opens in anyway asks for
+  // nothing but the file as what it is, so it keeps preview, as markdown,
+  // html, run and the image, sound and video do. Raw and hex are kept as
+  // themselves when they are chosen for a file that would open as something
+  // else: that is asking for the bytes.
+  function fileModeToKeep(mode, usual) {
+    if (mode === 'info') return 'info';
+    if ((mode === 'raw' || mode === 'hex') && mode !== usual) return mode;
+    return 'preview';
+  }
+
+  // The mode a file that opens by itself as `usual` is shown in when `kept`
+  // is the kept mode for files.
+  function fileModeToShow(kept, usual) {
+    return kept === 'info' || kept === 'raw' || kept === 'hex' ? kept : usual;
+  }
+
+  // The mode an item that is no file is shown in when `kept` is the kept mode
+  // for directories; `kind` is the kind of its row. Only a directory of the
+  // listing is measured by itself: not the row of the directory above, which
+  // the cursor is on whenever a directory is entered and which holds far
+  // more, and not a special file, which has nothing to measure.
+  function dirModeToShow(kept, kind) {
+    return kept === 'treemap' && kind === 'dir' ? 'treemap' : 'info';
+  }
+
+  // `stored` when it is one of `modes`, and `otherwise` when it is not: what
+  // the browser kept may be from another version of the page, or nothing.
+  function keptMode(stored, modes, otherwise) {
+    return modes.includes(stored) ? stored : otherwise;
+  }
+
   // The result of an answer in lines: its last line that holds something, or
   // null when there is none.
   function lastLine(text) {
@@ -598,6 +642,7 @@
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
+      fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       kindInWords, timeFacts, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
@@ -699,6 +744,8 @@
   const STORE_KEY = 'commander.paths';
   const AUTOPLAY_KEY = 'commander.autoplay';
   const SORT_KEY = 'commander.sort';
+  const FILE_MODE_KEY = 'commander.fileInspectionMode';
+  const DIR_MODE_KEY = 'commander.dirInspectionMode';
 
   function makePanel(side) {
     const element = root.querySelector('#cmd-' + side);
@@ -1186,6 +1233,8 @@
       row, el, mode: null, ready: false, size: 0, parts: [], loaded: 0, loading: false, decoder: null,
       // What the Commander said when the file could not be read, or null.
       unread: null,
+      // The mode a file opens in by itself, known when its first part is read.
+      usual: null,
     };
     // The sound of the item before this one ends now, not when this one shows.
     el.body.querySelectorAll('audio, video').forEach(m => m.pause());
@@ -1201,7 +1250,9 @@
     el.dirModes.hidden = !isDir(row);
     if (row.kind !== 'file') {
       it.ready = true;
-      return setDirMode(takeWantedMode(it) || 'info');
+      const wanted = takeWantedMode(it);
+      if (wanted && chooseMode(wanted)) return;
+      return setDirMode(dirModeToShow(keptModes.dir, row.kind));
     }
     const ticket = ++inspector.asked;
     const d = await ask('file', { path: row.path, offset: 0 }, inspector, { what: row.name });
@@ -1212,13 +1263,45 @@
       // A file that cannot be read keeps two views: info, which is not made
       // of its content, and raw, which says why there is no content to show.
       it.unread = d;
+      it.usual = 'raw';
       el.modes.querySelectorAll('button').forEach(button => {
         button.hidden = !['info', 'raw'].includes(button.dataset.mode);
       });
-      return setMode(wanted === 'info' ? 'info' : 'raw');
+      if (wanted && chooseMode(wanted)) return;
+      return setMode(keptModes.file === 'info' ? 'info' : 'raw');
     }
     addPart(it, d);
-    setMode(wanted || defaultMode(row.name, it.parts[0]));
+    it.usual = defaultMode(row.name, it.parts[0]);
+    // A key pressed while the file was read is a choice like any other; when
+    // the file has no such mode, it opens in the kept one.
+    if (wanted && chooseMode(wanted)) return;
+    setMode(fileModeToShow(keptModes.file, it.usual));
+  }
+
+  // The modes the browser keeps, as the page starts: preview for files and
+  // info for directories when it keeps nothing.
+  const keptModes = { file: 'preview', dir: 'info' };
+  try {
+    keptModes.file = keptMode(localStorage.getItem(FILE_MODE_KEY), FILE_MODES_KEPT, 'preview');
+    keptModes.dir = keptMode(localStorage.getItem(DIR_MODE_KEY), DIR_MODES_KEPT, 'info');
+  } catch (e) {}
+
+  // The reader chooses `mode` for the inspected item, with its key or its
+  // button: the item is shown in it, and the browser keeps the choice for the
+  // items after this one, one for files and one for directories. Returns
+  // whether the item has such a mode; a choice it does not have keeps nothing.
+  function chooseMode(mode) {
+    setMode(mode);
+    const it = item;
+    if (!it || it.mode !== mode) return false;
+    if (it.row.kind === 'file') {
+      keptModes.file = fileModeToKeep(mode, it.usual);
+      try { localStorage.setItem(FILE_MODE_KEY, keptModes.file); } catch (e) {}
+    } else if (isDir(it.row)) {
+      keptModes.dir = mode;
+      try { localStorage.setItem(DIR_MODE_KEY, keptModes.dir); } catch (e) {}
+    }
+    return true;
   }
 
   // The mode a key asks for in the item `it`, or null when it has none such.
@@ -1248,7 +1331,7 @@
       return;
     }
     const mode = modeOfKey(item, key);
-    if (mode) setMode(mode);
+    if (mode) chooseMode(mode);
   }
 
   // Whether asking once more may give another answer: the reader stopped the
@@ -1360,7 +1443,7 @@
   }
 
   // Measuring a large directory takes a while, so it runs only when asked
-  // for, says how far it is, and can be stopped: by the button, by Esc, or by
+  // for, or when treemap is the kept mode for directories, says how far it is, and can be stopped: by the button, by Esc, or by
   // looking at anything else. Closing the request is what kills the process
   // that reads the disk.
   async function showTreemap(it) {
@@ -3016,7 +3099,7 @@
       modes.addEventListener('mousedown', e => e.preventDefault());
       modes.addEventListener('click', e => {
         const b = e.target.closest('button');
-        if (b) setMode(b.dataset.mode);
+        if (b) chooseMode(b.dataset.mode);
       });
     });
     p.el.body.addEventListener('scroll', loadMoreIfNeeded);
