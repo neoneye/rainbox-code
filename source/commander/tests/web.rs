@@ -260,6 +260,42 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
 }
 
 #[test]
+fn a_list_is_scrolled_as_it_was_left_for_a_quarter_of_an_hour_and_else_has_the_cursor_in_the_middle(
+) {
+    // A list of rows 24 high with 480 in sight, left scrolled 1000 down at the time 0.
+    let scroll = |left: &str, now: &str, row_top: u32| {
+        node_value(
+            "commander.js",
+            &format!("m.scrollOnShowing({left}, {now}, {{top: {row_top}, height: 24}}, 480)"),
+        )
+    };
+    let Some(kept_for) = node_value("commander.js", "m.SCROLL_KEPT_FOR") else {
+        return;
+    };
+    assert_eq!(kept_for, json!(15 * 60 * 1000));
+    let left = "{scrollTop: 1000, at: 0}";
+    // Back after a minute, the cursor on the last row in sight: where it was left.
+    assert_eq!(scroll(left, "60000", 1456), Some(json!(1000)));
+    assert_eq!(scroll(left, "60000", 1000), Some(json!(1000)));
+    // The same just before the quarter of an hour is over.
+    assert_eq!(
+        scroll(left, "m.SCROLL_KEPT_FOR - 1", 1456),
+        Some(json!(1000))
+    );
+    // After it, the row of the cursor is in the middle: 1456 + 12 - 240.
+    assert_eq!(scroll(left, "m.SCROLL_KEPT_FOR", 1456), Some(json!(1228)));
+    // So it is when the cursor is not in sight where the list was left: cut
+    // by the lower edge, above the upper one.
+    assert_eq!(scroll(left, "60000", 1460), Some(json!(1232)));
+    assert_eq!(scroll(left, "60000", 976), Some(json!(748)));
+    // And in a directory the panel was not in before.
+    assert_eq!(scroll("undefined", "60000", 1456), Some(json!(1228)));
+    // Near the top the list cannot be scrolled above its start.
+    assert_eq!(scroll("undefined", "60000", 0), Some(json!(0)));
+    assert_eq!(scroll("undefined", "60000", 48), Some(json!(0)));
+}
+
+#[test]
 fn a_path_typed_for_go_to_is_read_in_the_ways_it_may_be_written() {
     let Some(read) = node_value(
         "commander.js",

@@ -356,6 +356,31 @@
     return '/' + names.join('/');
   }
 
+  // How long a panel remembers how far the list of a directory was scrolled
+  // when it left it: a quarter of an hour, in milliseconds.
+  const SCROLL_KEPT_FOR = 15 * 60 * 1000;
+
+  // How far down the list of a directory is scrolled when a panel shows it,
+  // in pixels from the top of the list.
+  //   left    how the panel left this directory: {scrollTop, at}, the scroll
+  //           it had and the time (milliseconds); nothing when it was not
+  //           here before
+  //   now     the time, in milliseconds
+  //   row     the row of the cursor: {top, height}, counted from the top of
+  //           the whole list
+  //   view    the height of the part of the list that is seen
+  // The list is where it was left when that is less than SCROLL_KEPT_FOR ago
+  // and the row of the cursor is in sight there, so the way back shows the
+  // rows where the eye left them. After longer, or with the cursor out of
+  // sight, the row of the cursor is in the middle. The browser keeps a list
+  // from being scrolled past its end.
+  function scrollOnShowing(left, now, row, view) {
+    const recent = !!left && now - left.at < SCROLL_KEPT_FOR;
+    const inSight = recent && row.top >= left.scrollTop && row.top + row.height <= left.scrollTop + view;
+    if (inSight) return left.scrollTop;
+    return Math.max(0, Math.round(row.top + row.height / 2 - view / 2));
+  }
+
   // The key that chooses the wizard's choice number `index`, counted from 0:
   // 1 to 9 for the first nine, and 0 for the tenth, as the keys lie on the
   // keyboard. '' for one beyond those: only a digit is such a key, and a
@@ -837,7 +862,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
-      actionChoices, pathTyped, pathFrom, FILTER_KINDS, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
+      actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
@@ -971,6 +996,7 @@
       listed: [],        // the items as the Commander listed them, in name order
       sort: 'name',      // the order the rows are in, an id of SORT_ORDERS
       filter: null,      // {kind, mode, text} while the filter bar is shown (filterLetsThrough)
+      leftAt: new Map(), // how each directory was left: its path -> {scrollTop, at} (scrollOnShowing)
       cursor: 0,
       marks: new Set(),  // names of the selected items
       gesture: null,     // {anchor, base, on} while selecting with Shift
@@ -1194,6 +1220,7 @@
   // rows in the panel's order, nothing selected, and the cursor on the item
   // called `cursorName`, or on the first row when there is no such item.
   function showListing(p, d, cursorName) {
+    rememberScroll(p);
     p.path = d.path;
     p.parent = d.parent;
     // Whether the Commander may not change the directory. Only a plain no
@@ -1205,8 +1232,30 @@
     p.gesture = null;
     p.cursor = Math.max(0, p.rows.findIndex(r => r.name === cursorName));
     renderRows(p);
+    scrollAsLeft(p);
     rememberPaths();
     if (p === panels[active]) inspectCurrent();
+  }
+
+  // Notes how far the list of a panel is scrolled, and when, before the panel
+  // shows another directory, and forgets the directories that were left too
+  // long ago to count. A list that is not on the page, because the inspector
+  // covers it, has no scroll to note.
+  function rememberScroll(p) {
+    if (p.path === null || p.filesView.hidden) return;
+    const now = Date.now();
+    p.leftAt.forEach((left, path) => { if (now - left.at >= SCROLL_KEPT_FOR) p.leftAt.delete(path); });
+    p.leftAt.set(p.path, { scrollTop: p.el.list.scrollTop, at: now });
+  }
+
+  // Scrolls the list of a panel that has just been drawn: to where the
+  // directory was left a short while ago, and else so that the row of the
+  // cursor is in the middle (scrollOnShowing).
+  function scrollAsLeft(p) {
+    const row = p.el.list.children[p.cursor];
+    if (!row || p.filesView.hidden) return;
+    p.el.list.scrollTop = scrollOnShowing(p.leftAt.get(p.path), Date.now(),
+      { top: row.offsetTop, height: row.offsetHeight }, p.el.list.clientHeight);
   }
   // The rows of a panel: '..' first, except at the root, then what is listed,
   // in the panel's order.

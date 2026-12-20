@@ -141,6 +141,15 @@ The page tells each key where it acts: the panels' keys on a line under the
 panels, a mode's key on its button in the inspector's head, and P under a
 player.
 
+**Where a list is scrolled.** A panel notes how far the list of a directory
+is scrolled when it leaves it, and shows the list there again when it comes
+back within fifteen minutes, so the way into a directory and out of it leaves
+the rows where the eye left them. This holds while the row of the cursor is in
+sight there. After a longer time the place is likely no longer of use, and it
+is forgotten: the row of the cursor is then in the middle of the list, as it
+is whenever a directory is shown with the cursor on an item that the kept
+place does not show. Each panel keeps this for itself, on the page only.
+
 **The Action wizard.** Shift + Space opens a box in the middle of the page. It
 acts on the selected items, or on the item under the cursor when nothing is
 selected; opened in the inspector it acts on the inspected item. It has up to
