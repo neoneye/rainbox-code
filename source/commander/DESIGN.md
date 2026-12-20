@@ -434,9 +434,10 @@ it is shown, so an action never takes an item that cannot be seen. The field
 is the row over the list: ↓ or Enter gives the keyboard to the list, and ↑ on
 the first row of the list gives it back. In the field Esc hides the filter, as
 the button Hide filter does, Tab goes to the other panel, and Shift + Space
-opens the wizard; Space is a space of a name there. In another directory the
-bar stays with what it shows of the files and the way of looking, and the
-typed name is gone. The filter is on the page only: it is not kept over a
+opens the wizard; Space is a space of a name there. The filter is the panel's
+and not the directory's: in every directory the panel goes to the bar stays as
+it is, with the typed name, until it is hidden, so the way back shows the list
+as it was left. The filter is on the page only: it is not kept over a
 reload, and the Commander lists the whole directory as before. Filter has no
 digit as its key: typing `fi` chooses it.
 

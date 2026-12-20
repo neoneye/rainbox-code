@@ -1193,12 +1193,6 @@
   // rows in the panel's order, nothing selected, and the cursor on the item
   // called `cursorName`, or on the first row when there is no such item.
   function showListing(p, d, cursorName) {
-    // In another directory the name typed into the filter bar is not looked
-    // for any more. The bar stays, with what it shows of the files.
-    if (p.filter && d.path !== p.path) {
-      p.filter.text = '';
-      renderFilterBar(p);
-    }
     p.path = d.path;
     p.parent = d.parent;
     // Whether the Commander may not change the directory. Only a plain no
@@ -1256,7 +1250,9 @@
 
   // Shows the filter bar of a panel, keeping its files to `kind` (an id of
   // FILTER_KINDS), and gives its field the keyboard. A bar that is shown
-  // keeps the name typed into it and the way that name is looked for.
+  // keeps the name typed into it and the way that name is looked for. The
+  // filter is the panel's and not the directory's: it stays as it is, with
+  // the typed name, in every directory the panel goes to, until it is hidden.
   function showFilter(p, kind) {
     if (p.filter) p.filter.kind = kind;
     else p.filter = { kind, mode: 'fuzzy', text: '' };
