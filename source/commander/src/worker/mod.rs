@@ -138,8 +138,36 @@ pub(crate) fn reason_of(error: &std::io::Error) -> String {
     words
 }
 
+/// The number the system has for "Operation not permitted", on macOS and on Linux. It is
+/// another refusal than "Permission denied", which is about the permissions of the item.
+const OPERATION_NOT_PERMITTED: i32 = 1;
+
+/// What is added to "Operation not permitted" when macOS says it about looking at an item.
+const KEPT_BY_PRIVACY_PROTECTION: &str = "macOS keeps this place to the programs it was told \
+    to let in, whatever the permissions say; Full Disk Access for the program the Commander \
+    was started from usually opens it (System Settings, Privacy & Security)";
+
+/// Whether a refusal is the privacy protection of macOS keeping a program out of a place.
+///
+/// macOS answers "Operation not permitted" to a program that looks into a place such as
+/// `~/Library/Mail` or `~/Library/DoNotDisturb` without having been let in, also when the
+/// permissions of the place allow everyone to read it. `what` is the word the failure is
+/// told with, as `failure_from` takes it; only the ones that are about looking at an item
+/// count, since a change is refused in these words for other reasons too: a flag on the
+/// item, or a directory where only the owner of an item may remove it.
+fn is_kept_by_privacy_protection(error: &std::io::Error, what: &str) -> bool {
+    let looks_at_the_item = matches!(what, "open" | "read" | "send" | "reach");
+    cfg!(target_os = "macos")
+        && looks_at_the_item
+        && error.raw_os_error() == Some(OPERATION_NOT_PERMITTED)
+}
+
 /// An `Error` line for a failed disk call: "cannot WHAT PATH: REASON", with the kind taken
 /// from the error.
+///
+/// "Operation not permitted" beside permissions that allow the reading looks like a mistake
+/// of the Commander, so where it is the privacy protection of macOS, the line says so, and
+/// where the way in is.
 pub fn failure_from(error: &std::io::Error, what: &str, path: &AbsolutePath) -> Line {
     let kind = match error.kind() {
         std::io::ErrorKind::NotFound => FailureKind::NotFound,
@@ -147,6 +175,50 @@ pub fn failure_from(error: &std::io::Error, what: &str, path: &AbsolutePath) -> 
         std::io::ErrorKind::NotADirectory => FailureKind::NotADirectory,
         _ => FailureKind::Other,
     };
-    let message = format!("cannot {what} {}: {}", path.as_str(), reason_of(error));
+    let mut message = format!("cannot {what} {}: {}", path.as_str(), reason_of(error));
+    if is_kept_by_privacy_protection(error, what) {
+        message.push_str(": ");
+        message.push_str(KEPT_BY_PRIVACY_PROTECTION);
+    }
     Line::error(kind, message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The words of the `Error` line for a refusal with the system's number `number`.
+    fn refusal_in_words(number: i32, what: &str) -> String {
+        let path = AbsolutePath::try_from("/Users/you/Library/DoNotDisturb".to_string()).unwrap();
+        let error = std::io::Error::from_raw_os_error(number);
+        match failure_from(&error, what, &path) {
+            Line::Error { kind, error } => {
+                assert_eq!(kind, FailureKind::PermissionDenied);
+                error
+            }
+            other => panic!("not an error line: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_refusal_by_the_privacy_protection_of_macos_says_what_it_is_and_where_the_way_in_is() {
+        let plain = "cannot open /Users/you/Library/DoNotDisturb: Operation not permitted";
+        let told = refusal_in_words(OPERATION_NOT_PERMITTED, "open");
+        if cfg!(target_os = "macos") {
+            assert_eq!(told, format!("{plain}: {KEPT_BY_PRIVACY_PROTECTION}"));
+            assert!(told.contains("Full Disk Access"));
+        } else {
+            assert_eq!(told, plain);
+        }
+        // A change is refused in the same words for other reasons, and gets nothing added.
+        assert_eq!(
+            refusal_in_words(OPERATION_NOT_PERMITTED, "rename"),
+            "cannot rename /Users/you/Library/DoNotDisturb: Operation not permitted"
+        );
+        // "Permission denied" is about the permissions of the item, which the info shows.
+        assert_eq!(
+            refusal_in_words(13, "open"),
+            "cannot open /Users/you/Library/DoNotDisturb: Permission denied"
+        );
+    }
 }

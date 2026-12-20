@@ -804,6 +804,17 @@ and answers with the start of 1970, as `/dev` does. Where the system does say "B
 the worker adds what it means: the name stands for a file that a program has
 open, and means something only to that program.
 
+"Operation not permitted" about looking at an item gets its meaning added on
+macOS in the same way. It is not about the permissions of the item, which may
+allow everyone to read it: the privacy protection of macOS keeps places such
+as `~/Library/Mail` and `~/Library/DoNotDisturb` to the programs it was told
+to let in. The line says so, and where the way in is: Full Disk Access for the
+program the Commander was started from, under System Settings, Privacy &
+Security. It says "usually", since a few places stay closed even then. A
+change that is refused in the same words gets nothing added, because there the
+reason may be another: a flag on the item, or a directory where only the owner
+of an item may remove it.
+
 ## Inspector
 
 It covers the opposite panel and follows the cursor. An image is shown, and
