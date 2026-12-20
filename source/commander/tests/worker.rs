@@ -1209,3 +1209,211 @@ fn a_name_that_reaches_outside_the_directory_is_refused_before_anything_moves() 
     assert!(outer.join("outside.txt").exists());
     assert!(fs::read_dir(&trash).unwrap().next().is_none());
 }
+
+/// What `Rename` answers for the item called `name` in `directory`, for a user whose home
+/// directory is `home`.
+fn renamed_with_home(directory: &Path, name: &str, new_name: &str, home: &Path) -> Line {
+    let lines = run_worker(&Operation::Rename {
+        directory: absolute(directory),
+        name: name.to_string(),
+        new_name: new_name.to_string(),
+        home: absolute(home),
+    });
+    assert_eq!(lines.len(), 1, "a rename answers in one line: {lines:?}");
+    lines.into_iter().next().expect("a line")
+}
+
+/// The same, for a user whose home directory is elsewhere.
+fn renamed(directory: &Path, name: &str, new_name: &str) -> Line {
+    renamed_with_home(directory, name, new_name, &directory.join("no-home"))
+}
+
+/// The names of the items in `directory`, in order.
+fn listed_names(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn an_item_is_renamed_in_its_directory() {
+    let directory = fresh_directory("rename").real();
+    fs::write(directory.join("notes.txt"), "the notes").unwrap();
+    fs::create_dir_all(directory.join("folder/sub")).unwrap();
+    fs::write(directory.join("folder/sub/inside.txt"), "inside").unwrap();
+    fs::write(directory.join("target.txt"), "the target").unwrap();
+    symlink(directory.join("target.txt"), directory.join("link")).unwrap();
+
+    for (name, new_name) in [
+        ("notes.txt", "my notes.md"),
+        ("folder", "archive"),
+        ("link", "shortcut"),
+    ] {
+        match renamed(&directory, name, new_name) {
+            Line::Renamed { path } => {
+                assert_eq!(path.as_path(), directory.join(new_name), "{name}")
+            }
+            other => panic!("{name} was not renamed: {other:?}"),
+        }
+    }
+    assert_eq!(
+        listed_names(&directory),
+        ["archive", "my notes.md", "shortcut", "target.txt"]
+    );
+    assert_eq!(
+        fs::read_to_string(directory.join("my notes.md")).unwrap(),
+        "the notes"
+    );
+    assert_eq!(
+        fs::read_to_string(directory.join("archive/sub/inside.txt")).unwrap(),
+        "inside"
+    );
+    // The link was renamed itself: it is a link still, and what it leads to kept its name.
+    assert!(fs::symlink_metadata(directory.join("shortcut"))
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(
+        fs::read_to_string(directory.join("target.txt")).unwrap(),
+        "the target"
+    );
+}
+
+#[test]
+fn a_rename_never_takes_the_place_of_another_item() {
+    let directory = fresh_directory("rename-taken").real();
+    fs::write(directory.join("mine.txt"), "mine").unwrap();
+    fs::write(directory.join("other.txt"), "the other").unwrap();
+    fs::create_dir(directory.join("folder")).unwrap();
+    // A link that leads nowhere has the name all the same.
+    symlink(directory.join("nowhere"), directory.join("dangling")).unwrap();
+
+    for taken in ["other.txt", "folder", "dangling"] {
+        match renamed(&directory, "mine.txt", taken) {
+            Line::Error { kind, error } => {
+                assert_eq!(kind, FailureKind::Other, "{taken}");
+                assert_eq!(
+                    error,
+                    format!(
+                        "there is already an item called {taken} in {}",
+                        directory.display()
+                    )
+                );
+            }
+            other => panic!("{taken} was replaced: {other:?}"),
+        }
+    }
+    assert_eq!(
+        listed_names(&directory),
+        ["dangling", "folder", "mine.txt", "other.txt"]
+    );
+    assert_eq!(
+        fs::read_to_string(directory.join("mine.txt")).unwrap(),
+        "mine"
+    );
+    assert_eq!(
+        fs::read_to_string(directory.join("other.txt")).unwrap(),
+        "the other"
+    );
+}
+
+#[test]
+fn only_the_capitals_of_a_name_can_change() {
+    // Where capitals do not tell names apart, the new name finds the item itself.
+    let directory = fresh_directory("rename-capitals").real();
+    fs::write(directory.join("notes.txt"), "x").unwrap();
+    assert!(matches!(
+        renamed(&directory, "notes.txt", "Notes.TXT"),
+        Line::Renamed { .. }
+    ));
+    assert_eq!(listed_names(&directory), ["Notes.TXT"]);
+}
+
+#[test]
+fn a_rename_is_refused_for_what_is_not_a_name_and_for_what_is_not_there() {
+    let outer = fresh_directory("rename-names").real();
+    let directory = outer.join("work");
+    fs::create_dir_all(directory.join("sub")).unwrap();
+    fs::write(directory.join("good.txt"), "x").unwrap();
+    fs::write(outer.join("outside.txt"), "x").unwrap();
+
+    for bad in ["../moved.txt", "sub/moved.txt", "/moved.txt", "..", ".", ""] {
+        for (name, new_name) in [("good.txt", bad), (bad, "moved.txt")] {
+            match renamed(&directory, name, new_name) {
+                Line::Error { kind, error } => {
+                    assert_eq!(kind, FailureKind::Other, "{name:?} to {new_name:?}");
+                    assert!(
+                        error.starts_with("not a name an item can have: "),
+                        "{error}"
+                    );
+                }
+                other => panic!("{name:?} to {new_name:?}: {other:?}"),
+            }
+        }
+    }
+    match renamed(&directory, "good.txt", "good.txt") {
+        Line::Error { error, .. } => assert_eq!(error, "good.txt is its name already"),
+        other => panic!("renamed to its own name: {other:?}"),
+    }
+    match renamed(&directory, "gone.txt", "here.txt") {
+        Line::Error { kind, .. } => assert_eq!(kind, FailureKind::NotFound),
+        other => panic!("renamed what is not there: {other:?}"),
+    }
+    assert_eq!(listed_names(&directory), ["good.txt", "sub"]);
+    assert_eq!(listed_names(&outer), ["outside.txt", "work"]);
+}
+
+#[test]
+fn what_holds_the_home_directory_or_the_trash_keeps_its_name() {
+    let directory = fresh_directory("rename-never").real();
+    let home = directory.join("people/you");
+    fs::create_dir_all(home.join(".Trash")).unwrap();
+    fs::create_dir_all(home.join("documents")).unwrap();
+    let cases: [(&Path, &str, &str); 3] = [
+        (&directory, "people", "it holds your home directory"),
+        (
+            &directory.join("people"),
+            "you",
+            "it holds your home directory",
+        ),
+        (&home, ".Trash", "it holds the Trash"),
+    ];
+    for (parent, name, reason) in cases {
+        match renamed_with_home(parent, name, "other", &home) {
+            Line::Error { error, .. } => assert!(error.ends_with(reason), "{error}"),
+            other => panic!("{name} was renamed: {other:?}"),
+        }
+        assert!(parent.join(name).exists(), "{name} was renamed");
+    }
+    // What is in the home directory is renamed like anything else.
+    assert!(matches!(
+        renamed_with_home(&home, "documents", "papers", &home),
+        Line::Renamed { .. }
+    ));
+    assert!(home.join("papers").is_dir());
+}
+
+#[test]
+fn a_rename_in_a_directory_that_may_not_be_changed_says_so() {
+    if runs_as_root() {
+        return;
+    }
+    let directory = fresh_directory("rename-closed").real();
+    let closed = directory.join("closed");
+    fs::create_dir(&closed).unwrap();
+    fs::write(closed.join("notes.txt"), "x").unwrap();
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o555)).unwrap();
+    let answer = renamed(&closed, "notes.txt", "other.txt");
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+    match answer {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::PermissionDenied);
+            assert!(error.starts_with("cannot rename "), "{error}");
+        }
+        other => panic!("renamed in a closed directory: {other:?}"),
+    }
+    assert_eq!(listed_names(&closed), ["notes.txt"]);
+}

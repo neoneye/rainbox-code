@@ -112,3 +112,33 @@ pub fn posted_items(
     }
     Ok((directory, names))
 }
+
+/// The directory, the name of an item in it and the name it is to have, which a POST of
+/// `{"directory": D, "name": N, "to": M}` carries. Both names must be one name of an item, so
+/// that neither reaches outside the directory.
+pub fn posted_rename(
+    request: &mut IncomingRequest,
+    home: &AbsolutePath,
+) -> Result<(AbsolutePath, String, String), Refusal> {
+    let required = || {
+        Refusal::new(
+            FailureKind::Other,
+            "a directory, a name and a new name are required",
+        )
+    };
+    let posted = posted_json(request, MAX_BODY_OF_A_PATH).ok_or_else(required)?;
+    let text = text_field(&posted, "directory").ok_or_else(required)?;
+    let directory = AbsolutePath::from_request(&text, home)
+        .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))?;
+    let name = text_field(&posted, "name").ok_or_else(required)?;
+    let new_name = text_field(&posted, "to").ok_or_else(required)?;
+    for one in [&name, &new_name] {
+        if directory.child(one).is_none() {
+            return Err(Refusal::new(
+                FailureKind::Other,
+                format!("not a name an item can have: {one:?}"),
+            ));
+        }
+    }
+    Ok((directory, name, new_name))
+}

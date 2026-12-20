@@ -60,17 +60,19 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["delete", true],
             ["copy", true],
             ["move", true],
-            ["reveal", true]
+            ["reveal", true],
+            ["rename", true]
         ])
     );
-    // Several items: Reveal shows one.
+    // Several items: Reveal shows one, and Rename names one.
     assert_eq!(
         offered("where:'files',count:3,destination:'/Users/you/other',sameDirectory:false"),
         Some(json!([
             ["delete", true],
             ["copy", true],
             ["move", true],
-            ["reveal", false]
+            ["reveal", false],
+            ["rename", false]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -80,7 +82,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["delete", true],
             ["copy", false],
             ["move", false],
-            ["reveal", true]
+            ["reveal", true],
+            ["rename", true]
         ]))
     );
     // Both panels list the same directory.
@@ -90,7 +93,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["delete", true],
             ["copy", false],
             ["move", false],
-            ["reveal", true]
+            ["reveal", true],
+            ["rename", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -100,7 +104,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["delete", true],
             ["copy", false],
             ["move", false],
-            ["reveal", true]
+            ["reveal", true],
+            ["rename", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected).
@@ -110,7 +115,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["delete", false],
             ["copy", false],
             ["move", false],
-            ["reveal", false]
+            ["reveal", false],
+            ["rename", false]
         ]))
     );
 }
@@ -131,6 +137,10 @@ fn an_action_that_is_not_offered_says_why() {
     assert_eq!(
         choices[3]["why"],
         json!("Reveal shows one item, and 2 are selected.")
+    );
+    assert_eq!(
+        choices[4]["why"],
+        json!("Rename gives one item another name, and 2 are selected.")
     );
 
     let with_destination = node_value(
@@ -154,7 +164,8 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
     let why = elsewhere[3]["why"].as_str().expect("a reason");
     assert!(why.contains("this browser is on another"), "{why}");
     assert_eq!(elsewhere[3]["detail"], json!("in Finder"));
-    // Only what changes the disk gets a page of its own for the button that starts it.
+    // Delete, Copy and Move get a page of their own for the button that starts them. Reveal
+    // and Rename are started from the page that says what they do.
     let asks_first: Vec<&Value> = elsewhere
         .as_array()
         .expect("the choices")
@@ -163,8 +174,16 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
         .collect();
     assert_eq!(
         asks_first,
-        [&json!(true), &json!(true), &json!(true), &json!(false)]
+        [
+            &json!(true),
+            &json!(true),
+            &json!(true),
+            &json!(false),
+            &json!(false)
+        ]
     );
+    // Rename is not kept to the Commander's own machine, as Delete is not.
+    assert_eq!(elsewhere[4]["available"], json!(true));
 }
 
 #[test]
@@ -211,6 +230,47 @@ fn a_delete_goes_on_only_after_a_counting_that_found_nothing_in_the_way() {
         return;
     };
     assert_eq!(verdicts, json!([false, true, false, false]));
+}
+
+#[test]
+fn a_new_name_is_checked_before_it_is_asked_for() {
+    let Some(checks) = node_value(
+        "commander.js",
+        "['', 'a.txt', 'b/c', '/c', '.', '..', 'b.txt', 'A.txt', 'c.txt', ' c.txt']\
+         .map(typed => m.renameCheck('a.txt', typed, ['a.txt', 'b.txt', 'folder']))\
+         .map(check => [check.ok, check.why])",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        checks,
+        json!([
+            // Nothing typed, and the name it has: nothing to do, and nothing to say.
+            [false, null],
+            [false, null],
+            [false, "A name cannot contain a slash."],
+            [false, "A name cannot contain a slash."],
+            [false, ". is not a name an item can have."],
+            [false, ".. is not a name an item can have."],
+            [false, "There is already an item called b.txt here."],
+            // Other capitals and other spaces are other names.
+            [true, null],
+            [true, null],
+            [true, null]
+        ])
+    );
+}
+
+#[test]
+fn the_field_for_a_new_name_opens_with_the_part_before_the_ending_selected() {
+    let Some(lengths) = node_value(
+        "commander.js",
+        "[['notes.txt', false], ['archive.tar.gz', false], ['.gitignore', false], ['README', false], \
+          ['my.folder', true]].map(([name, isDirectory]) => m.stemLength(name, isDirectory))",
+    ) else {
+        return;
+    };
+    assert_eq!(lengths, json!([5, 11, 10, 6, 9]));
 }
 
 /// The selection `selectRange` gives over the rows `..`, a, b, c and d, sorted.

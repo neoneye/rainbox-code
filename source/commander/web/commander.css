@@ -152,6 +152,14 @@
 .cmd-wizard-names{margin:2px 0 4px;padding:0 6px 0 26px;max-height:180px;overflow:auto}
 .cmd-wizard-names .more{list-style:none;color:#6b7280}
 .cmd-wizard-note{margin:6px;padding:6px 8px;border-radius:4px;background:#f3f4f6;color:#4b5563}
+/* The field for the new name of Rename, and why the name in it cannot be used. */
+.cmd-wizard-field{display:block;padding:4px 6px}
+.cmd-wizard-field input{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:3px 6px;font:inherit;
+  border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:inherit}
+.cmd-wizard-field input:focus{outline:2px solid #2563eb;outline-offset:-1px}
+.cmd-wizard-field input:read-only{color:#6b7280}
+.cmd-wizard-hint{padding:0 6px;color:#b91c1c;overflow-wrap:anywhere}
+.cmd-wizard-hint:empty{display:none}
 /* What a delete would take, and the items that stay with the reason for each. */
 .cmd-wizard-total{padding:2px 6px;color:#4b5563}
 .cmd-wizard-kept{margin:6px;padding:6px 8px;border-radius:4px;background:#fef2f2;color:#b91c1c;overflow-wrap:anywhere}

@@ -315,7 +315,13 @@ fn a_wrong_method_is_refused() {
         answer.last_line(),
         commander::protocol::Line::Error { .. }
     ));
-    for address in ["/api/run", "/api/reveal", "/api/assess", "/api/trash"] {
+    for address in [
+        "/api/run",
+        "/api/reveal",
+        "/api/assess",
+        "/api/trash",
+        "/api/rename",
+    ] {
         let answer = server.get(address);
         assert_eq!(answer.status, 405, "{address}");
         assert_eq!(answer.header("allow"), Some("POST"), "{address}");
@@ -1841,4 +1847,130 @@ fn nothing_is_moved_for_a_request_that_is_not_the_commanders_own() {
         .expect("the stand-in Trash")
         .next()
         .is_none());
+}
+
+/// POST `/api/rename` with `body` as `application/json`.
+fn rename_request(server: &TestServer, body: &serde_json::Value) -> common::TestAnswer {
+    let headers = [("Content-Type", "application/json")];
+    server.request("POST", "/api/rename", &headers, body.to_string().as_bytes())
+}
+
+#[test]
+fn an_item_is_renamed_over_http() {
+    let directory = common::fresh_directory("rename-http").real();
+    std::fs::write(directory.join("notes.txt"), "the notes").expect("write a file");
+    std::fs::write(directory.join("taken.txt"), "taken").expect("write a file");
+    let server = TestServer::start();
+
+    let body = serde_json::json!({
+        "directory": text_of(&directory), "name": "notes.txt", "to": "my notes.txt"
+    });
+    let answer = rename_request(&server, &body);
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Renamed { path } => assert_eq!(path.as_path(), directory.join("my notes.txt")),
+        other => panic!("not renamed: {other:?}"),
+    }
+    assert!(!directory.join("notes.txt").exists());
+    assert_eq!(
+        std::fs::read_to_string(directory.join("my notes.txt")).expect("read it"),
+        "the notes"
+    );
+
+    // A name that another item has is refused, in the worker's words, and nothing changes.
+    let body = serde_json::json!({
+        "directory": text_of(&directory), "name": "my notes.txt", "to": "taken.txt"
+    });
+    let answer = rename_request(&server, &body);
+    assert_eq!(answer.status, 200);
+    let error = error_text_of(&answer.last_line(), FailureKind::Other);
+    assert!(
+        error.starts_with("there is already an item called taken.txt in "),
+        "{error}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(directory.join("taken.txt")).expect("read it"),
+        "taken"
+    );
+    assert!(directory.join("my notes.txt").exists());
+}
+
+#[test]
+fn nothing_is_renamed_for_a_request_that_is_not_the_commanders_own() {
+    let outer = common::fresh_directory("rename-http-refused").real();
+    let directory = outer.join("work");
+    std::fs::create_dir_all(directory.join("sub")).expect("make a directory");
+    std::fs::write(directory.join("notes.txt"), "x").expect("write a file");
+    let server = TestServer::start();
+    let valid = serde_json::json!({
+        "directory": text_of(&directory), "name": "notes.txt", "to": "other.txt"
+    });
+    // Only a body of type application/json is a request; another site can send the others.
+    for headers in [
+        vec![("Content-Type", "text/plain")],
+        vec![("Content-Type", "application/x-www-form-urlencoded")],
+        vec![],
+    ] {
+        let answer = server.request(
+            "POST",
+            "/api/rename",
+            &headers,
+            valid.to_string().as_bytes(),
+        );
+        assert_eq!(answer.status, 400, "{headers:?}");
+    }
+    // A body that lacks one of the three.
+    for body in [
+        serde_json::json!({ "name": "notes.txt", "to": "other.txt" }),
+        serde_json::json!({ "directory": text_of(&directory), "to": "other.txt" }),
+        serde_json::json!({ "directory": text_of(&directory), "name": "notes.txt" }),
+        serde_json::json!({ "directory": text_of(&directory), "name": "notes.txt", "to": 1 }),
+    ] {
+        let answer = rename_request(&server, &body);
+        assert_eq!(answer.status, 400, "{body}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "a directory, a name and a new name are required",
+            "{body}"
+        );
+    }
+    // A name that would reach outside the directory, as the old name or the new. An empty
+    // name is a missing one.
+    for bad in ["../other.txt", "sub/other.txt", "..", ".", ""] {
+        for (name, to) in [("notes.txt", bad), (bad, "other.txt")] {
+            let body =
+                serde_json::json!({ "directory": text_of(&directory), "name": name, "to": to });
+            let answer = rename_request(&server, &body);
+            assert_eq!(answer.status, 400, "{name:?} to {to:?}");
+            let error = error_text_of(&answer.last_line(), FailureKind::Other);
+            let expected = if bad.is_empty() {
+                "a directory, a name and a new name are required"
+            } else {
+                "not a name an item can have: "
+            };
+            assert!(error.starts_with(expected), "{error}");
+        }
+    }
+    // A host that the server does not allow is refused at the gate.
+    let other_site = server.request(
+        "POST",
+        "/api/rename",
+        &[
+            ("Content-Type", "application/json"),
+            ("Host", "files.example"),
+        ],
+        valid.to_string().as_bytes(),
+    );
+    assert_eq!(other_site.status, 403);
+    let mut names: Vec<_> = std::fs::read_dir(&directory)
+        .expect("read the directory")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["notes.txt", "sub"]);
+    assert_eq!(
+        std::fs::read_dir(&outer).expect("read it").count(),
+        1,
+        "something appeared outside the directory"
+    );
 }

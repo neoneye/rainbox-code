@@ -6,6 +6,7 @@ mod items;
 mod list;
 mod measure;
 mod read_part;
+mod rename;
 mod resolve_page;
 pub mod reveal;
 mod send_file;
@@ -40,6 +41,12 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
         Operation::ReadPart { file, offset } => read_part::read_part(&file, offset),
         Operation::ResolvePage { file, home } => resolve_page::resolve_page(&file, &home),
         Operation::Reveal { path } => reveal::reveal(&path),
+        Operation::Rename {
+            directory,
+            name,
+            new_name,
+            home,
+        } => rename::rename(&directory, &name, &new_name, &home),
         Operation::SendFile { file, range } => return send_file::send_file(&file, range, output),
         Operation::SendRunFile {
             folder,

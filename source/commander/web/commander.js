@@ -129,10 +129,10 @@
   //   sameDirectory  whether that is the directory the items are in
   //   fileManager    what Reveal shows an item in (fileManagerName)
   //   onThisMachine  whether the browser is on the machine the Commander runs on
-  // A choice that is not `available` says `why`. One that `asksFirst` changes
-  // the disk, so the wizard has a page of its own for the button that starts
-  // it; one that does not is started from the page that says what it does.
-  // Of those that change the disk only Delete is built.
+  // A choice that is not `available` says `why`. One that `asksFirst` has a
+  // page of its own for the button that starts it; one that does not is
+  // started from the page that says what it does. Copy and Move are not
+  // built.
   function actionChoices(situation) {
     const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
     let nowhere = null;
@@ -142,6 +142,8 @@
     let notOne = null;
     if (situation.count > 1) notOne = 'Reveal shows one item, and ' + situation.count + ' are selected.';
     else if (!situation.onThisMachine) notOne = 'Reveal opens a window on the machine the Commander runs on, and this browser is on another.';
+    const notOneName = situation.count > 1
+      ? 'Rename gives one item another name, and ' + situation.count + ' are selected.' : null;
     const choice = (id, label, detail, why, asksFirst) =>
       ({ id, label, detail, available: !why, why: why || null, asksFirst });
     const there = 'to ' + (situation.destination || 'the other panel');
@@ -150,6 +152,7 @@
       choice('copy', 'Copy', there, nothing || nowhere, true),
       choice('move', 'Move', there, nothing || nowhere, true),
       choice('reveal', 'Reveal', 'in ' + (situation.fileManager || 'the file manager'), nothing || notOne, false),
+      choice('rename', 'Rename', 'gives it another name', nothing || notOneName, false),
     ];
   }
 
@@ -170,12 +173,34 @@
     return !!assessment && !assessment.closed && assessment.kept.length === 0;
   }
 
+  // Whether `typed` can be the new name of the item called `current`, in a
+  // directory whose items are called `taken`. When it cannot, `why` says so,
+  // and is null where nothing needs saying: no name yet, or the one it has.
+  // The Commander has the last word; it also knows names that differ only in
+  // their capitals, on a disk that does not tell those apart.
+  function renameCheck(current, typed, taken) {
+    const no = why => ({ ok: false, why });
+    if (typed === '' || typed === current) return no(null);
+    if (typed.includes('/')) return no('A name cannot contain a slash.');
+    if (typed === '.' || typed === '..') return no(typed + ' is not a name an item can have.');
+    if (taken.includes(typed)) return no('There is already an item called ' + typed + ' here.');
+    return { ok: true, why: null };
+  }
+
+  // How much of a name is selected when the field for a new name opens: a
+  // file's name up to its last dot, so that typing keeps the ending, and all
+  // of a directory's name. A name whose only dot is its first is one piece.
+  function stemLength(name, isDirectory) {
+    const dot = name.lastIndexOf('.');
+    return isDirectory || dot <= 0 ? name.length : dot;
+  }
+
   function plural(n, one, many) { return n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many); }
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
-      actionChoices, fileManagerName, assessmentInWords, mayDelete,
+      actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength,
     };
     return;
   }
@@ -355,9 +380,9 @@
   //   options.after    milliseconds before the waiting line shows
   //   options.onLine   is given each line as it comes
   // What is asked for with a POST: what starts something on the machine the
-  // Commander runs on, and what is about several items of a directory. Only
-  // `trash` changes the disk.
-  const POSTED = ['run', 'reveal', 'assess', 'trash'];
+  // Commander runs on, and what is about the items of a directory. Only
+  // `trash` and `rename` change the disk.
+  const POSTED = ['run', 'reveal', 'assess', 'trash', 'rename'];
 
   async function ask(name, params, holder, options) {
     options = options || {};
@@ -1097,8 +1122,9 @@
   // from the second. Delete moves the items to the Trash: its second page
   // counts what would go and says what stands in the way, and only when that
   // is done and nothing does, Next leads to the third, where Enter deletes.
-  // Copy and Move end on the third with a button that is off: they are not
-  // built.
+  // Rename has a field for the new name on its second page, and Enter there
+  // renames: the name that was typed is what is confirmed. Copy and Move end
+  // on the third with a button that is off: they are not built.
 
   // The wizard's pages, in the order Enter goes through them and Esc goes
   // back. Nothing on the first two changes the disk, so they can be stepped
@@ -1120,7 +1146,13 @@
   // holds its own, and `asked` counts them so that a late answer is dropped.
   //   assessing   while the items of a delete are counted
   //   assessment  what the counting found
-  //   running     while an action is done: Reveal, or the move to the Trash
+  //   running     while an action is done: Reveal, Rename, or the move to
+  //               the Trash
+  //   field, hint the field for the new name of Rename, which has the
+  //               keyboard while its page shows, and the line under it that
+  //               says why a name cannot be used
+  //   siblings    the names of the items in `origin`, which a new name must
+  //               not be one of
   //   failure     what went wrong with the counting or the action
   //   result      what the Trash answered, when some items stayed
   //   finished    after a delete that did not move everything: the wizard
@@ -1165,13 +1197,25 @@
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Action');
     // A click must not take the keyboard: the wizard's keys are read by onKey.
-    [blocker, box].forEach(element => element.addEventListener('mousedown', event => event.preventDefault()));
+    // Only the field for a new name takes a click, to put the caret.
+    [blocker, box].forEach(element => element.addEventListener('mousedown', event => {
+      if (event.target !== wizard.field) event.preventDefault();
+    }));
     blocker.append(box);
     root.append(blocker);
     // Where a running action says that it waits, and what went wrong with it.
     const outcome = wizardPart('div', 'cmd-wizard-outcome');
+    const field = wizardPart('input', '');
+    field.type = 'text';
+    field.spellcheck = false;
+    field.autocomplete = 'off';
+    field.setAttribute('autocapitalize', 'off');
+    field.addEventListener('input', renameTyped);
+    const hint = wizardPart('div', 'cmd-wizard-hint');
+    const siblings = panels[fromInspector ? other(active) : active].rows
+      .filter(row => row.kind !== 'up').map(row => row.name);
     wizard = {
-      fromInspector, subject, origin, destination, choices, blocker, box, outcome,
+      fromInspector, subject, origin, destination, choices, blocker, box, outcome, field, hint, siblings,
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
       step: 'choose',
       request: null, waiting: false, asked: 0,
@@ -1337,6 +1381,15 @@
       buttons.append(back(), wizard.failure
         ? wizardButton('Enter', 'Count again', wizardAssess)
         : wizardButton('Enter', 'Next', mayDelete(wizard.assessment) ? wizardNext : null));
+    } else if (wizard.step === 'review' && chosen.id === 'rename') {
+      // The field has the keyboard, and Enter renames once the name in it
+      // can be the item's. While the renaming runs, Esc stops it.
+      const label = wizardPart('label', 'cmd-wizard-field');
+      label.append(wizardPart('span', '', 'New name for ' + subjectInShort() + ':'), wizard.field);
+      body.append(label, wizard.hint, outcomeOfWizard());
+      wizard.renameButton = wizardButton('Enter', chosen.label, wizardRun);
+      buttons.append(wizard.running ? stopIt() : back(), wizard.renameButton);
+      renameTyped();
     } else if (wizard.step === 'review' && chosen.asksFirst) {
       body.append(whatWouldBeDone());
       if (wizard.subject.length > 1) body.append(namesOfSubject());
@@ -1367,10 +1420,40 @@
       // The button that would start the action.
       buttons.append(back(), wizardButton(null, chosen.label, null));
     }
+    // Putting the field on the page again takes the keyboard from it, and in
+    // some browsers the caret too, so both are given back.
+    const caret = [wizard.field.selectionStart, wizard.field.selectionEnd];
     wizard.box.replaceChildren(
       wizardPart('div', 'cmd-wizard-title', wizardTitle()),
       wizardPart('div', 'cmd-wizard-about', subjectLine()),
       body, buttons);
+    if (wizard.field.isConnected) {
+      wizard.field.focus();
+      wizard.field.setSelectionRange(caret[0], caret[1]);
+    }
+  }
+
+  // After the name in the field changed: says why it cannot be the item's,
+  // and has the Rename button follow. What the last try said goes when the
+  // name is another; while it stands, it is the one thing said.
+  function renameTyped() {
+    const check = renameCheck(wizard.subject[0].name, wizard.field.value, wizard.siblings);
+    if (wizard.failure && !wizard.running && wizard.field.value !== wizard.triedName) {
+      wizard.failure = null;
+      outcomeOfWizard();
+    }
+    wizard.hint.textContent = wizard.failure ? '' : (check.why || '');
+    if (wizard.renameButton) wizard.renameButton.disabled = !check.ok || wizard.running;
+  }
+
+  // Puts the item's name in the field, with the part before its ending
+  // selected, as the page of Rename opens.
+  function renameOpens() {
+    const row = wizard.subject[0];
+    wizard.field.value = row.name;
+    wizard.field.readOnly = false;
+    wizard.field.setSelectionRange(0, stemLength(row.name, row.kind === 'dir'));
+    wizard.triedName = null;
   }
 
   // What Enter does. On the list of actions and on a page that only tells,
@@ -1390,6 +1473,7 @@
     }
     wizard.step = steps[at + 1];
     if (chosen.id === 'delete' && wizard.step === 'review') wizardAssess();
+    if (chosen.id === 'rename' && wizard.step === 'review') renameOpens();
   }
 
   // What Esc does: to the page before, and out of the wizard from its first
@@ -1439,13 +1523,46 @@
     renderWizard();
   }
 
-  // Starts the chosen action on its last page: Reveal, or Delete. The others
-  // are not built, and nothing is started for them.
+  // Starts the chosen action on its last page: Reveal, Rename, or Delete.
+  // The others are not built, and nothing is started for them.
   function wizardRun() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.running || wizard.finished) return;
     if (chosen.id === 'reveal') wizardReveal();
+    else if (chosen.id === 'rename') wizardRename();
     else if (chosen.id === 'delete' && mayDelete(wizard.assessment)) wizardDelete();
+  }
+
+  // Gives the item the name in the field. The wizard closes when that is
+  // done, and the panels that list the directory list it again with the
+  // cursor on the item under its new name. A refusal stays on the page, in
+  // the Commander's words, with the name still in the field. The directory
+  // is listed again then too: a renaming that was stopped may have been done.
+  async function wizardRename() {
+    const mine = wizard;
+    const row = mine.subject[0];
+    const to = mine.field.value;
+    if (!renameCheck(row.name, to, mine.siblings).ok) return;
+    const ticket = ++mine.asked;
+    mine.running = true;
+    mine.failure = null;
+    mine.triedName = to;
+    mine.field.readOnly = true;
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    const answer = await ask('rename', { directory: mine.origin, name: row.name, to }, mine,
+      { what: 'the new name of ' + row.name });
+    const renamed = answer.type === 'renamed';
+    const stillOpen = wizard === mine && ticket === mine.asked;
+    if (stillOpen && renamed) closeWizard();
+    await listAgain(mine.origin, renamed ? { from: row.name, to } : null);
+    if (!stillOpen || renamed || wizard !== mine || ticket !== mine.asked) return;   // done, closed, or left
+    mine.running = false;
+    mine.field.readOnly = false;
+    mine.failure = answer.error;
+    const listing = panels.find(panel => panel.path === mine.origin);
+    if (listing) mine.siblings = listing.rows.filter(one => one.kind !== 'up').map(one => one.name);
+    renderWizard();
   }
 
   // Shows the item in the file manager. The wizard closes when it is done,
@@ -1500,14 +1617,21 @@
     listAgain(mine.origin);
   }
 
-  // Lists again every panel that shows `directory`, with the cursor on the
-  // row where it was, and has the inspector show what is under it now.
-  async function listAgain(directory) {
+  // Lists again every panel that shows `directory`, and has the inspector
+  // show what is under the cursor then. The cursor stays on the item it was
+  // on, under its new name when that item is the one `renamed` ({from, to}),
+  // and on the row where it was when the item is gone.
+  async function listAgain(directory, renamed) {
     await Promise.all(panels.filter(panel => panel.path === directory).map(async panel => {
       const cursor = panel.cursor;
-      const answer = await openDir(panel, panel.path);
+      const under = panel.rows[cursor];
+      let name = under ? under.name : null;
+      if (renamed && name === renamed.from) name = renamed.to;
+      const answer = await openDir(panel, panel.path, name);
       if (!answer || answer.type === 'error') return;
-      panel.cursor = Math.max(0, Math.min(cursor, panel.rows.length - 1));
+      if (!panel.rows.some(row => row.name === name)) {
+        panel.cursor = Math.max(0, Math.min(cursor, panel.rows.length - 1));
+      }
       renderState(panel);
     }));
     inspectCurrent(true);
@@ -1525,16 +1649,25 @@
   // page and Esc to the one before, out of the wizard from its first page.
   // Shift+Space closes it from any page. What they do on the last page of an
   // action, and while one runs, is in wizardNext and wizardBack.
+  //
+  // The field for a new name takes the keys that are typed into it, Shift +
+  // Space among them, which is a space there; the wizard reads only Enter and
+  // Esc from it, and Tab, which stays in the field. For a key the field
+  // takes, this returns false.
   function wizardKey(event) {
+    const inField = event.target === wizard.field;
+    if (inField && !['Enter', 'Escape', 'Tab'].includes(event.key)) return false;
     const numbered = wizard.choices[Number(event.key) - 1];
+    if (inField && event.key === 'Tab') return true;
     if (event.key === ' ' && event.shiftKey) { if (!event.repeat) closeWizard(); }
     else if (event.key === 'Escape') wizardBack();
     else if (event.key === 'Enter') { if (!event.repeat) wizardNext(); }
-    else if (wizard.step !== 'choose') return;
+    else if (wizard.step !== 'choose') return true;
     else if (event.key === 'ArrowDown') chooseTowards(1);
     else if (event.key === 'ArrowUp') chooseTowards(-1);
     else if (numbered && numbered.available) wizard.chosen = Number(event.key) - 1;
     if (wizard) renderWizard();
+    return true;
   }
 
   // ---- keyboard and mouse -------------------------------------------------
@@ -1584,7 +1717,7 @@
   function onKey(e) {
     // Keys with a modifier are the browser's.
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || keyIsTheHosts(e)) return;
-    if (wizard) { wizardKey(e); e.preventDefault(); return; }
+    if (wizard) { if (wizardKey(e)) e.preventDefault(); return; }
     let used = true;
     if (e.key === 'Tab') setActive(other(active));
     else if (e.key === ' ' && e.shiftKey) { if (!e.repeat) openWizard(); }

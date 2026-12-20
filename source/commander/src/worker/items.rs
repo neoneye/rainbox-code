@@ -98,6 +98,17 @@ impl NeverTrashed {
         if self.directory_is_in_trash {
             return Some("it is in the Trash already");
         }
+        self.holds_what_must_stay(&item.path, metadata)
+    }
+
+    /// Why the item at `path` must stay where it is and as it is called, or `None` when it
+    /// need not: it is a disk, or it holds the home directory or the Trash. This is what
+    /// keeps such an item from being moved to the Trash, and from being renamed.
+    pub fn holds_what_must_stay(
+        &self,
+        path: &AbsolutePath,
+        metadata: &fs::Metadata,
+    ) -> Option<&'static str> {
         if !metadata.is_dir() {
             return None;
         }
@@ -107,7 +118,7 @@ impl NeverTrashed {
         {
             return Some("it is a disk of its own, not an item on this one");
         }
-        let real_item = fs::canonicalize(item.path.as_path()).ok()?;
+        let real_item = fs::canonicalize(path.as_path()).ok()?;
         if self
             .real_home
             .as_ref()

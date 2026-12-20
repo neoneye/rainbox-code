@@ -47,11 +47,19 @@ pub enum Operation {
         names: Vec<String>,
         home: AbsolutePath,
     },
-    /// The items called `names` in `directory` moved to the Trash: the one operation that
-    /// changes the disk.
+    /// The items called `names` in `directory` moved to the Trash. This and `Rename` are the
+    /// operations that change the disk.
     Trash {
         directory: AbsolutePath,
         names: Vec<String>,
+        home: AbsolutePath,
+    },
+    /// The item called `name` in `directory` given the name `new_name` there, unless another
+    /// item has it.
+    Rename {
+        directory: AbsolutePath,
+        name: String,
+        new_name: String,
         home: AbsolutePath,
     },
 }
@@ -217,6 +225,8 @@ pub enum Line {
     },
     /// The answer of `Trash`: how many items went to the Trash, and which stayed.
     Trashed { moved: u64, kept: Vec<Kept> },
+    /// The answer of `Rename`: where the item is, under its new name.
+    Renamed { path: AbsolutePath },
     /// Why an operation failed.
     Error { kind: FailureKind, error: String },
 }
@@ -256,9 +266,9 @@ impl Operation {
             | Operation::ResolvePage { file, .. }
             | Operation::SendFile { file, .. } => file.parent().unwrap_or_else(|| file.clone()),
             Operation::Reveal { path } => path.parent().unwrap_or_else(|| path.clone()),
-            Operation::Assess { directory, .. } | Operation::Trash { directory, .. } => {
-                directory.clone()
-            }
+            Operation::Assess { directory, .. }
+            | Operation::Trash { directory, .. }
+            | Operation::Rename { directory, .. } => directory.clone(),
             Operation::SendRunFile { folder, .. } => folder.clone(),
         }
     }
@@ -381,6 +391,12 @@ mod tests {
                 names: vec!["b.txt".into()],
                 home: path("/Users/you"),
             },
+            Operation::Rename {
+                directory: path("/a"),
+                name: "b.txt".into(),
+                new_name: "c.txt".into(),
+                home: path("/Users/you"),
+            },
         ];
         for operation in operations {
             survives_json(operation);
@@ -465,6 +481,9 @@ mod tests {
             Line::Trashed {
                 moved: 3,
                 kept: Vec::new(),
+            },
+            Line::Renamed {
+                path: path("/a/c.txt"),
             },
             Line::error(FailureKind::Other, "cannot open /a: gone"),
         ];

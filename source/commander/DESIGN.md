@@ -1,9 +1,9 @@
 # Commander — design
 
 The Commander is a file browser with two panels, driven by the keyboard. It is
-made for reading, and it changes the disk in one way only: **Delete** moves
-items to the Trash, where they can be taken back from. Nothing else it offers
-writes to the disk. One action, Reveal, starts another program: the desktop's
+made for reading, and it changes the disk in two ways only: **Delete** moves
+items to the Trash, where they can be taken back from, and **Rename** gives
+one item another name where it is. Nothing else it offers writes to the disk. One action, Reveal, starts another program: the desktop's
 file manager. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
 HTTP on a loopback port or a Unix socket. A web application hosts it by passing
@@ -32,8 +32,9 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | What a POST carries, and from whom it is taken | `src/server/posted_path.rs` |
 | `/api/reveal`: an item shown in the file manager | `src/server/reveal.rs` |
 | `/api/assess` and `/api/trash`: the two requests of Delete | `src/server/delete.rs` |
+| `/api/rename`: an item given another name | `src/server/rename.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `assess.rs`, `trash.rs`; `items.rs` for what is never moved to the Trash, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `assess.rs`, `trash.rs`, `rename.rs`; `items.rs` for what is never moved to the Trash or renamed, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -46,11 +47,11 @@ The page learns its prefix from its own script's address (everything before
 The server never reads the browsed disk. Every read is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are nine operations: list a directory, read part of a
+worker writes. There are ten operations: list a directory, read part of a
 file, measure a directory, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
-manager, assess what a delete would take, and move items to the Trash. Only
-the last changes the disk. The worker answers in lines of JSON
+manager, assess what a delete would take, move items to the Trash, and rename
+an item. Only the last two change the disk. The worker answers in lines of JSON
 (a listing, an error, progress, a tree), or with a header line followed by raw
 bytes.
 
@@ -134,24 +135,25 @@ acts on the selected items, or on the item under the cursor when nothing is
 selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
-1. **Action** lists Delete (to the Trash), Copy, Move and Reveal, each with
-   its key, and greys out what cannot be done with a line that says why. Copy
-   and Move need a directory to transfer to, which is the one the other panel
-   lists, so they are off while the other panel shows the inspector, while
-   both panels list the same directory, and in the inspector. Reveal shows one
-   item, so it is off when several are selected.
+1. **Action** lists Delete (to the Trash), Copy, Move, Reveal and Rename,
+   each with its key, and greys out what cannot be done with a line that says
+   why. Copy and Move need a directory to transfer to, which is the one the
+   other panel lists, so they are off while the other panel shows the
+   inspector, while both panels list the same directory, and in the inspector.
+   Reveal shows one item and Rename names one, so they are off when several
+   are selected.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go.
-3. **Action → Delete → Confirm** is the page where an action that changes the
-   disk is started.
+3. **Action → Delete → Confirm** is the page where Delete is started. Copy and
+   Move have such a page too; Reveal and Rename are started from their second.
 
-Nothing on the first two pages changes the disk, so Enter can be pressed
-through them without care. The last row of each page has the way back at its
+On the first two pages of Delete, Copy and Move nothing changes the disk, so
+Enter can be pressed through them without care. The last row of each page has the way back at its
 left and the way on at its right, each button with its key: Esc goes to the
 page before, and out of the wizard from the first page; Enter goes to the next
 page, and on an action's last page starts it. On the first page ↑ ↓ or
-1 2 3 4 choose. Shift + Space closes the wizard from any page, and while it is
-open every key is its own. A key that is held down does not repeat Enter.
+1 2 3 4 5 choose. Shift + Space closes the wizard from any page, and while it
+is open every key is its own. A key that is held down does not repeat Enter.
 
 Copy and Move are not built: the button on their third page is off.
 
@@ -205,6 +207,28 @@ on, so the page offers Reveal, and the server takes the POST, only when the
 browser addresses the Commander as `localhost`, `127.0.0.1` or `[::1]`. The
 page names the file manager by the browser's own platform, which is then that
 machine's.
+
+**Rename** gives the one item another name in the directory it is in. Its
+second page, **Action → Rename**, is a field with the item's name in it and the
+keyboard in the field. A file's name is selected up to its last dot, so that
+typing keeps the ending; a directory's name is selected whole. The field takes
+what is typed, Shift + Space included, which is a space there; the wizard reads
+only Enter and Esc from it.
+
+Enter renames, and there is no page after it to confirm on: the name that was
+typed is what is confirmed, a renaming never replaces anything, and it is
+undone by renaming back. The Rename button is off while the field is empty or
+holds the name the item has, and while the name cannot be used: it contains a
+slash, it is `.` or `..`, or the panel lists an item of that name. A line under
+the field says which. Esc goes back to the list of actions, and what was typed
+is given up with it.
+
+When the item is renamed the wizard closes, and every panel that lists the
+directory lists it again, with the cursor on the item under its new name; the
+inspector shows it under that name. When the Commander refuses, the page stays
+with the name still in the field and the refusal under it, in the worker's
+words, and the directory is listed again as well, since a refusal often means
+that the panel was out of date.
 
 Keys with Cmd, Ctrl or Alt are left to the browser. With the mouse: click moves
 the cursor, Shift-click selects a range, Cmd/Ctrl-click selects one item, and a
@@ -265,6 +289,36 @@ is in the Trash already.
 which kills the worker. Each item is moved whole or not at all, so a stopped
 delete leaves some items in the Trash and the rest in place, and none half
 moved. Closing the page while a delete runs stops it the same way.
+
+## Rename
+
+Rename is one operation, a worker of its own (`POST /api/rename`), on one item
+of **one directory**: a request names the directory, the item's name and the
+name it is to have, never paths. A name that is not one name of an item (`a/b`,
+`..`, an empty one) is refused by the server and again by the worker, so an
+item can neither be reached outside the directory nor moved out of it.
+
+**It never replaces.** The system's own renaming puts the item in the place of
+whatever has the new name. So the worker looks first, and refuses when the
+name is taken, also by a link that leads nowhere. Looking and renaming are two
+steps: an item that appears under the name in the moment between them would
+be replaced. The system's call that does both in one step is not among those
+the standard library offers, and calling it directly takes code that the
+compiler cannot check, which this program forbids itself
+(`#![forbid(unsafe_code)]`). The moment is a few microseconds.
+
+On a disk that does not tell capitals apart, `notes.txt` and `Notes.txt` are
+one item, and the new name finds the item itself. That is no other item, so
+changing only the capitals of a name works.
+
+A link is renamed itself, and what it leads to keeps its name. An item that
+holds the home directory or the Trash, and a disk, keep their names, by the
+same rule that keeps them out of the Trash. Whether the user may change the
+directory is not asked beforehand: the system says so when it is tried, and
+its refusal is the answer.
+
+A renaming that is stopped has either happened or not, never half; the page
+lists the directory again to show which.
 
 ## Inspector
 
@@ -365,15 +419,15 @@ the host allows. Three checks, for every request:
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
 
-Four requests are POSTs, and each must carry a body of type
+Five requests are POSTs, and each must carry a body of type
 `application/json`, which no page elsewhere can send without asking first, a
 question this server never answers. Two of them, `/api/run` and `/api/reveal`,
 start something on the machine the Commander runs on, so they pass one check
 more: the `Host` name must be one of that machine's own (`localhost`,
-`127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. The other two are
-Delete's: `/api/assess` only reads, and `/api/trash` is the one request that
-changes the disk. Whoever may read through the Commander may also delete
-through it.
+`127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. Two are Delete's:
+`/api/assess` only reads, and `/api/trash` moves to the Trash. The fifth is
+`/api/rename`. The last two are the requests that change the disk. Whoever may
+read through the Commander may also delete and rename through it.
 
 A refusal is `403`, in one line saying that files are shown only to a browser
 the Commander's host allows. A name ending in `.localhost` is judged by run
