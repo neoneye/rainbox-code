@@ -68,8 +68,9 @@ history); `proposals/` holds design-time intent and reviews.
   argv, 5 s timeout), deliberate non-goals.
 - [../commander/DESIGN.md](../commander/DESIGN.md) — the /commander page,
   a component of its own in `source/commander/`: the two-panel file
-  browser, its keys, the inspector and its modes, the workers, who may
-  read files.
+  manager, its keys, the Action wizard and each of its actions (the seven
+  that change the disk, and Go to, Filter, Search, Sort, Open, Reveal), the
+  inspector and its modes, the workers, who may read files.
 - [profile-design.md](profile-design.md) — person profiles: the
   field-registry-driven form + validator, sparse data JSONB, the
   server-owned `dynamic` and `calibration` subtrees, built-in locale

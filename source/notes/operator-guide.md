@@ -40,8 +40,12 @@ fallback.
   memory-sync jobs).
 - `/kanban` — boards, folder tree, task execution.
 - `/git` — registered local repositories.
-- `/commander` — a read-only file browser with two panels, driven by the
-  keyboard; a repository on `/git` links to it.
+- `/commander` — a file manager with two panels, driven by the keyboard: it
+  lists directories, shows files, measures what takes up space, and searches
+  names and file contents. Shift + Space opens its Action wizard, which can
+  change the disk (delete to the Trash, rename, duplicate, new directory or
+  file, copy, move), so treat it as you would Finder. A repository on `/git`
+  links to it.
 - `/profile` — person profiles (folder tree, structured person fields,
   ordered language competence/preference rows, and per-topic knowledge
   calibration). The profile selected by the

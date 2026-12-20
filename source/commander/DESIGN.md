@@ -6,9 +6,9 @@ items to the Trash, where they can be taken back from, **Rename** gives
 one item another name where it is, **Duplicate** makes a copy of one item
 beside it, **New directory** and **New file** make an empty item in the
 directory a panel lists, and **Copy** and **Move** take items to the
-directory of the other panel. Nothing else it offers writes to the disk. Two actions start another
-program: Reveal the desktop's file manager, and Open an app that opens an
-item. It is a component of its
+directory of the other panel. Nothing else it offers writes to the disk. Three actions start another
+program: Reveal the desktop's file manager, Open an app that opens an
+item, and Search the program that does its matching, ripgrep or grep. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
 HTTP on a loopback port or a Unix socket. A web application hosts it by passing
 a path prefix on to that socket (see `README.md`). Rainbox hosts it at
@@ -55,14 +55,14 @@ The page learns its prefix from its own script's address (everything before
 The server never reads the browsed disk. Every read is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are seventeen operations: list a directory, read part of a
-file, measure a directory, tell an item's permissions and who owns it, check whether a file is a page that may run, send a
+worker writes. There are eighteen operations: list a directory, read part of a
+file, measure a directory, search below a directory for a text, tell an item's permissions and who owns it, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
 manager, ask which apps open an item, open an item with one, assess what a
 delete would take, survey what a copy or a move would
 meet, move items to the Trash, rename an item, duplicate an item, make a new
 directory or file, and copy or move items. Only the last five change the disk. The worker answers in lines of JSON
-(a listing, an error, progress, a tree), or with a header line followed by raw
+(a listing, an error, progress, a find, a tree), or with a header line followed by raw
 bytes.
 
 The reason is that a disk read can hang for good: a network volume that has
@@ -1062,7 +1062,11 @@ name.
 Both directories are in the URL (`?left=…&right=…`), replaced as the reader
 moves, so Back leaves the page in one step. Without them the page opens the
 directories last shown in this browser, or home. The order each panel lists in
-is kept in the browser's storage too, and is not in the URL.
+is kept in the browser's storage too, and is not in the URL. So are the mode
+the inspector last showed a file in, the one it last showed a directory in,
+and whether a sound or a video plays by itself. The rest is kept on the page
+only, and a reload forgets it: a panel's filter, where its lists were
+scrolled, and the text and the choices of the last search.
 
 ## Who may read
 
@@ -1122,11 +1126,15 @@ ending in `.localhost`).
 
 ## Dependencies
 
-Three crates, pinned exactly: `serde` and `serde_json` for the messages, and
-`tiny_http` for reading requests, with its defaults off. Only
+Four crates, pinned exactly: `serde` and `serde_json` for the messages,
+`tiny_http` for reading requests, with its defaults off, and `trash` for
+moving an item to the desktop's Trash. Only
 `src/server/http.rs` names `tiny_http`; it reads requests with it and writes
 every answer itself, so an answer can be flushed line by line and the library
-can be replaced in one file. `Cargo.lock` is committed and builds use
-`--locked`. The page's three libraries are copied into `web/vendor/`, so the
+can be replaced in one file. Only `src/worker/trash.rs` names `trash`, in one
+function. `Cargo.lock` is committed and builds use
+`--locked`. There is no crate for regular expressions: Search has its
+matching done by ripgrep when it is installed, and by the system's grep
+otherwise, so nothing needs installing for it. The page's three libraries are copied into `web/vendor/`, so the
 page needs no network; `VERSIONS` records where each came from and its SHA-256,
 and a test checks them.

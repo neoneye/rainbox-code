@@ -28,6 +28,14 @@ Then open `http://127.0.0.1:7878/` and go to this folder, or name the two
 panels in the address: `?left=/…/sample/texts&right=/…/sample/site`, each with
 the folder's whole path.
 
+## Search
+
+With a panel in this folder, Shift + Space, `se`, Enter opens the page of
+Search. Inside files, `script` is on lines of `site/index.html`,
+`site/app.js` and `texts/page.md`, and of this file. In names, `txt` as exact
+text finds the text files on every level, and the regular expression
+`\.(png|wav)$` the two files of `media/`.
+
 ## A disk that does not answer
 
 ```
