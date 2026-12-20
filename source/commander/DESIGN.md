@@ -120,7 +120,7 @@ of a long read until that worker's next write.
 | Tab | switch to the other panel | the same |
 | ↑ ↓ PageUp PageDown Home End | move the cursor | scroll |
 | ← → | — | scroll sideways |
-| Shift + those | select from where Shift went down to the cursor | scroll |
+| Shift + those | select the rows the cursor leaves, one at a press of ↑ or ↓ | scroll |
 | Enter | open the directory | — |
 | Backspace | parent directory, cursor on the one just left | zoom out of the treemap |
 | Space | inspect the item in the opposite panel | hide the inspector |
@@ -141,27 +141,27 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate and Sort, each with its key, and greys out what cannot be done with a line that
-   says why. Copy and Move need a directory to transfer to, which is the one the
+   Copy path, Duplicate, Sort and Reload, each with its key, and greys out
+   what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
    inspector, while both panels list the same directory, and in the inspector.
    Reveal shows one item, Rename names one and Duplicate copies one, so they
-   are off when several are selected. Swap is about the panels and Sort about
-   a panel's list, so they are never off.
+   are off when several are selected. Swap is about the panels, and Sort and
+   Reload about a panel's list, so they are never off.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
    for Copy and Move it looks at everything that would.
 3. **Action → Delete → Confirm** is the page where Delete is started; its
    Delete button is red, the one button in the wizard that is. Copy and
    Move have such a page too; Reveal, Rename, Duplicate and Sort are started
-   from their second, and Swap and Copy path from the list.
+   from their second, and Swap, Copy path and Reload from the list.
 
 On the first two pages of Delete, Copy and Move nothing changes the disk, so
 Enter can be pressed through them without care. The last row of each page has the way back at its
 left and the way on at its right, each button with its key: Esc goes to the
 page before, and out of the wizard from the first page; Enter goes to the next
 page, and on an action's last page starts it. On the first page ↑ ↓ or
-1 2 3 4 5 6 7 8 9 choose. Shift + Space closes the wizard from any page, and while it
+1 2 3 4 5 6 7 8 9 0 choose, 0 being the tenth. Shift + Space closes the wizard from any page, and while it
 is open every key is its own. A key that is held down does not repeat Enter.
 
 **Copy** and **Move** take the items to the directory the other panel lists.
@@ -306,6 +306,19 @@ through a Swap. The foot of a panel names an order other than by name
 there again when the page is opened. Sorting is done in the page, on the
 listing it has: the Commander lists by name, and nothing is asked of it.
 
+**Reload** lists a panel's directory again, for what another program has
+added, removed or changed there since the panel listed it: the panel with the
+keyboard, or the one beside the inspector when the wizard is opened there. It
+changes nothing on the disk and is done from the list of actions, with Enter.
+The cursor stays on the item it was on, and that item stays where it was on
+the screen, so the list does not jump when rows above it came or went. When
+the item is gone, the cursor is on the row where it was, and the list stays
+scrolled as far as it was. What was selected stays selected, except the items
+that are gone. The
+inspector shows its item again, since that may have changed too. When the
+directory cannot be listed any more, the panel stays as it is and its foot
+says why.
+
 **Swap** exchanges the two panels: what the left one showed is on the right,
 and what the right one showed is on the left. It has no page of its own. With
 Swap chosen in the list the button at the right reads Swap instead of Next, and
@@ -335,7 +348,12 @@ Keys with Cmd, Ctrl or Alt are left to the browser. With the mouse: click moves
 the cursor, Shift-click selects a range, Cmd/Ctrl-click selects one item, and a
 double click opens a directory or inspects a file.
 
-**Selection.** Moving without Shift keeps what is selected, so several separate
+**Selection.** Shift with ↑ or ↓ selects the row the cursor leaves, not the
+one it comes to: one press, one item, and the cursor is on the next. At an end
+of the list, where the cursor cannot leave its row, that row is taken, so the
+last item can be selected too. PageUp and PageDown take the rows they pass the
+same way. Home, End and a Shift-click take the row they come to as well.
+Moving without Shift keeps what is selected, so several separate
 ranges can be selected. While Shift is held the range shrinks again when the
 cursor goes back. A range that starts on a selected item deselects instead.
 Opening another directory clears the selection. `..` cannot be selected.

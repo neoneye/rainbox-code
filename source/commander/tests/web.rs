@@ -65,7 +65,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["swap", true],
             ["paths", true],
             ["duplicate", true],
-            ["sort", true]
+            ["sort", true],
+            ["reload", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, and Duplicate copies one.
@@ -80,7 +81,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["swap", true],
             ["paths", true],
             ["duplicate", false],
-            ["sort", true]
+            ["sort", true],
+            ["reload", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -95,7 +97,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["swap", true],
             ["paths", true],
             ["duplicate", true],
-            ["sort", true]
+            ["sort", true],
+            ["reload", true]
         ]))
     );
     // Both panels list the same directory.
@@ -110,7 +113,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["swap", true],
             ["paths", true],
             ["duplicate", true],
-            ["sort", true]
+            ["sort", true],
+            ["reload", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -125,11 +129,12 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["swap", true],
             ["paths", true],
             ["duplicate", true],
-            ["sort", true]
+            ["sort", true],
+            ["reload", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
-    // be swapped.
+    // be swapped, and a panel sorted and listed again.
     assert_eq!(
         offered("where:'files',count:0,destination:'/Users/you/other',sameDirectory:false"),
         Some(json!([
@@ -141,7 +146,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["swap", true],
             ["paths", false],
             ["duplicate", false],
-            ["sort", true]
+            ["sort", true],
+            ["reload", true]
         ]))
     );
 }
@@ -207,6 +213,7 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(true),
             &json!(true),
             &json!(true),
+            &json!(false),
             &json!(false),
             &json!(false),
             &json!(false),
@@ -286,7 +293,9 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["swap", true, true],
             ["paths", false, true],
             ["duplicate", false, false],
-            ["sort", true, false]
+            ["sort", true, false],
+            // It is about a panel, and lists it again at once.
+            ["reload", true, true]
         ])
     );
 }
@@ -400,30 +409,74 @@ fn the_field_for_a_new_name_opens_with_the_part_before_the_ending_selected() {
     assert_eq!(lengths, json!([5, 11, 10, 6, 9]));
 }
 
-/// The selection `selectRange` gives over the rows `..`, a, b, c and d, sorted.
-fn selected(base: &[&str], anchor: u32, cursor: u32, on: bool) -> Option<Value> {
+/// The selection `selectRange` gives over the rows `..`, a, b, c and d, sorted. With
+/// `through` the cursor's row is taken as well.
+fn selected(base: &[&str], anchor: u32, cursor: u32, on: bool, through: bool) -> Option<Value> {
     let base = serde_json::to_string(base).expect("names as JSON");
     node_value(
         "commander.js",
         &format!(
-            "[...m.selectRange(new Set({base}),[null,'a','b','c','d'],{anchor},{cursor},{on})].sort()"
+            "[...m.selectRange(new Set({base}),[null,'a','b','c','d'],{anchor},{cursor},{on},{through})].sort()"
         ),
     )
 }
 
 #[test]
-fn shift_selection_grows_shrinks_and_deselects() {
-    let Some(grown) = selected(&[], 1, 3, true) else {
+fn shift_with_an_arrow_key_selects_the_row_the_cursor_leaves() {
+    // One press down from a: a alone, and the cursor is on b.
+    let Some(one_press) = selected(&[], 1, 2, true, false) else {
+        return;
+    };
+    assert_eq!(one_press, json!(["a"]));
+    // Two more: one row at a press.
+    assert_eq!(selected(&[], 1, 3, true, false), Some(json!(["a", "b"])));
+    assert_eq!(
+        selected(&[], 1, 4, true, false),
+        Some(json!(["a", "b", "c"]))
+    );
+    // Back by one undoes one, and back where Shift went down nothing is selected.
+    assert_eq!(selected(&[], 1, 2, true, false), Some(json!(["a"])));
+    assert_eq!(selected(&[], 1, 1, true, false), Some(json!([])));
+    // Upwards from c: c alone, then c and b; d was selected before and stays.
+    assert_eq!(selected(&["d"], 3, 2, true, false), Some(json!(["c", "d"])));
+    assert_eq!(
+        selected(&["d"], 3, 1, true, false),
+        Some(json!(["b", "c", "d"]))
+    );
+    // Deselecting goes the same way: one press, one row.
+    assert_eq!(
+        selected(&["a", "b", "c"], 1, 2, false, false),
+        Some(json!(["b", "c"]))
+    );
+    assert_eq!(
+        selected(&["a", "b", "c"], 1, 3, false, false),
+        Some(json!(["c"]))
+    );
+    // Never '..': up from a, the cursor comes to it, and a is what was left.
+    assert_eq!(selected(&[], 1, 0, true, false), Some(json!(["a"])));
+}
+
+#[test]
+fn a_shift_click_selects_through_the_row_that_is_clicked() {
+    let Some(grown) = selected(&[], 1, 3, true, true) else {
         return;
     };
     assert_eq!(grown, json!(["a", "b", "c"]));
-    // Back by one.
-    assert_eq!(selected(&[], 1, 2, true), Some(json!(["a", "b"])));
+    assert_eq!(selected(&[], 1, 2, true, true), Some(json!(["a", "b"])));
+    // On the row where Shift went down: that row, as at the end of the list,
+    // where the cursor cannot leave the last row.
+    assert_eq!(selected(&[], 4, 4, true, true), Some(json!(["d"])));
     // Upwards, keeping d.
-    assert_eq!(selected(&["d"], 2, 1, true), Some(json!(["a", "b", "d"])));
-    assert_eq!(selected(&["a", "b", "c"], 1, 2, false), Some(json!(["c"])));
+    assert_eq!(
+        selected(&["d"], 2, 1, true, true),
+        Some(json!(["a", "b", "d"]))
+    );
+    assert_eq!(
+        selected(&["a", "b", "c"], 1, 2, false, true),
+        Some(json!(["c"]))
+    );
     // Never '..'.
-    assert_eq!(selected(&[], 1, 0, true), Some(json!(["a"])));
+    assert_eq!(selected(&[], 1, 0, true, true), Some(json!(["a"])));
 }
 
 #[test]
@@ -893,4 +946,29 @@ fn a_line_that_says_how_much_there_is_in_all_is_no_answer() {
         return;
     };
     assert_eq!(result, json!("no answer from the Commander's server"));
+}
+
+#[test]
+fn the_tenth_choice_of_the_wizard_has_the_key_0() {
+    let Some(keys) = node_value(
+        "commander.js",
+        "[[0, 1, 8, 9, 10].map(m.keyOfChoice), ['1', '2', '9', '0', 'a', ' ', '10', 'Enter'].map(m.choiceOfKey)]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        keys,
+        json!([["1", "2", "9", "0", ""], [0, 1, 8, 9, -1, -1, -1, -1]])
+    );
+    // Every choice the wizard lists has a key, and the key leads back to it.
+    let round_trip = node_value(
+        "commander.js",
+        "m.actionChoices({where:'files',count:1,destination:'/a',sameDirectory:false})\
+         .map((choice, index) => m.choiceOfKey(m.keyOfChoice(index)) === index)",
+    )
+    .unwrap();
+    assert_eq!(
+        round_trip,
+        json!([true, true, true, true, true, true, true, true, true, true])
+    );
 }

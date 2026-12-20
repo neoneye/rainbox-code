@@ -7,17 +7,21 @@
 
   // ---- logic without a page (tested through node) -------------------------
 
-  // The selection while Shift is held: everything between the row where Shift
-  // went down (`anchor`) and the cursor is turned `on` or off, on top of what
+  // The selection while Shift is held: the rows from the one where Shift went
+  // down (`anchor`) towards the cursor are turned `on` or off, on top of what
   // was selected before (`base`). Going back towards the anchor undoes.
+  // The row the cursor is on is not among them: an arrow key takes the row
+  // the cursor leaves, so one press is one row. With `through` the cursor's
+  // row is taken as well, as a Shift-click on a row takes that row.
   // `names` holds null for a row that cannot be selected ('..').
-  function selectRange(base, names, anchor, cursor, on) {
-    const out = new Set(base);
-    for (let i = Math.min(anchor, cursor); i <= Math.max(anchor, cursor); i++) {
-      if (names[i] === null) continue;
-      if (on) out.add(names[i]); else out.delete(names[i]);
+  function selectRange(base, names, anchor, cursor, on, through) {
+    const selection = new Set(base);
+    for (let index = Math.min(anchor, cursor); index <= Math.max(anchor, cursor); index++) {
+      if (names[index] === null) continue;
+      if (index === cursor && !through) continue;
+      if (on) selection.add(names[index]); else selection.delete(names[index]);
     }
-    return out;
+    return selection;
   }
 
   // Rows of 16 bytes: offset, hex in two groups of eight, printable ASCII.
@@ -132,7 +136,8 @@
   // A choice that is not `available` says `why`. One that `asksFirst` has a
   // page of its own for the button that starts it; one that does not is
   // started from the page that says what it does; one that is done `atOnce`
-  // has no page at all, and is started from the list. Swap is about the
+  // has no page at all, and is started from the list. Reload lists a panel
+  // again, and is always there. Swap is about the
   // panels, not the items, so it is always there,
   // and so is Sort, which is about the order of a panel's list.
   // Copy path puts the paths of the items on the clipboard, and is named by
@@ -164,7 +169,20 @@
         situation.count > 1 ? 'to the clipboard, one to a line' : 'to the clipboard', nothing, false, true),
       choice('duplicate', 'Duplicate', 'makes a copy beside it', nothing || notOneCopy, false),
       choice('sort', 'Sort', 'by name, date, size or extension', null, false),
+      choice('reload', 'Reload', 'lists the panel again', null, false, true),
     ];
+  }
+
+  // The key that chooses the wizard's choice number `index`, counted from 0:
+  // 1 to 9 for the first nine, and 0 for the tenth, as the keys lie on the
+  // keyboard. '' for one beyond those.
+  function keyOfChoice(index) {
+    return index < 10 ? String((index + 1) % 10) : '';
+  }
+
+  // Which choice a key chooses, counted from 0; -1 for a key that chooses none.
+  function choiceOfKey(key) {
+    return /^[0-9]$/.test(key) ? (Number(key) + 9) % 10 : -1;
   }
 
   // What an assessment counted, in words: "2 directories, 40 files, 1 other
@@ -353,6 +371,7 @@
       actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
+      keyOfChoice, choiceOfKey,
     };
     return;
   }
@@ -712,6 +731,38 @@
     rememberSort();
   }
 
+  // Lists a panel's directory again, for what another program added, removed
+  // or changed there. The cursor stays on the item it was on, and that item
+  // stays where it was on the screen, so the list does not jump when rows
+  // above it came or went. When the item is gone, the cursor is on the row
+  // where it was, and the list stays scrolled as far as it was. What was
+  // selected stays selected, except the items that are gone. When the
+  // directory cannot be listed, the panel stays as it is and its foot says
+  // why.
+  async function reloadPanel(p) {
+    if (p.path === null) return;
+    const list = p.el.list;
+    const cursor = p.cursor;
+    const under = p.rows[cursor];
+    const marks = p.marks;
+    const scrolledTo = list.scrollTop;
+    // How far below the top of what is shown the cursor's row is.
+    const rowBelowTop = list.children[cursor] ? list.children[cursor].offsetTop - scrolledTo : 0;
+    const answer = await openDir(p, p.path, under ? under.name : null);
+    if (!answer || answer.type === 'error') return;
+    const stillThere = !!under && p.rows.some(row => row.name === under.name);
+    if (!stillThere) p.cursor = Math.max(0, Math.min(cursor, p.rows.length - 1));
+    p.marks = new Set(p.rows.filter(row => row.kind !== 'up' && marks.has(row.name)).map(row => row.name));
+    renderState(p);
+    // After renderState, which brings the cursor's row into view: the list
+    // may have been scrolled away from the cursor, and stays there. The
+    // browser keeps the figure within what the list's new length allows.
+    list.scrollTop = stillThere && list.children[p.cursor]
+      ? list.children[p.cursor].offsetTop - rowBelowTop
+      : scrolledTo;
+    inspectCurrent(true);
+  }
+
   // Each panel's order is kept in this browser's storage, left panel first.
   function rememberSort() {
     try { localStorage.setItem(SORT_KEY, JSON.stringify(panels.map(p => p.sort))); } catch (e) {}
@@ -782,8 +833,19 @@
     p.el.foot.title = error || '';
   }
 
+  // Moves the cursor of a panel to the row `to`, or to the end of the list
+  // that lies that way. `select` says whether that selects, as with Shift:
+  //   false      it does not, and what is selected stays
+  //   'passed'   the rows the cursor leaves are selected, not the one it comes
+  //              to: Shift with an arrow key takes one row at a press. At an
+  //              end of the list, where the cursor cannot leave its row, that
+  //              row is taken, so the last row can be selected too.
+  //   'through'  the row it comes to is selected as well: a Shift-click, and
+  //              Shift with Home or End
+  // A range that starts on a selected row deselects.
   function moveCursor(p, to, select) {
     if (!p.rows.length) return;
+    const wanted = to;
     to = Math.max(0, Math.min(p.rows.length - 1, to));
     const moved = to !== p.cursor;
     if (select) {
@@ -792,7 +854,8 @@
       }
       const g = p.gesture;
       const names = p.rows.map(r => r.kind === 'up' ? null : r.name);
-      p.marks = selectRange(g.base, names, g.anchor, to, g.on);
+      const through = select === 'through' || wanted !== to;
+      p.marks = selectRange(g.base, names, g.anchor, to, g.on, through);
     } else {
       p.gesture = null;
     }
@@ -1383,7 +1446,8 @@
   // Rename has a field for the new name on its second page, and Enter there
   // renames: the name that was typed is what is confirmed. Duplicate has the
   // same page, with a name for the copy in the field already. Swap exchanges the
-  // panels, which is undone by doing it again, so it is started from the list.
+  // panels, which is undone by doing it again, so it is started from the list,
+  // and so is Reload, which only lists a panel again.
   // So is Copy path, which changes only the clipboard; when the browser does
   // not let it, the list says so. Copy and Move take the items to the
   // directory of the other panel: their second page looks at everything that
@@ -1431,8 +1495,8 @@
   //   finished    after a delete, a copy or a move that did not do
   //               everything: the wizard can only be closed, because what it
   //               lists has changed
-  //   sorted      the panel whose list Sort orders: the one with the keyboard,
-  //               or the one beside the inspector
+  //   listing     the panel whose list Sort orders and Reload lists again:
+  //               the one with the keyboard, or the one beside the inspector
   //   sortChosen  which of SORT_ORDERS is chosen on the page of Sort
   let wizard = null;
   // How many names the review page lists before it says "and N more".
@@ -1494,11 +1558,11 @@
     bar.setAttribute('aria-valuemin', '0');
     bar.setAttribute('aria-valuemax', '100');
     bar.append(wizardPart('div', ''));
-    const sorted = panels[fromInspector ? other(active) : active];
-    const siblings = sorted.rows.filter(row => row.kind !== 'up').map(row => row.name);
+    const listing = panels[fromInspector ? other(active) : active];
+    const siblings = listing.rows.filter(row => row.kind !== 'up').map(row => row.name);
     wizard = {
       fromInspector, subject, origin, destination, choices, blocker, box, outcome, field, hint, bar, siblings,
-      sorted, sortChosen: Math.max(0, SORT_ORDERS.findIndex(order => order.id === sorted.sort)),
+      listing, sortChosen: Math.max(0, SORT_ORDERS.findIndex(order => order.id === listing.sort)),
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
       step: 'choose',
       request: null, waiting: false, asked: 0,
@@ -1573,7 +1637,7 @@
       const detail = wizardPart('span', choice.available ? 'detail one-line' : 'detail');
       detail.append(wizardPart('bdi', '', choice.available ? choice.detail : choice.why));
       if (choice.available) detail.title = choice.detail;
-      row.append(wizardPart('kbd', '', String(index + 1)), wizardPart('span', 'label', choice.label), detail);
+      row.append(wizardPart('kbd', '', keyOfChoice(index)), wizardPart('span', 'label', choice.label), detail);
       if (choice.available) row.addEventListener('click', () => { chooseAction(index); renderWizard(); });
       return row;
     });
@@ -1722,7 +1786,7 @@
     const stopIt = () => wizardButton('Esc', 'Stop', () => stop(wizard));
     if (wizard.step === 'choose') {
       const keys = wizardPart('div', 'cmd-wizard-keys');
-      const numbers = wizard.choices.map((choice, index) => index + 1).join(' ');
+      const numbers = wizard.choices.map((choice, index) => keyOfChoice(index)).join(' ');
       keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', numbers), ' choose');
       // Under the list: what went wrong with an action that is done from it.
       body.append(...choicesOfWizard(), keys, outcomeOfWizard());
@@ -1813,7 +1877,7 @@
     const caret = [wizard.field.selectionStart, wizard.field.selectionEnd];
     wizard.box.replaceChildren(
       wizardPart('div', 'cmd-wizard-title', wizardTitle()),
-      wizardPart('div', 'cmd-wizard-about', onSortPage() ? wizard.sorted.path : subjectLine()),
+      wizardPart('div', 'cmd-wizard-about', onSortPage() ? wizard.listing.path : subjectLine()),
       body, buttons);
     if (wizard.field.isConnected) {
       wizard.field.focus();
@@ -1966,16 +2030,21 @@
   }
 
   // Starts the chosen action on its last page: Reveal, Rename, Duplicate,
-  // Sort, Delete, Copy, Move, or Swap and Copy path, whose last page is the
-  // list.
+  // Sort, Delete, Copy, Move, or Swap, Copy path and Reload, whose last page
+  // is the list.
   function wizardRun() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.running || wizard.finished) return;
     if (chosen.id === 'swap') { closeWizard(); swapPanels(); }
     else if (chosen.id === 'sort') {
-      const sorted = wizard.sorted, order = SORT_ORDERS[wizard.sortChosen].id;
+      const listing = wizard.listing, order = SORT_ORDERS[wizard.sortChosen].id;
       closeWizard();
-      sortPanel(sorted, order);
+      sortPanel(listing, order);
+    }
+    else if (chosen.id === 'reload') {
+      const listing = wizard.listing;
+      closeWizard();
+      reloadPanel(listing);
     }
     else if (chosen.id === 'paths') wizardCopyPaths();
     else if (chosen.id === 'reveal') wizardReveal();
@@ -2237,7 +2306,7 @@
   function wizardKey(event) {
     const inField = event.target === wizard.field;
     if (inField && !['Enter', 'Escape', 'Tab'].includes(event.key)) return false;
-    const numbered = wizard.choices[Number(event.key) - 1];
+    const numbered = wizard.choices[choiceOfKey(event.key)];
     if (inField && event.key === 'Tab') return true;
     if (event.key === ' ' && event.shiftKey) { if (!event.repeat) closeWizard(); }
     else if (event.key === 'Escape') wizardBack();
@@ -2252,7 +2321,7 @@
     else if (wizard.step !== 'choose') return true;
     else if (event.key === 'ArrowDown') chooseTowards(1);
     else if (event.key === 'ArrowUp') chooseTowards(-1);
-    else if (numbered && numbered.available) chooseAction(Number(event.key) - 1);
+    else if (numbered && numbered.available) chooseAction(choiceOfKey(event.key));
     if (wizard) renderWizard();
     return true;
   }
@@ -2281,9 +2350,9 @@
     const p = panels[active];
     const page = Math.max(1, Math.floor(p.el.list.clientHeight / 24) - 1);
     const by = { ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page }[e.key];
-    if (by) moveCursor(p, p.cursor + by, e.shiftKey);
-    else if (e.key === 'Home') moveCursor(p, 0, e.shiftKey);
-    else if (e.key === 'End') moveCursor(p, p.rows.length - 1, e.shiftKey);
+    if (by) moveCursor(p, p.cursor + by, e.shiftKey ? 'passed' : false);
+    else if (e.key === 'Home') moveCursor(p, 0, e.shiftKey ? 'through' : false);
+    else if (e.key === 'End') moveCursor(p, p.rows.length - 1, e.shiftKey ? 'through' : false);
     else if (e.key === 'Enter') enterDir(p);
     else if (e.key === 'Backspace') goUp(p);
     else if (e.key === 'Escape' && p.waiting) stop(p);
@@ -2336,7 +2405,7 @@
         p.marks = marks;
         moveCursor(p, n, false);
       } else {
-        moveCursor(p, n, e.shiftKey);
+        moveCursor(p, n, e.shiftKey ? 'through' : false);
       }
       inspectCurrent();
     });
