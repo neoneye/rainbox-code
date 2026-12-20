@@ -25,7 +25,7 @@ pub enum Verdict {
 }
 
 /// The message of every refusal.
-pub const REFUSAL: &str = "files are only shown to a browser that the Commander's host allows";
+pub const REFUSAL: &str = "the Commander answers only a browser that its host allows";
 
 /// Decides whether a request may go on. A name ending in `.localhost` is the run host's, with
 /// the token after `run-` or an empty one without it (unless

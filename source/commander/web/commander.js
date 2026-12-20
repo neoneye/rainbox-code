@@ -1,4 +1,4 @@
-// The Commander's page: a read-only file browser with two panels, built inside
+// The Commander's page: a file manager with two panels, built inside
 // the element `#commander` of whatever page loads this script. Its styles are
 // commander.css; its answers come from the Commander's server, in lines of JSON
 // (src/protocol.rs).

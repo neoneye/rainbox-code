@@ -1,7 +1,8 @@
 # Commander — design
 
-The Commander is a file browser with two panels, driven by the keyboard. It is
-made for reading, and it changes the disk in seven ways only: **Delete** moves
+The Commander is a file manager with two panels, driven by the keyboard. It
+lists directories, shows files, searches them and measures what takes up
+space, and it changes the disk in seven ways: **Delete** moves
 items to the Trash, where they can be taken back from, **Rename** gives
 one item another name where it is, **Duplicate** makes a copy of one item
 beside it, **New directory** and **New file** make an empty item in the
@@ -52,7 +53,8 @@ The page learns its prefix from its own script's address (everything before
 
 ## Server and workers
 
-The server never reads the browsed disk. Every read is an *operation*, and each
+The server never touches the disk it shows. Whatever is done there, a read or
+a change, is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
 worker writes. There are eighteen operations: list a directory, read part of a
@@ -65,10 +67,10 @@ directory or file, and copy or move items. Only the last five change the disk. T
 (a listing, an error, progress, a find, a tree), or with a header line followed by raw
 bytes.
 
-The reason is that a disk read can hang for good: a network volume that has
+The reason is that work on a disk can hang for good: a network volume that has
 gone away, a cloud folder that is not there, a damaged disk. A thread cannot be
 stopped while it waits for the disk; a process can be killed. So the server
-stays free of the disk, and a hung read costs one worker, never the server.
+stays free of the disk, and what hangs costs one worker, never the server.
 
 **Waiting.** While a worker is silent the server writes a `waiting` line every
 250 ms with the seconds so far, so the page can say that the disk is slow and
@@ -1068,9 +1070,9 @@ and whether a sound or a video plays by itself. The rest is kept on the page
 only, and a reload forgets it: a panel's filter, where its lists were
 scrolled, and the text and the choices of the last search.
 
-## Who may read
+## Who may use it
 
-The server can read whatever its user can, so it answers only a browser that
+The server can read and change whatever its user can, so it answers only a browser that
 the host allows. Three checks, for every request:
 
 1. **Where it came from.** On a loopback port, a request from beyond loopback is
@@ -1101,12 +1103,11 @@ and Move's: `/api/survey` only reads, and `/api/transfer` copies or moves. The
 other three are `/api/rename`, `/api/duplicate` and `/api/create`. Five of the
 eleven change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
 `/api/create` and `/api/transfer`.
-Whoever may read through the Commander may also delete, rename, duplicate,
-make new items, copy and move through it, in any directory the user it runs
-as may write to.
+Whoever is answered may read, delete, rename, duplicate, make new items, copy
+and move through the Commander, wherever the user it runs as may.
 
-A refusal is `403`, in one line saying that files are shown only to a browser
-the Commander's host allows. A name ending in `.localhost` is judged by run
+A refusal is `403`, in one line saying that the Commander answers only a browser
+that its host allows. A name ending in `.localhost` is judged by run
 mode alone, which serves only files of one folder; from beyond loopback it is
 refused.
 

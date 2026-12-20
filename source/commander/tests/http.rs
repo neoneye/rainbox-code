@@ -265,7 +265,7 @@ fn http_1_0_with_keep_alive_gets_a_known_length() {
 }
 
 #[test]
-fn files_are_only_for_an_allowed_browser() {
+fn only_an_allowed_browser_is_answered() {
     let server = TestServer::start();
     let refused = |answer: common::TestAnswer| {
         assert_eq!(answer.status, 403);

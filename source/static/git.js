@@ -150,7 +150,7 @@ function gitRenderContents(){
 // Repo detail: filesystem path + current branch header, then the root listing.
 // Live data is fetched from /git/api/repos/<uuid>/detail (uuid-guarded so a
 // stale response for a previously-selected repo is dropped).
-// The file browser with the repository in both panels.
+// The Commander, the file manager, with the repository in both panels.
 function gitCommanderHref(path){
   const p = encodeURIComponent(path).replace(/%2F/g, '/').replace(/'/g, '%27');
   return '/commander?left=' + p + '&right=' + p;

@@ -1,4 +1,5 @@
-//! Commander: browse a disk through a small HTTP server and short-lived worker processes.
+//! Commander: a file manager for the browser, as a small HTTP server and short-lived worker
+//! processes that do the work on the disk.
 
 #![forbid(unsafe_code)]
 
