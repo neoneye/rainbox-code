@@ -1071,7 +1071,7 @@ with the reason in the foot.
 |---|---|
 | Cmd + S or Ctrl + S | save; the Commander takes this one key from the browser, and it saves from the file panel too |
 | Tab | types a tab, which the field's undo takes back |
-| Esc | back to `raw`; with changes that are not saved the first Esc only says so, and the second discards them |
+| Esc | back to `raw`, with the keyboard still in the inspector; with changes that are not saved the first Esc only says so, and the second discards them |
 | every other key | the field's |
 
 The foot says where the text stands (unchanged, changed, being saved, saved
@@ -1136,7 +1136,9 @@ another item, and the list of the directory is read again after a save
 without taking the view away. The view is left by Esc or the Edit button,
 which go back to `raw`, by another mode, or by hiding the inspector. Leaving
 reads the file again, so `raw` and every other mode show what is on the disk
-after a save and not what the inspector had read before the edit. With
+after a save and not what the inspector had read before the edit. Leaving
+does not move the keyboard: after Esc it is in the inspector still, where
+the arrows scroll and the next Esc hides the inspector. With
 changes that are not saved, another mode and hiding the inspector are
 refused, the foot saying why, and closing or reloading the page asks first.
 All of this holds for the bytes edited in `hex` too. The request of a save is not one of the inspector's own,
@@ -1163,7 +1165,7 @@ are read; scrolling on reads more, as it does without the edit.
 | Backspace | steps back one byte and takes its change back; after half a byte was typed, takes that back |
 | Cmd + Z or Ctrl + Z | takes the last change back |
 | Cmd + S or Ctrl + S | save |
-| Esc | back to the hex view; with changes that are not saved the first Esc only says so, and the second discards them |
+| Esc | back to the hex view, with the keyboard still in the inspector; with changes that are not saved the first Esc only says so, and the second discards them |
 
 A click puts the cursor on a byte, among the digits or in the text. The keys
 are the editor's while the keyboard is in the inspector. The foot tells the

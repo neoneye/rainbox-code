@@ -2820,7 +2820,8 @@
   // Leaves the edit view for another mode. The file is read again first: what
   // the inspector had read of it before the edit is not what is on the disk
   // after a save. The mode is chosen once the file is read, as a mode key
-  // pressed early is.
+  // pressed early is. The keyboard stays in the panel it is in: after Esc
+  // that is the inspector, where the file is read on.
   function leaveEditFor(it, mode) {
     const key = MEDIA.includes(mode) ? MEDIA_KEY : Object.keys(MODES).find(k => MODES[k] === mode);
     const view = it.edit;
@@ -2828,7 +2829,6 @@
     it.el.itemFoot.classList.remove('err');
     scrollToCarry = { path: it.row.path, mode: 'raw', top: view.field.scrollTop };
     view.field.blur();
-    setActive(other(inspectorSide));
     wantedKey = key || null;
     wantedRow = key ? it.row : null;
     loadItem(it.row);
@@ -2853,7 +2853,8 @@
       return true;
     }
     if (e.key === 'Escape') {
-      escapeEdit(it);
+      // A key that is held down leaves once, and discards nothing.
+      if (!e.repeat) escapeEdit(it);
       return true;
     }
     return false;
@@ -3109,7 +3110,8 @@
       return true;
     }
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return false;
-    if (e.key === 'Escape') { escapeHexEdit(it); return true; }
+    // A key that is held down leaves once, and discards nothing.
+    if (e.key === 'Escape') { if (!e.repeat) escapeHexEdit(it); return true; }
     // Nothing moves and nothing is written while a save is on its way.
     if (view.saving) return true;
     const last = it.loaded - 1;
@@ -3248,14 +3250,13 @@
   }
 
   // Ends the editing of the bytes: the layer goes, with the changes that
-  // were not saved, and the keyboard goes back to the file panel. The hex
-  // view stays, and holds what was saved.
+  // were not saved. The hex view stays, and holds what was saved, and the
+  // keyboard stays in the panel it is in.
   function endHexEdit(it) {
     const view = it.hexEdit;
     it.hexEdit = null;
     view.layer.remove();
     it.el.body.classList.remove('hexedit');
-    setActive(other(inspectorSide));
     lightModes(it);
     afterRender(it);
   }
@@ -5050,6 +5051,9 @@
     else if (by) b.scrollTop += by;
     else if (e.key === 'ArrowLeft') b.scrollLeft -= 40;
     else if (e.key === 'ArrowRight') b.scrollLeft += 40;
+    // Not while the key is held down: the Esc that left an edit would hide
+    // the inspector too.
+    else if (e.key === 'Escape' && e.repeat) return true;
     else if (e.key === 'Escape') { if (inspector.waiting) stop(inspector); else toggleInspector(); }
     else if (e.key === 'Backspace') { if (item && item.treemap) item.treemap.zoomOut(); }
     else return false;
