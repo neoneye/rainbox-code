@@ -1,11 +1,15 @@
 //! The worker: reads one operation, does the disk work, and writes lines.
 
+mod assess;
+pub mod desktop;
+mod items;
 mod list;
 mod measure;
 mod read_part;
 mod resolve_page;
 pub mod reveal;
 mod send_file;
+pub mod trash;
 
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
@@ -43,6 +47,16 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             range,
         } => return send_file::send_run_file(&folder, &url_path, range, output),
         Operation::Measure { directory } => return measure::measure(&directory, output),
+        Operation::Assess {
+            directory,
+            names,
+            home,
+        } => return assess::assess(&directory, &names, &home, output),
+        Operation::Trash {
+            directory,
+            names,
+            home,
+        } => return trash::trash(&directory, &names, &home, output),
     };
     finish(output, &line)
 }

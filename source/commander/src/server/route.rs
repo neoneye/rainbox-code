@@ -20,13 +20,17 @@ pub enum Route {
     ApiRun,
     /// `/api/reveal`: an item shown in the file manager.
     ApiReveal,
+    /// `/api/assess`: what moving some items to the Trash would take.
+    ApiAssess,
+    /// `/api/trash`: items moved to the Trash.
+    ApiTrash,
     /// `/files/...`: a file's bytes.
     File,
 }
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 8] = [
+    pub const ALL: [Route; 10] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
@@ -34,14 +38,24 @@ impl Route {
         Route::ApiTreemap,
         Route::ApiRun,
         Route::ApiReveal,
+        Route::ApiAssess,
+        Route::ApiTrash,
         Route::File,
     ];
 
-    /// The method the route takes; HEAD is answered wherever GET is. The two that start
-    /// something on this machine take POST, and neither writes to the disk.
+    /// Whether the route takes a POST: those that start something on this machine, and those
+    /// about several items of a directory. Of all the routes only `ApiTrash` changes the disk.
+    pub fn takes_post(&self) -> bool {
+        matches!(
+            self,
+            Route::ApiRun | Route::ApiReveal | Route::ApiAssess | Route::ApiTrash
+        )
+    }
+
+    /// The method the route takes; HEAD is answered wherever GET is.
     pub fn method(&self) -> Method {
         match self {
-            Route::ApiRun | Route::ApiReveal => Method::Post,
+            route if route.takes_post() => Method::Post,
             _ => Method::Get,
         }
     }
@@ -64,6 +78,8 @@ impl Route {
             ["api", "treemap"] => Some(Route::ApiTreemap),
             ["api", "run"] => Some(Route::ApiRun),
             ["api", "reveal"] => Some(Route::ApiReveal),
+            ["api", "assess"] => Some(Route::ApiAssess),
+            ["api", "trash"] => Some(Route::ApiTrash),
             ["files", _, ..] => Some(Route::File),
             _ => None,
         }
@@ -80,15 +96,24 @@ mod tests {
     }
 
     #[test]
-    fn only_what_starts_something_takes_a_post() {
+    fn four_routes_take_a_post_and_the_rest_only_read_with_get() {
+        let posted: Vec<Route> = Route::ALL
+            .into_iter()
+            .filter(|route| route.method() == Method::Post)
+            .collect();
+        assert_eq!(
+            posted,
+            [
+                Route::ApiRun,
+                Route::ApiReveal,
+                Route::ApiAssess,
+                Route::ApiTrash
+            ]
+        );
         for route in Route::ALL {
-            let starts_something = matches!(route, Route::ApiRun | Route::ApiReveal);
-            let expected = if starts_something {
-                Method::Post
-            } else {
-                Method::Get
-            };
-            assert_eq!(route.method(), expected, "{route:?}");
+            if !posted.contains(&route) {
+                assert_eq!(route.method(), Method::Get, "{route:?}");
+            }
         }
     }
 
@@ -110,6 +135,14 @@ mod tests {
         assert_eq!(
             Route::find(&names(&["api", "reveal"])),
             Some(Route::ApiReveal)
+        );
+        assert_eq!(
+            Route::find(&names(&["api", "assess"])),
+            Some(Route::ApiAssess)
+        );
+        assert_eq!(
+            Route::find(&names(&["api", "trash"])),
+            Some(Route::ApiTrash)
         );
         assert_eq!(Route::find(&names(&["files", "a", "b"])), Some(Route::File));
         assert_eq!(Route::find(&names(&["api", "nope"])), None);

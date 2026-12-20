@@ -1,13 +1,19 @@
-//! What a POST to this server carries: `{"path": P}` as `application/json`, from a browser on
-//! the machine the Commander runs on. The POSTs are the requests that start something on that
-//! machine (a page to run, the file manager), so they are for a browser there and no other.
+//! What a POST to this server carries: JSON, sent as `application/json`. The POSTs are the
+//! requests that do more than read a place: they start something on the machine the Commander
+//! runs on (a page to run, the file manager), or are about several items at once (what a
+//! delete would take, and the delete). Those that start something are for a browser on that
+//! machine and no other.
 
 use crate::path::AbsolutePath;
 use crate::protocol::FailureKind;
 use crate::server::http::IncomingRequest;
 
-/// The longest body a POST may have.
-const MAX_BODY: usize = 64 * 1024;
+/// The longest body that names one path.
+const MAX_BODY_OF_A_PATH: usize = 64 * 1024;
+
+/// The longest body that names the items of a directory: room for every item of a directory
+/// with tens of thousands of them.
+const MAX_BODY_OF_ITEMS: usize = 8 * 1024 * 1024;
 
 /// The host names of a browser on this machine.
 const LOOPBACK_NAMES: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
@@ -30,8 +36,34 @@ impl Refusal {
     }
 }
 
-/// The path a POST names, made absolute against `home`. `not_on_this_machine` is the refusal
-/// for a browser that addresses the server by another name than this machine's own.
+/// The JSON a POST carries, when its body is at most `at_most` bytes of `application/json`.
+/// A body of that type cannot be sent from another site without a preflight, which this
+/// server never answers; any other type could, so it is no request at all.
+fn posted_json(request: &mut IncomingRequest, at_most: usize) -> Option<serde_json::Value> {
+    let is_json = request.header("content-type").is_some_and(|value| {
+        let media_type = value.split(';').next().unwrap_or_default().trim();
+        media_type.eq_ignore_ascii_case("application/json")
+    });
+    if !is_json {
+        return None;
+    }
+    let body = request.read_body(at_most).ok()?;
+    serde_json::from_slice(&body).ok()
+}
+
+/// The text of the field `name` of `posted`, when it is text that is not empty and has no
+/// zero byte.
+fn text_field(posted: &serde_json::Value, name: &str) -> Option<String> {
+    posted
+        .get(name)?
+        .as_str()
+        .filter(|text| !text.is_empty() && !text.contains('\0'))
+        .map(str::to_string)
+}
+
+/// The path that a POST of `{"path": P}` names, made absolute against `home`.
+/// `not_on_this_machine` is the refusal for a browser that addresses the server by another
+/// name than this machine's own.
 pub fn posted_path(
     request: &mut IncomingRequest,
     home: &AbsolutePath,
@@ -43,25 +75,40 @@ pub fn posted_path(
     if !on_this_machine {
         return Err(not_on_this_machine);
     }
-    // A body of type `application/json` cannot be sent from another site without a preflight,
-    // which this server never answers; any other type could, so it is no request at all.
-    let is_json = request.header("content-type").is_some_and(|value| {
-        let media_type = value.split(';').next().unwrap_or_default().trim();
-        media_type.eq_ignore_ascii_case("application/json")
-    });
-    let text = if is_json {
-        request
-            .read_body(MAX_BODY)
-            .ok()
-            .and_then(|body| serde_json::from_slice::<serde_json::Value>(&body).ok())
-            .and_then(|value| value.get("path")?.as_str().map(str::to_string))
-            .filter(|text| !text.is_empty() && !text.contains('\0'))
-    } else {
-        None
-    };
-    let Some(text) = text else {
-        return Err(Refusal::new(FailureKind::Other, "a path is required"));
-    };
+    let text = posted_json(request, MAX_BODY_OF_A_PATH)
+        .and_then(|posted| text_field(&posted, "path"))
+        .ok_or_else(|| Refusal::new(FailureKind::Other, "a path is required"))?;
     AbsolutePath::from_request(&text, home)
         .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))
+}
+
+/// The directory and the names of items in it that a POST of `{"directory": D, "names": [N]}`
+/// carries. Every name must be one name of an item, so that none reaches outside the
+/// directory, and there must be at least one.
+pub fn posted_items(
+    request: &mut IncomingRequest,
+    home: &AbsolutePath,
+) -> Result<(AbsolutePath, Vec<String>), Refusal> {
+    let required = || Refusal::new(FailureKind::Other, "a directory and names are required");
+    let posted = posted_json(request, MAX_BODY_OF_ITEMS).ok_or_else(required)?;
+    let text = text_field(&posted, "directory").ok_or_else(required)?;
+    let directory = AbsolutePath::from_request(&text, home)
+        .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))?;
+    let listed = posted
+        .get("names")
+        .and_then(|names| names.as_array())
+        .filter(|names| !names.is_empty())
+        .ok_or_else(required)?;
+    let mut names = Vec::with_capacity(listed.len());
+    for name in listed {
+        let name = name.as_str().ok_or_else(required)?;
+        if directory.child(name).is_none() {
+            return Err(Refusal::new(
+                FailureKind::Other,
+                format!("not the name of an item: {name:?}"),
+            ));
+        }
+        names.push(name.to_string());
+    }
+    Ok((directory, names))
 }

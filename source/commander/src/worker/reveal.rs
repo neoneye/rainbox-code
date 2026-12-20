@@ -1,63 +1,28 @@
-//! Showing an item in the desktop's file manager: the one operation that starts another
-//! program. It reads the disk only to see that the item is there, and writes nothing.
+//! Showing an item in the desktop's file manager. It reads the disk only to see that the item
+//! is there, and writes nothing.
 
 use std::fs;
-use std::process::{Command, Stdio};
 
 use crate::path::AbsolutePath;
 use crate::protocol::{FailureKind, Line};
-use crate::worker::{failure_from, reason_of};
+use crate::worker::desktop::{CommandFailure, Desktop, DesktopCommand};
+use crate::worker::failure_from;
 
 /// Names a program that is run instead of the desktop's own, with the item's path as its one
 /// argument. The tests set it, so that no window opens while they run.
 pub const REVEAL_PROGRAM_VARIABLE: &str = "COMMANDER_REVEAL_PROGRAM";
 
-/// The kinds of desktop, by how an item is shown on them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Desktop {
-    /// Finder opens the item's folder with the item selected.
-    MacOs,
-    /// File Explorer opens the item's folder with the item selected.
-    Windows,
-    /// Whatever opens directories there opens the item's folder; nothing is selected, because
-    /// no command selects an item in every file manager.
-    Other,
-}
-
-impl Desktop {
-    /// The desktop this program was built for.
-    pub fn of_this_build() -> Desktop {
-        if cfg!(target_os = "macos") {
-            Desktop::MacOs
-        } else if cfg!(target_os = "windows") {
-            Desktop::Windows
-        } else {
-            Desktop::Other
-        }
-    }
-}
-
-/// A program to start, and how to read its ending.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RevealCommand {
-    /// The program's name, or its path.
-    pub program: String,
-    /// What it is given.
-    pub arguments: Vec<String>,
-    /// Whether an exit code other than 0 means that it failed. File Explorer ends with 1 also
-    /// after it has opened its window.
-    pub exit_code_tells: bool,
-}
-
-/// The command that shows `path` on `desktop`.
-pub fn reveal_command(desktop: Desktop, path: &AbsolutePath) -> RevealCommand {
+/// The command that shows `path` on `desktop`. Finder and File Explorer open the item's
+/// folder with the item selected. Elsewhere the folder is opened and nothing is selected,
+/// because no command selects an item in every file manager.
+pub fn reveal_command(desktop: Desktop, path: &AbsolutePath) -> DesktopCommand {
     match desktop {
-        Desktop::MacOs => RevealCommand {
+        Desktop::MacOs => DesktopCommand {
             program: "/usr/bin/open".to_string(),
             arguments: vec!["-R".to_string(), path.as_str().to_string()],
             exit_code_tells: true,
         },
-        Desktop::Windows => RevealCommand {
+        Desktop::Windows => DesktopCommand {
             program: "explorer.exe".to_string(),
             arguments: vec![format!("/select,{}", path.as_str())],
             exit_code_tells: false,
@@ -65,7 +30,7 @@ pub fn reveal_command(desktop: Desktop, path: &AbsolutePath) -> RevealCommand {
         Desktop::Other => {
             // The root directory has no folder it is in, so it is opened itself.
             let folder = path.parent().unwrap_or_else(|| path.clone());
-            RevealCommand {
+            DesktopCommand {
                 program: "xdg-open".to_string(),
                 arguments: vec![folder.as_str().to_string()],
                 exit_code_tells: true,
@@ -81,43 +46,22 @@ pub fn reveal(path: &AbsolutePath) -> Line {
     if let Err(error) = fs::symlink_metadata(path.as_path()) {
         return failure_from(&error, "reveal", path);
     }
-    let command = match std::env::var(REVEAL_PROGRAM_VARIABLE) {
-        Ok(program) if !program.is_empty() => RevealCommand {
-            program,
-            arguments: vec![path.as_str().to_string()],
-            exit_code_tells: true,
-        },
-        _ => reveal_command(Desktop::of_this_build(), path),
-    };
-    // The program gets no way to write into this worker's output, which is lines of the
-    // protocol; what it says about a failure is kept for the error.
-    let ended = Command::new(&command.program)
-        .args(&command.arguments)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .output();
-    let output = match ended {
-        Ok(output) => output,
-        Err(error) => {
-            return Line::error(
-                FailureKind::Other,
-                format!("cannot start {}: {}", command.program, reason_of(&error)),
-            )
+    let command = DesktopCommand::from_variable(REVEAL_PROGRAM_VARIABLE, path)
+        .unwrap_or_else(|| reveal_command(Desktop::of_this_build(), path));
+    match command.run() {
+        Ok(()) => Line::Revealed { path: path.clone() },
+        Err(failure @ CommandFailure::NotStarted(_)) => {
+            Line::error(FailureKind::Other, command.in_a_line(&failure))
         }
-    };
-    if command.exit_code_tells && !output.status.success() {
-        let said = String::from_utf8_lossy(&output.stderr);
-        let reason = match said.lines().rev().find(|line| !line.trim().is_empty()) {
-            Some(line) => line.trim().to_string(),
-            None => format!("{} ended with {}", command.program, output.status),
-        };
-        return Line::error(
+        Err(failure) => Line::error(
             FailureKind::Other,
-            format!("cannot reveal {}: {reason}", path.as_str()),
-        );
+            format!(
+                "cannot reveal {}: {}",
+                path.as_str(),
+                command.in_a_line(&failure)
+            ),
+        ),
     }
-    Line::Revealed { path: path.clone() }
 }
 
 #[cfg(test)]

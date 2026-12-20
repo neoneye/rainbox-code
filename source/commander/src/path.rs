@@ -91,6 +91,25 @@ impl AbsolutePath {
         })
     }
 
+    /// The item called `name` in this directory; `None` when `name` is not one name of an
+    /// item: empty, `.`, `..`, or with a `/` or a zero byte in it.
+    pub fn child(&self, name: &str) -> Option<AbsolutePath> {
+        let is_one_name = !name.is_empty()
+            && name != "."
+            && name != ".."
+            && !name.contains('/')
+            && !name.contains('\0');
+        if !is_one_name {
+            return None;
+        }
+        let joined = if self.text == "/" {
+            format!("/{name}")
+        } else {
+            format!("{}/{name}", self.text)
+        };
+        AbsolutePath::from_absolute_text(&joined).ok()
+    }
+
     /// The last name, or `None` at the root.
     pub fn file_name(&self) -> Option<&str> {
         if self.text == "/" {
@@ -240,6 +259,21 @@ mod tests {
             "the path is longer than 4096 bytes"
         );
     }
+    #[test]
+    fn a_child_is_one_name_below_the_directory() {
+        let directory = AbsolutePath::try_from("/a/b".to_string()).unwrap();
+        assert_eq!(directory.child("c.txt").unwrap().as_str(), "/a/b/c.txt");
+        assert_eq!(
+            directory.child("my notes").unwrap().as_str(),
+            "/a/b/my notes"
+        );
+        let root = AbsolutePath::try_from("/".to_string()).unwrap();
+        assert_eq!(root.child("a").unwrap().as_str(), "/a");
+        for not_a_name in ["", ".", "..", "c/d", "../x", "/etc", "a\0b"] {
+            assert_eq!(directory.child(not_a_name), None, "{not_a_name:?}");
+        }
+    }
+
     #[test]
     fn inside_is_by_whole_names() {
         assert!(from("/a/b").is_inside(&from("/a")));

@@ -40,6 +40,29 @@ pub enum Operation {
     /// The item at `path` shown in the desktop's file manager. It starts that program and
     /// changes nothing on the disk.
     Reveal { path: AbsolutePath },
+    /// What moving the items called `names` in `directory` to the Trash would take with it,
+    /// and what stands in the way. It only reads.
+    Assess {
+        directory: AbsolutePath,
+        names: Vec<String>,
+        home: AbsolutePath,
+    },
+    /// The items called `names` in `directory` moved to the Trash: the one operation that
+    /// changes the disk.
+    Trash {
+        directory: AbsolutePath,
+        names: Vec<String>,
+        home: AbsolutePath,
+    },
+}
+
+/// An item that stays where it is, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Kept {
+    /// The item's name in its directory.
+    pub name: String,
+    /// Why it stays, as the end of a sentence that begins with its name.
+    pub reason: String,
 }
 
 /// The part of a file a browser asked for, before the file's size is known.
@@ -137,7 +160,8 @@ pub enum TreeNode {
 pub enum Line {
     /// From the server, while the worker has said nothing.
     Waiting { seconds: f64 },
-    /// From Measure, several times a second.
+    /// From `Measure` and `Assess`, several times a second: what was counted so far. From
+    /// `Trash`, after each item: how many items were dealt with, and no bytes.
     Progress { items: u64, bytes: u64 },
     /// The answer of `List`.
     Listing {
@@ -173,6 +197,26 @@ pub enum Line {
     },
     /// The answer of `Reveal`: the file manager was asked to show the item.
     Revealed { path: AbsolutePath },
+    /// The answer of `Assess`. The counts take in the items themselves and everything under
+    /// them; `bytes` is what they take up on the disk, as `du` counts it.
+    Assessment {
+        /// How many directories.
+        directories: u64,
+        /// How many regular files.
+        files: u64,
+        /// How many items that are neither: links, sockets, devices.
+        others: u64,
+        /// The bytes of all of them.
+        bytes: u64,
+        /// How many directories were not read, so that what is in them is not counted.
+        unread: u64,
+        /// Why nothing can be taken out of the directory, when that is so.
+        closed: Option<String>,
+        /// The items that would stay where they are.
+        kept: Vec<Kept>,
+    },
+    /// The answer of `Trash`: how many items went to the Trash, and which stayed.
+    Trashed { moved: u64, kept: Vec<Kept> },
     /// Why an operation failed.
     Error { kind: FailureKind, error: String },
 }
@@ -212,6 +256,9 @@ impl Operation {
             | Operation::ResolvePage { file, .. }
             | Operation::SendFile { file, .. } => file.parent().unwrap_or_else(|| file.clone()),
             Operation::Reveal { path } => path.parent().unwrap_or_else(|| path.clone()),
+            Operation::Assess { directory, .. } | Operation::Trash { directory, .. } => {
+                directory.clone()
+            }
             Operation::SendRunFile { folder, .. } => folder.clone(),
         }
     }
@@ -324,6 +371,16 @@ mod tests {
             Operation::Reveal {
                 path: path("/a/b.txt"),
             },
+            Operation::Assess {
+                directory: path("/a"),
+                names: vec!["b.txt".into(), "c".into()],
+                home: path("/Users/you"),
+            },
+            Operation::Trash {
+                directory: path("/a"),
+                names: vec!["b.txt".into()],
+                home: path("/Users/you"),
+            },
         ];
         for operation in operations {
             survives_json(operation);
@@ -392,6 +449,22 @@ mod tests {
             },
             Line::Revealed {
                 path: path("/a/b.txt"),
+            },
+            Line::Assessment {
+                directories: 2,
+                files: 40,
+                others: 1,
+                bytes: 4096,
+                unread: 1,
+                closed: Some("it is on a disk that is read-only".into()),
+                kept: vec![Kept {
+                    name: "b.txt".into(),
+                    reason: "it is locked".into(),
+                }],
+            },
+            Line::Trashed {
+                moved: 3,
+                kept: Vec::new(),
             },
             Line::error(FailureKind::Other, "cannot open /a: gone"),
         ];
@@ -478,6 +551,12 @@ mod tests {
             path: path("/a/b.txt"),
         };
         assert_eq!(reveal.place(), path("/a"));
+        let trash = Operation::Trash {
+            directory: path("/a"),
+            names: vec!["b.txt".into()],
+            home: path("/Users/you"),
+        };
+        assert_eq!(trash.place(), path("/a"));
     }
 
     #[test]
@@ -494,6 +573,13 @@ mod tests {
             (Line::error(FailureKind::Other, "x"), true),
             (Line::RunAddress { url: "u".into() }, true),
             (Line::Revealed { path: path("/a/b") }, true),
+            (
+                Line::Trashed {
+                    moved: 0,
+                    kept: Vec::new(),
+                },
+                true,
+            ),
         ];
         for (line, is_last) in lines {
             let value = serde_json::to_value(&line).unwrap();

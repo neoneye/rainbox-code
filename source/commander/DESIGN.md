@@ -1,8 +1,10 @@
 # Commander — design
 
 The Commander is a file browser with two panels, driven by the keyboard. It is
-**read-only**: nothing it offers writes to the disk. One action, Reveal, starts
-another program: the desktop's file manager. It is a component of its
+made for reading, and it changes the disk in one way only: **Delete** moves
+items to the Trash, where they can be taken back from. Nothing else it offers
+writes to the disk. One action, Reveal, starts another program: the desktop's
+file manager. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
 HTTP on a loopback port or a Unix socket. A web application hosts it by passing
 a path prefix on to that socket (see `README.md`). Rainbox hosts it at
@@ -29,8 +31,9 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | Run mode, at `run-<token>.localhost` | `src/server/run_host.rs` |
 | What a POST carries, and from whom it is taken | `src/server/posted_path.rs` |
 | `/api/reveal`: an item shown in the file manager | `src/server/reveal.rs` |
+| `/api/assess` and `/api/trash`: the two requests of Delete | `src/server/delete.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs` |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `assess.rs`, `trash.rs`; `items.rs` for what is never moved to the Trash, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -43,10 +46,11 @@ The page learns its prefix from its own script's address (everything before
 The server never reads the browsed disk. Every read is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are seven operations: list a directory, read part of a
+worker writes. There are nine operations: list a directory, read part of a
 file, measure a directory, check whether a file is a page that may run, send a
-file's bytes, send a file for a running page, and reveal an item in the file
-manager. The worker answers in lines of JSON
+file's bytes, send a file for a running page, reveal an item in the file
+manager, assess what a delete would take, and move items to the Trash. Only
+the last changes the disk. The worker answers in lines of JSON
 (a listing, an error, progress, a tree), or with a header line followed by raw
 bytes.
 
@@ -136,21 +140,44 @@ three pages, and its title says where in them the reader is:
    lists, so they are off while the other panel shows the inspector, while
    both panels list the same directory, and in the inspector. Reveal shows one
    item, so it is off when several are selected.
-2. **Action → Copy** says what the chosen action would do, and names the
-   items when there are several.
-3. **Action → Copy → Confirm** is the page where an action that changes the
+2. **Action → Delete** says what the chosen action would do, and names the
+   items when there are several. For Delete it also counts what would go.
+3. **Action → Delete → Confirm** is the page where an action that changes the
    disk is started.
 
 Nothing on the first two pages changes the disk, so Enter can be pressed
-through them without care; the button that starts Delete, Copy or Move is on
-the third page only, and it has no key. The last row of each page has the way
-back at its left and the way on at its right, each button with its key: Esc
-goes to the page before, and out of the wizard from the first page; Enter goes
-to the next page. On the first page ↑ ↓ or 1 2 3 4 choose. Shift + Space closes
-the wizard from any page, and while it is open every key is its own.
+through them without care. The last row of each page has the way back at its
+left and the way on at its right, each button with its key: Esc goes to the
+page before, and out of the wizard from the first page; Enter goes to the next
+page, and on an action's last page starts it. On the first page ↑ ↓ or
+1 2 3 4 choose. Shift + Space closes the wizard from any page, and while it is
+open every key is its own. A key that is held down does not repeat Enter.
 
-For Delete, Copy and Move the wizard is the choosing only: the button on their
-third page is off, because the Commander has nothing that changes the disk.
+Copy and Move are not built: the button on their third page is off.
+
+**Delete** moves the items to the Trash. Its second page starts counting as
+soon as it opens: every item under the selected ones, by kind (directories,
+files, and what is neither), and what they take up on the disk. While it
+counts, a line says how far it is, and Next is off. When the counting is done
+the page says the totals, and Next lights up, unless something stands in the
+way; then the page says what, in red, and Next stays off:
+
+- an item that would stay, each with its reason: it is locked, it is a
+  directory the user may not change, it is someone else's in a directory that
+  lets only owners remove, it is not there any more, or it is one of the items
+  that are never moved (below);
+- or, for all of them at once, that nothing can be taken out of the directory:
+  no permission to change it, or a disk that is read-only.
+
+A counting that fails or is stopped leaves the page with the reason, and Enter
+counts again. Esc leaves the page and gives the counting up.
+
+On the third page Enter deletes. A line says how many items have been moved,
+and Esc stops: the items moved by then are in the Trash, and the rest stay.
+When every item went, the wizard closes. When some stayed, or the moving was
+stopped or failed, the page says which and why, and can only be closed,
+because what it lists is no longer what is there. Either way every panel that
+lists the directory lists it again, with the cursor on the row where it was.
 
 **Reveal** is the action that runs. It changes nothing on the disk, so it has
 no third page: Enter on **Action → Reveal** starts it, and the wizard closes
@@ -187,6 +214,57 @@ double click opens a directory or inspects a file.
 ranges can be selected. While Shift is held the range shrinks again when the
 cursor goes back. A range that starts on a selected item deselects instead.
 Opening another directory clears the selection. `..` cannot be selected.
+
+## Delete
+
+Delete is two operations, each a worker of its own like every other, on the
+items of **one directory**: a request names the directory and the names in it,
+never paths, and a name that is not one name of an item (`a/b`, `..`, an empty
+one) is refused by the server and again by the worker. So nothing outside the
+directory can be reached.
+
+**Assess** (`POST /api/assess`) only reads. It counts the items and everything
+under them: directories, files, and what is neither (links, sockets, devices).
+Sizes are as `du` counts them, and a file with several names is counted once.
+A link is not followed: it is one item, and what it leads to is not counted. A
+directory that cannot be read, is on another disk, or has its content still in
+the cloud is counted itself but not read, and the answer says how many such
+there were. It writes a `progress` line every 200 ms and one `assessment` line
+at the end.
+
+What stands in the way is a **forecast**, made from what moving an item to the
+Trash takes: leave to change the directory the item is in, and for a directory
+also leave to change the directory itself. Whether the user has that leave is
+asked of the system through the shell (`[ -w ]`, `[ -x ]`), so that access
+lists and read-only disks count as well as the mode. On macOS an item with a
+flag that keeps it in place (locked in Finder, or guarded by the system) is
+named too. The forecast is not the last word: the system has it when the items
+are moved, and an item the forecast missed stays then, with the system's
+reason.
+
+**Trash** (`POST /api/trash`) moves the items, one after the other, with a
+`progress` line after each and a `trashed` line at the end that says how many
+went and names each that stayed with its reason. One item that cannot be moved
+does not stop the others. The moving is done by the `trash` crate: Finder's
+Trash on macOS, the Recycle Bin on Windows, the freedesktop.org Trash
+elsewhere. A link is moved itself, and what it leads to stays. Nothing is
+erased, so a delete can be taken back from the Trash.
+
+On macOS the item is handed to the system's file manager library, not to
+Finder. Asking Finder would need the user's leave to control Finder, and would
+wait for Finder to answer. The price is that Finder does not offer "Put Back"
+for such an item on every version of macOS; it is taken out of the Trash by
+dragging.
+
+**Never moved**, whoever asks, in the forecast and in the move alike: an item
+that holds the home directory, an item that holds the Trash, a disk (a
+directory on another device than the one it is listed in), and anything that
+is in the Trash already.
+
+**Stopping.** A delete is stopped like any operation, by closing its request,
+which kills the worker. Each item is moved whole or not at all, so a stopped
+delete leaves some items in the Trash and the rest in place, and none half
+moved. Closing the page while a delete runs stops it the same way.
 
 ## Inspector
 
@@ -287,12 +365,15 @@ the host allows. Three checks, for every request:
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
 
-The two POSTs, `/api/run` and `/api/reveal`, start something on the machine
-the Commander runs on, so they pass two checks more: the `Host` name must be
-one of that machine's own (`localhost`, `127.0.0.1`, `[::1]`), whatever
-`--allowed-host` adds, and the body must be `application/json`, which no page
-elsewhere can send without asking first, a question this server never answers.
-Neither writes to the disk.
+Four requests are POSTs, and each must carry a body of type
+`application/json`, which no page elsewhere can send without asking first, a
+question this server never answers. Two of them, `/api/run` and `/api/reveal`,
+start something on the machine the Commander runs on, so they pass one check
+more: the `Host` name must be one of that machine's own (`localhost`,
+`127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. The other two are
+Delete's: `/api/assess` only reads, and `/api/trash` is the one request that
+changes the disk. Whoever may read through the Commander may also delete
+through it.
 
 A refusal is `403`, in one line saying that files are shown only to a browser
 the Commander's host allows. A name ending in `.localhost` is judged by run

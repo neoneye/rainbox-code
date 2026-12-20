@@ -3,6 +3,7 @@
 pub mod access;
 pub mod address;
 pub mod byte_stream;
+pub mod delete;
 pub mod files_route;
 pub mod http;
 pub mod http_date;
@@ -22,6 +23,7 @@ use std::sync::{mpsc, Arc};
 use crate::path::AbsolutePath;
 use crate::protocol::{FailureKind, Operation};
 use crate::server::access::{judge, Asker, Verdict};
+use crate::server::delete::{answer_assess, answer_trash};
 use crate::server::files_route::answer_file;
 use crate::server::http::{
     answer_with_error, answer_with_error_and_headers, answer_with_line_and_headers,
@@ -238,6 +240,8 @@ fn route(request: IncomingRequest, shared: &Shared) {
             &shared.home,
         ),
         Route::ApiReveal => answer_reveal(&shared.operations, request, &shared.home),
+        Route::ApiAssess => answer_assess(&shared.operations, request, &shared.home),
+        Route::ApiTrash => answer_trash(&shared.operations, request, &shared.home),
         Route::File => answer_file(
             &shared.operations,
             request,

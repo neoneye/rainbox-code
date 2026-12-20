@@ -132,6 +132,7 @@
   // A choice that is not `available` says `why`. One that `asksFirst` changes
   // the disk, so the wizard has a page of its own for the button that starts
   // it; one that does not is started from the page that says what it does.
+  // Of those that change the disk only Delete is built.
   function actionChoices(situation) {
     const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
     let nowhere = null;
@@ -152,10 +153,29 @@
     ];
   }
 
+  // What an assessment counted, in words: "2 directories, 40 files, 1 other
+  // item, 1.2 MB on the disk". A kind there is none of is left out.
+  function assessmentInWords(assessment) {
+    const parts = [];
+    if (assessment.directories) parts.push(plural(assessment.directories, 'directory', 'directories'));
+    if (assessment.files) parts.push(plural(assessment.files, 'file', 'files'));
+    if (assessment.others) parts.push(plural(assessment.others, 'other item', 'other items'));
+    if (!parts.length) parts.push('nothing');
+    return parts.join(', ') + ', ' + formatSize(assessment.bytes) + ' on the disk';
+  }
+
+  // Whether an assessment lets the delete go on: the counting is done, the
+  // directory lets items out, and no item would stay.
+  function mayDelete(assessment) {
+    return !!assessment && !assessment.closed && assessment.kept.length === 0;
+  }
+
+  function plural(n, one, many) { return n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many); }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
-      actionChoices, fileManagerName,
+      actionChoices, fileManagerName, assessmentInWords, mayDelete,
     };
     return;
   }
@@ -334,9 +354,10 @@
   //   options.text     seconds -> the waiting line, instead of the usual one
   //   options.after    milliseconds before the waiting line shows
   //   options.onLine   is given each line as it comes
-  // What starts something on the machine the Commander runs on is asked for
-  // with a POST; nothing the page asks for writes to the disk.
-  const POSTED = ['run', 'reveal'];
+  // What is asked for with a POST: what starts something on the machine the
+  // Commander runs on, and what is about several items of a directory. Only
+  // `trash` changes the disk.
+  const POSTED = ['run', 'reveal', 'assess', 'trash'];
 
   async function ask(name, params, holder, options) {
     options = options || {};
@@ -413,8 +434,6 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
       ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
-
-  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
   // ---- panels -------------------------------------------------------------
 
@@ -1075,8 +1094,11 @@
   // do, and the page where it is started. Its title says where in that path
   // the reader is: "Action", "Action → Copy", "Action → Copy → Confirm".
   // Reveal changes nothing on the disk, so it has no third page: it is started
-  // from the second. Delete, Copy and Move end on the third with a button that
-  // is off, because the Commander does not change the disk.
+  // from the second. Delete moves the items to the Trash: its second page
+  // counts what would go and says what stands in the way, and only when that
+  // is done and nothing does, Next leads to the third, where Enter deletes.
+  // Copy and Move end on the third with a button that is off: they are not
+  // built.
 
   // The wizard's pages, in the order Enter goes through them and Esc goes
   // back. Nothing on the first two changes the disk, so they can be stepped
@@ -1092,10 +1114,17 @@
   // The names a browser on the Commander's own machine addresses it by.
   const THIS_MACHINE = ['localhost', '127.0.0.1', '[::1]'];
 
-  // The open wizard, or null: what it was opened on, its choices, the one
-  // chosen, the step it shows (one of WIZARD_STEPS) and its elements. It
-  // holds the request of an action that runs, as a panel holds its own:
-  // `running` while it is open, and `failure` with what went wrong after.
+  // The open wizard, or null: what it was opened on (`subject`, the rows, in
+  // the directory `origin`), its choices, the one chosen, the step it shows
+  // (one of WIZARD_STEPS) and its elements. It holds one request, as a panel
+  // holds its own, and `asked` counts them so that a late answer is dropped.
+  //   assessing   while the items of a delete are counted
+  //   assessment  what the counting found
+  //   running     while an action is done: Reveal, or the move to the Trash
+  //   failure     what went wrong with the counting or the action
+  //   result      what the Trash answered, when some items stayed
+  //   finished    after a delete that did not move everything: the wizard
+  //               can only be closed, because what it lists has changed
   let wizard = null;
   // How many names the review page lists before it says "and N more".
   const WIZARD_NAMES_SHOWN = 8;
@@ -1142,16 +1171,18 @@
     // Where a running action says that it waits, and what went wrong with it.
     const outcome = wizardPart('div', 'cmd-wizard-outcome');
     wizard = {
-      fromInspector, subject, destination, choices, blocker, box, outcome,
+      fromInspector, subject, origin, destination, choices, blocker, box, outcome,
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
       step: 'choose',
-      request: null, waiting: false, running: false, failure: null,
+      request: null, waiting: false, asked: 0,
+      assessing: false, assessment: null, running: false, failure: null, result: null, finished: false,
       place: { inFoot: false, put: waitingBox => outcome.replaceChildren(waitingBox) },
     };
     renderWizard();
   }
 
   function closeWizard() {
+    wizard.asked++;            // an answer that comes now is nobody's
     stop(wizard);              // an action that is still asked for
     wizard.blocker.remove();   // the box is inside it
     wizard = null;
@@ -1237,11 +1268,57 @@
     return list;
   }
 
+  // Items that stay where they are, each with the reason, under a `heading`.
+  function keptList(heading, kept) {
+    const box = wizardPart('div', 'cmd-wizard-kept');
+    const list = wizardPart('ul', '');
+    kept.slice(0, WIZARD_NAMES_SHOWN).forEach(one => {
+      const line = wizardPart('li', '');
+      line.append(wizardPart('b', '', one.name), ' \u2014 ' + one.reason);
+      list.append(line);
+    });
+    const more = kept.length - WIZARD_NAMES_SHOWN;
+    if (more > 0) list.append(wizardPart('li', 'more', 'and ' + more + ' more'));
+    box.append(wizardPart('div', '', heading), list);
+    return box;
+  }
+
+  // What the counting for a delete found: the totals, and what stands in the
+  // way. Nothing while it still counts.
+  function assessmentParts() {
+    const found = wizard.assessment;
+    if (!found) return [];
+    const parts = [wizardPart('div', 'cmd-wizard-total', 'In all: ' + assessmentInWords(found) + '.')];
+    if (found.unread) {
+      parts.push(wizardPart('div', 'cmd-wizard-total',
+        plural(found.unread, 'directory was', 'directories were') + ' not read, so there is more than this.'));
+    }
+    if (found.closed) {
+      const closed = wizardPart('div', 'cmd-wizard-kept');
+      closed.append('Nothing can be deleted from ', wizardPart('b', '', wizard.origin), ': ' + found.closed + '.');
+      parts.push(closed);
+    } else if (found.kept.length) {
+      parts.push(keptList(found.kept.length === 1 ? 'This cannot be deleted:' : 'These cannot be deleted:', found.kept));
+    }
+    return parts;
+  }
+
+  // What a request that is open says while it waits (put there by `ask`), or
+  // what went wrong with the last one.
+  function outcomeOfWizard() {
+    const waits = wizard.assessing || wizard.running;
+    if (!waits) wizard.outcome.textContent = wizard.failure || '';
+    wizard.outcome.classList.toggle('failed', !waits && !!wizard.failure);
+    return wizard.outcome;
+  }
+
   function renderWizard() {
     const chosen = wizard.choices[wizard.chosen];
     const body = wizardPart('div', 'cmd-wizard-body');
     // The last row: the way back at its left, the way on at its right.
     const buttons = wizardPart('div', 'cmd-wizard-buttons');
+    const back = () => wizardButton('Esc', 'Back', wizardBack);
+    const stopIt = () => wizardButton('Esc', 'Stop', () => stop(wizard));
     if (wizard.step === 'choose') {
       const keys = wizardPart('div', 'cmd-wizard-keys');
       const numbers = wizard.choices.map((choice, index) => index + 1).join(' ');
@@ -1250,24 +1327,45 @@
       buttons.append(
         wizardButton('Esc', 'Cancel', closeWizard),
         wizardButton('Enter', 'Next', chosen ? wizardNext : null));
+    } else if (wizard.step === 'review' && chosen.id === 'delete') {
+      // What would go is counted here. Next is off until the counting is done
+      // and nothing stands in the way; after a counting that failed, the
+      // button counts again.
+      body.append(whatWouldBeDone());
+      if (wizard.subject.length > 1) body.append(namesOfSubject());
+      body.append(...assessmentParts(), outcomeOfWizard());
+      buttons.append(back(), wizard.failure
+        ? wizardButton('Enter', 'Count again', wizardAssess)
+        : wizardButton('Enter', 'Next', mayDelete(wizard.assessment) ? wizardNext : null));
     } else if (wizard.step === 'review' && chosen.asksFirst) {
       body.append(whatWouldBeDone());
       if (wizard.subject.length > 1) body.append(namesOfSubject());
-      buttons.append(wizardButton('Esc', 'Back', wizardBack), wizardButton('Enter', 'Next', wizardNext));
+      buttons.append(back(), wizardButton('Enter', 'Next', wizardNext));
     } else if (wizard.step === 'review') {
       // An action that changes nothing on the disk is started here, with Enter.
       // While it runs, the waiting line is in `outcome` and Esc stops it.
-      if (!wizard.running) wizard.outcome.textContent = wizard.failure || '';
-      wizard.outcome.classList.toggle('failed', !wizard.running && !!wizard.failure);
-      body.append(whatWouldBeDone(), wizard.outcome);
+      body.append(whatWouldBeDone(), outcomeOfWizard());
       buttons.append(
-        wizard.running ? wizardButton('Esc', 'Stop', () => stop(wizard)) : wizardButton('Esc', 'Back', wizardBack),
+        wizard.running ? stopIt() : back(),
         wizardButton('Enter', chosen.label, wizard.running ? null : wizardRun));
+    } else if (chosen.id === 'delete') {
+      // The page where the delete is started, with Enter. Once it has run and
+      // items stayed, the page says which, and can only be closed.
+      body.append(whatWouldBeDone(), ...assessmentParts());
+      if (wizard.result) {
+        const moved = wizard.result.moved, all = wizard.subject.length;
+        body.append(keptList(moved + ' of ' + all + (moved === 1 ? ' is' : ' are') + ' in the Trash. Still here:', wizard.result.kept));
+      }
+      body.append(outcomeOfWizard());
+      let left = back();
+      if (wizard.running) left = stopIt();
+      else if (wizard.finished) left = wizardButton('Esc', 'Close', closeWizard);
+      buttons.append(left, wizardButton('Enter', chosen.label, wizard.running || wizard.finished ? null : wizardRun));
     } else {
       body.append(whatWouldBeDone(), wizardPart('div', 'cmd-wizard-note',
-        'The wizard ends here for now: the Commander does not change the disk.'));
-      // The button that would start the action. It has no key of its own.
-      buttons.append(wizardButton('Esc', 'Back', wizardBack), wizardButton(null, chosen.label, null));
+        'The wizard ends here for now: ' + chosen.label + ' is not built yet.'));
+      // The button that would start the action.
+      buttons.append(back(), wizardButton(null, chosen.label, null));
     }
     wizard.box.replaceChildren(
       wizardPart('div', 'cmd-wizard-title', wizardTitle()),
@@ -1275,46 +1373,144 @@
       body, buttons);
   }
 
-  // To the next page, from the list of actions only when one is chosen. On
-  // the last page of an action that changes nothing on the disk, it starts
-  // that action; on the last page of one that does, it does nothing.
+  // What Enter does. On the list of actions and on a page that only tells,
+  // it goes to the next page; a delete's second page lets it through only
+  // when the counting is done and nothing stands in the way, and counts again
+  // after a counting that failed. On the last page of an action that is
+  // built, it starts the action.
   function wizardNext() {
     const chosen = wizard.choices[wizard.chosen];
     if (!chosen) return;
     const steps = stepsOf(chosen);
     const at = steps.indexOf(wizard.step);
-    if (at < steps.length - 1) wizard.step = steps[at + 1];
-    else if (!chosen.asksFirst) wizardRun();
+    if (at === steps.length - 1) return wizardRun();
+    if (chosen.id === 'delete' && wizard.step === 'review') {
+      if (wizard.failure) return wizardAssess();
+      if (!mayDelete(wizard.assessment)) return;
+    }
+    wizard.step = steps[at + 1];
+    if (chosen.id === 'delete' && wizard.step === 'review') wizardAssess();
   }
 
-  // To the page before; out of the wizard from its first page. An action that
-  // runs is stopped instead, and the page stays.
+  // What Esc does: to the page before, and out of the wizard from its first
+  // page. An action that runs is stopped instead, and the page stays; a
+  // counting is given up, because its page is left. After a delete that did
+  // not move everything, it closes the wizard.
   function wizardBack() {
     if (wizard.running) return stop(wizard);
+    if (wizard.finished) return closeWizard();
     const at = WIZARD_STEPS.indexOf(wizard.step);
     if (at === 0) return closeWizard();
     wizard.step = WIZARD_STEPS[at - 1];
     wizard.failure = null;
+    if (wizard.step === 'choose') {
+      wizard.asked++;
+      stop(wizard);
+      wizard.assessing = false;
+      wizard.assessment = null;
+    }
   }
 
-  // Starts the chosen action, which is Reveal: the only one that runs. The
-  // wizard closes when it is done, because the file manager's window is the
-  // answer; when it fails, the page says why and the action can be started
-  // again.
-  async function wizardRun() {
+  // The items the wizard acts on, as a request names them.
+  function itemsOfWizard(ofWizard) {
+    return { directory: ofWizard.origin, names: ofWizard.subject.map(row => row.name) };
+  }
+
+  // Counts what the delete would take with it, and asks what stands in the
+  // way. The line that says how far the counting is has a Stop button.
+  async function wizardAssess() {
     const mine = wizard;
-    const chosen = mine.choices[mine.chosen];
-    if (mine.running || chosen.id !== 'reveal') return;
+    const ticket = ++mine.asked;
+    let counted = { items: 0, bytes: 0 };
+    mine.assessing = true;
+    mine.assessment = null;
+    mine.failure = null;
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    const answer = await ask('assess', itemsOfWizard(mine), mine, {
+      after: 0,
+      onLine: line => { if (line.type === 'progress') counted = line; },
+      text: () => 'Counting \u2026 ' + plural(counted.items, 'item', 'items') + ', ' + formatSize(counted.bytes),
+    });
+    if (wizard !== mine || ticket !== mine.asked) return;   // closed, left, or asked again
+    mine.assessing = false;
+    if (answer.type === 'assessment') mine.assessment = answer;
+    else mine.failure = answer.type === 'error' ? answer.error : 'The counting ended early.';
+    renderWizard();
+  }
+
+  // Starts the chosen action on its last page: Reveal, or Delete. The others
+  // are not built, and nothing is started for them.
+  function wizardRun() {
+    const chosen = wizard.choices[wizard.chosen];
+    if (wizard.running || wizard.finished) return;
+    if (chosen.id === 'reveal') wizardReveal();
+    else if (chosen.id === 'delete' && mayDelete(wizard.assessment)) wizardDelete();
+  }
+
+  // Shows the item in the file manager. The wizard closes when it is done,
+  // because the file manager's window is the answer; when it fails, the page
+  // says why and the action can be started again.
+  async function wizardReveal() {
+    const mine = wizard;
+    const ticket = ++mine.asked;
     const revealed = mine.subject[0];
     mine.running = true;
     mine.failure = null;
+    mine.outcome.replaceChildren();   // what the request before left there
     renderWizard();
     const answer = await ask('reveal', { path: revealed.path }, mine, { what: 'the window with ' + revealed.name });
+    if (wizard !== mine || ticket !== mine.asked) return;   // closed while it ran
     mine.running = false;
-    if (wizard !== mine) return;   // closed while it ran
     if (answer.type === 'revealed') return closeWizard();
     mine.failure = answer.error;
     renderWizard();
+  }
+
+  // Moves the items to the Trash. When all of them went, the wizard closes;
+  // when some stayed, or the moving was stopped or failed, the page says so
+  // and can only be closed, because what it lists is no longer what is there.
+  // Whatever happened, the panels that list the directory list it again: a
+  // delete that was stopped has still moved what it got to.
+  async function wizardDelete() {
+    const mine = wizard;
+    const ticket = ++mine.asked;
+    const all = mine.subject.length;
+    let done = 0;
+    mine.running = true;
+    mine.failure = null;
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    const answer = await ask('trash', itemsOfWizard(mine), mine, {
+      after: 0,
+      onLine: line => { if (line.type === 'progress') done = line.items; },
+      text: () => 'Moving to the Trash \u2026 ' + done + ' of ' + all,
+    });
+    if (wizard === mine && ticket === mine.asked) {
+      mine.running = false;
+      if (answer.type === 'trashed' && answer.kept.length === 0) {
+        closeWizard();
+      } else {
+        mine.finished = true;
+        if (answer.type === 'trashed') mine.result = answer;
+        else mine.failure = answer.type === 'error' ? answer.error : 'The moving ended early.';
+        renderWizard();
+      }
+    }
+    listAgain(mine.origin);
+  }
+
+  // Lists again every panel that shows `directory`, with the cursor on the
+  // row where it was, and has the inspector show what is under it now.
+  async function listAgain(directory) {
+    await Promise.all(panels.filter(panel => panel.path === directory).map(async panel => {
+      const cursor = panel.cursor;
+      const answer = await openDir(panel, panel.path);
+      if (!answer || answer.type === 'error') return;
+      panel.cursor = Math.max(0, Math.min(cursor, panel.rows.length - 1));
+      renderState(panel);
+    }));
+    inspectCurrent(true);
   }
 
   // Moves the choice to the next available one in a direction (1 or -1);

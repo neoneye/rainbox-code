@@ -315,7 +315,7 @@ fn a_wrong_method_is_refused() {
         answer.last_line(),
         commander::protocol::Line::Error { .. }
     ));
-    for address in ["/api/run", "/api/reveal"] {
+    for address in ["/api/run", "/api/reveal", "/api/assess", "/api/trash"] {
         let answer = server.get(address);
         assert_eq!(answer.status, 405, "{address}");
         assert_eq!(answer.header("allow"), Some("POST"), "{address}");
@@ -1703,4 +1703,142 @@ fn an_item_is_revealed_only_for_a_browser_on_this_machine() {
         !asked_for.exists(),
         "the program ran for a browser elsewhere"
     );
+}
+
+/// POST `address` (`/api/assess` or `/api/trash`) for the items called `names` in `directory`.
+fn items_request(
+    server: &TestServer,
+    address: &str,
+    directory: &Path,
+    names: &[&str],
+) -> common::TestAnswer {
+    let body = serde_json::json!({ "directory": text_of(directory), "names": names }).to_string();
+    let headers = [("Content-Type", "application/json")];
+    server.request("POST", address, &headers, body.as_bytes())
+}
+
+/// A server whose workers move items into `trash` instead of the desktop's Trash.
+fn server_with_a_stand_in_trash(directory: &Path, trash: &Path) -> TestServer {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(trash).expect("make the stand-in Trash");
+    let program = directory.join("trash-program.sh");
+    let script = format!("#!/bin/sh\nmv \"$1\" '{}/'\n", trash.display());
+    std::fs::write(&program, script).expect("write the program");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+        .expect("make it runnable");
+    TestServer::start_with(&[], &[("COMMANDER_TRASH_PROGRAM", text_of(&program))])
+}
+
+#[test]
+fn a_delete_is_assessed_and_then_done_over_http() {
+    let outer = common::fresh_directory("delete-http").real();
+    let trash = outer.join("stand-in-trash");
+    let directory = outer.join("work");
+    std::fs::create_dir_all(directory.join("folder")).expect("make a directory");
+    std::fs::write(directory.join("folder/inside.txt"), "x").expect("write a file");
+    std::fs::write(directory.join("notes.txt"), "x").expect("write a file");
+    std::fs::write(directory.join("untouched.txt"), "x").expect("write a file");
+    let server = server_with_a_stand_in_trash(&outer, &trash);
+
+    let assessed = items_request(&server, "/api/assess", &directory, &["folder", "notes.txt"]);
+    assert_eq!(assessed.status, 200);
+    match assessed.last_line() {
+        Line::Assessment {
+            directories,
+            files,
+            others,
+            closed,
+            kept,
+            ..
+        } => {
+            assert_eq!((directories, files, others), (1, 2, 0));
+            assert_eq!(closed, None);
+            assert!(kept.is_empty(), "{kept:?}");
+        }
+        other => panic!("not an assessment: {other:?}"),
+    }
+    // Assessing moved nothing.
+    assert!(directory.join("folder/inside.txt").exists());
+
+    let trashed = items_request(&server, "/api/trash", &directory, &["folder", "notes.txt"]);
+    assert_eq!(trashed.status, 200);
+    match trashed.last_line() {
+        Line::Trashed { moved, kept } => {
+            assert_eq!(moved, 2);
+            assert!(kept.is_empty(), "{kept:?}");
+        }
+        other => panic!("not trashed: {other:?}"),
+    }
+    assert!(trash.join("folder/inside.txt").exists() && trash.join("notes.txt").exists());
+    assert!(!directory.join("folder").exists() && !directory.join("notes.txt").exists());
+    assert!(directory.join("untouched.txt").exists());
+}
+
+#[test]
+fn nothing_is_moved_for_a_request_that_is_not_the_commanders_own() {
+    let outer = common::fresh_directory("delete-http-refused").real();
+    let trash = outer.join("stand-in-trash");
+    let directory = outer.join("work");
+    std::fs::create_dir_all(directory.join("sub")).expect("make a directory");
+    std::fs::write(directory.join("notes.txt"), "x").expect("write a file");
+    std::fs::write(outer.join("outside.txt"), "x").expect("write a file");
+    let server = server_with_a_stand_in_trash(&outer, &trash);
+    let valid =
+        serde_json::json!({ "directory": text_of(&directory), "names": ["notes.txt"] }).to_string();
+    for address in ["/api/assess", "/api/trash"] {
+        // Only a body of type application/json is a request; another site can send the others.
+        for headers in [
+            vec![("Content-Type", "text/plain")],
+            vec![("Content-Type", "application/x-www-form-urlencoded")],
+            vec![],
+        ] {
+            let answer = server.request("POST", address, &headers, valid.as_bytes());
+            assert_eq!(answer.status, 400, "{address} {headers:?}");
+        }
+        // A body that names no directory, no items, or something that is not a name.
+        for body in [
+            serde_json::json!({ "names": ["notes.txt"] }),
+            serde_json::json!({ "directory": text_of(&directory) }),
+            serde_json::json!({ "directory": text_of(&directory), "names": [] }),
+            serde_json::json!({ "directory": text_of(&directory), "names": "notes.txt" }),
+            serde_json::json!({ "directory": text_of(&directory), "names": [1] }),
+        ] {
+            let answer = server.request(
+                "POST",
+                address,
+                &[("Content-Type", "application/json")],
+                body.to_string().as_bytes(),
+            );
+            assert_eq!(answer.status, 400, "{address} {body}");
+            assert_eq!(
+                error_text_of(&answer.last_line(), FailureKind::Other),
+                "a directory and names are required",
+                "{address} {body}"
+            );
+        }
+        // A name that would reach outside the directory.
+        for name in ["../outside.txt", "sub/..", "..", ".", ""] {
+            let answer = items_request(&server, address, &directory, &["notes.txt", name]);
+            assert_eq!(answer.status, 400, "{address} {name:?}");
+            let error = error_text_of(&answer.last_line(), FailureKind::Other);
+            assert!(error.starts_with("not the name of an item"), "{error}");
+        }
+        // A host that the server does not allow is refused at the gate.
+        let other_site = server.request(
+            "POST",
+            address,
+            &[
+                ("Content-Type", "application/json"),
+                ("Host", "evil.example"),
+            ],
+            valid.as_bytes(),
+        );
+        assert_eq!(other_site.status, 403, "{address}");
+    }
+    assert!(directory.join("notes.txt").exists());
+    assert!(outer.join("outside.txt").exists());
+    assert!(std::fs::read_dir(&trash)
+        .expect("the stand-in Trash")
+        .next()
+        .is_none());
 }

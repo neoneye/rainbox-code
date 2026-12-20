@@ -1,4 +1,5 @@
-//! The worker process, run for real: list, read, send, decide whether a page runs, and reveal.
+//! The worker process, run for real: list, read, send, decide whether a page runs, reveal,
+//! assess what a delete would take, and move to the Trash.
 
 mod common;
 
@@ -10,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use commander::path::AbsolutePath;
 use commander::protocol::{
-    ByteRange, Entry, EntryKind, FailureKind, Line, Operation, RequestedRange, TreeNode,
+    ByteRange, Entry, EntryKind, FailureKind, Kept, Line, Operation, RequestedRange, TreeNode,
 };
 use common::{
     fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_environment,
@@ -828,4 +829,383 @@ fn a_program_that_cannot_be_started_is_an_error() {
         }
         other => panic!("not an error: {other:?}"),
     }
+}
+
+/// Whether the tests run as root, for whom permissions do not apply.
+fn runs_as_root() -> bool {
+    let output = Command::new("id").arg("-u").output().unwrap();
+    String::from_utf8_lossy(&output.stdout).trim() == "0"
+}
+
+/// The names as the operations carry them.
+fn names_of(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
+}
+
+/// What `Assess` answers last for the items called `names` in `directory`, for a user whose
+/// home directory is `home`.
+fn assessed_with_home(directory: &Path, names: &[&str], home: &Path) -> Line {
+    let lines = run_worker(&Operation::Assess {
+        directory: absolute(directory),
+        names: names_of(names),
+        home: absolute(home),
+    });
+    lines.into_iter().last().expect("a last line")
+}
+
+/// The same, for a user whose home directory is elsewhere.
+fn assessed(directory: &Path, names: &[&str]) -> Line {
+    assessed_with_home(directory, names, &directory.join("no-home"))
+}
+
+/// The counts of an `Assessment`: directories, files, others, unread.
+fn counts_of(line: &Line) -> (u64, u64, u64, u64) {
+    match line {
+        Line::Assessment {
+            directories,
+            files,
+            others,
+            unread,
+            ..
+        } => (*directories, *files, *others, *unread),
+        other => panic!("not an assessment: {other:?}"),
+    }
+}
+
+/// What an `Assessment` says would stay, as `(name, reason)` pairs, and why the directory is
+/// closed.
+fn in_the_way_of(line: &Line) -> (Vec<(String, String)>, Option<String>) {
+    match line {
+        Line::Assessment { kept, closed, .. } => (
+            kept.iter()
+                .map(|kept| (kept.name.clone(), kept.reason.clone()))
+                .collect(),
+            closed.clone(),
+        ),
+        other => panic!("not an assessment: {other:?}"),
+    }
+}
+
+#[test]
+fn an_assessment_counts_the_items_and_everything_under_them() {
+    let directory = fresh_directory("assess-counts").real();
+    fs::create_dir_all(directory.join("tree/deeper")).unwrap();
+    fs::write(directory.join("tree/a.txt"), vec![b'x'; 5000]).unwrap();
+    fs::write(directory.join("tree/deeper/b.txt"), "x").unwrap();
+    symlink("a.txt", directory.join("tree/link")).unwrap();
+    fs::write(directory.join("alone.txt"), "x").unwrap();
+    fs::write(directory.join("not-asked-about.txt"), "x").unwrap();
+    let line = assessed(&directory, &["tree", "alone.txt"]);
+    // tree and deeper; a.txt, b.txt and alone.txt; the link.
+    assert_eq!(counts_of(&line), (2, 3, 1, 0));
+    assert_eq!(in_the_way_of(&line), (Vec::new(), None));
+    match line {
+        Line::Assessment { bytes, .. } => assert!(bytes >= 5000, "{bytes}"),
+        other => panic!("not an assessment: {other:?}"),
+    }
+}
+
+#[test]
+fn an_assessment_counts_a_file_with_two_names_once_and_follows_no_link() {
+    let directory = fresh_directory("assess-links").real();
+    let outside = directory.join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("big.txt"), vec![b'x'; 100_000]).unwrap();
+    let tree = directory.join("tree");
+    fs::create_dir(&tree).unwrap();
+    fs::write(tree.join("one.txt"), vec![b'x'; 50_000]).unwrap();
+    fs::hard_link(tree.join("one.txt"), tree.join("two.txt")).unwrap();
+    symlink(&outside, tree.join("link-to-outside")).unwrap();
+    let line = assessed(&directory, &["tree"]);
+    assert_eq!(counts_of(&line), (1, 2, 1, 0));
+    match line {
+        Line::Assessment { bytes, .. } => {
+            assert!(bytes >= 50_000, "{bytes}");
+            assert!(
+                bytes < 100_000,
+                "the two names or the link were counted: {bytes}"
+            );
+        }
+        other => panic!("not an assessment: {other:?}"),
+    }
+    // A link that is asked about itself is one item, and what it leads to is not counted.
+    let link_alone = assessed(&tree, &["link-to-outside"]);
+    assert_eq!(counts_of(&link_alone), (0, 0, 1, 0));
+}
+
+#[test]
+fn an_assessment_says_which_items_would_stay() {
+    if runs_as_root() {
+        println!("skipped: running as root, permissions do not apply");
+        return;
+    }
+    let directory = fresh_directory("assess-kept").real();
+    fs::write(directory.join("free.txt"), "x").unwrap();
+    let read_only = directory.join("read-only");
+    fs::create_dir(&read_only).unwrap();
+    fs::write(read_only.join("inside.txt"), "x").unwrap();
+    fs::set_permissions(&read_only, fs::Permissions::from_mode(0o555)).unwrap();
+    let no_entry = directory.join("no-entry");
+    fs::create_dir(&no_entry).unwrap();
+    fs::write(no_entry.join("inside.txt"), "x").unwrap();
+    fs::set_permissions(&no_entry, fs::Permissions::from_mode(0o000)).unwrap();
+    let line = assessed(
+        &directory,
+        &["free.txt", "read-only", "no-entry", "gone.txt"],
+    );
+    for closed in [&read_only, &no_entry] {
+        fs::set_permissions(closed, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    // The directory that lets nobody in is counted, and what is in it is not.
+    assert_eq!(counts_of(&line), (2, 2, 0, 1));
+    let (kept, closed) = in_the_way_of(&line);
+    assert_eq!(closed, None);
+    let no_permission = "you have no permission to change it".to_string();
+    assert_eq!(
+        kept,
+        [
+            ("read-only".to_string(), no_permission.clone()),
+            ("no-entry".to_string(), no_permission),
+            (
+                "gone.txt".to_string(),
+                "it is not there any more".to_string()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_assessment_says_when_nothing_leaves_the_directory() {
+    if runs_as_root() {
+        println!("skipped: running as root, permissions do not apply");
+        return;
+    }
+    let directory = fresh_directory("assess-closed").real();
+    let closed_directory = directory.join("closed");
+    fs::create_dir(&closed_directory).unwrap();
+    fs::write(closed_directory.join("a.txt"), "x").unwrap();
+    fs::write(closed_directory.join("b.txt"), "x").unwrap();
+    fs::set_permissions(&closed_directory, fs::Permissions::from_mode(0o555)).unwrap();
+    let line = assessed(&closed_directory, &["a.txt", "b.txt"]);
+    fs::set_permissions(&closed_directory, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(counts_of(&line), (0, 2, 0, 0));
+    let (kept, closed) = in_the_way_of(&line);
+    assert!(kept.is_empty(), "{kept:?}");
+    let closed = closed.expect("a reason");
+    assert!(
+        closed.starts_with("you have no permission to change it"),
+        "{closed}"
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn an_assessment_says_that_a_locked_item_would_stay() {
+    let directory = fresh_directory("assess-locked").real();
+    let locked = directory.join("locked.txt");
+    fs::write(&locked, "x").unwrap();
+    let lock = |flag: &str| {
+        let status = Command::new("chflags")
+            .arg(flag)
+            .arg(&locked)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    lock("uchg");
+    let line = assessed(&directory, &["locked.txt"]);
+    lock("nouchg");
+    assert_eq!(
+        in_the_way_of(&line).0,
+        [("locked.txt".to_string(), "it is locked".to_string())]
+    );
+}
+
+#[test]
+fn what_holds_the_home_directory_is_never_moved_to_the_trash() {
+    let directory = fresh_directory("never-trashed").real();
+    let home = directory.join("people/you");
+    fs::create_dir_all(home.join(".Trash/old")).unwrap();
+    fs::create_dir_all(home.join("documents")).unwrap();
+    let ran = directory.join("ran.txt");
+    let program = reveal_program(&directory, &format!("echo \"$1\" >> '{}'", ran.display()));
+    let environment = [("COMMANDER_TRASH_PROGRAM", program.to_str().unwrap())];
+    let cases: [(&Path, &str, &str); 4] = [
+        (&directory, "people", "it holds your home directory"),
+        (
+            &directory.join("people"),
+            "you",
+            "it holds your home directory",
+        ),
+        (&home, ".Trash", "it holds the Trash"),
+        (&home.join(".Trash"), "old", "it is in the Trash already"),
+    ];
+    for (parent, name, reason) in cases {
+        let (kept, closed) = in_the_way_of(&assessed_with_home(parent, &[name], &home));
+        if reason == "it is in the Trash already" {
+            assert_eq!(closed.as_deref(), Some(reason), "{name}");
+        } else {
+            assert_eq!(kept, [(name.to_string(), reason.to_string())], "{name}");
+        }
+        // And the move itself refuses, without starting the program that moves.
+        let lines = run_worker_with_environment(
+            &Operation::Trash {
+                directory: absolute(parent),
+                names: names_of(&[name]),
+                home: absolute(&home),
+            },
+            &environment,
+        );
+        match lines.last().expect("a last line") {
+            Line::Trashed { moved, kept } => {
+                assert_eq!(*moved, 0, "{name}");
+                assert_eq!(kept[0].reason, reason, "{name}");
+            }
+            Line::Error { error, .. } => assert!(error.ends_with(reason), "{error}"),
+            other => panic!("neither kept nor refused: {other:?}"),
+        }
+        assert!(parent.join(name).exists(), "{name} was moved");
+    }
+    assert!(
+        !ran.exists(),
+        "the program ran for an item that is never moved"
+    );
+    // An item of the home directory that holds neither is moved like any other.
+    let (kept, closed) = in_the_way_of(&assessed_with_home(&home, &["documents"], &home));
+    assert_eq!((kept, closed), (Vec::new(), None));
+}
+
+/// A program for the worker to move items to the Trash with, in place of the desktop's: it
+/// moves what it is given into `trash`, and fails for an item called `stays.txt`.
+fn trash_program(directory: &Path, trash: &Path) -> std::path::PathBuf {
+    fs::create_dir_all(trash).expect("make the stand-in Trash");
+    let body = format!(
+        "case \"$1\" in */stays.txt) echo 'the Trash does not take it' >&2; exit 1;; esac\n\
+         mv \"$1\" '{}/'",
+        trash.display()
+    );
+    reveal_program(directory, &body)
+}
+
+/// The lines `Trash` writes for the items called `names` in `directory`, with `program`
+/// standing in for the desktop's Trash.
+fn trashed_with(program: &Path, directory: &Path, names: &[&str]) -> Vec<Line> {
+    let operation = Operation::Trash {
+        directory: absolute(directory),
+        names: names_of(names),
+        home: absolute(&directory.join("no-home")),
+    };
+    let environment = [("COMMANDER_TRASH_PROGRAM", program.to_str().unwrap())];
+    run_worker_with_environment(&operation, &environment)
+}
+
+#[test]
+fn items_are_moved_to_the_trash_one_after_the_other() {
+    let outer = fresh_directory("trash-moves").real();
+    let trash = outer.join("stand-in-trash");
+    let program = trash_program(&outer, &trash);
+    let directory = outer.join("work");
+    fs::create_dir_all(directory.join("folder/deeper")).unwrap();
+    fs::write(directory.join("folder/deeper/a.txt"), "x").unwrap();
+    fs::write(directory.join("my notes.txt"), "x").unwrap();
+    fs::write(directory.join("untouched.txt"), "x").unwrap();
+    fs::write(directory.join("target.txt"), "x").unwrap();
+    symlink("target.txt", directory.join("link")).unwrap();
+    let lines = trashed_with(&program, &directory, &["folder", "my notes.txt", "link"]);
+    // One progress line after each item, then the answer.
+    let progress: Vec<u64> = lines
+        .iter()
+        .filter_map(|line| match line {
+            Line::Progress { items, .. } => Some(*items),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(progress, [1, 2, 3]);
+    assert_eq!(
+        lines.last(),
+        Some(&Line::Trashed {
+            moved: 3,
+            kept: Vec::new()
+        })
+    );
+    assert!(trash.join("folder/deeper/a.txt").exists());
+    assert!(trash.join("my notes.txt").exists());
+    // The link went, and what it leads to stayed.
+    assert!(trash.join("link").is_symlink());
+    assert!(directory.join("target.txt").exists());
+    let left: Vec<String> = entries_of(&directory)
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(left, ["target.txt", "untouched.txt"]);
+}
+
+#[test]
+fn an_item_that_cannot_be_moved_stays_and_the_others_still_go() {
+    let outer = fresh_directory("trash-kept").real();
+    let trash = outer.join("stand-in-trash");
+    let program = trash_program(&outer, &trash);
+    let directory = outer.join("work");
+    fs::create_dir(&directory).unwrap();
+    for name in ["first.txt", "stays.txt", "last.txt"] {
+        fs::write(directory.join(name), "x").unwrap();
+    }
+    let lines = trashed_with(
+        &program,
+        &directory,
+        &["first.txt", "stays.txt", "gone.txt", "last.txt"],
+    );
+    assert_eq!(
+        lines.last(),
+        Some(&Line::Trashed {
+            moved: 2,
+            kept: vec![
+                Kept {
+                    name: "stays.txt".into(),
+                    reason: "the Trash does not take it".into()
+                },
+                Kept {
+                    name: "gone.txt".into(),
+                    reason: "it is not there any more".into()
+                },
+            ],
+        })
+    );
+    assert!(directory.join("stays.txt").exists());
+    assert!(trash.join("first.txt").exists() && trash.join("last.txt").exists());
+}
+
+#[test]
+fn a_name_that_reaches_outside_the_directory_is_refused_before_anything_moves() {
+    let outer = fresh_directory("trash-names").real();
+    let trash = outer.join("stand-in-trash");
+    let program = trash_program(&outer, &trash);
+    let directory = outer.join("work");
+    fs::create_dir_all(directory.join("sub")).unwrap();
+    fs::write(directory.join("good.txt"), "x").unwrap();
+    fs::write(directory.join("sub/inner.txt"), "x").unwrap();
+    fs::write(outer.join("outside.txt"), "x").unwrap();
+    for bad in ["../outside.txt", "sub/inner.txt", "..", ".", ""] {
+        let lines = trashed_with(&program, &directory, &["good.txt", bad]);
+        assert_eq!(lines.len(), 1, "{bad:?}");
+        match &lines[0] {
+            Line::Error { kind, error } => {
+                assert_eq!(*kind, FailureKind::Other, "{bad:?}");
+                assert!(error.starts_with("not the name of an item in "), "{error}");
+            }
+            other => panic!("not an error: {other:?}"),
+        }
+        let assessment = run_worker(&Operation::Assess {
+            directory: absolute(&directory),
+            names: names_of(&["good.txt", bad]),
+            home: absolute(&outer.join("no-home")),
+        });
+        assert!(
+            matches!(assessment.last(), Some(Line::Error { .. })),
+            "{bad:?}"
+        );
+    }
+    assert!(directory.join("good.txt").exists());
+    assert!(outer.join("outside.txt").exists());
+    assert!(fs::read_dir(&trash).unwrap().next().is_none());
 }

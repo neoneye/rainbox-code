@@ -96,14 +96,14 @@ struct Scan {
 
 /// Whether the directory's content is still in the cloud, so reading it would download it.
 #[cfg(target_os = "macos")]
-fn in_the_cloud(metadata: &fs::Metadata) -> bool {
+pub(crate) fn in_the_cloud(metadata: &fs::Metadata) -> bool {
     const SF_DATALESS: u32 = 0x4000_0000;
     std::os::macos::fs::MetadataExt::st_flags(metadata) & SF_DATALESS != 0
 }
 
 /// Whether the directory's content is still in the cloud; only macOS has such directories.
 #[cfg(not(target_os = "macos"))]
-fn in_the_cloud(_metadata: &fs::Metadata) -> bool {
+pub(crate) fn in_the_cloud(_metadata: &fs::Metadata) -> bool {
     false
 }
 

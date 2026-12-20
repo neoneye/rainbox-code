@@ -182,6 +182,37 @@ fn the_file_manager_is_named_by_where_the_browser_runs() {
     );
 }
 
+#[test]
+fn an_assessment_is_put_in_words_without_the_kinds_there_are_none_of() {
+    let Some(words) = node_value(
+        "commander.js",
+        "[{directories:2,files:1340,others:1,bytes:1234567}, {directories:0,files:1,others:0,bytes:4096}, \
+          {directories:0,files:0,others:0,bytes:0}].map(m.assessmentInWords)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        words,
+        json!([
+            "2 directories, 1,340 files, 1 other item, 1.2 MB on the disk",
+            "1 file, 4.1 kB on the disk",
+            "nothing, 0 B on the disk"
+        ])
+    );
+}
+
+#[test]
+fn a_delete_goes_on_only_after_a_counting_that_found_nothing_in_the_way() {
+    let Some(verdicts) = node_value(
+        "commander.js",
+        "[null, {closed:null,kept:[]}, {closed:'it is locked',kept:[]}, \
+          {closed:null,kept:[{name:'a',reason:'it is locked'}]}].map(m.mayDelete)",
+    ) else {
+        return;
+    };
+    assert_eq!(verdicts, json!([false, true, false, false]));
+}
+
 /// The selection `selectRange` gives over the rows `..`, a, b, c and d, sorted.
 fn selected(base: &[&str], anchor: u32, cursor: u32, on: bool) -> Option<Value> {
     let base = serde_json::to_string(base).expect("names as JSON");

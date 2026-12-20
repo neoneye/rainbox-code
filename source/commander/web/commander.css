@@ -152,6 +152,11 @@
 .cmd-wizard-names{margin:2px 0 4px;padding:0 6px 0 26px;max-height:180px;overflow:auto}
 .cmd-wizard-names .more{list-style:none;color:#6b7280}
 .cmd-wizard-note{margin:6px;padding:6px 8px;border-radius:4px;background:#f3f4f6;color:#4b5563}
+/* What a delete would take, and the items that stay with the reason for each. */
+.cmd-wizard-total{padding:2px 6px;color:#4b5563}
+.cmd-wizard-kept{margin:6px;padding:6px 8px;border-radius:4px;background:#fef2f2;color:#b91c1c;overflow-wrap:anywhere}
+.cmd-wizard-kept ul{margin:2px 0 0;padding:0 0 0 18px;max-height:140px;overflow:auto}
+.cmd-wizard-kept .more{list-style:none}
 /* Under what an action does: that it waits, with a Stop button, or what went wrong. */
 .cmd-wizard-outcome{padding:0 6px;overflow-wrap:anywhere}
 .cmd-wizard-outcome:empty{display:none}

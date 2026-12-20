@@ -1,6 +1,6 @@
 # Commander
 
-The Commander is a file manager for the browser, with two panels and the keyboard to drive them. It is read-only: it lists directories, shows files (text, hex, markdown, images, sound, video, web pages) and measures what takes up space on a disk, and it never writes. One of its actions starts another program: Reveal shows an item in the file manager of the machine it runs on (Finder on macOS, File Explorer on Windows, and whatever `xdg-open` opens a directory with elsewhere). It is one program, `commander serve`, with its own page inside it. A web application can host it by forwarding one path prefix to the program's Unix socket, and the program can also run alone on a loopback port. How it works, and why, is in [DESIGN.md](DESIGN.md).
+The Commander is a file manager for the browser, with two panels and the keyboard to drive them. It lists directories, shows files (text, hex, markdown, images, sound, video, web pages) and measures what takes up space on a disk. It changes the disk in one way only: Delete moves items to the Trash, after counting what would go and checking what stands in the way; nothing is erased. Reveal shows an item in the file manager of the machine it runs on (Finder on macOS, File Explorer on Windows, and whatever `xdg-open` opens a directory with elsewhere). It is one program, `commander serve`, with its own page inside it. A web application can host it by forwarding one path prefix to the program's Unix socket, and the program can also run alone on a loopback port. How it works, and why, is in [DESIGN.md](DESIGN.md).
 
 It runs on macOS and Linux.
 
@@ -50,7 +50,7 @@ Exactly one of `--listen` and `--socket` is needed. An unknown option, or a valu
 
 ### For tests
 
-Four environment variables exist so that the tests can stand in a slow or silent disk, and a program for the file manager. A real setup does not set them. `COMMANDER_WORKER` is the program the server starts as a worker, instead of itself. `COMMANDER_HEADER_LIMIT_MS` (default 10000) is how long a worker may take to begin answering a file request, and `COMMANDER_BYTES_LIMIT_MS` (default 30000) is how long it may then go without sending anything; both are in milliseconds. `COMMANDER_REVEAL_PROGRAM` is a program a worker runs to reveal an item, with the item's path as its one argument, instead of the desktop's own; with it no window opens while the tests run.
+Five environment variables exist so that the tests can stand in a slow or silent disk, and programs for the file manager and the Trash. A real setup does not set them. `COMMANDER_WORKER` is the program the server starts as a worker, instead of itself. `COMMANDER_HEADER_LIMIT_MS` (default 10000) is how long a worker may take to begin answering a file request, and `COMMANDER_BYTES_LIMIT_MS` (default 30000) is how long it may then go without sending anything; both are in milliseconds. `COMMANDER_REVEAL_PROGRAM` is a program a worker runs to reveal an item, with the item's path as its one argument, instead of the desktop's own; with it no window opens while the tests run. `COMMANDER_TRASH_PROGRAM` is a program a worker runs to move an item to the Trash, with the item's path as its one argument, instead of the desktop's Trash; with it nothing of the tests reaches the real Trash.
 
 ### Stopping the server
 
@@ -135,13 +135,16 @@ An example host in Python is in the Rainbox repository: `source/services/command
 
 ## Dependencies
 
-The program uses three crates, each pinned to one exact version in `Cargo.toml`:
+The program uses four crates, each pinned to one exact version in `Cargo.toml`:
 
 | Crate | Version | Used for |
 |---|---|---|
 | `serde` (with `derive`) | 1.0.230 | Describing the messages between the page, the server and the workers. |
 | `serde_json` | 1.0.157 | Reading and writing those messages as JSON. |
 | `tiny_http` (default features off) | 0.12.0 | Reading HTTP requests. Only `src/server/http.rs` uses it; the server writes every answer itself. |
+| `trash` | 5.4.2 | Moving an item to the desktop's Trash: Finder's on macOS, the Recycle Bin on Windows, the freedesktop.org Trash elsewhere. Only `src/worker/trash.rs` uses it. |
+
+The `trash` crate says of itself that it is unmaintained and that 5.4.2 is its last release: no fixes will come. It is used because it is the one crate that knows all three desktops' Trash, and it is called in one function, `move_to_trash`, so that it can be replaced there. It brings crates of its own, which `Cargo.lock` pins as well: `objc2` and `objc2-foundation` on macOS, `libc`, `jiff` and `urlencoding` on Linux, `windows` on Windows, and `log` everywhere.
 
 `Cargo.lock` is committed, and every build and test uses `--locked`, so a build never takes a version nobody has looked at.
 
