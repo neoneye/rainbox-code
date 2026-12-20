@@ -914,6 +914,7 @@
         <span><kbd>Tab</kbd> switch panel</span>
         <span><kbd>&uarr; &darr;</kbd> move</span>
         <span><kbd>Enter</kbd> open directory</span>
+        <span><kbd>Shift Enter</kbd> open it in the other panel</span>
         <span><kbd>Backspace</kbd> parent directory</span>
         <span><kbd>Space</kbd> inspect, or stop inspecting</span>
         <span><kbd>Shift &uarr; &darr;</kbd> select</span>
@@ -1273,10 +1274,13 @@
   // the row over the list: \u2193 and Enter give the keyboard to the list, as
   // \u2191 on the list's first row gives it to the field. Esc hides the filter,
   // Tab goes to the other panel, and Shift + Space opens the wizard, as they
-  // do in the list. Every other key is typed: Space is a space of a name
-  // here, and does not open the inspector. Returns whether the key was used.
+  // do in the list, and Shift + Enter lists the directory under the cursor
+  // in the other panel, as it does there. Every other key is typed: Space is
+  // a space of a name here, and does not open the inspector. Returns whether
+  // the key was used.
   function filterKey(event, p) {
     if (event.key === 'Escape') hideFilter(p);
+    else if (event.key === 'Enter' && event.shiftKey) enterDirInOther(p);
     else if (event.key === 'ArrowDown' || event.key === 'Enter') p.el.filterField.blur();
     else if (event.key === 'Tab') setActive(other(active));
     else if (event.key === ' ' && event.shiftKey) { if (!event.repeat) openWizard(); }
@@ -1437,6 +1441,19 @@
     if (!r) return;
     if (r.kind === 'up') goUp(p);
     else if (r.kind === 'dir') openDir(p, r.path);
+  }
+
+  // Lists the directory under the cursor of a panel in the other panel:
+  // Shift + Enter. On the row of the directory above, that is the parent.
+  // The keyboard and the cursor stay where they are, so one directory after
+  // another can be put beside the list they are in. An inspector in the other
+  // panel is hidden first, since the panel it covers is the one that lists.
+  // A file has no directory to list, and nothing happens.
+  function enterDirInOther(p) {
+    const row = p.rows[p.cursor];
+    if (!row || (row.kind !== 'dir' && row.kind !== 'up')) return;
+    if (inspecting()) toggleInspector();
+    openDir(panels[other(panels.indexOf(p))], row.path);
   }
 
   // The parent directory, with the cursor on the directory just left.
@@ -3531,6 +3548,7 @@
     else if (by) moveCursor(p, p.cursor + by, e.shiftKey ? 'passed' : false);
     else if (e.key === 'Home') moveCursor(p, 0, e.shiftKey ? 'through' : false);
     else if (e.key === 'End') moveCursor(p, p.rows.length - 1, e.shiftKey ? 'through' : false);
+    else if (e.key === 'Enter' && e.shiftKey) enterDirInOther(p);
     else if (e.key === 'Enter') enterDir(p);
     else if (e.key === 'Backspace') goUp(p);
     else if (e.key === 'Escape' && p.waiting) stop(p);

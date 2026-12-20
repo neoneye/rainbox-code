@@ -127,6 +127,7 @@ of a long read until that worker's next write.
 | ← → | — | scroll sideways |
 | Shift + those | select the rows the cursor leaves, one at a press of ↑ or ↓ | scroll |
 | Enter | open the directory | — |
+| Shift + Enter | list the directory in the other panel; the keyboard and the cursor stay, and an inspector there is hidden | — |
 | Backspace | parent directory, cursor on the one just left | zoom out of the treemap |
 | Space | inspect the item in the opposite panel | hide the inspector |
 | Shift + Space | open the Action wizard on what is selected | open it on the inspected item |
@@ -432,7 +433,8 @@ on the item it was on while that is shown, and else on the first item. The
 foot counts what the filter hides. What is selected stays selected only while
 it is shown, so an action never takes an item that cannot be seen. The field
 is the row over the list: ↓ or Enter gives the keyboard to the list, and ↑ on
-the first row of the list gives it back. In the field Esc hides the filter, as
+the first row of the list gives it back. Shift + Enter lists the directory
+under the cursor in the other panel from the field too. In the field Esc hides the filter, as
 the button Hide filter does, Tab goes to the other panel, and Shift + Space
 opens the wizard; Space is a space of a name there. The filter is the panel's
 and not the directory's: in every directory the panel goes to the bar stays as
