@@ -71,6 +71,7 @@
 .tm-map{position:relative;flex:1;min-height:0;margin:0 8px;-webkit-user-select:none;user-select:none}
 .tm-cell{position:absolute;box-sizing:border-box;overflow:hidden;border-radius:3px;font-size:11px;line-height:1.25;color:#1f2937}
 .tm-cell.dir{background:#fff;border:1px solid #94a3b8;cursor:zoom-in}
+.tm-cell.cloud,.tm-legend i.cloud{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.7) 0 3px,transparent 3px 8px)}
 .tm-cell:hover{outline:2px solid #2563eb;outline-offset:-2px}
 .tm-cell:has(.tm-cell:hover){outline:none}
 .tm-name,.tm-size{display:block;padding:1px 4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

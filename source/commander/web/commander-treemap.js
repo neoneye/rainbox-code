@@ -1,6 +1,7 @@
 // The Commander's treemap: what a directory is made of, by size on disk.
 // The tree is the `root` of a `tree` line from /api/treemap: `TreeNode` in
-// src/protocol.rs (n name, s bytes, c items, k children, rest gathered items).
+// src/protocol.rs (n name, s bytes, c items, k children, rest gathered items,
+// cloud how many of the bytes are in the cloud and not on this disk).
 (function (root) {
   'use strict';
 
@@ -51,8 +52,19 @@
   const OTHER = ['other', '#e5e7eb'];
   const kindOf = name => KINDS.find(k => k[2].test(name)) || OTHER;
 
+  // What of a node is in the cloud, in words: "all of it in the cloud",
+  // "1.2 MB of it in the cloud", or '' when nothing is. `size` writes a
+  // number of bytes.
+  function cloudShare(node, size) {
+    if (!node.cloud) return '';
+    return node.cloud >= node.s ? 'all of it in the cloud' : size(node.cloud) + ' of it in the cloud';
+  }
+
+  // Whether the node is a file whose content is in the cloud.
+  const isCloudFile = node => !node.k && !node.rest && Boolean(node.cloud);
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { squarify, kindOf };
+    module.exports = { squarify, kindOf, cloudShare, isCloudFile };
     return;
   }
 
@@ -75,6 +87,11 @@
       item.prepend(swatch);
       legend.append(item);
     });
+    // A file in the cloud has its kind's colour, with stripes over it.
+    const cloudItem = make('span', '', 'in the cloud, not on this disk'), cloudSwatch = make('i', 'cloud');
+    cloudSwatch.style.backgroundColor = OTHER[1];
+    cloudItem.prepend(cloudSwatch);
+    legend.append(cloudItem);
     box.replaceChildren(crumbs, map, legend);
     let trail = [tree];   // from the top to the directory that fills the map
     const share = bytes => {
@@ -88,8 +105,9 @@
       const w = at.w - GAP, h = at.h - GAP;
       Object.assign(e.style, { left: at.x + 'px', top: at.y + 'px', width: w + 'px', height: h + 'px' });
       const name = node.rest ? node.rest.toLocaleString() + ' smaller items' : node.n;
+      const inCloud = isCloudFile(node) ? 'in the cloud, not on this disk' : cloudShare(node, size);
       e.title = above.concat([{ n: name }]).map(n => n.n).join('/') + '\n' + size(node.s) + ', ' + share(node.s) +
-        (node.k ? '\n' + node.c.toLocaleString() + ' items' : '');
+        (node.k ? '\n' + node.c.toLocaleString() + ' items' : '') + (inCloud ? '\n' + inCloud : '');
       if (w > 34 && h > 14) e.append(make('span', 'tm-name', name + (node.k ? '/' : '')));
       if (node.k) {
         e.classList.add('dir');
@@ -100,7 +118,8 @@
           });
         }
       } else {
-        e.style.background = node.rest ? '#f3f4f6' : kindOf(node.n)[1];
+        e.style.backgroundColor = node.rest ? '#f3f4f6' : kindOf(node.n)[1];
+        if (isCloudFile(node)) e.classList.add('cloud');
       }
       if (!node.k && w > 50 && h > 30) e.append(make('span', 'tm-size', size(node.s)));
       if (node.k && w > 110 && h > 14) e.firstChild.append(make('span', 'tm-size', size(node.s)));
@@ -122,7 +141,8 @@
         }
         crumbs.append(b);
       });
-      crumbs.append(' — ' + size(here.s) + ', ' + here.c.toLocaleString() + ' items');
+      const inCloud = cloudShare(here, size);
+      crumbs.append(' — ' + size(here.s) + ', ' + here.c.toLocaleString() + ' items' + (inCloud ? ', ' + inCloud : ''));
       crumbs.title = path;
     }
 

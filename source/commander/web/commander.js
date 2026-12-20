@@ -197,6 +197,23 @@
     return parts.join(', ') + ', ' + formatSize(assessment.bytes) + ' in the files';
   }
 
+  // What a measuring that took `seconds` found, in words: "1.2 MB on the
+  // disk — 40 items — read in 0.1 s", and after the bytes on the disk what is
+  // in the cloud, which takes no room here: ", 7.2 MB in the cloud (10
+  // files)". Then the directories that were not read, when there are any:
+  // reading one in the cloud would fetch it.
+  function measuredInWords(tree, seconds) {
+    const parts = [formatSize(tree.bytes) + ' on the disk' + (tree.cloud_files
+      ? ', ' + formatSize(tree.cloud_bytes) + ' in the cloud (' + plural(tree.cloud_files, 'file', 'files') + ')' : ''),
+      plural(tree.items, 'item', 'items'), 'read in ' + seconds.toFixed(1) + ' s'];
+    if (tree.cloud_directories) {
+      parts.push(plural(tree.cloud_directories, 'directory', 'directories') + ' in the cloud ' +
+        (tree.cloud_directories === 1 ? 'was' : 'were') + ' not read');
+    }
+    if (tree.unreadable) parts.push(plural(tree.unreadable, 'directory', 'directories') + ' could not be read');
+    return parts.join(' — ');
+  }
+
   // What an assessment says about files that are kept in the cloud: such a
   // file has its size and takes no room on this disk, so the items take less
   // here than the files hold. null when no file is in the cloud.
@@ -381,7 +398,7 @@
       actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
-      keyOfChoice, choiceOfKey, cloudInWords,
+      keyOfChoice, choiceOfKey, cloudInWords, measuredInWords,
     };
     return;
   }
@@ -1152,9 +1169,7 @@
     box.className = 'cmd-tree';
     it.el.body.replaceChildren(box);
     it.treemap = commanderTreemap.show(box, answer.root, it.row.path, formatSize);
-    it.el.itemFoot.textContent = formatSize(answer.bytes) + ' on the disk — ' + answer.items.toLocaleString() +
-      ' items — read in ' + ((performance.now() - started) / 1000).toFixed(1) + ' s' +
-      (answer.unreadable ? ' — ' + plural(answer.unreadable, 'directory', 'directories') + ' could not be read' : '');
+    it.el.itemFoot.textContent = measuredInWords(answer, (performance.now() - started) / 1000);
   }
 
   function setMode(mode) {

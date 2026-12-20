@@ -608,6 +608,9 @@ fn measure_counts_like_du() {
     let Line::Tree {
         items,
         bytes,
+        cloud_bytes,
+        cloud_files,
+        cloud_directories,
         unreadable,
         root,
     } = tree_of(&directory)
@@ -629,6 +632,8 @@ fn measure_counts_like_du() {
     assert_eq!(bytes, du * 1024);
     assert_eq!(bytes_of(&root), du * 1024);
     assert_eq!((items, unreadable), (6, 0));
+    // Nothing here is in the cloud.
+    assert_eq!((cloud_bytes, cloud_files, cloud_directories), (0, 0, 0));
     let mut names = Vec::new();
     walk(&root, &mut names);
     assert!(names.iter().any(|name| name == odd), "{names:?}");
@@ -644,7 +649,7 @@ fn measure_gathers_small_items() {
     let Line::Tree { root, .. } = tree_of(&directory) else {
         unreachable!()
     };
-    let TreeNode::Directory { children, .. } = root else {
+    let TreeNode::Directory { children, .. } = *root else {
         panic!("the root is not a directory: {root:?}")
     };
     assert_eq!(children.len(), 2, "{children:?}");

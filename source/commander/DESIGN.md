@@ -653,9 +653,15 @@ Four threads read a tree of 2.7 million items in 30 seconds at normal priority,
 where one thread took 103; that is why the measuring runs in parallel.
 
 Sizes are what is used on the disk, as `du` counts: a file with several names
-counts once. Other disks, network volumes and directories that are still in the
-cloud are left out. What is under 1/4000 of the whole is gathered as "smaller
-items". Of each directory only the 200 largest files are kept by name.
+counts once. A file whose content is in the cloud takes no room on this disk.
+It is in the map all the same, at its size and with stripes over its color, so
+that a directory of such files is not shown as empty; the line above the map
+and the one below it say how much of what they count is in the cloud. Other
+disks and network volumes are left out. A directory that is itself still in
+the cloud is not read, because reading it would fetch it; the line below the
+map says how many there were. What is under 1/4000 of the whole is gathered as
+"smaller items". Of each directory only the 200 largest files are kept by
+name.
 
 ## State
 

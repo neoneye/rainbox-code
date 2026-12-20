@@ -161,7 +161,14 @@ pub struct Entry {
     pub broken: bool,
 }
 
-/// A node of the size tree that `Measure` answers with.
+/// Whether a count is zero: such a count is left out of the JSON.
+fn is_zero(count: &u64) -> bool {
+    *count == 0
+}
+
+/// A node of the size tree that `Measure` answers with. A node's bytes are what it takes on
+/// the disk, and for a file whose content is in the cloud, which takes no room here, the
+/// file's size; `cloud_bytes` says how many of the bytes are of that second kind.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum TreeNode {
@@ -173,6 +180,9 @@ pub enum TreeNode {
         /// Everything below it, in bytes.
         #[serde(rename = "s")]
         bytes: u64,
+        /// How many of the bytes are in the cloud, not on this disk.
+        #[serde(rename = "cloud", default, skip_serializing_if = "is_zero")]
+        cloud_bytes: u64,
         /// The number of items below it.
         #[serde(rename = "c")]
         items: u64,
@@ -188,6 +198,9 @@ pub enum TreeNode {
         /// Its size in bytes.
         #[serde(rename = "s")]
         bytes: u64,
+        /// All of the bytes when the file's content is in the cloud, and otherwise none.
+        #[serde(rename = "cloud", default, skip_serializing_if = "is_zero")]
+        cloud_bytes: u64,
     },
     /// Small items gathered into one.
     Rest {
@@ -197,6 +210,9 @@ pub enum TreeNode {
         /// Their size together, in bytes.
         #[serde(rename = "s")]
         bytes: u64,
+        /// How many of the bytes are in the cloud, not on this disk.
+        #[serde(rename = "cloud", default, skip_serializing_if = "is_zero")]
+        cloud_bytes: u64,
     },
 }
 
@@ -230,10 +246,22 @@ pub enum Line {
     },
     /// The answer of `Measure`.
     Tree {
+        /// How many items were found.
         items: u64,
+        /// What they take on this disk.
         bytes: u64,
+        /// The bytes of the files whose content is in the cloud; they take no room here, and
+        /// are in the tree with their sizes.
+        cloud_bytes: u64,
+        /// How many files have their content in the cloud.
+        cloud_files: u64,
+        /// How many directories have their content in the cloud; they were not read.
+        cloud_directories: u64,
+        /// How many directories could not be read.
         unreadable: u64,
-        root: TreeNode,
+        /// The tree, whose bytes are `bytes` and `cloud_bytes` together. Boxed, so that a
+        /// line stays small to hand around.
+        root: Box<TreeNode>,
     },
     /// From ResolvePage; the server answers the page with RunAddress instead.
     Page { folder: AbsolutePath, name: String },
@@ -508,16 +536,24 @@ mod tests {
     fn every_line_survives_json() {
         let tree = TreeNode::Directory {
             name: "a".into(),
-            bytes: 1205,
-            items: 3,
+            bytes: 1305,
+            cloud_bytes: 100,
+            items: 4,
             children: vec![
                 TreeNode::File {
                     name: "b".into(),
                     bytes: 5,
+                    cloud_bytes: 0,
+                },
+                TreeNode::File {
+                    name: "c".into(),
+                    bytes: 100,
+                    cloud_bytes: 100,
                 },
                 TreeNode::Rest {
                     count: 300,
                     bytes: 1200,
+                    cloud_bytes: 0,
                 },
             ],
         };
@@ -546,10 +582,13 @@ mod tests {
                 data: Base64Text::encode(b"foo"),
             },
             Line::Tree {
-                items: 3,
+                items: 4,
                 bytes: 1205,
+                cloud_bytes: 100,
+                cloud_files: 1,
+                cloud_directories: 2,
                 unreadable: 1,
-                root: tree,
+                root: Box::new(tree),
             },
             Line::Page {
                 folder: path("/a"),
@@ -653,16 +692,27 @@ mod tests {
         assert_eq!(
             json(&TreeNode::Rest {
                 count: 300,
-                bytes: 1200
+                bytes: 1200,
+                cloud_bytes: 0,
             }),
             r#"{"rest":300,"s":1200}"#
         );
         assert_eq!(
             json(&TreeNode::File {
                 name: "a".into(),
-                bytes: 5
+                bytes: 5,
+                cloud_bytes: 0,
             }),
             r#"{"n":"a","s":5}"#
+        );
+        // What is in the cloud is said only when something is.
+        assert_eq!(
+            json(&TreeNode::File {
+                name: "a".into(),
+                bytes: 5,
+                cloud_bytes: 5,
+            }),
+            r#"{"n":"a","s":5,"cloud":5}"#
         );
         assert!(json(&entry_of_a_directory()).contains(r#""kind":"dir""#));
         assert!(json(&Line::error(FailureKind::NotARegularFile, "x"))

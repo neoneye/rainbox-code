@@ -3,9 +3,12 @@
 //! Four threads read the directories. While they read, a `Progress` line goes out every 200 ms;
 //! at the end one `Tree` line, or an `Error` when the directory cannot be read at all. Sizes are
 //! as `du` counts them (blocks of 512 bytes), and a file with several names is counted once.
-//! Other disks, network volumes and directories whose content is still in the cloud are left
-//! out, and links are not followed. Of each directory only its largest files are remembered by
-//! name, and what is smaller than a part of the whole is gathered into one `Rest` node.
+//! A file whose content is in the cloud takes no room on this disk; it is in the tree with its
+//! size, marked as in the cloud, so that a directory of such files is not shown as empty.
+//! Other disks and network volumes are left out, and so is what is in a directory whose
+//! content is still in the cloud, which reading would fetch; those directories are counted.
+//! Links are not followed. Of each directory only its largest files are remembered by name,
+//! and what is smaller than a part of the whole is gathered into one `Rest` node.
 //!
 //! It only reads, and it can be killed at any time. When nobody reads its lines any more, the
 //! next `Progress` line fails to go out, the threads stop, and the worker ends.
@@ -36,6 +39,27 @@ const SMALLEST_PART: u64 = 4000;
 /// How often a `Progress` line goes out.
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 
+/// One file found by the scan.
+struct MeasuredFile {
+    /// Its name.
+    name: String,
+    /// What it takes on the disk, or its size when its content is in the cloud.
+    bytes: u64,
+    /// Whether its content is in the cloud, so that it takes no room on this disk.
+    in_cloud: bool,
+}
+
+impl MeasuredFile {
+    /// How many of its bytes are in the cloud: all of them, or none.
+    fn cloud_bytes(&self) -> u64 {
+        if self.in_cloud {
+            self.bytes
+        } else {
+            0
+        }
+    }
+}
+
 /// One directory found by the scan.
 #[derive(Default)]
 struct Directory {
@@ -43,16 +67,20 @@ struct Directory {
     name: String,
     /// The index of the directory it is in; the root's is 0, its own.
     parent: usize,
-    /// Its largest files with their sizes, largest first.
-    files: Vec<(String, u64)>,
+    /// Its largest files, largest first.
+    files: Vec<MeasuredFile>,
     /// How many of its files are not in `files`.
     other_files: u64,
     /// The bytes of the files that are not in `files`.
     other_bytes: u64,
+    /// How many of `other_bytes` are in the cloud.
+    other_cloud_bytes: u64,
     /// The indexes of the directories in it.
     directories: Vec<usize>,
     /// The bytes of everything under it, once the reading is done.
     bytes: u64,
+    /// How many of `bytes` are in the cloud, once the reading is done.
+    cloud_bytes: u64,
     /// The number of items under it, once the reading is done.
     items: u64,
 }
@@ -84,6 +112,10 @@ struct Scan {
     items: AtomicU64,
     /// The bytes found so far.
     bytes: AtomicU64,
+    /// The files whose content is in the cloud.
+    cloud_files: AtomicU64,
+    /// The directories whose content is in the cloud; they are not read.
+    cloud_directories: AtomicU64,
     /// The directories that could not be read.
     unreadable: AtomicU64,
     /// Set when nobody reads the lines any more: the threads stop.
@@ -151,6 +183,8 @@ pub fn measure(directory: &AbsolutePath, output: &mut dyn Write) -> ExitCode {
         skipped,
         items: AtomicU64::new(0),
         bytes: AtomicU64::new(0),
+        cloud_files: AtomicU64::new(0),
+        cloud_directories: AtomicU64::new(0),
         unreadable: AtomicU64::new(0),
         stopped: AtomicBool::new(false),
         readers_ended: Mutex::new(0),
@@ -160,6 +194,8 @@ pub fn measure(directory: &AbsolutePath, output: &mut dyn Write) -> ExitCode {
         return ExitCode::FAILURE;
     }
     let items = scan.items.load(Relaxed);
+    let cloud_files = scan.cloud_files.load(Relaxed);
+    let cloud_directories = scan.cloud_directories.load(Relaxed);
     let unreadable = scan.unreadable.load(Relaxed);
     let mut directories = scan
         .work
@@ -167,13 +203,18 @@ pub fn measure(directory: &AbsolutePath, output: &mut dyn Write) -> ExitCode {
         .unwrap_or_else(PoisonError::into_inner)
         .directories;
     add_up(&mut directories);
-    let bytes = directories[0].bytes;
-    let smallest = (bytes / SMALLEST_PART).max(1);
+    // The tree's bytes: what is on this disk, and the files in the cloud with their sizes.
+    let whole = directories[0].bytes;
+    let cloud_bytes = directories[0].cloud_bytes;
+    let smallest = (whole / SMALLEST_PART).max(1);
     let tree = Line::Tree {
         items,
-        bytes,
+        bytes: whole - cloud_bytes,
+        cloud_bytes,
+        cloud_files,
+        cloud_directories,
         unreadable,
-        root: node_of(&directories, 0, smallest),
+        root: Box::new(node_of(&directories, 0, smallest)),
     };
     match write_line(output, &tree) {
         Ok(()) => ExitCode::SUCCESS,
@@ -257,7 +298,7 @@ impl Scan {
     /// Reads the directory at `path`, which is `directory_index`: counts its files and adds
     /// the directories in it that are on a disk that is read to the work.
     fn read(&self, directory_index: usize, path: &Path) {
-        let mut files: Vec<(String, u64)> = Vec::new();
+        let mut files: Vec<MeasuredFile> = Vec::new();
         let mut subdirectories: Vec<(String, PathBuf)> = Vec::new();
         let Ok(entries) = fs::read_dir(path) else {
             self.unreadable.fetch_add(1, Relaxed);
@@ -275,9 +316,11 @@ impl Scan {
             self.items.fetch_add(1, Relaxed);
             if metadata.is_dir() {
                 let subdirectory = entry.path();
-                if self.devices.contains(&metadata.dev())
+                if in_the_cloud(&metadata) {
+                    // Reading it would fetch it.
+                    self.cloud_directories.fetch_add(1, Relaxed);
+                } else if self.devices.contains(&metadata.dev())
                     && self.skipped.as_deref() != Some(subdirectory.as_path())
-                    && !in_the_cloud(&metadata)
                 {
                     subdirectories.push((name, subdirectory));
                 }
@@ -287,11 +330,22 @@ impl Scan {
             {
                 continue;
             }
-            let bytes = metadata.blocks() * 512;
+            // A file in the cloud takes no room here, and is measured by its size.
+            let in_cloud = metadata.is_file() && in_the_cloud(&metadata);
+            let bytes = if in_cloud {
+                self.cloud_files.fetch_add(1, Relaxed);
+                metadata.len()
+            } else {
+                metadata.blocks() * 512
+            };
             self.bytes.fetch_add(bytes, Relaxed);
-            files.push((name, bytes));
+            files.push(MeasuredFile {
+                name,
+                bytes,
+                in_cloud,
+            });
         }
-        files.sort_by_key(|(_, bytes)| std::cmp::Reverse(*bytes));
+        files.sort_by_key(|file| std::cmp::Reverse(file.bytes));
         let others = files.split_off(files.len().min(FILES_PER_DIRECTORY));
         files.shrink_to_fit();
 
@@ -308,24 +362,30 @@ impl Scan {
         }
         let directory = &mut work.directories[directory_index];
         directory.other_files = others.len() as u64;
-        directory.other_bytes = others.iter().map(|(_, bytes)| bytes).sum();
+        directory.other_bytes = others.iter().map(|file| file.bytes).sum();
+        directory.other_cloud_bytes = others.iter().map(MeasuredFile::cloud_bytes).sum();
         directory.files = files;
     }
 }
 
-/// Adds each directory's files and everything below it into its `bytes` and `items`. From the
-/// last to the first, so a directory is complete before it is added to the one it is in.
+/// Adds each directory's files and everything below it into its `bytes`, `cloud_bytes` and
+/// `items`. From the last to the first, so a directory is complete before it is added to the
+/// one it is in.
 fn add_up(directories: &mut [Directory]) {
     for index in (0..directories.len()).rev() {
         let directory = &mut directories[index];
-        let file_bytes: u64 = directory.files.iter().map(|(_, bytes)| bytes).sum();
+        let file_bytes: u64 = directory.files.iter().map(|file| file.bytes).sum();
+        let file_cloud_bytes: u64 = directory.files.iter().map(MeasuredFile::cloud_bytes).sum();
         directory.bytes += file_bytes + directory.other_bytes;
+        directory.cloud_bytes += file_cloud_bytes + directory.other_cloud_bytes;
         directory.items += directory.files.len() as u64
             + directory.other_files
             + directory.directories.len() as u64;
         if index > 0 {
             let (parent, bytes, items) = (directory.parent, directory.bytes, directory.items);
+            let cloud_bytes = directory.cloud_bytes;
             directories[parent].bytes += bytes;
+            directories[parent].cloud_bytes += cloud_bytes;
             directories[parent].items += items;
         }
     }
@@ -337,37 +397,155 @@ fn node_of(directories: &[Directory], index: usize, smallest: u64) -> TreeNode {
     let directory = &directories[index];
     let mut rest_count = directory.other_files;
     let mut rest_bytes = directory.other_bytes;
+    let mut rest_cloud_bytes = directory.other_cloud_bytes;
     let mut children = Vec::new();
     for &child in &directory.directories {
         let child_bytes = directories[child].bytes;
         if child_bytes < smallest {
             rest_count += 1;
             rest_bytes += child_bytes;
+            rest_cloud_bytes += directories[child].cloud_bytes;
             continue;
         }
         children.push(node_of(directories, child, smallest));
     }
-    for (name, bytes) in &directory.files {
-        if *bytes < smallest {
+    for file in &directory.files {
+        if file.bytes < smallest {
             rest_count += 1;
-            rest_bytes += bytes;
+            rest_bytes += file.bytes;
+            rest_cloud_bytes += file.cloud_bytes();
             continue;
         }
         children.push(TreeNode::File {
-            name: name.clone(),
-            bytes: *bytes,
+            name: file.name.clone(),
+            bytes: file.bytes,
+            cloud_bytes: file.cloud_bytes(),
         });
     }
     if rest_bytes > 0 {
         children.push(TreeNode::Rest {
             count: rest_count,
             bytes: rest_bytes,
+            cloud_bytes: rest_cloud_bytes,
         });
     }
     TreeNode::Directory {
         name: directory.name.clone(),
         bytes: directory.bytes,
+        cloud_bytes: directory.cloud_bytes,
         items: directory.items,
         children,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file as the scan remembers it.
+    fn file(name: &str, bytes: u64, in_cloud: bool) -> MeasuredFile {
+        MeasuredFile {
+            name: name.into(),
+            bytes,
+            in_cloud,
+        }
+    }
+
+    #[test]
+    fn files_in_the_cloud_are_in_the_tree_with_their_sizes() {
+        // A directory with one file on the disk and one in the cloud, and in it a directory
+        // whose two files are both in the cloud.
+        let mut directories = vec![
+            Directory {
+                name: "top".into(),
+                files: vec![file("here.png", 4096, false), file("there.png", 5000, true)],
+                directories: vec![1],
+                ..Directory::default()
+            },
+            Directory {
+                name: "inner".into(),
+                parent: 0,
+                files: vec![file("a.png", 3000, true), file("b.png", 2000, true)],
+                ..Directory::default()
+            },
+        ];
+        add_up(&mut directories);
+        assert_eq!(
+            (directories[0].bytes, directories[0].cloud_bytes),
+            (14096, 10000)
+        );
+        assert_eq!(directories[0].items, 5);
+        let expected = TreeNode::Directory {
+            name: "top".into(),
+            bytes: 14096,
+            cloud_bytes: 10000,
+            items: 5,
+            children: vec![
+                TreeNode::Directory {
+                    name: "inner".into(),
+                    bytes: 5000,
+                    cloud_bytes: 5000,
+                    items: 2,
+                    children: vec![
+                        TreeNode::File {
+                            name: "a.png".into(),
+                            bytes: 3000,
+                            cloud_bytes: 3000,
+                        },
+                        TreeNode::File {
+                            name: "b.png".into(),
+                            bytes: 2000,
+                            cloud_bytes: 2000,
+                        },
+                    ],
+                },
+                TreeNode::File {
+                    name: "here.png".into(),
+                    bytes: 4096,
+                    cloud_bytes: 0,
+                },
+                TreeNode::File {
+                    name: "there.png".into(),
+                    bytes: 5000,
+                    cloud_bytes: 5000,
+                },
+            ],
+        };
+        assert_eq!(node_of(&directories, 0, 1), expected);
+    }
+
+    #[test]
+    fn small_items_gathered_into_one_keep_what_is_in_the_cloud() {
+        let mut directories = vec![Directory {
+            name: "top".into(),
+            files: vec![
+                file("big.bin", 40_000, false),
+                file("small-here.txt", 10, false),
+                file("small-there.txt", 7, true),
+            ],
+            // Files beyond the ones kept by name.
+            other_files: 3,
+            other_bytes: 9,
+            other_cloud_bytes: 4,
+            ..Directory::default()
+        }];
+        add_up(&mut directories);
+        let TreeNode::Directory {
+            cloud_bytes,
+            children,
+            ..
+        } = node_of(&directories, 0, 100)
+        else {
+            panic!("the root is not a directory")
+        };
+        assert_eq!(cloud_bytes, 11);
+        assert_eq!(
+            children[1],
+            TreeNode::Rest {
+                count: 5,
+                bytes: 26,
+                cloud_bytes: 11,
+            }
+        );
     }
 }

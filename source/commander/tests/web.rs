@@ -261,6 +261,54 @@ fn an_assessment_is_put_in_words_without_the_kinds_there_are_none_of() {
 }
 
 #[test]
+fn a_measuring_is_put_in_words_with_what_is_in_the_cloud() {
+    let Some(words) = node_value(
+        "commander.js",
+        "[[{items:10,bytes:0,cloud_bytes:7234567,cloud_files:10,cloud_directories:0,unreadable:0}, 0.12], \
+          [{items:1340,bytes:1234567,cloud_bytes:0,cloud_files:0,cloud_directories:0,unreadable:0}, 2], \
+          [{items:1,bytes:4096,cloud_bytes:5000,cloud_files:1,cloud_directories:1,unreadable:2}, 0.04]]\
+          .map(([tree, seconds]) => m.measuredInWords(tree, seconds))",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        words,
+        json!([
+            "0 B on the disk, 7.2 MB in the cloud (10 files) \u{2014} 10 items \u{2014} read in 0.1 s",
+            "1.2 MB on the disk \u{2014} 1,340 items \u{2014} read in 2.0 s",
+            "4.1 kB on the disk, 5.0 kB in the cloud (1 file) \u{2014} 1 item \u{2014} read in 0.0 s \u{2014} \
+             1 directory in the cloud was not read \u{2014} 2 directories could not be read"
+        ])
+    );
+}
+
+#[test]
+fn the_treemap_says_what_of_a_node_is_in_the_cloud() {
+    let Some(value) = node_value(
+        "commander-treemap.js",
+        "(() => { const size = bytes => bytes + ' B'; \
+          const nodes = [{n:'a.png',s:500,cloud:500}, {n:'b.png',s:500}, {n:'d',s:900,c:3,k:[],cloud:400}, \
+            {n:'e',s:400,c:2,k:[],cloud:400}, {rest:4,s:20,cloud:5}]; \
+          return [nodes.map(node => m.cloudShare(node, size)), nodes.map(m.isCloudFile)]; })()",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            [
+                "all of it in the cloud",
+                "",
+                "400 B of it in the cloud",
+                "all of it in the cloud",
+                "5 B of it in the cloud"
+            ],
+            [true, false, false, false, false]
+        ])
+    );
+}
+
+#[test]
 fn an_assessment_says_when_files_are_in_the_cloud_and_what_the_items_take_here() {
     let Some(words) = node_value(
         "commander.js",
