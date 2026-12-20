@@ -355,11 +355,15 @@ pub enum Line {
     /// there are in all, so that the `Progress` lines after it can be set against them. For
     /// a move on one disk, which is a renaming, the items alone are counted, and no bytes.
     Total { items: u64, bytes: u64 },
-    /// The answer of `List`.
+    /// The answer of `List`. `writable` says whether the worker may change the directory:
+    /// add an item to it, take one out of it, give one another name. `None` when the
+    /// system could not be asked.
     Listing {
         path: AbsolutePath,
         parent: Option<AbsolutePath>,
         entries: Vec<Entry>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        writable: Option<bool>,
     },
     /// The answer of `ReadPart`.
     FilePart {
@@ -768,11 +772,13 @@ mod tests {
                 path: path("/a"),
                 parent: Some(path("/")),
                 entries: vec![entry_of_a_directory(), entry_of_a_link()],
+                writable: Some(false),
             },
             Line::Listing {
                 path: path("/"),
                 parent: None,
                 entries: vec![],
+                writable: None,
             },
             Line::FilePart {
                 path: path("/a/b"),
@@ -975,8 +981,10 @@ mod tests {
             path: path("/"),
             parent: None,
             entries: vec![],
+            writable: None,
         };
         assert!(json(&root_listing).contains(r#""parent":null"#));
+        assert!(!json(&root_listing).contains("writable"));
         let header = Line::FileHeader {
             size: 1,
             range: None,

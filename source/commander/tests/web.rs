@@ -172,6 +172,80 @@ fn the_action_wizard_offers_what_the_panels_allow() {
 }
 
 #[test]
+fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
+    // The items are in a directory the Commander may not write in.
+    let Some(here) = node_value(
+        "commander.js",
+        "m.actionChoices({where:'files',count:1,destination:'/Users/you/other',sameDirectory:false,onThisMachine:true,\
+           originLocked:true,destinationLocked:false})\
+           .map(choice => [choice.id, choice.available, choice.why])",
+    ) else {
+        return;
+    };
+    let locked = "The Commander may not write in this directory.";
+    assert_eq!(
+        here,
+        json!([
+            ["delete", false, locked],
+            ["copy", true, null],
+            ["move", false, locked],
+            ["reveal", true, null],
+            ["rename", false, locked],
+            ["swap", true, null],
+            ["paths", true, null],
+            ["duplicate", false, locked],
+            ["sort", true, null],
+            ["reload", true, null],
+            ["open", true, null],
+            ["newdir", false, locked],
+            ["newfile", false, locked]
+        ])
+    );
+    // The other panel lists such a directory: nothing can be transferred to it.
+    let there = node_value(
+        "commander.js",
+        "m.actionChoices({where:'files',count:1,destination:'/var',sameDirectory:false,onThisMachine:true,\
+           originLocked:false,destinationLocked:true})\
+           .filter(choice => !choice.available).map(choice => [choice.id, choice.why])",
+    )
+    .unwrap();
+    let locked_there = "The Commander may not write in the directory of the other panel.";
+    assert_eq!(
+        there,
+        json!([["copy", locked_there], ["move", locked_there]])
+    );
+    // From the inspector the directory is the one the inspected item is in.
+    let from_inspector = node_value(
+        "commander.js",
+        "m.actionChoices({where:'inspector',count:1,destination:null,sameDirectory:false,onThisMachine:true,\
+           originLocked:true})[0].why",
+    )
+    .unwrap();
+    assert_eq!(
+        from_inspector,
+        json!("The Commander may not write in the directory this item is in.")
+    );
+    // A reason that comes first stays: nothing selected, more than one item.
+    let other_reasons = node_value(
+        "commander.js",
+        "[0, 2].map(count => m.actionChoices({where:'files',count,destination:null,sameDirectory:false,\
+           onThisMachine:true,originLocked:true})).map(choices => [choices[0].why, choices[4].why, choices[11].why])",
+    )
+    .unwrap();
+    assert_eq!(
+        other_reasons,
+        json!([
+            ["Nothing is selected.", "Nothing is selected.", locked],
+            [
+                locked,
+                "Rename gives one item another name, and 2 are selected.",
+                locked
+            ]
+        ])
+    );
+}
+
+#[test]
 fn an_action_that_is_not_offered_says_why() {
     let Some(choices) = node_value(
         "commander.js",

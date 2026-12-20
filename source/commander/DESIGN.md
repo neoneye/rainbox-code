@@ -152,9 +152,17 @@ three pages, and its title says where in them the reader is:
    other panel lists, so they are off while the other panel shows the
    inspector, while both panels list the same directory, and in the inspector.
    Reveal shows one item, Rename names one, Duplicate copies one and Open
-   opens one, so they are off when several are selected. Swap is about the panels, Sort and
-   Reload about a panel's list, and New directory and New file about the
-   directory a panel lists, so they are never off.
+   opens one, so they are off when several are selected. A listing says
+   whether the Commander may change its directory (the worker asks the system
+   with `test -w`, which counts the permission letters, the access control
+   list and a disk that takes no writing), and in a directory that may not be
+   changed Delete, Move, Rename, Duplicate, New directory and New file are
+   off, as Copy and Move are when the other panel lists such a directory. A
+   directory where only the owner of an item may remove it, as `/tmp`, counts
+   as one that may be changed, and what the system refuses there is said
+   when it is tried. Swap is about the panels, and Sort and Reload about a
+   panel's list, so they are never off. New directory and New file are about
+   the directory a panel lists and need no item.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
    for Copy and Move it looks at everything that would.

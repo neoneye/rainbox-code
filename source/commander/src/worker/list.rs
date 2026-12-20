@@ -2,10 +2,12 @@
 
 use std::fs::{self, DirEntry, Metadata};
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
+use std::process::{Command, Stdio};
 use std::time::UNIX_EPOCH;
 
 use crate::path::AbsolutePath;
 use crate::protocol::{Entry, EntryKind, Line, LinkTimes, SpecialKind};
+use crate::worker::desktop::Desktop;
 use crate::worker::failure_from;
 
 /// Everything in `directory`, hidden files included: directories first, then the rest,
@@ -36,6 +38,37 @@ pub fn list(directory: &AbsolutePath) -> Line {
         path: directory.clone(),
         parent: directory.parent(),
         entries,
+        writable: may_be_changed(directory),
+    }
+}
+
+/// Whether this worker may change `directory`: add an item to it, take one out of it, give
+/// one another name. `None` when the system could not be asked.
+///
+/// The system is asked, with `test -w`, and nothing is tried: the answer counts the
+/// permission letters for the user the worker runs as, the access control list, and a disk
+/// that takes no writing. The letters alone would miss the last two. It does not say that
+/// every change will go well: in a directory where only the owner of an item may remove it,
+/// as in `/tmp`, the answer is yes, and removing the item of another user is still refused.
+fn may_be_changed(directory: &AbsolutePath) -> Option<bool> {
+    let program = match Desktop::of_this_build() {
+        Desktop::MacOs => "/bin/test",
+        Desktop::Other => "test",
+        Desktop::Windows => return None,
+    };
+    let status = Command::new(program)
+        .arg("-w")
+        .arg(directory.as_path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .ok()?;
+    // 0 is yes and 1 is no; anything else is the program failing.
+    match status.code() {
+        Some(0) => Some(true),
+        Some(1) => Some(false),
+        _ => None,
     }
 }
 

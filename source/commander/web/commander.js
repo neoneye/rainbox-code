@@ -186,6 +186,12 @@
   //   sameDirectory  whether that is the directory the items are in
   //   fileManager    what Reveal shows an item in (fileManagerName)
   //   onThisMachine  whether the browser is on the machine the Commander runs on
+  //   originLocked   whether the Commander may not change the directory the
+  //                  items are in
+  //   destinationLocked  whether it may not change the one the other panel lists
+  // In a directory that may not be changed, nothing can be added, taken out
+  // or given another name: Delete, Move, Rename, Duplicate, New directory and
+  // New file need the origin to take it, and Copy and Move the destination.
   // A choice that is not `available` says `why`. One that `asksFirst` has a
   // page of its own for the button that starts it; one that does not is
   // started from the page that says what it does; one that is done `atOnce`
@@ -197,7 +203,7 @@
   // how many there are. Open starts an app with one item, on the machine the
   // Commander runs on, as Reveal opens its window there. New directory and
   // New file make an empty item in the directory the panel lists, so they
-  // need no item and are always there.
+  // need no item, and are there wherever that directory may be changed.
   function actionChoices(situation) {
     const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
     let nowhere = null;
@@ -214,24 +220,34 @@
     let notOneOpen = null;
     if (situation.count > 1) notOneOpen = 'Open opens one item, and ' + situation.count + ' are selected.';
     else if (!situation.onThisMachine) notOneOpen = 'Open starts an app on the machine the Commander runs on, and this browser is on another.';
+    // The directory is not named: its path stands over the panel, and the
+    // sentence is under several choices at once.
+    let lockedHere = null;
+    if (situation.originLocked) {
+      lockedHere = situation.where === 'inspector'
+        ? 'The Commander may not write in the directory this item is in.'
+        : 'The Commander may not write in this directory.';
+    }
+    const lockedThere = situation.destinationLocked
+      ? 'The Commander may not write in the directory of the other panel.' : null;
     const choice = (id, label, detail, why, asksFirst, atOnce) =>
       ({ id, label, detail, available: !why, why: why || null, asksFirst, atOnce: !!atOnce });
     const there = 'to ' + (situation.destination || 'the other panel');
     return [
-      choice('delete', 'Delete', 'moves to Trash', nothing, true),
-      choice('copy', 'Copy', there, nothing || nowhere, true),
-      choice('move', 'Move', there, nothing || nowhere, true),
+      choice('delete', 'Delete', 'moves to Trash', nothing || lockedHere, true),
+      choice('copy', 'Copy', there, nothing || nowhere || lockedThere, true),
+      choice('move', 'Move', there, nothing || nowhere || lockedThere || lockedHere, true),
       choice('reveal', 'Reveal', 'in ' + (situation.fileManager || 'the file manager'), nothing || notOne, false),
-      choice('rename', 'Rename', 'gives it another name', nothing || notOneName, false),
+      choice('rename', 'Rename', 'gives it another name', nothing || notOneName || lockedHere, false),
       choice('swap', 'Swap', 'left panel \u2194 right panel', null, false, true),
       choice('paths', situation.count > 1 ? 'Copy paths' : 'Copy path',
         situation.count > 1 ? 'to the clipboard, one to a line' : 'to the clipboard', nothing, false, true),
-      choice('duplicate', 'Duplicate', 'makes a copy beside it', nothing || notOneCopy, false),
+      choice('duplicate', 'Duplicate', 'makes a copy beside it', nothing || notOneCopy || lockedHere, false),
       choice('sort', 'Sort', 'by name, date, size or extension', null, false),
       choice('reload', 'Reload', 'lists the panel again', null, false, true),
       choice('open', 'Open', 'with its app, or with one you choose', nothing || notOneOpen, true),
-      choice('newdir', 'New directory', 'makes an empty directory here', null, false),
-      choice('newfile', 'New file', 'makes an empty file here', null, false),
+      choice('newdir', 'New directory', 'makes an empty directory here', lockedHere, false),
+      choice('newfile', 'New file', 'makes an empty file here', lockedHere, false),
     ];
   }
 
@@ -1055,6 +1071,9 @@
     }
     p.path = d.path;
     p.parent = d.parent;
+    // Whether the Commander may not change the directory. Only a plain no
+    // counts: an answer that was not given holds nothing back.
+    p.locked = d.writable === false;
     p.listed = d.entries.map(e => Object.assign(e, { path: joinPath(d.path, e.name) }));
     p.rows = rowsInOrder(p);
     p.marks = new Set();
@@ -2041,7 +2060,8 @@
     const fromInspector = inspectorSide === active;
     const subject = actionSubject();
     // The directory the items are in, and the one the other panel lists.
-    const origin = panels[fromInspector ? other(active) : active].path;
+    const originPanel = panels[fromInspector ? other(active) : active];
+    const origin = originPanel.path;
     let destination = panels[other(active)].path;
     if (inspecting() && !fromInspector) destination = null;   // the inspector is there
     const choices = actionChoices({
@@ -2049,6 +2069,8 @@
       count: subject.length,
       destination,
       sameDirectory: destination !== null && destination === origin,
+      originLocked: !!originPanel.locked,
+      destinationLocked: destination !== null && !!panels[other(active)].locked,
       fileManager: fileManagerName(navigator.userAgent),
       onThisMachine: THIS_MACHINE.includes(location.hostname),
     });

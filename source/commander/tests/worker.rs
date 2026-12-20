@@ -351,6 +351,50 @@ fn the_files_a_worker_has_open_are_listed_without_the_listing_itself() {
     }
 }
 
+/// Whether the listing of `directory` says that it may be changed.
+fn listed_as_writable(directory: &Path) -> Option<bool> {
+    let lines = run_worker(&Operation::List {
+        directory: absolute(directory),
+    });
+    match &lines[0] {
+        Line::Listing { writable, .. } => *writable,
+        other => panic!("expected a listing, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_listing_says_whether_its_directory_may_be_changed() {
+    let directory = fresh_directory("list-writable");
+    let open = directory.join("open");
+    let closed = directory.join("closed");
+    fs::create_dir(&open).unwrap();
+    fs::create_dir(&closed).unwrap();
+    // Listing needs r and x; changing what is in the directory needs w.
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o555)).unwrap();
+    assert_eq!(listed_as_writable(&open), Some(true));
+    assert_eq!(listed_as_writable(&closed), Some(false));
+    // The root of the disk is not for a user to change.
+    assert_eq!(listed_as_writable(Path::new("/")), Some(false));
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn an_access_control_list_that_denies_adding_makes_a_directory_unchangeable() {
+    let directory = fresh_directory("list-writable-acl");
+    let denied = directory.join("denied");
+    fs::create_dir(&denied).unwrap();
+    assert_eq!(listed_as_writable(&denied), Some(true));
+    // The permission letters still say rwx for the owner.
+    let changed = Command::new("/bin/chmod")
+        .args(["+a", "everyone deny add_file,add_subdirectory,delete_child"])
+        .arg(&denied)
+        .status()
+        .unwrap();
+    assert!(changed.success());
+    assert_eq!(listed_as_writable(&denied), Some(false));
+}
+
 #[test]
 fn a_listing_says_which_special_kind_an_item_is() {
     use commander::protocol::SpecialKind;
@@ -472,6 +516,7 @@ fn a_directory_reached_through_a_link_keeps_its_own_path() {
             path,
             parent,
             entries,
+            ..
         } => {
             assert_eq!(path.as_str(), link.to_str().unwrap());
             assert_eq!(
