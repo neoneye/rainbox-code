@@ -1156,6 +1156,92 @@ fn a_letter_of_any_alphabet_is_typed_and_no_other_key() {
     );
 }
 
+#[test]
+fn the_inspector_says_what_a_symlink_points_at_and_tells_its_times_apart() {
+    // A directory: what it is, and its two times.
+    let Some(directory) = node_value(
+        "commander.js",
+        "(row => [m.kindInWords(row), m.timeFacts(row)])\
+         ({kind:'dir',mtime:915148800,created:915148700,link:null,broken:false})",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        directory,
+        json!([
+            "directory",
+            [["Created", 915148700], ["Modified", 915148800]]
+        ])
+    );
+
+    // A symlink to a directory: the symlink's own times, then those of the directory.
+    let to_directory = node_value(
+        "commander.js",
+        "(row => [m.kindInWords(row), m.timeFacts(row)])\
+         ({kind:'dir',mtime:915148800,created:915148700,link:'docs',broken:false,\
+           link_times:{mtime:915149900,created:915149000}})",
+    )
+    .unwrap();
+    assert_eq!(
+        to_directory,
+        json!([
+            "symlink to directory",
+            [
+                ["Symlink created", 915149000],
+                ["Symlink modified", 915149900],
+                ["Target created", 915148700],
+                ["Target modified", 915148800]
+            ]
+        ])
+    );
+
+    // A symlink that points at nothing has only its own times; its row carries them too.
+    let to_nothing = node_value(
+        "commander.js",
+        "(row => [m.kindInWords(row), m.timeFacts(row)])\
+         ({kind:'other',mtime:915149900,created:915149000,link:'missing',broken:true,\
+           link_times:{mtime:915149900,created:915149000}})",
+    )
+    .unwrap();
+    assert_eq!(
+        to_nothing,
+        json!([
+            "symlink to something that is missing",
+            [
+                ["Symlink created", 915149000],
+                ["Symlink modified", 915149900]
+            ]
+        ])
+    );
+
+    // The other kinds, and times that were not given: a system that does not keep when an
+    // item was made, and the row of the directory above, which has no times at all.
+    let others = node_value(
+        "commander.js",
+        "[m.kindInWords({kind:'other',link:null,broken:false}), \
+          m.kindInWords({kind:'other',link:'pipe',broken:false}), \
+          m.kindInWords({kind:'file',link:'notes.txt',broken:false}), \
+          m.timeFacts({kind:'dir',mtime:0,link:null,broken:false}), \
+          m.timeFacts({kind:'dir',mtime:915148800,link:'docs',broken:false,link_times:{mtime:915149900}}), \
+          m.timeFacts({kind:'up'})]",
+    )
+    .unwrap();
+    assert_eq!(
+        others,
+        json!([
+            "special file",
+            "symlink to special file",
+            "symlink to file",
+            [["Modified", 0]],
+            [
+                ["Symlink modified", 915149900],
+                ["Target modified", 915148800]
+            ],
+            []
+        ])
+    );
+}
+
 /// The two rows of Open's page for `openers` (a JavaScript value) and `failure`, as
 /// `[id, available, detail, why]`.
 fn open_rows(openers: &str, failure: &str) -> Option<Value> {

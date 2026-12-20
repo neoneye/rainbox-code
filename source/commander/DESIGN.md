@@ -746,7 +746,13 @@ a page that needs them: there it asks for itself.
 
 ## Treemap
 
-A directory opens as `info`, a few facts. `treemap` measures everything under
+A directory opens as `info`, a few facts: what it is, when it was made and
+last modified, and what it contains. For a symlink the kind says what it
+points at (`symlink to directory`), a line says where it leads, and the times
+are told apart: those of the symlink itself, which the listing carries beside
+each link, and those of what it points at. A symlink that points at nothing has
+only its own. When an item was made is left out where the system or the disk
+does not keep it. `treemap` measures everything under
 it and shows what takes up the space on the disk; a click zooms into a
 directory. It is never started by itself, since a large tree takes a minute.
 

@@ -240,6 +240,43 @@
     return /^[0-9]$/.test(key) ? (Number(key) + 9) % 10 : -1;
   }
 
+  // What the item of a row is, in words, for the inspector's info: "directory",
+  // "special file", and for a symlink what it points at: "symlink to
+  // directory", "symlink to something that is missing".
+  function kindInWords(row) {
+    let what = 'directory';
+    if (row.broken) what = 'something that is missing';
+    else if (row.kind === 'other') what = 'special file';
+    else if (row.kind === 'file') what = 'file';
+    return row.link ? 'symlink to ' + what : what;
+  }
+
+  // The times the inspector's info tells about the item of a row, as pairs of
+  // what a time is and the time, in seconds since 1970. An item has when it
+  // was made and when it was last modified. A symlink has those times of its
+  // own, and beside them those of what it points at, which are the times its
+  // row carries; one that points at nothing has only its own. A time the
+  // Commander did not give is left out.
+  function timeFacts(row) {
+    const facts = [];
+    const add = (what, seconds) => {
+      if (seconds !== null && seconds !== undefined) facts.push([what, seconds]);
+    };
+    if (!row.link) {
+      add('Created', row.created);
+      add('Modified', row.mtime);
+      return facts;
+    }
+    const ofLink = row.link_times || {};
+    add('Symlink created', ofLink.created);
+    add('Symlink modified', ofLink.mtime);
+    if (!row.broken) {
+      add('Target created', row.created);
+      add('Target modified', row.mtime);
+    }
+    return facts;
+  }
+
   // What an assessment counted, in words: "2 directories, 40 files, 1 other
   // item, 1.2 MB in the files". A kind there is none of is left out. The
   // bytes are those of the files, as the foot of a panel counts them.
@@ -454,6 +491,7 @@
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
+      kindInWords, timeFacts,
     };
     return;
   }
@@ -1151,10 +1189,9 @@
   async function showInfo(it) {
     const { row, el } = it;
     el.itemFoot.textContent = '';
-    const facts = [['Kind', row.broken ? 'link to something that is missing'
-      : row.kind === 'other' ? 'special file' : 'directory']];
+    const facts = [['Kind', kindInWords(row)]];
     if (row.link) facts.push(['Links to', row.link]);
-    if (row.mtime) facts.push(['Modified', formatTime(row.mtime)]);
+    timeFacts(row).forEach(([what, seconds]) => facts.push([what, formatTime(seconds)]));
     if (row.kind === 'dir' || row.kind === 'up') {
       const ticket = ++inspector.asked;
       const d = await ask('list', { path: row.path }, inspector, { what: nameOf(row.path) });

@@ -197,12 +197,30 @@ pub struct Entry {
     pub kind: EntryKind,
     /// The size of a regular file.
     pub size: Option<u64>,
-    /// Seconds since 1970.
+    /// When the item was last modified, in seconds since 1970. For a link this is the time
+    /// of what it points at, and the link's own when it points at nothing.
     pub mtime: Option<f64>,
+    /// When the item was made, in seconds since 1970, counted like `mtime`. `None` where
+    /// the system or the disk does not keep that time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<f64>,
     /// Where a link points.
     pub link: Option<String>,
+    /// For a link: the times of the link itself, which are not those of what it points at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_times: Option<LinkTimes>,
     /// A link that points at nothing.
     pub broken: bool,
+}
+
+/// The times of a link itself, in seconds since 1970.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LinkTimes {
+    /// When the link was last modified: it is, when it is made to point elsewhere.
+    pub mtime: f64,
+    /// When the link was made; `None` where the system or the disk does not keep that time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<f64>,
 }
 
 /// Whether a count is zero: such a count is left out of the JSON.
@@ -500,8 +518,23 @@ mod tests {
             kind: EntryKind::Dir,
             size: None,
             mtime: Some(915148800.5),
+            created: Some(915148700.25),
             link: None,
+            link_times: None,
             broken: false,
+        }
+    }
+
+    /// A link to a directory.
+    fn entry_of_a_link() -> Entry {
+        Entry {
+            name: "to-docs".into(),
+            link: Some("docs".into()),
+            link_times: Some(LinkTimes {
+                mtime: 915149000.0,
+                created: Some(915149000.0),
+            }),
+            ..entry_of_a_directory()
         }
     }
 
@@ -656,7 +689,7 @@ mod tests {
             Line::Listing {
                 path: path("/a"),
                 parent: Some(path("/")),
-                entries: vec![entry_of_a_directory()],
+                entries: vec![entry_of_a_directory(), entry_of_a_link()],
             },
             Line::Listing {
                 path: path("/"),
@@ -833,6 +866,12 @@ mod tests {
     #[test]
     fn absent_values_are_null() {
         assert!(json(&entry_of_a_directory()).contains(r#""size":null"#));
+        // When an item was made, and a link's own times, as the page reads them. An entry
+        // that has none of the two says nothing about it.
+        assert!(json(&entry_of_a_directory()).contains(r#""created":915148700.25"#));
+        assert!(!json(&entry_of_a_directory()).contains("link_times"));
+        assert!(json(&entry_of_a_link())
+            .contains(r#""link_times":{"mtime":915149000.0,"created":915149000.0}"#));
         let root_listing = Line::Listing {
             path: path("/"),
             parent: None,

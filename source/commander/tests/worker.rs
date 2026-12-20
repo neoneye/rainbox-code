@@ -126,6 +126,55 @@ fn links_report_their_target() {
     assert_eq!(to_nothing.kind, EntryKind::Other);
     assert_eq!(to_nothing.link.as_deref(), Some("missing"));
     assert!(to_nothing.broken);
+    // Only a link has times of a link.
+    assert!(find("real").link_times.is_none());
+    assert!(to_dir.link_times.is_some());
+    assert!(to_nothing.link_times.is_some());
+}
+
+#[test]
+fn a_link_has_its_own_times_beside_those_of_what_it_points_at() {
+    let directory = fresh_directory("list-link-times");
+    let file = directory.join("old.txt");
+    fs::write(&file, "x").unwrap();
+    // The file was last changed long ago, on the first day of 1999; the link is made today.
+    let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(915_148_800);
+    fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(long_ago)
+        .unwrap();
+    symlink("old.txt", directory.join("to_old")).unwrap();
+    symlink("missing", directory.join("to_nothing")).unwrap();
+
+    let entries = entries_of(&directory);
+    let find = |name: &str| entries.iter().find(|entry| entry.name == name).unwrap();
+    let old = find("old.txt");
+    assert_eq!(old.mtime, Some(915_148_800.0));
+
+    // The row of the link says what the file says, and the link's own times are apart.
+    let to_old = find("to_old");
+    assert_eq!(to_old.mtime, old.mtime);
+    assert_eq!(to_old.created, old.created);
+    let of_link = to_old.link_times.as_ref().expect("the link's times");
+    assert!(
+        of_link.mtime > 915_148_800.0 + 86_400.0,
+        "{}",
+        of_link.mtime
+    );
+
+    // A link that points at nothing has only its own times, and its row carries them.
+    let to_nothing = find("to_nothing");
+    let of_link = to_nothing.link_times.as_ref().expect("the link's times");
+    assert_eq!(to_nothing.mtime, Some(of_link.mtime));
+
+    // This system keeps when an item was made: not before it was last changed, for a file
+    // made a moment ago, and for the links.
+    if let Some(created) = find("to_nothing").created {
+        assert!(created > 915_148_800.0 + 86_400.0, "{created}");
+        assert_eq!(of_link.created, Some(created));
+    }
 }
 
 #[test]
