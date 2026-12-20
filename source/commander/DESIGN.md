@@ -121,21 +121,30 @@ The page tells each key where it acts: the panels' keys on a line under the
 panels, a mode's key on its button in the inspector's head, and P under a
 player.
 
-**The Action wizard.** Shift + Space opens a box in the middle of the page,
-in two steps: choose an action, then see what it would do. It acts
-on the selected items, or on the item under the cursor when nothing is
-selected; opened in the inspector it acts on the inspected item. It lists
-Delete (to the Trash), Copy and Move, each with its key, and greys out what
-cannot be done with a line that says why: Copy and Move need a directory to
-transfer to, which is the one the other panel lists, so they are off while the
-other panel shows the inspector, while both panels list the same directory,
-and in the inspector. While it is open every key is its own: ↑ ↓ or 1 2 3
-choose, Enter goes on, and Esc goes one step up: from what an action would do
-back to the list of actions, and from that list out of the wizard. Shift +
-Space closes it from either step.
-The wizard is the choosing only. Its second step ends with a button that is
-off, because the Commander is read-only and has nothing that changes the
-disk.
+**The Action wizard.** Shift + Space opens a box in the middle of the page. It
+acts on the selected items, or on the item under the cursor when nothing is
+selected; opened in the inspector it acts on the inspected item. It has three
+pages, and its title says where in them the reader is:
+
+1. **Action** lists Delete (to the Trash), Copy and Move, each with its key,
+   and greys out what cannot be done with a line that says why. Copy and Move
+   need a directory to transfer to, which is the one the other panel lists, so
+   they are off while the other panel shows the inspector, while both panels
+   list the same directory, and in the inspector.
+2. **Action → Copy** says what the chosen action would do, and names the
+   items when there are several.
+3. **Action → Copy → Confirm** is the page where the action is started.
+
+Nothing on the first two pages changes anything, so Enter can be pressed
+through them without care; the button that starts an action is on the third
+page only, and it has no key. The last row of each page has the way back at
+its left and the way on at its right, each button with its key: Esc goes to
+the page before, and out of the wizard from the first page; Enter goes to the
+next page. On the first page ↑ ↓ or 1 2 3 choose. Shift + Space closes the
+wizard from any page, and while it is open every key is its own.
+
+The wizard is the choosing only: the button on its third page is off, because
+the Commander is read-only and has nothing that changes the disk.
 
 Keys with Cmd, Ctrl or Alt are left to the browser. With the mouse: click moves
 the cursor, Shift-click selects a range, Cmd/Ctrl-click selects one item, and a

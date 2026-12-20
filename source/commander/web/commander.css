@@ -152,10 +152,12 @@
 .cmd-wizard-names{margin:2px 0 4px;padding:0 6px 0 26px;max-height:180px;overflow:auto}
 .cmd-wizard-names .more{list-style:none;color:#6b7280}
 .cmd-wizard-note{margin:6px;padding:6px 8px;border-radius:4px;background:#f3f4f6;color:#4b5563}
-.cmd-wizard-keys{display:flex;flex-wrap:wrap;gap:2px 14px;padding:0 14px 8px;color:#6b7280;font-size:0.78rem}
+.cmd-wizard-keys{padding:6px 6px 0;color:#6b7280;font-size:0.78rem}
 .cmd-wizard-keys kbd{font-family:inherit;font-weight:600;color:#374151}
-.cmd-wizard-buttons{display:flex;justify-content:flex-end;gap:6px;padding:8px 12px;border-top:1px solid #e5e7eb;
+.cmd-wizard-buttons{display:flex;justify-content:space-between;gap:6px;padding:8px 12px;border-top:1px solid #e5e7eb;
   background:#f9fafb;border-radius:0 0 6px 6px}
 .cmd-wizard-buttons button{font:inherit;font-size:0.78rem;min-width:64px;padding:2px 10px;border:1px solid #cbd5e1;
   border-radius:5px;background:#fff;color:#374151;cursor:pointer}
 .cmd-wizard-buttons button:disabled{color:#9ca3af;cursor:default}
+/* The key that does what the button does, before its label. */
+.cmd-wizard-buttons button kbd{font-family:inherit;font-weight:600;margin-right:6px}

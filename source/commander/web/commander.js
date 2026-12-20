@@ -1046,14 +1046,22 @@
 
   // ---- the Action wizard --------------------------------------------------
 
-  // Shift+Space opens a small box in the middle of the page: choose what to
-  // do with the selected items, then see what would be done. It ends there:
-  // the Commander does not change the disk, so its last button is off.
+  // Shift+Space opens a small box in the middle of the page, with three pages:
+  // choose what to do with the selected items, read what that would do, and
+  // the page where it is started. Its title says where in that path the
+  // reader is: "Action", "Action → Copy", "Action → Copy → Confirm".
+  // The wizard ends on the last page: the Commander does not change the disk,
+  // so the button that would start the action is off.
+
+  // The wizard's pages, in the order Enter goes through them and Esc goes
+  // back. Nothing on the first two changes anything, so they can be stepped
+  // through without care; only the last has the button that starts an action.
+  const WIZARD_STEPS = ['choose', 'review', 'confirm'];
 
   // The open wizard, or null: what it was opened on, its choices, the one
-  // chosen, the step it shows ('choose' or 'confirm') and its two elements.
+  // chosen, the step it shows (one of WIZARD_STEPS) and its two elements.
   let wizard = null;
-  // How many names the confirm step lists before it says "and N more".
+  // How many names the review page lists before it says "and N more".
   const WIZARD_NAMES_SHOWN = 8;
 
   // What the wizard acts on. In the inspector: the inspected item. In a
@@ -1114,10 +1122,13 @@
     return element;
   }
 
-  // A button of the wizard's last row; `press` is left out for one that is off.
-  function wizardButton(label, press) {
-    const button = wizardPart('button', '', label);
+  // A button of the wizard's last row, with the key that does the same before
+  // its label; `press` is left out for a button that is off.
+  function wizardButton(keyName, label, press) {
+    const button = wizardPart('button', '');
     button.type = 'button';
+    if (keyName) button.append(wizardPart('kbd', '', keyName));
+    button.append(label);
     button.disabled = !press;
     if (press) button.addEventListener('click', () => { press(); if (wizard) renderWizard(); });
     return button;
@@ -1137,66 +1148,92 @@
     return plural(subject.length, 'item', 'items') + ': ' + summaryOf(subject);
   }
 
+  // The title: the path through the wizard down to the page that is shown.
+  function wizardTitle() {
+    const chosen = wizard.choices[wizard.chosen];
+    const path = ['Action'];
+    if (wizard.step !== 'choose') path.push(chosen.label);
+    if (wizard.step === 'confirm') path.push('Confirm');
+    return path.join(' \u2192 ');
+  }
+
+  // The first page: the actions, one to a row.
+  function choicesOfWizard() {
+    return wizard.choices.map((choice, index) => {
+      const row = wizardPart('div', 'cmd-wizard-choice');
+      row.setAttribute('role', 'radio');
+      row.setAttribute('aria-checked', String(index === wizard.chosen));
+      row.setAttribute('aria-disabled', String(!choice.available));
+      row.classList.toggle('chosen', index === wizard.chosen);
+      row.classList.toggle('off', !choice.available);
+      // What an available choice does stays on one line, cut at its start
+      // like a panel's path; why another is off may take several lines.
+      const detail = wizardPart('span', choice.available ? 'detail one-line' : 'detail');
+      detail.append(wizardPart('bdi', '', choice.available ? choice.detail : choice.why));
+      if (choice.available) detail.title = choice.detail;
+      row.append(wizardPart('kbd', '', String(index + 1)), wizardPart('span', 'label', choice.label), detail);
+      if (choice.available) row.addEventListener('click', () => { wizard.chosen = index; renderWizard(); });
+      return row;
+    });
+  }
+
+  // "Copy 3 items to /Users/you/other.", for the chosen action.
+  function whatWouldBeDone() {
+    const chosen = wizard.choices[wizard.chosen];
+    return wizardPart('div', 'cmd-wizard-what',
+      chosen.label + ' ' + subjectInShort() + (chosen.id === 'delete' ? ': ' : ' ') + chosen.detail + '.');
+  }
+
+  // The names the action is for, when there are several.
+  function namesOfSubject() {
+    const names = wizard.subject.map(row => row.name);
+    const more = names.length - WIZARD_NAMES_SHOWN;
+    const list = wizardPart('ul', 'cmd-wizard-names');
+    names.slice(0, WIZARD_NAMES_SHOWN).forEach(name => list.append(wizardPart('li', '', name)));
+    if (more > 0) list.append(wizardPart('li', 'more', 'and ' + more + ' more'));
+    return list;
+  }
+
   function renderWizard() {
-    const choosing = wizard.step === 'choose';
     const chosen = wizard.choices[wizard.chosen];
     const body = wizardPart('div', 'cmd-wizard-body');
-    if (choosing) {
-      wizard.choices.forEach((choice, index) => {
-        const row = wizardPart('div', 'cmd-wizard-choice');
-        row.setAttribute('role', 'radio');
-        row.setAttribute('aria-checked', String(index === wizard.chosen));
-        row.setAttribute('aria-disabled', String(!choice.available));
-        row.classList.toggle('chosen', index === wizard.chosen);
-        row.classList.toggle('off', !choice.available);
-        // What an available choice does stays on one line, cut at its start
-        // like a panel's path; why another is off may take several lines.
-        const detail = wizardPart('span', choice.available ? 'detail one-line' : 'detail');
-        detail.append(wizardPart('bdi', '', choice.available ? choice.detail : choice.why));
-        if (choice.available) detail.title = choice.detail;
-        row.append(wizardPart('kbd', '', String(index + 1)), wizardPart('span', 'label', choice.label), detail);
-        if (choice.available) row.addEventListener('click', () => { wizard.chosen = index; renderWizard(); });
-        body.append(row);
-      });
-    } else {
-      const names = wizard.subject.map(row => row.name);
-      const more = names.length - WIZARD_NAMES_SHOWN;
-      body.append(wizardPart('div', 'cmd-wizard-what',
-        chosen.label + ' ' + subjectInShort() + (chosen.id === 'delete' ? ': ' : ' ') + chosen.detail + '.'));
-      if (names.length > 1) {
-        const list = wizardPart('ul', 'cmd-wizard-names');
-        names.slice(0, WIZARD_NAMES_SHOWN).forEach(name => list.append(wizardPart('li', '', name)));
-        if (more > 0) list.append(wizardPart('li', 'more', 'and ' + more + ' more'));
-        body.append(list);
-      }
-      body.append(wizardPart('div', 'cmd-wizard-note',
-        'The wizard ends here for now: the Commander does not change the disk.'));
-    }
-    const keys = wizardPart('div', 'cmd-wizard-keys');
-    const key = (name, does) => {
-      const hint = wizardPart('span', '');
-      hint.append(wizardPart('kbd', '', name), ' ' + does);
-      keys.append(hint);
-    };
-    if (choosing) { key('\u2191 \u2193', 'or'); key('1 2 3', 'choose'); key('Enter', 'next'); }
-    key('Esc', choosing ? 'cancel' : 'back');
+    // The last row: the way back at its left, the way on at its right.
     const buttons = wizardPart('div', 'cmd-wizard-buttons');
-    buttons.append(
-      wizardButton('Back', choosing ? null : wizardBack),
-      choosing ? wizardButton('Next', chosen ? wizardNext : null) : wizardButton(chosen.label, null),
-      wizardButton('Cancel', closeWizard));
+    if (wizard.step === 'choose') {
+      const keys = wizardPart('div', 'cmd-wizard-keys');
+      keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', '1 2 3'), ' choose');
+      body.append(...choicesOfWizard(), keys);
+      buttons.append(
+        wizardButton('Esc', 'Cancel', closeWizard),
+        wizardButton('Enter', 'Next', chosen ? wizardNext : null));
+    } else if (wizard.step === 'review') {
+      body.append(whatWouldBeDone());
+      if (wizard.subject.length > 1) body.append(namesOfSubject());
+      buttons.append(wizardButton('Esc', 'Back', wizardBack), wizardButton('Enter', 'Next', wizardNext));
+    } else {
+      body.append(whatWouldBeDone(), wizardPart('div', 'cmd-wizard-note',
+        'The wizard ends here for now: the Commander does not change the disk.'));
+      // The button that would start the action. It has no key of its own.
+      buttons.append(wizardButton('Esc', 'Back', wizardBack), wizardButton(null, chosen.label, null));
+    }
     wizard.box.replaceChildren(
-      wizardPart('div', 'cmd-wizard-title', 'Action'),
+      wizardPart('div', 'cmd-wizard-title', wizardTitle()),
       wizardPart('div', 'cmd-wizard-about', subjectLine()),
-      body, keys, buttons);
+      body, buttons);
   }
 
+  // To the next page; from the list of actions only when one is chosen.
   function wizardNext() {
-    if (wizard.step === 'choose' && wizard.choices[wizard.chosen]) wizard.step = 'confirm';
+    const at = WIZARD_STEPS.indexOf(wizard.step);
+    if (at === WIZARD_STEPS.length - 1 || !wizard.choices[wizard.chosen]) return;
+    wizard.step = WIZARD_STEPS[at + 1];
   }
 
+  // To the page before; out of the wizard from its first page.
   function wizardBack() {
-    wizard.step = 'choose';
+    const at = WIZARD_STEPS.indexOf(wizard.step);
+    if (at === 0) closeWizard();
+    else wizard.step = WIZARD_STEPS[at - 1];
   }
 
   // Moves the choice to the next available one in a direction (1 or -1);
@@ -1207,18 +1244,18 @@
     }
   }
 
-  // While the wizard is open every key is its own. Esc goes one step up: from
-  // what an action would do back to the list of actions, and from that list
-  // out of the wizard. Shift+Space closes it from either step.
+  // While the wizard is open every key is its own. Enter goes to the next
+  // page and Esc to the one before, out of the wizard from its first page.
+  // Shift+Space closes it from any page.
   function wizardKey(event) {
     const numbered = wizard.choices[Number(event.key) - 1];
     if (event.key === ' ' && event.shiftKey) { if (!event.repeat) closeWizard(); }
-    else if (wizard.step === 'confirm') { if (event.key === 'Escape') wizardBack(); }
-    else if (event.key === 'Escape') closeWizard();
+    else if (event.key === 'Escape') wizardBack();
+    else if (event.key === 'Enter') { if (!event.repeat) wizardNext(); }
+    else if (wizard.step !== 'choose') return;
     else if (event.key === 'ArrowDown') chooseTowards(1);
     else if (event.key === 'ArrowUp') chooseTowards(-1);
     else if (numbered && numbered.available) wizard.chosen = Number(event.key) - 1;
-    else if (event.key === 'Enter') wizardNext();
     if (wizard) renderWizard();
   }
 
