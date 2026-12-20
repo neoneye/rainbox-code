@@ -1111,8 +1111,10 @@ step either: a program that writes between them is written over.
 inspector keeps it: moving the cursor in the file panel does not show
 another item, and the list of the directory is read again after a save
 without taking the view away. The view is left by Esc, by another mode, or
-by hiding the inspector, and then the inspector shows what is under the
-cursor. With changes that are not saved, another mode and hiding the
+by hiding the inspector. Leaving reads the file again, so `raw` and every
+other mode show what is on the disk after a save and not what the inspector
+had read before the edit: Esc shows what is under the cursor, and another
+mode shows the file that was edited in that mode. With changes that are not saved, another mode and hiding the
 inspector are refused, the foot saying why, and closing or reloading the
 page asks first. The request of a save is not one of the inspector's own,
 so nothing the inspector asks for closes it, and it has no Stop button: a

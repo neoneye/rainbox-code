@@ -1905,11 +1905,12 @@
   // items after this one, one for files and one for directories. Returns
   // whether the item has such a mode; a choice it does not have keeps nothing.
   function chooseMode(mode) {
-    if (item && item.mode === 'edit' && mode !== 'edit' && keptByUnsavedEdit()) return false;
+    if (item && item.edit && mode !== 'edit') {
+      if (!keptByUnsavedEdit()) leaveEditFor(item, mode);
+      return false;
+    }
     setMode(mode);
     const it = item;
-    // Another mode has left the edit view.
-    if (it && it.edit && it.mode !== 'edit') it.edit = null;
     if (!it || it.mode !== mode) return false;
     if (!isDir(it.row)) {
       const toKeep = fileModeToKeep(mode, it.usual);
@@ -2426,7 +2427,8 @@
   // The view is left by Esc, by another mode, or by hiding the inspector;
   // moving the cursor in the file panel does not leave it. While there are
   // changes that are not saved, another mode and hiding the inspector are
-  // refused, and closing the page asks first.
+  // refused, and closing the page asks first. Leaving reads the file again,
+  // so every other mode shows what is on the disk now.
   async function editFile(it) {
     // A text that is being edited is not read again over what was typed.
     if (it.mode === 'edit' && it.edit) return;
@@ -2582,6 +2584,22 @@
     view.field.blur();
     setActive(other(inspectorSide));
     loadItem();
+  }
+
+  // Leaves the edit view for another mode. The file is read again first: what
+  // the inspector had read of it before the edit is not what is on the disk
+  // after a save. The mode is chosen once the file is read, as a mode key
+  // pressed early is.
+  function leaveEditFor(it, mode) {
+    const key = MEDIA.includes(mode) ? MEDIA_KEY : Object.keys(MODES).find(k => MODES[k] === mode);
+    const view = it.edit;
+    it.edit = null;
+    it.el.itemFoot.classList.remove('err');
+    view.field.blur();
+    setActive(other(inspectorSide));
+    wantedKey = key || null;
+    wantedRow = key ? it.row : null;
+    loadItem(it.row);
   }
 
   // A key pressed in the field of the edit view. Returns whether it was
