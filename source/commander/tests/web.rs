@@ -2433,3 +2433,30 @@ fn a_hex_edit_says_where_its_cursor_and_its_changes_stand() {
         ])
     );
 }
+
+#[test]
+fn the_keys_to_the_top_and_the_bottom_are_told_from_the_browsers() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[{ key: 'ArrowUp', metaKey: true }, \
+          { key: 'ArrowDown', metaKey: true }, \
+          { key: 'ArrowDown', metaKey: true, shiftKey: true }, \
+          { key: 'Home', ctrlKey: true }, \
+          { key: 'End', ctrlKey: true }, \
+          { key: 'ArrowUp' }, \
+          { key: 'Home' }, \
+          { key: 'ArrowUp', ctrlKey: true }, \
+          { key: 'Home', metaKey: true }, \
+          { key: 'ArrowUp', metaKey: true, altKey: true }, \
+          { key: 'ArrowUp', metaKey: true, ctrlKey: true }, \
+          { key: 'ArrowLeft', metaKey: true }].map(m.endOfKey)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            "top", "bottom", "bottom", "top", "bottom", null, null, null, null, null, null, null
+        ])
+    );
+}

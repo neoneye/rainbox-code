@@ -1113,6 +1113,21 @@
     return /Mac/.test(userAgent) ? '\u2318S' : 'Ctrl+S';
   }
 
+  // Which end a key event goes to, 'top' or 'bottom', or null when it is no
+  // such key: Cmd + ArrowUp and Cmd + ArrowDown, as in the apps of a Mac, and
+  // Ctrl + Home and Ctrl + End, as on other keyboards. Shift may be held with
+  // it, which the file panel reads as selecting on the way.
+  function endOfKey(event) {
+    if (event.altKey) return null;
+    const withCommand = !!event.metaKey && !event.ctrlKey;
+    const withControl = !!event.ctrlKey && !event.metaKey;
+    if (withCommand && event.key === 'ArrowUp') return 'top';
+    if (withCommand && event.key === 'ArrowDown') return 'bottom';
+    if (withControl && event.key === 'Home') return 'top';
+    if (withControl && event.key === 'End') return 'bottom';
+    return null;
+  }
+
   // Whether a key event is the key that saves: S with Cmd or with Ctrl, and
   // with nothing else.
   function isSaveKey(event) {
@@ -1170,7 +1185,7 @@
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
-      lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
+      lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
       kindInWords, whyNoContent, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
@@ -3079,6 +3094,18 @@
     const withCommand = (e.metaKey || e.ctrlKey) && !e.altKey;
     if (withCommand && !e.shiftKey && e.key.toLowerCase() === 'z') {
       if (!view.saving) { undoByte(it); showHexCursor(it, true); showHexFoot(it); }
+      return true;
+    }
+    // The first byte, and the last one of what is read: more is read when the
+    // cursor comes there, so in a long file the key is pressed again.
+    const end = endOfKey(e);
+    if (end && !e.isComposing) {
+      if (!view.saving) {
+        view.cursor = end === 'top' ? 0 : it.loaded - 1;
+        view.nibble = 0;
+        showHexCursor(it, true);
+        showHexFoot(it);
+      }
       return true;
     }
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return false;
@@ -5008,15 +5035,21 @@
   const MEDIA_KEY = '7';
   const DIR_MODES = { 1: 'info', 2: 'treemap' };
 
+  // Which end of a panel a key goes to: the keys of `endOfKey`, and Home and
+  // End by themselves.
+  function endOfPanelKey(e) {
+    return endOfKey(e) || { Home: 'top', End: 'bottom' }[e.key] || null;
+  }
+
   function inspectorKey(e) {
     const b = scroller();
     const page = b.clientHeight - 40;
+    const end = endOfPanelKey(e);
     const by = { ArrowUp: -40, ArrowDown: 40, PageUp: -page, PageDown: page }[e.key];
-    if (by) b.scrollTop += by;
+    if (end) b.scrollTop = end === 'top' ? 0 : b.scrollHeight;
+    else if (by) b.scrollTop += by;
     else if (e.key === 'ArrowLeft') b.scrollLeft -= 40;
     else if (e.key === 'ArrowRight') b.scrollLeft += 40;
-    else if (e.key === 'Home') b.scrollTop = 0;
-    else if (e.key === 'End') b.scrollTop = b.scrollHeight;
     else if (e.key === 'Escape') { if (inspector.waiting) stop(inspector); else toggleInspector(); }
     else if (e.key === 'Backspace') { if (item && item.treemap) item.treemap.zoomOut(); }
     else return false;
@@ -5026,12 +5059,12 @@
   function filesKey(e) {
     const p = panels[active];
     const page = Math.max(1, Math.floor(p.el.list.clientHeight / 24) - 1);
+    const end = endOfPanelKey(e);
     const by = { ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page }[e.key];
+    if (end) moveCursor(p, end === 'top' ? 0 : p.rows.length - 1, e.shiftKey ? 'through' : false);
     // The field of the filter bar is the row over the list.
-    if (e.key === 'ArrowUp' && !e.shiftKey && p.cursor === 0 && p.filter) p.el.filterField.focus();
+    else if (e.key === 'ArrowUp' && !e.shiftKey && p.cursor === 0 && p.filter) p.el.filterField.focus();
     else if (by) moveCursor(p, p.cursor + by, e.shiftKey ? 'passed' : false);
-    else if (e.key === 'Home') moveCursor(p, 0, e.shiftKey ? 'through' : false);
-    else if (e.key === 'End') moveCursor(p, p.rows.length - 1, e.shiftKey ? 'through' : false);
     else if (e.key === 'Enter' && e.shiftKey) enterDirInOther(p);
     else if (e.key === 'Enter') enterDir(p);
     else if (e.key === 'Backspace') goUp(p);
@@ -5076,14 +5109,20 @@
         return;
       }
     }
-    // Keys with a modifier are the browser's.
-    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || keyIsTheHosts(e)) return;
+    if (e.isComposing || keyIsTheHosts(e)) return;
+    // Keys with a modifier are the browser's, but for the ones that go to the
+    // top or the bottom of a panel. In a wizard and in the field of a filter
+    // bar those are the browser's too: in a field they move its caret.
+    const toAnEnd = endOfKey(e) !== null;
+    const filtering = panels.find(p => e.target === p.el.filterField);
+    if (toAnEnd && (wizard || filtering)) return;
+    if (!toAnEnd && (e.metaKey || e.ctrlKey || e.altKey)) return;
     if (wizard) { if (wizardKey(e)) e.preventDefault(); return; }
     // The field of a filter bar takes what is typed, and a few keys are read from it.
-    const filtering = panels.find(p => e.target === p.el.filterField);
     if (filtering) { if (filterKey(e, filtering)) e.preventDefault(); return; }
     let used = true;
-    if (e.key === 'Tab') setActive(other(active));
+    if (toAnEnd) used = inspectorSide === active ? inspectorKey(e) : filesKey(e);
+    else if (e.key === 'Tab') setActive(other(active));
     else if (e.key === ' ' && e.shiftKey) { if (!e.repeat) openWizard(); }
     else if (e.key === ' ') { if (!e.repeat) toggleInspector(); }
     else if ((MODES[e.key] || e.key === MEDIA_KEY) && inspecting()) modeKey(e.key);

@@ -129,6 +129,7 @@ of a long read until that worker's next write.
 |---|---|---|
 | Tab | switch to the other panel | the same |
 | ↑ ↓ PageUp PageDown Home End | move the cursor | scroll |
+| Cmd + ↑, Cmd + ↓, Ctrl + Home, Ctrl + End | the cursor to the first or the last row, as Home and End do; for a keyboard without those keys | scroll to the top or the end |
 | ← → | — | scroll sideways |
 | Shift + those | select the rows the cursor leaves, one at a press of ↑ or ↓ | scroll |
 | Enter | open the directory | — |
@@ -591,7 +592,8 @@ double click opens a directory or inspects a file.
 one it comes to: one press, one item, and the cursor is on the next. At an end
 of the list, where the cursor cannot leave its row, that row is taken, so the
 last item can be selected too. PageUp and PageDown take the rows they pass the
-same way. Home, End and a Shift-click take the row they come to as well.
+same way. Home, End, the keys that do the same (Cmd + ↑, Cmd + ↓,
+Ctrl + Home, Ctrl + End) and a Shift-click take the row they come to as well.
 Moving without Shift keeps what is selected, so several separate
 ranges can be selected. While Shift is held the range shrinks again when the
 cursor goes back. A range that starts on a selected item deselects instead.
@@ -1154,6 +1156,7 @@ are read; scrolling on reads more, as it does without the edit.
 | Key | What it does |
 |---|---|
 | ← → ↑ ↓ PageUp PageDown Home End | move the cursor: a byte, a row, a page, the ends of the row |
+| Cmd + ↑, Cmd + ↓, Ctrl + Home, Ctrl + End | the cursor to the first byte, or to the last byte that is read; more of a long file is read when the cursor comes there, and the key is pressed again |
 | Tab | goes between the digits and the text; the side that is typed into is framed |
 | 0–9 a–f, among the digits | writes one digit of the byte, the first and then the second, and moves on; a line under the digit shows which is next |
 | a character of ASCII, in the text | writes its byte and moves on |
