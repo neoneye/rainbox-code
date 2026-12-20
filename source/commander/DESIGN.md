@@ -110,6 +110,7 @@ of a long read until that worker's next write.
 | Enter | open the directory | — |
 | Backspace | parent directory, cursor on the one just left | zoom out of the treemap |
 | Space | inspect the item in the opposite panel | hide the inspector |
+| Shift + Space | open the Action wizard on what is selected | open it on the inspected item |
 | 1 2 3 4 5 | raw, hex, markdown, html, run (while inspecting) | the same |
 | 1 2 | info, treemap (while inspecting a directory) | the same |
 | 6 | image, audio or video, for a file that is one | the same |
@@ -119,6 +120,20 @@ of a long read until that worker's next write.
 The page tells each key where it acts: the panels' keys on a line under the
 panels, a mode's key on its button in the inspector's head, and P under a
 player.
+
+**The Action wizard.** Shift + Space opens a box over the panel with the
+keyboard, in two steps: choose an action, then see what it would do. It acts
+on the selected items, or on the item under the cursor when nothing is
+selected; opened in the inspector it acts on the inspected item. It lists
+Delete (to the Trash), Copy and Move, each with its key, and greys out what
+cannot be done with a line that says why: Copy and Move need a directory to
+transfer to, which is the one the other panel lists, so they are off while the
+other panel shows the inspector, while both panels list the same directory,
+and in the inspector. While it is open every key is its own: ↑ ↓ or 1 2 3
+choose, Enter goes on, Backspace goes back, Esc or Shift + Space closes it.
+The wizard is the choosing only. Its second step ends with a button that is
+off, because the Commander is read-only and has nothing that changes the
+disk.
 
 Keys with Cmd, Ctrl or Alt are left to the browser. With the mouse: click moves
 the cursor, Shift-click selects a range, Cmd/Ctrl-click selects one item, and a

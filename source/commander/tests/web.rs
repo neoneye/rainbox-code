@@ -35,6 +35,71 @@ fn node_value(file: &str, expression: &str) -> Option<Value> {
     Some(serde_json::from_slice(&output.stdout).expect("JSON from node"))
 }
 
+/// Which of the wizard's actions `actionChoices` offers in `situation` (a JavaScript object),
+/// as `[id, available]` pairs.
+fn offered(situation: &str) -> Option<Value> {
+    node_value(
+        "commander.js",
+        &format!("m.actionChoices({situation}).map(choice => [choice.id, choice.available])"),
+    )
+}
+
+#[test]
+fn the_action_wizard_offers_what_the_panels_allow() {
+    // Two listings of different directories: everything.
+    let Some(both_listings) =
+        offered("{where:'files',count:3,destination:'/Users/you/other',sameDirectory:false}")
+    else {
+        return;
+    };
+    assert_eq!(
+        both_listings,
+        json!([["delete", true], ["copy", true], ["move", true]])
+    );
+    // The other panel shows the inspector: nowhere to transfer to.
+    assert_eq!(
+        offered("{where:'files',count:1,destination:null,sameDirectory:false}"),
+        Some(json!([["delete", true], ["copy", false], ["move", false]]))
+    );
+    // Both panels list the same directory.
+    assert_eq!(
+        offered("{where:'files',count:1,destination:'/Users/you',sameDirectory:true}"),
+        Some(json!([["delete", true], ["copy", false], ["move", false]]))
+    );
+    // From the inspector: its item, and the other panel is where that item is.
+    assert_eq!(
+        offered("{where:'inspector',count:1,destination:'/Users/you',sameDirectory:true}"),
+        Some(json!([["delete", true], ["copy", false], ["move", false]]))
+    );
+    // Nothing to act on ('..' under the cursor and nothing selected).
+    assert_eq!(
+        offered("{where:'files',count:0,destination:'/Users/you/other',sameDirectory:false}"),
+        Some(json!([["delete", false], ["copy", false], ["move", false]]))
+    );
+}
+
+#[test]
+fn an_action_that_is_not_offered_says_why() {
+    let Some(choices) = node_value(
+        "commander.js",
+        "m.actionChoices({where:'files',count:2,destination:null,sameDirectory:false})",
+    ) else {
+        return;
+    };
+    assert_eq!(choices[0]["why"], json!(null));
+    assert_eq!(choices[0]["detail"], json!("moves to Trash"));
+    let why = choices[1]["why"].as_str().expect("a reason");
+    assert!(why.contains("nowhere to transfer to"), "{why}");
+    assert_eq!(choices[1]["why"], choices[2]["why"]);
+
+    let with_destination = node_value(
+        "commander.js",
+        "m.actionChoices({where:'files',count:2,destination:'/Users/you/other',sameDirectory:false})",
+    )
+    .expect("node ran a moment ago");
+    assert_eq!(with_destination[1]["detail"], json!("to /Users/you/other"));
+}
+
 /// The selection `selectRange` gives over the rows `..`, a, b, c and d, sorted.
 fn selected(base: &[&str], anchor: u32, cursor: u32, on: bool) -> Option<Value> {
     let base = serde_json::to_string(base).expect("names as JSON");

@@ -112,9 +112,31 @@
     return resultOf(text);
   }
 
+  // What the Action wizard offers, in the order it lists them, for a
+  // `situation`: `where` it was opened ('files' or 'inspector'), the `count`
+  // of items it would act on, the `destination` (the directory the other
+  // panel lists; null when it lists none, as when it shows the inspector) and
+  // whether that is the `sameDirectory` the items are in. A choice that is not
+  // `available` says `why`.
+  function actionChoices(situation) {
+    const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
+    let nowhere = null;
+    if (situation.where === 'inspector') nowhere = 'The other panel lists the directory this item is in.';
+    else if (situation.destination === null) nowhere = 'The other panel lists no directory, so there is nowhere to transfer to.';
+    else if (situation.sameDirectory) nowhere = 'Both panels list the same directory.';
+    const choice = (id, label, detail, why) => ({ id, label, detail, available: !why, why: why || null });
+    const there = 'to ' + (situation.destination || 'the other panel');
+    return [
+      choice('delete', 'Delete', 'moves to Trash', nothing),
+      choice('copy', 'Copy', there, nothing || nowhere),
+      choice('move', 'Move', there, nothing || nowhere),
+    ];
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
+      actionChoices,
     };
     return;
   }
@@ -178,6 +200,7 @@
         <span><kbd>Backspace</kbd> parent directory</span>
         <span><kbd>Space</kbd> inspect, or stop inspecting</span>
         <span><kbd>Shift &uarr; &darr;</kbd> select</span>
+        <span><kbd>Shift Space</kbd> action on what is selected</span>
         <span><kbd>Esc</kbd> clear selection, or stop waiting</span>
       </div>`;
   }
@@ -434,12 +457,16 @@
     if (els[p.cursor]) els[p.cursor].scrollIntoView({ block: 'nearest' });
     const items = p.rows.filter(r => r.kind !== 'up');
     const marked = items.filter(r => p.marks.has(r.name));
-    const of = marked.length ? marked : items;
-    const dirs = of.filter(r => r.kind === 'dir').length;
-    const bytes = of.reduce((sum, r) => sum + (r.size || 0), 0);
-    showFoot(p, null, (marked.length ? 'Selected: ' : '') +
-      plural(dirs, 'directory', 'directories') + ', ' + plural(of.length - dirs, 'file', 'files') +
-      (bytes ? ', ' + formatSize(bytes) + ' in the files' : ''));
+    showFoot(p, null, (marked.length ? 'Selected: ' : '') + summaryOf(marked.length ? marked : items));
+  }
+
+  // What these rows are, in a line: "2 directories, 1 file, 6.1 kB in the files".
+  function summaryOf(rows) {
+    const directories = rows.filter(row => row.kind === 'dir').length;
+    const bytes = rows.reduce((sum, row) => sum + (row.size || 0), 0);
+    return plural(directories, 'directory', 'directories') + ', ' +
+      plural(rows.length - directories, 'file', 'files') +
+      (bytes ? ', ' + formatSize(bytes) + ' in the files' : '');
   }
 
   // The line under the list. While the panel waits, the foot is the waiting
@@ -1017,6 +1044,184 @@
     return doc ? doc.scrollingElement || doc.documentElement : body;
   }
 
+  // ---- the Action wizard --------------------------------------------------
+
+  // Shift+Space opens a small box over the panel with the keyboard: choose
+  // what to do with the selected items, then see what would be done. It ends
+  // there: the Commander does not change the disk, so its last button is off.
+
+  // The open wizard, or null: what it was opened on, its choices, the one
+  // chosen, the step it shows ('choose' or 'confirm') and its two elements.
+  let wizard = null;
+  // How many names the confirm step lists before it says "and N more".
+  const WIZARD_NAMES_SHOWN = 8;
+
+  // What the wizard acts on. In the inspector: the inspected item. In a
+  // listing: the selected items, or the one under the cursor when nothing is
+  // selected. Never '..'.
+  function actionSubject() {
+    if (inspectorSide === active) return item && item.row.kind !== 'up' ? [item.row] : [];
+    const panel = panels[active];
+    const marked = panel.rows.filter(row => row.kind !== 'up' && panel.marks.has(row.name));
+    if (marked.length) return marked;
+    const underCursor = panel.rows[panel.cursor];
+    return underCursor && underCursor.kind !== 'up' ? [underCursor] : [];
+  }
+
+  function openWizard() {
+    const fromInspector = inspectorSide === active;
+    const subject = actionSubject();
+    // The directory the items are in, and the one the other panel lists.
+    const origin = panels[fromInspector ? other(active) : active].path;
+    let destination = panels[other(active)].path;
+    if (inspecting() && !fromInspector) destination = null;   // the inspector is there
+    const choices = actionChoices({
+      where: fromInspector ? 'inspector' : 'files',
+      count: subject.length,
+      destination,
+      sameDirectory: destination !== null && destination === origin,
+    });
+    // The blocker lies over both panels and takes the mouse, so the panels
+    // stay as they were when the wizard opened; the box lies over one panel.
+    const blocker = document.createElement('div');
+    blocker.className = 'cmd-wizard-blocker';
+    const box = document.createElement('div');
+    box.className = 'cmd-wizard';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Action');
+    // A click must not take the keyboard: the wizard's keys are read by onKey.
+    [blocker, box].forEach(element => element.addEventListener('mousedown', event => event.preventDefault()));
+    root.append(blocker);
+    panels[active].root.append(box);
+    wizard = {
+      fromInspector, subject, destination, choices, blocker, box,
+      chosen: choices.findIndex(choice => choice.available),   // -1 when none is
+      step: 'choose',
+    };
+    renderWizard();
+  }
+
+  function closeWizard() {
+    wizard.box.remove();
+    wizard.blocker.remove();
+    wizard = null;
+  }
+
+  // An element of the wizard with a class and, when given, a text.
+  function wizardPart(tag, className, text) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  // A button of the wizard's last row; `press` is left out for one that is off.
+  function wizardButton(label, press) {
+    const button = wizardPart('button', '', label);
+    button.type = 'button';
+    button.disabled = !press;
+    if (press) button.addEventListener('click', () => { press(); if (wizard) renderWizard(); });
+    return button;
+  }
+
+  // "notes.txt", or "3 items" for more than one.
+  function subjectInShort() {
+    const subject = wizard.subject;
+    return subject.length === 1 ? subject[0].name : plural(subject.length, 'item', 'items');
+  }
+
+  // The line under the title: what the wizard acts on.
+  function subjectLine() {
+    const subject = wizard.subject;
+    if (subject.length === 0) return wizard.fromInspector ? 'Nothing is inspected.' : 'Nothing is selected.';
+    if (subject.length === 1) return (wizard.fromInspector ? 'Inspected: ' : '') + subject[0].name;
+    return plural(subject.length, 'item', 'items') + ': ' + summaryOf(subject);
+  }
+
+  function renderWizard() {
+    const choosing = wizard.step === 'choose';
+    const chosen = wizard.choices[wizard.chosen];
+    const body = wizardPart('div', 'cmd-wizard-body');
+    if (choosing) {
+      wizard.choices.forEach((choice, index) => {
+        const row = wizardPart('div', 'cmd-wizard-choice');
+        row.setAttribute('role', 'radio');
+        row.setAttribute('aria-checked', String(index === wizard.chosen));
+        row.setAttribute('aria-disabled', String(!choice.available));
+        row.classList.toggle('chosen', index === wizard.chosen);
+        row.classList.toggle('off', !choice.available);
+        // What an available choice does stays on one line, cut at its start
+        // like a panel's path; why another is off may take several lines.
+        const detail = wizardPart('span', choice.available ? 'detail one-line' : 'detail');
+        detail.append(wizardPart('bdi', '', choice.available ? choice.detail : choice.why));
+        if (choice.available) detail.title = choice.detail;
+        row.append(wizardPart('kbd', '', String(index + 1)), wizardPart('span', 'label', choice.label), detail);
+        if (choice.available) row.addEventListener('click', () => { wizard.chosen = index; renderWizard(); });
+        body.append(row);
+      });
+    } else {
+      const names = wizard.subject.map(row => row.name);
+      const more = names.length - WIZARD_NAMES_SHOWN;
+      body.append(wizardPart('div', 'cmd-wizard-what',
+        chosen.label + ' ' + subjectInShort() + (chosen.id === 'delete' ? ': ' : ' ') + chosen.detail + '.'));
+      if (names.length > 1) {
+        const list = wizardPart('ul', 'cmd-wizard-names');
+        names.slice(0, WIZARD_NAMES_SHOWN).forEach(name => list.append(wizardPart('li', '', name)));
+        if (more > 0) list.append(wizardPart('li', 'more', 'and ' + more + ' more'));
+        body.append(list);
+      }
+      body.append(wizardPart('div', 'cmd-wizard-note',
+        'The wizard ends here for now: the Commander does not change the disk.'));
+    }
+    const keys = wizardPart('div', 'cmd-wizard-keys');
+    const key = (name, does) => {
+      const hint = wizardPart('span', '');
+      hint.append(wizardPart('kbd', '', name), ' ' + does);
+      keys.append(hint);
+    };
+    if (choosing) { key('\u2191 \u2193', 'or'); key('1 2 3', 'choose'); key('Enter', 'next'); }
+    else key('Backspace', 'back');
+    key('Esc', 'cancel');
+    const buttons = wizardPart('div', 'cmd-wizard-buttons');
+    buttons.append(
+      wizardButton('Back', choosing ? null : wizardBack),
+      choosing ? wizardButton('Next', chosen ? wizardNext : null) : wizardButton(chosen.label, null),
+      wizardButton('Cancel', closeWizard));
+    wizard.box.replaceChildren(
+      wizardPart('div', 'cmd-wizard-title', 'Action'),
+      wizardPart('div', 'cmd-wizard-about', subjectLine()),
+      body, keys, buttons);
+  }
+
+  function wizardNext() {
+    if (wizard.step === 'choose' && wizard.choices[wizard.chosen]) wizard.step = 'confirm';
+  }
+
+  function wizardBack() {
+    wizard.step = 'choose';
+  }
+
+  // Moves the choice to the next available one in a direction (1 or -1);
+  // it stays where it is when there is none that way.
+  function chooseTowards(direction) {
+    for (let index = wizard.chosen + direction; wizard.choices[index]; index += direction) {
+      if (wizard.choices[index].available) { wizard.chosen = index; return; }
+    }
+  }
+
+  // While the wizard is open every key is its own.
+  function wizardKey(event) {
+    const numbered = wizard.choices[Number(event.key) - 1];
+    if (event.key === 'Escape') closeWizard();
+    else if (event.key === ' ' && event.shiftKey) { if (!event.repeat) closeWizard(); }
+    else if (wizard.step === 'confirm') { if (event.key === 'Backspace') wizardBack(); }
+    else if (event.key === 'ArrowDown') chooseTowards(1);
+    else if (event.key === 'ArrowUp') chooseTowards(-1);
+    else if (numbered && numbered.available) wizard.chosen = Number(event.key) - 1;
+    else if (event.key === 'Enter') wizardNext();
+    if (wizard) renderWizard();
+  }
+
   // ---- keyboard and mouse -------------------------------------------------
 
   const MODES = { 1: 'raw', 2: 'hex', 3: 'markdown', 4: 'html', 5: 'run' };
@@ -1064,8 +1269,10 @@
   function onKey(e) {
     // Keys with a modifier are the browser's.
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || keyIsTheHosts(e)) return;
+    if (wizard) { wizardKey(e); e.preventDefault(); return; }
     let used = true;
     if (e.key === 'Tab') setActive(other(active));
+    else if (e.key === ' ' && e.shiftKey) { if (!e.repeat) openWizard(); }
     else if (e.key === ' ') { if (!e.repeat) toggleInspector(); }
     else if ((MODES[e.key] || e.key === '6') && inspecting()) modeKey(e.key);
     else if (e.key.toLowerCase() === 'p') { if (!e.repeat) playPause(); }
