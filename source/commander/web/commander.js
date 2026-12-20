@@ -151,18 +151,18 @@
           <div class="cmd-head">
             <span class="cmd-path"><bdi data-el="itemPath"></bdi></span>
             <span class="cmd-modes" data-el="dirModes" hidden>
-              <button type="button" data-mode="info" title="Show the facts about the directory (1)">info</button>
-              <button type="button" data-mode="treemap" title="Measure everything in it, and show what takes up the space (2)">treemap</button>
+              <button type="button" data-mode="info" title="Show the facts about the directory (1)"><kbd>1</kbd>info</button>
+              <button type="button" data-mode="treemap" title="Measure everything in it, and show what takes up the space (2)"><kbd>2</kbd>treemap</button>
             </span>
             <span class="cmd-modes" data-el="modes">
-              <button type="button" data-mode="image" title="Show the image (6)" hidden>image</button>
-              <button type="button" data-mode="audio" title="Play the sound (6)" hidden>audio</button>
-              <button type="button" data-mode="video" title="Play the video (6)" hidden>video</button>
-              <button type="button" data-mode="raw" title="Show as text (1)">raw</button>
-              <button type="button" data-mode="hex" title="Show the bytes (2)">hex</button>
-              <button type="button" data-mode="markdown" title="Show as formatted markdown (3)">markdown</button>
-              <button type="button" data-mode="html" title="Show as a web page, with its scripts off (4)">html</button>
-              <button type="button" data-mode="run" title="Show as a web page and run its scripts (5). They can use the web, and read the files in the page's folder.">run</button>
+              <button type="button" data-mode="image" title="Show the image (6)" hidden><kbd>6</kbd>image</button>
+              <button type="button" data-mode="audio" title="Play the sound (6)" hidden><kbd>6</kbd>audio</button>
+              <button type="button" data-mode="video" title="Play the video (6)" hidden><kbd>6</kbd>video</button>
+              <button type="button" data-mode="raw" title="Show as text (1)"><kbd>1</kbd>raw</button>
+              <button type="button" data-mode="hex" title="Show the bytes (2)"><kbd>2</kbd>hex</button>
+              <button type="button" data-mode="markdown" title="Show as formatted markdown (3)"><kbd>3</kbd>markdown</button>
+              <button type="button" data-mode="html" title="Show as a web page, with its scripts off (4)"><kbd>4</kbd>html</button>
+              <button type="button" data-mode="run" title="Show as a web page and run its scripts (5). They can use the web, and read the files in the page's folder."><kbd>5</kbd>run</button>
             </span>
           </div>
           <div class="cmd-body" data-el="body"></div>
@@ -177,10 +177,6 @@
         <span><kbd>Enter</kbd> open directory</span>
         <span><kbd>Backspace</kbd> parent directory</span>
         <span><kbd>Space</kbd> inspect, or stop inspecting</span>
-        <span><kbd>1 2 3 4 5</kbd> raw, hex, markdown, html, run</span>
-        <span><kbd>6</kbd> image, audio, video</span>
-        <span><kbd>1 2</kbd> info, treemap of a directory</span>
-        <span><kbd>P</kbd> play, pause</span>
         <span><kbd>Shift &uarr; &darr;</kbd> select</span>
         <span><kbd>Esc</kbd> clear selection, or stop waiting</span>
       </div>`;
@@ -901,7 +897,7 @@
     const div = document.createElement('div');
     div.className = 'cmd-media';
     div.append(media);
-    if (mode !== 'image') div.append(autoplaySwitch());
+    if (mode !== 'image') div.append(autoplaySwitch(), playKeyHint());
     el.body.replaceChildren(div);
     if (mode !== 'image' && autoplay()) media.play().catch(() => {});
   }
@@ -940,6 +936,15 @@
     });
     label.append(box, 'auto-play');
     return label;
+  }
+
+  // The line under a player that tells the key for it.
+  function playKeyHint() {
+    const hint = document.createElement('span'), key = document.createElement('kbd');
+    hint.className = 'cmd-key-hint';
+    key.textContent = 'P';
+    hint.append(key, ' play, pause');
+    return hint;
   }
 
   function playPause() {

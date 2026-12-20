@@ -116,6 +116,10 @@ of a long read until that worker's next write.
 | P | play or pause a sound or a video that is inspected | the same |
 | Esc | stop a wait, else clear the selection | stop a wait, else hide the inspector |
 
+The page tells each key where it acts: the panels' keys on a line under the
+panels, a mode's key on its button in the inspector's head, and P under a
+player.
+
 Keys with Cmd, Ctrl or Alt are left to the browser. With the mouse: click moves
 the cursor, Shift-click selects a range, Cmd/Ctrl-click selects one item, and a
 double click opens a directory or inspects a file.

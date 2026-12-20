@@ -17,6 +17,9 @@
 .cmd-modes button{font:inherit;font-size:0.78rem;padding:1px 8px;border:1px solid #cbd5e1;border-radius:5px;
   background:#fff;color:#374151;cursor:pointer}
 .cmd-modes button.on{background:#1e293b;border-color:#1e293b;color:#fff}
+/* The key of a mode, before its name on the button. */
+.cmd-modes button kbd{font-family:inherit;font-weight:600;margin-right:5px;color:#9ca3af}
+.cmd-modes button.on kbd{color:#cbd5e1}
 .cmd-list{flex:1;overflow:auto;min-height:0;position:relative;-webkit-user-select:none;user-select:none;cursor:default}
 .cmd-row{display:grid;grid-template-columns:18px minmax(0,1fr) 80px 130px;gap:6px;align-items:center;
   height:24px;padding:0 10px;box-sizing:border-box;white-space:nowrap}
@@ -49,6 +52,9 @@
   -webkit-user-select:none;user-select:none}
 .cmd-media label input{margin:0}
 .cmd-media audio{width:min(100%,560px)}
+/* The key for the player, under it. */
+.cmd-key-hint{flex:0 0 auto;color:#6b7280;font-size:0.78rem}
+.cmd-key-hint kbd{font-family:inherit;font-weight:600;color:#374151}
 /* The squares show through where an image is transparent. */
 .cmd-media img{max-width:100%;max-height:100%;
   background:repeating-conic-gradient(#e5e7eb 0% 25%,#fff 0% 50%) 0 0/16px 16px}
