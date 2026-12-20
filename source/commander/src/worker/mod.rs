@@ -10,6 +10,7 @@ mod items;
 mod list;
 mod measure;
 pub mod open;
+pub mod permissions;
 mod progress;
 mod read_part;
 mod rename;
@@ -50,6 +51,7 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
         Operation::ReadPart { file, offset } => read_part::read_part(&file, offset),
         Operation::ResolvePage { file, home } => resolve_page::resolve_page(&file, &home),
         Operation::Reveal { path } => reveal::reveal(&path),
+        Operation::Permissions { path } => permissions::permissions(&path),
         Operation::Create {
             directory,
             name,

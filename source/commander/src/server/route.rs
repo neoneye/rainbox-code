@@ -16,6 +16,8 @@ pub enum Route {
     ApiFile,
     /// `/api/treemap`: a directory's sizes.
     ApiTreemap,
+    /// `/api/permissions`: who may do what with an item, and who owns it.
+    ApiPermissions,
     /// `/api/run`: a page started to run.
     ApiRun,
     /// `/api/reveal`: an item shown in the file manager.
@@ -44,12 +46,13 @@ pub enum Route {
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 17] = [
+    pub const ALL: [Route; 18] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
         Route::ApiFile,
         Route::ApiTreemap,
+        Route::ApiPermissions,
         Route::ApiRun,
         Route::ApiReveal,
         Route::ApiOpeners,
@@ -108,6 +111,7 @@ impl Route {
             ["api", "list"] => Some(Route::ApiList),
             ["api", "file"] => Some(Route::ApiFile),
             ["api", "treemap"] => Some(Route::ApiTreemap),
+            ["api", "permissions"] => Some(Route::ApiPermissions),
             ["api", "run"] => Some(Route::ApiRun),
             ["api", "reveal"] => Some(Route::ApiReveal),
             ["api", "openers"] => Some(Route::ApiOpeners),
@@ -176,6 +180,10 @@ mod tests {
         assert_eq!(
             Route::find(&names(&["api", "treemap"])),
             Some(Route::ApiTreemap)
+        );
+        assert_eq!(
+            Route::find(&names(&["api", "permissions"])),
+            Some(Route::ApiPermissions)
         );
         assert_eq!(Route::find(&names(&["api", "run"])), Some(Route::ApiRun));
         assert_eq!(

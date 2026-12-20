@@ -132,6 +132,88 @@ fn links_report_their_target() {
     assert!(to_nothing.link_times.is_some());
 }
 
+/// What `Permissions` answers for the item at `path`: those of the item, and of its target.
+fn permissions_of(
+    path: &Path,
+) -> (
+    commander::protocol::ItemPermissions,
+    Option<commander::protocol::ItemPermissions>,
+) {
+    let lines = run_worker(&Operation::Permissions {
+        path: absolute(path),
+    });
+    assert_eq!(lines.len(), 1);
+    match lines.into_iter().next().unwrap() {
+        Line::Permissions { item, target } => (item, target.map(|target| *target)),
+        other => panic!("not permissions: {other:?}"),
+    }
+}
+
+#[test]
+fn the_permissions_of_an_item_are_its_bits_and_who_holds_it() {
+    use std::os::unix::fs::MetadataExt;
+    let directory = fresh_directory("permissions").real();
+    let file = directory.join("notes.txt");
+    fs::write(&file, "x").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+    let folder = directory.join("shared");
+    fs::create_dir(&folder).unwrap();
+    // The sticky bit is among the bits that are told.
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o1775)).unwrap();
+
+    let (of_file, target) = permissions_of(&file);
+    assert_eq!(of_file.mode, 0o640);
+    assert!(target.is_none());
+    // The file is this user's, and the system has a name for the user and for the group.
+    let metadata = fs::metadata(&file).unwrap();
+    assert_eq!(of_file.owner.id, metadata.uid());
+    assert_eq!(of_file.group.id, metadata.gid());
+    let named = |holder: &commander::protocol::Holder| {
+        holder.name.as_deref().is_some_and(|name| !name.is_empty())
+    };
+    assert!(named(&of_file.owner), "{:?}", of_file.owner);
+    assert!(named(&of_file.group), "{:?}", of_file.group);
+
+    let (of_folder, _) = permissions_of(&folder);
+    assert_eq!(of_folder.mode, 0o1775);
+    assert_eq!(of_folder.owner, of_file.owner);
+}
+
+#[test]
+fn a_link_has_its_own_permissions_and_those_of_what_it_points_at() {
+    let directory = fresh_directory("permissions-link").real();
+    let file = directory.join("notes.txt");
+    fs::write(&file, "x").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    symlink("notes.txt", directory.join("to_notes")).unwrap();
+    symlink("missing", directory.join("to_nothing")).unwrap();
+
+    let (of_link, target) = permissions_of(&directory.join("to_notes"));
+    let target = target.expect("those of the file");
+    assert_eq!(target.mode, 0o600);
+    assert_eq!(target, permissions_of(&file).0);
+    assert_eq!(of_link.owner, target.owner);
+    // The link's own bits are not the file's: a link is not kept from anyone.
+    assert_ne!(of_link.mode, 0o600);
+
+    // A link that points at nothing has only its own.
+    let (of_broken, target) = permissions_of(&directory.join("to_nothing"));
+    assert!(target.is_none());
+    assert_eq!(of_broken.owner, of_link.owner);
+
+    // An item that is not there has none.
+    let lines = run_worker(&Operation::Permissions {
+        path: absolute(&directory.join("missing")),
+    });
+    match &lines[0] {
+        Line::Error { kind, error } => {
+            assert_eq!(*kind, FailureKind::NotFound);
+            assert!(error.starts_with("cannot read "), "{error}");
+        }
+        other => panic!("expected an error, got {other:?}"),
+    }
+}
+
 #[test]
 fn a_link_has_its_own_times_beside_those_of_what_it_points_at() {
     let directory = fresh_directory("list-link-times");

@@ -42,7 +42,7 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/create`: a new, empty directory or file | `src/server/create.rs` |
 | `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -55,8 +55,8 @@ The page learns its prefix from its own script's address (everything before
 The server never reads the browsed disk. Every read is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are sixteen operations: list a directory, read part of a
-file, measure a directory, check whether a file is a page that may run, send a
+worker writes. There are seventeen operations: list a directory, read part of a
+file, measure a directory, tell an item's permissions and who owns it, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
 manager, ask which apps open an item, open an item with one, assess what a
 delete would take, survey what a copy or a move would
@@ -747,10 +747,19 @@ a page that needs them: there it asks for itself.
 ## Treemap
 
 A directory opens as `info`, a few facts: what it is, when it was made and
-last modified, and what it contains. For a symlink the kind says what it
+last modified, who may do what with it, and what it contains. The permissions
+are written as `ls` writes them, with the number beside (`rwxr-xr-x (755)`),
+and the owner and the group by name, with their numbers (`you (501)`). They
+are an operation of their own, `GET /api/permissions?path=P`, asked when the
+info is shown, because the names are the system's to tell: the worker reads
+the bits and the numbers from the item and runs `stat` once for the two names,
+which costs too much to do for every row of a listing. A number the system
+has no name for is shown alone, and when the asking fails the three lines are
+left out. For a symlink the kind says what it
 points at (`symlink to directory`), a line says where it leads, and the times
 are told apart: those of the symlink itself, which the listing carries beside
-each link, and those of what it points at. A symlink that points at nothing has
+each link, and those of what it points at. Its permissions, owner and group
+are told apart the same way. A symlink that points at nothing has
 only its own. When an item was made is left out where the system or the disk
 does not keep it. `treemap` measures everything under
 it and shows what takes up the space on the disk; a click zooms into a

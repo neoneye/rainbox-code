@@ -277,6 +277,48 @@
     return facts;
   }
 
+  // Permission bits as `ls` writes them, with the number beside:
+  // "rwxr-xr-x (755)". The first three letters are what the owner may do
+  // (read, write, execute), the next three the group, the last three everyone
+  // else. Set-user-id and set-group-id show as s where the x of the owner or
+  // the group would be, and the sticky bit as t where the x of everyone else
+  // would be; a capital S or T says that the x under it is not set.
+  function permissionsInWords(mode) {
+    const three = (shift, special, letter) => {
+      const bits = (mode >> shift) & 7;
+      const executes = (bits & 1) !== 0;
+      let last = executes ? 'x' : '-';
+      if (mode & special) last = executes ? letter : letter.toUpperCase();
+      return (bits & 4 ? 'r' : '-') + (bits & 2 ? 'w' : '-') + last;
+    };
+    const letters = three(6, 0o4000, 's') + three(3, 0o2000, 's') + three(0, 0o1000, 't');
+    return letters + ' (' + mode.toString(8).padStart(3, '0') + ')';
+  }
+
+  // A user or a group that holds an item: its name with its number beside,
+  // "you (501)", or the number alone when the system has no name for it.
+  function holderInWords(holder) {
+    return holder.name ? holder.name + ' (' + holder.id + ')' : String(holder.id);
+  }
+
+  // What the inspector's info tells about who may do what with the item of a
+  // row, as pairs of what a line is and its text. `answer` is what the
+  // Commander said about its permissions. An item has its permissions, its
+  // owner and its group. A symlink has those of its own, and beside them
+  // those of what it points at, when it points at something.
+  function permissionFacts(row, answer) {
+    const three = (before, permissions) => {
+      const what = word => before ? before + ' ' + word : word[0].toUpperCase() + word.slice(1);
+      return [
+        [what('permissions'), permissionsInWords(permissions.mode)],
+        [what('owner'), holderInWords(permissions.owner)],
+        [what('group'), holderInWords(permissions.group)],
+      ];
+    };
+    if (!row.link) return three('', answer.item);
+    return three('Symlink', answer.item).concat(answer.target ? three('Target', answer.target) : []);
+  }
+
   // What an assessment counted, in words: "2 directories, 40 files, 1 other
   // item, 1.2 MB in the files". A kind there is none of is left out. The
   // bytes are those of the files, as the foot of a panel counts them.
@@ -491,7 +533,7 @@
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
-      kindInWords, timeFacts,
+      kindInWords, timeFacts, permissionsInWords, holderInWords, permissionFacts,
     };
     return;
   }
@@ -1192,8 +1234,19 @@
     const facts = [['Kind', kindInWords(row)]];
     if (row.link) facts.push(['Links to', row.link]);
     timeFacts(row).forEach(([what, seconds]) => facts.push([what, formatTime(seconds)]));
+    // Who may do what with it is asked of the Commander. When the asking was
+    // stopped, or the Commander is held up, the inspector offers to start
+    // again; after any other failure the lines are left out, since the rest
+    // of the info does not hang on them.
+    const ticket = ++inspector.asked;
+    const allowed = await ask('permissions', { path: row.path }, inspector, { what: 'the permissions of ' + nameOf(row.path) });
+    if (ticket !== inspector.asked || item !== it) return;
+    if (allowed.type === 'error' && canAskAgain(allowed)) {
+      startAgain(it, allowed.error, () => setDirMode('info'));
+      return;
+    }
+    if (allowed.type === 'permissions') facts.push(...permissionFacts(row, allowed));
     if (row.kind === 'dir' || row.kind === 'up') {
-      const ticket = ++inspector.asked;
       const d = await ask('list', { path: row.path }, inspector, { what: nameOf(row.path) });
       if (ticket !== inspector.asked || item !== it) return;
       if (d.type === 'error' && canAskAgain(d)) {

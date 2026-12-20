@@ -243,6 +243,7 @@ fn route(request: IncomingRequest, shared: &Shared) {
         Route::ApiList => api_list(request, shared),
         Route::ApiFile => api_file(request, shared),
         Route::ApiTreemap => api_treemap(request, shared),
+        Route::ApiPermissions => api_permissions(request, shared),
         Route::ApiRun => answer_run(
             &shared.operations,
             &shared.run_folders,
@@ -309,6 +310,18 @@ fn api_treemap(request: IncomingRequest, shared: &Shared) {
     };
     match AbsolutePath::from_request(&text, &shared.home) {
         Ok(directory) => run(request, shared, Operation::Measure { directory }),
+        Err(refusal) => bad_request(request, &refusal.to_string()),
+    }
+}
+
+/// `/api/permissions?path=P`: who may do what with the item, and who owns it; the path is
+/// required, and an empty path is no path.
+fn api_permissions(request: IncomingRequest, shared: &Shared) {
+    let Some(text) = request.query_value("path").filter(|text| !text.is_empty()) else {
+        return bad_request(request, "a path is required");
+    };
+    match AbsolutePath::from_request(&text, &shared.home) {
+        Ok(path) => run(request, shared, Operation::Permissions { path }),
         Err(refusal) => bad_request(request, &refusal.to_string()),
     }
 }

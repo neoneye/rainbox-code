@@ -464,6 +464,54 @@ fn a_directory_is_listed_over_http() {
 }
 
 #[test]
+fn the_permissions_of_an_item_are_told_over_http() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = common::fresh_directory("permissions-over-http");
+    let file = directory.join("my notes.txt");
+    std::fs::write(&file, "hello\n").expect("write a file");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).expect("set them");
+    let server = TestServer::start();
+
+    let answer = server.get(&format!(
+        "/api/permissions?path={}",
+        encoded(text_of(&file))
+    ));
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.header("cache-control"), Some("no-store"));
+    match answer.last_line() {
+        Line::Permissions { item, target } => {
+            assert_eq!(item.mode, 0o640);
+            assert!(target.is_none());
+        }
+        other => panic!("not permissions: {other:?}"),
+    }
+
+    // A path is required, and one that is not there is the worker's to say.
+    for address in ["/api/permissions", "/api/permissions?path="] {
+        let answer = server.get(address);
+        assert_eq!(answer.status, 400, "{address}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "a path is required",
+            "{address}"
+        );
+    }
+    let missing = directory.join("missing.txt");
+    let answer = server.get(&format!(
+        "/api/permissions?path={}",
+        encoded(text_of(&missing))
+    ));
+    assert_eq!(answer.status, 200);
+    assert!(is_error_of(&answer.last_line(), FailureKind::NotFound));
+    // It reads, so it is asked with GET, and only by a browser the server allows.
+    let posted = server.request("POST", "/api/permissions", &[], b"");
+    assert_eq!(posted.status, 405);
+    let address = format!("/api/permissions?path={}", encoded(text_of(&file)));
+    let other_site = server.request("GET", &address, &[("Host", "evil.example")], b"");
+    assert_eq!(other_site.status, 403);
+}
+
+#[test]
 fn an_empty_path_is_home() {
     let home = common::fresh_directory("empty-path-home");
     let server = TestServer::start_with(&[], &[("HOME", text_of(&home))]);

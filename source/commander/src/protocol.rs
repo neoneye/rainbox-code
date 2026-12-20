@@ -40,6 +40,8 @@ pub enum Operation {
     /// The item at `path` shown in the desktop's file manager. It starts that program and
     /// changes nothing on the disk.
     Reveal { path: AbsolutePath },
+    /// Who may do what with the item at `path`, and who owns it. It only reads.
+    Permissions { path: AbsolutePath },
     /// Which applications the desktop has for the item at `path`. It asks the desktop and
     /// changes nothing.
     Openers { path: AbsolutePath },
@@ -100,6 +102,27 @@ pub enum Operation {
         moving: bool,
         home: AbsolutePath,
     },
+}
+
+/// Who may do what with one item, and who holds it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemPermissions {
+    /// The permission bits: read, write and execute for the owner, the group and everyone
+    /// else, in the low nine, and above them set-user-id, set-group-id and the sticky bit.
+    pub mode: u32,
+    /// The user who owns the item.
+    pub owner: Holder,
+    /// The group the item belongs to.
+    pub group: Holder,
+}
+
+/// A user or a group that holds an item.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Holder {
+    /// The number the system knows it by.
+    pub id: u32,
+    /// Its name; `None` when the system has none for the number, or could not be asked.
+    pub name: Option<String>,
 }
 
 /// What a new item is.
@@ -338,6 +361,14 @@ pub enum Line {
     },
     /// The answer of `Reveal`: the file manager was asked to show the item.
     Revealed { path: AbsolutePath },
+    /// The answer of `Permissions`.
+    Permissions {
+        /// Those of the item itself: of the link, for a link.
+        item: ItemPermissions,
+        /// For a link that leads somewhere: those of what it points at. It is kept apart
+        /// from the line, so that a line stays small to hand around.
+        target: Option<Box<ItemPermissions>>,
+    },
     /// The answer of `Openers`: the applications the desktop has for the item.
     Openers {
         /// The application the item opens with when none is chosen; `None` when the
@@ -450,6 +481,7 @@ impl Operation {
             | Operation::ResolvePage { file, .. }
             | Operation::SendFile { file, .. } => file.parent().unwrap_or_else(|| file.clone()),
             Operation::Reveal { path }
+            | Operation::Permissions { path }
             | Operation::Openers { path }
             | Operation::Open { path, .. } => path.parent().unwrap_or_else(|| path.clone()),
             Operation::Assess { directory, .. }
@@ -584,6 +616,9 @@ mod tests {
                 range: Some(RequestedRange::Last { count: 100 }),
             },
             Operation::Reveal {
+                path: path("/a/b.txt"),
+            },
+            Operation::Permissions {
                 path: path("/a/b.txt"),
             },
             Operation::Openers {
@@ -750,6 +785,17 @@ mod tests {
             },
             Line::Opened {
                 path: path("/a/b.txt"),
+            },
+            Line::Permissions {
+                item: ItemPermissions {
+                    mode: 0o755,
+                    owner: Holder {
+                        id: 501,
+                        name: Some("you".into()),
+                    },
+                    group: Holder { id: 20, name: None },
+                },
+                target: None,
             },
             Line::Assessment {
                 directories: 2,

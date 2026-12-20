@@ -1242,6 +1242,88 @@ fn the_inspector_says_what_a_symlink_points_at_and_tells_its_times_apart() {
     );
 }
 
+#[test]
+fn permissions_are_written_as_letters_with_the_number_beside() {
+    let Some(written) = node_value(
+        "commander.js",
+        "[0o755, 0o644, 0o600, 0, 0o777, 0o1777, 0o4755, 0o2750, 0o4644, 0o1776, 0o7].map(m.permissionsInWords)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        written,
+        json!([
+            "rwxr-xr-x (755)",
+            "rw-r--r-- (644)",
+            "rw------- (600)",
+            "--------- (000)",
+            "rwxrwxrwx (777)",
+            // The sticky bit, set-user-id and set-group-id stand where the x would be.
+            "rwxrwxrwt (1777)",
+            "rwsr-xr-x (4755)",
+            "rwxr-s--- (2750)",
+            // A capital letter: the bit is set and the x under it is not.
+            "rwSr--r-- (4644)",
+            "rwxrwxrwT (1776)",
+            "------rwx (007)"
+        ])
+    );
+}
+
+#[test]
+fn the_inspector_tells_who_holds_an_item_and_for_a_symlink_also_its_target() {
+    let Some(holders) = node_value(
+        "commander.js",
+        "[{id:501,name:'you'}, {id:20,name:null}, {id:0,name:'root'}].map(m.holderInWords)",
+    ) else {
+        return;
+    };
+    assert_eq!(holders, json!(["you (501)", "20", "root (0)"]));
+
+    let own = "{mode:0o755,owner:{id:501,name:'you'},group:{id:20,name:'staff'}}";
+    let of_target = "{mode:0o644,owner:{id:0,name:'root'},group:{id:0,name:null}}";
+    // An item that is no link: three lines.
+    let plain = node_value(
+        "commander.js",
+        &format!("m.permissionFacts({{link:null}}, {{item:{own},target:null}})"),
+    )
+    .unwrap();
+    assert_eq!(
+        plain,
+        json!([
+            ["Permissions", "rwxr-xr-x (755)"],
+            ["Owner", "you (501)"],
+            ["Group", "staff (20)"]
+        ])
+    );
+    // A symlink: its own three, then those of what it points at.
+    let link = node_value(
+        "commander.js",
+        &format!("m.permissionFacts({{link:'docs'}}, {{item:{own},target:{of_target}}})"),
+    )
+    .unwrap();
+    assert_eq!(
+        link,
+        json!([
+            ["Symlink permissions", "rwxr-xr-x (755)"],
+            ["Symlink owner", "you (501)"],
+            ["Symlink group", "staff (20)"],
+            ["Target permissions", "rw-r--r-- (644)"],
+            ["Target owner", "root (0)"],
+            ["Target group", "0"]
+        ])
+    );
+    // A symlink that points at nothing has only its own.
+    let broken = node_value(
+        "commander.js",
+        &format!(
+            "m.permissionFacts({{link:'missing',broken:true}}, {{item:{own},target:null}}).length"
+        ),
+    )
+    .unwrap();
+    assert_eq!(broken, json!(3));
+}
+
 /// The two rows of Open's page for `openers` (a JavaScript value) and `failure`, as
 /// `[id, available, detail, why]`.
 fn open_rows(openers: &str, failure: &str) -> Option<Value> {
