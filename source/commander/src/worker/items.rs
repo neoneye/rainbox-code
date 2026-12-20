@@ -103,7 +103,8 @@ impl NeverTrashed {
 
     /// Why the item at `path` must stay where it is and as it is called, or `None` when it
     /// need not: it is a disk, or it holds the home directory or the Trash. This is what
-    /// keeps such an item from being moved to the Trash, and from being renamed.
+    /// keeps such an item from being moved to the Trash, from being renamed, and from being
+    /// moved to another directory.
     pub fn holds_what_must_stay(
         &self,
         path: &AbsolutePath,

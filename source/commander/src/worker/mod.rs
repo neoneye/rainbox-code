@@ -1,17 +1,23 @@
 //! The worker: reads one operation, does the disk work, and writes lines.
 
+mod access;
 mod assess;
+mod copy_tree;
 pub mod desktop;
 pub mod duplicate;
 mod items;
 mod list;
 mod measure;
+mod progress;
 mod read_part;
 mod rename;
 mod resolve_page;
 pub mod reveal;
 mod send_file;
+pub mod survey;
+mod transfer;
 pub mod trash;
+mod volume;
 
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
@@ -70,6 +76,20 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             name,
             new_name,
         } => return duplicate::duplicate(&directory, &name, &new_name, output),
+        Operation::Survey {
+            directory,
+            names,
+            destination,
+            moving,
+            home,
+        } => return survey::survey(&directory, &names, &destination, moving, &home, output),
+        Operation::Transfer {
+            directory,
+            names,
+            destination,
+            moving,
+            home,
+        } => return transfer::transfer(&directory, &names, &destination, moving, &home, output),
     };
     finish(output, &line)
 }

@@ -1,10 +1,11 @@
 # Commander — design
 
 The Commander is a file browser with two panels, driven by the keyboard. It is
-made for reading, and it changes the disk in three ways only: **Delete** moves
+made for reading, and it changes the disk in five ways only: **Delete** moves
 items to the Trash, where they can be taken back from, **Rename** gives
-one item another name where it is, and **Duplicate** makes a copy of one item
-beside it. Nothing else it offers writes to the disk. One action, Reveal, starts another program: the desktop's
+one item another name where it is, **Duplicate** makes a copy of one item
+beside it, and **Copy** and **Move** take items to the directory of the other
+panel. Nothing else it offers writes to the disk. One action, Reveal, starts another program: the desktop's
 file manager. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
 HTTP on a loopback port or a Unix socket. A web application hosts it by passing
@@ -35,8 +36,9 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/assess` and `/api/trash`: the two requests of Delete | `src/server/delete.rs` |
 | `/api/rename`: an item given another name | `src/server/rename.rs` |
 | `/api/duplicate`: a copy of an item, made beside it | `src/server/duplicate.rs` |
+| `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`; `items.rs` for what is never moved to the Trash or renamed, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `survey.rs`, `transfer.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -49,11 +51,12 @@ The page learns its prefix from its own script's address (everything before
 The server never reads the browsed disk. Every read is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are eleven operations: list a directory, read part of a
+worker writes. There are thirteen operations: list a directory, read part of a
 file, measure a directory, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
-manager, assess what a delete would take, move items to the Trash, rename an
-item, and duplicate an item. Only the last three change the disk. The worker answers in lines of JSON
+manager, assess what a delete would take, survey what a copy or a move would
+meet, move items to the Trash, rename an item, duplicate an item, and copy or
+move items. Only the last four change the disk. The worker answers in lines of JSON
 (a listing, an error, progress, a tree), or with a header line followed by raw
 bytes.
 
@@ -146,7 +149,8 @@ three pages, and its title says where in them the reader is:
    are off when several are selected. Swap is about the panels and Sort about
    a panel's list, so they are never off.
 2. **Action → Delete** says what the chosen action would do, and names the
-   items when there are several. For Delete it also counts what would go.
+   items when there are several. For Delete it also counts what would go, and
+   for Copy and Move it looks at everything that would.
 3. **Action → Delete → Confirm** is the page where Delete is started; its
    Delete button is red, the one button in the wizard that is. Copy and
    Move have such a page too; Reveal, Rename, Duplicate and Sort are started
@@ -160,7 +164,30 @@ page, and on an action's last page starts it. On the first page ↑ ↓ or
 1 2 3 4 5 6 7 8 9 choose. Shift + Space closes the wizard from any page, and while it
 is open every key is its own. A key that is held down does not repeat Enter.
 
-Copy and Move are not built: the button on their third page is off.
+**Copy** and **Move** take the items to the directory the other panel lists.
+Their second page starts looking as soon as it opens, at the items and at
+everything under them, and a line says how far it is. When the looking is done
+the page says how much there is (directories, files, links, bytes), about how
+much room that takes and how much the destination's disk has free. Under that,
+in amber, is what is worth knowing before it starts: links, aliases, locked
+items, a disk that keeps no permissions. And in red what stands in the way,
+each kind once with the first few items it is about; while there is any, Next
+stays off, so a copy that would break off halfway is not started. The section
+*Copy and Move* below lists both. A move within one disk is a renaming, and
+the page says so in place of the totals: nothing is copied, and nothing under
+the items needs looking at.
+
+On the third page Enter starts. A bar fills as it goes, and the line under it
+says how much is done and how much is to go, in bytes and in items, and about
+how long that takes: "Copied 12.0 MB of 52.4 MB, 40.4 MB to go · 3 of 6 items
+· about 20 s left". The time is judged by the speed of the last ten seconds,
+so it follows a disk that gets slower, and it is left out until there is a
+speed to judge by. A renaming is counted in items alone. Esc stops: the items
+done by then are in the destination, the one in work may be left there as an
+unfinished copy, under its name with `.partial` added, and the rest are
+untouched. When every item went, the wizard closes. When some stayed, or it
+was stopped or failed, the page says which and why, and can only be closed.
+Either way the panels that list either directory list it again.
 
 **Delete** moves the items to the Trash. Its second page starts counting as
 soon as it opens: every item under the selected ones, by kind (directories,
@@ -417,7 +444,10 @@ with the original until one of them changes, so it takes no time and no room.
 A directory, with everything under it and each directory's permissions, which
 are given last, so that a directory nobody may write to can still be filled.
 A link, as a link to wherever it led: it is not followed, so a copy never
-grows by what a link points at. Dates are those of the copying.
+grows by what a link points at. A file and a directory keep the date they
+were last changed; a link's date is that of the copying. On macOS a file's
+extended attributes go along; a directory's do not, and on Linux a file's do
+not either. The copy belongs to the user who made it.
 
 **What is not.** A socket, a device and a pipe are none of these, and a
 directory with one in it is not copied at all, since the copy would look whole
@@ -429,6 +459,111 @@ reading would have fetched.
 again before the copy gets it. As for Rename those are two steps, and an item
 that appears under the name in the moment after the second look would be
 replaced.
+
+## Copy and Move
+
+Copy and Move are two operations. **Survey** (`POST /api/survey`) only reads:
+it says what copying or moving the items would meet. **Transfer**
+(`POST /api/transfer`) does it. Both are asked the same way, with the
+directory the items are in, their names, the directory they go to (`to`), and
+whether they are moved (`move`), and the names are held to what Delete holds
+them to: one name each, of an item in that directory.
+
+**Whatever can be known beforehand is looked for beforehand.** A copy that
+breaks off halfway leaves the user with two half trees to compare, so the
+survey goes through the items and everything under them and sorts what it
+finds into what there is, what the user should know, and what stands in the
+way. Transfer makes the same survey again before it touches anything, and
+starts nothing while something stands in the way: what was true when the user
+looked may not be true a minute later, and a request that never looked gets
+the same care.
+
+**What stands in the way.** Each kind is said once, with how many items it is
+about and the first five of them.
+
+- An item that is not there any more.
+- A name that is taken in the destination, also by a link that leads nowhere,
+  and a name whose unfinished copy (`NAME.partial`) is there.
+- A destination that is the directory the items are in, that is inside one of
+  the items, or that nothing can be added to (no permission, a lock, a disk
+  that is read-only).
+- A character device, a block device, a named pipe, a socket, and anything
+  else that is neither a directory, a file nor a link. They cannot be copied.
+- A file with more than one name (a hard link). A copy would be a file of its
+  own, no longer one with the others, and the tree would not be what it was.
+- A file or a directory that cannot be read. Every file is opened to find
+  out, since permissions alone do not tell.
+- A directory that is a disk of its own (something mounted inside the tree),
+  and an item whose content is still in the cloud, which reading would fetch.
+- A file larger than the destination's disk can hold: FAT, the usual format
+  of a flash drive, holds no file of 4 GB or more.
+- A link, where the destination's disk has none. On macOS a FAT disk takes
+  links; on other systems it does not.
+- More bytes than the destination's disk has room for.
+- For a move, what keeps an original where it is: a directory the user may
+  not change (nothing can be taken out of it), a locked item, someone else's
+  item in a directory that lets only owners remove, and an item that must
+  stay where it is: a disk of its own, and what holds the home directory or
+  the Trash.
+
+**What the user is told.** These do not stop anything.
+
+- Links go as links. Each leads where it led before, which from the new
+  place may be somewhere else, or nowhere.
+- Aliases of the macOS desktop, known by the sixteen bytes such a file begins
+  with, are copied as the files they are, and keep pointing at the original.
+- A locked item's copy is locked too.
+- A disk of the FAT family keeps no permissions: the copies are open to
+  everyone who uses the disk.
+- On the items' own disk, when it has less room than the items take and is
+  not APFS: the copy fits only if the disk can share a copy's bytes with the
+  original, which cannot be told beforehand.
+
+**Room.** The disk is asked through the system's own programs, as the worker
+asks the shell about access: `df` for the room, `mount` for the kind of file
+system, and `diskutil info` (macOS) or `stat -f` (elsewhere) for the size of
+the pieces the disk gives its room out in. A file takes whole pieces, and on
+a large flash drive a piece can be 128 kB, so the bytes of the files alone
+would say far too little for many small files. On macOS a file of 4096 bytes
+(`._NAME`, for the extended attributes) comes beside each item on a FAT disk,
+and is counted for every item. The figure is still an estimate: it leaves out
+what the disk needs for its own lists of names. When it is wrong, the next
+rule holds.
+
+**Each item goes whole or not at all.** The items go one after the other. A
+copy is made in the destination as `NAME.partial` and gets its name when
+everything under it is copied, by the copying that Duplicate does (the
+section above says what is copied and what is kept). When something fails
+after all (a disk that fills up, a file that changed while it was copied),
+what was made of that item is removed, the item is named in the answer with
+the reason, and the others still go. Nothing in the destination is ever
+replaced: the name is looked for before the copying and again before the copy
+gets it.
+
+**A move on one disk is a renaming.** Nothing is copied and nothing under the
+items is touched, so it is done at once, however much there is, and
+everything goes along, also what a copy would refuse. Whether the two
+directories are on one disk is told by the device the system reports for
+each.
+
+**A move to another disk is a copy, and then the original is removed.** The
+original is erased there, not moved to the Trash, so two things are made sure
+of first. The system is asked to write out what it still holds back (`sync`),
+so that a flash drive pulled out right afterwards has all of it. And the
+original is counted again: when it is no longer what was copied, because
+something was added or changed meanwhile, it stays, and the answer says that
+both are there.
+
+**How far it is.** Transfer first writes how many items and bytes there are in
+all, then lines with how many are done. A file of 8 MB or more is watched
+while it is copied, by the size of the growing copy, so the figure moves
+during a large file and not only between files.
+
+**Stop.** Closing the request kills the worker, as for every operation. The
+items done by then are done, the one in work is left as `NAME.partial` in the
+destination, its original is whole, and the rest are untouched. The
+unfinished copy goes to the Trash through Delete, and its name is refused
+until then.
 
 ## Inspector
 
@@ -530,16 +665,18 @@ the host allows. Three checks, for every request:
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
 
-Six requests are POSTs, and each must carry a body of type
+Eight requests are POSTs, and each must carry a body of type
 `application/json`, which no page elsewhere can send without asking first, a
 question this server never answers. Two of them, `/api/run` and `/api/reveal`,
 start something on the machine the Commander runs on, so they pass one check
 more: the `Host` name must be one of that machine's own (`localhost`,
 `127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. Two are Delete's:
-`/api/assess` only reads, and `/api/trash` moves to the Trash. The other two
-are `/api/rename` and `/api/duplicate`. The last three are the requests that
-change the disk. Whoever may read through the Commander may also delete,
-rename and duplicate through it.
+`/api/assess` only reads, and `/api/trash` moves to the Trash. Two are Copy's
+and Move's: `/api/survey` only reads, and `/api/transfer` copies or moves. The
+other two are `/api/rename` and `/api/duplicate`. Four of the eight change the
+disk: `/api/trash`, `/api/rename`, `/api/duplicate` and `/api/transfer`.
+Whoever may read through the Commander may also delete, rename, duplicate,
+copy and move through it, to any directory the user it runs as may write to.
 
 A refusal is `403`, in one line saying that files are shown only to a browser
 the Commander's host allows. A name ending in `.localhost` is judged by run

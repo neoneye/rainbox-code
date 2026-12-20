@@ -81,7 +81,7 @@
   function resultOf(text) {
     let line;
     try { line = lastLine(text); } catch (error) { line = null; }
-    if (!line || line.type === 'waiting' || line.type === 'progress') {
+    if (!line || line.type === 'waiting' || line.type === 'progress' || line.type === 'total') {
       return { type: 'error', kind: 'other', error: NO_ANSWER };
     }
     return line;
@@ -132,8 +132,8 @@
   // A choice that is not `available` says `why`. One that `asksFirst` has a
   // page of its own for the button that starts it; one that does not is
   // started from the page that says what it does; one that is done `atOnce`
-  // has no page at all, and is started from the list. Copy and Move are not
-  // built. Swap is about the panels, not the items, so it is always there,
+  // has no page at all, and is started from the list. Swap is about the
+  // panels, not the items, so it is always there,
   // and so is Sort, which is about the order of a panel's list.
   // Copy path puts the paths of the items on the clipboard, and is named by
   // how many there are.
@@ -182,6 +182,73 @@
   // directory lets items out, and no item would stay.
   function mayDelete(assessment) {
     return !!assessment && !assessment.closed && assessment.kept.length === 0;
+  }
+
+  // What a survey for a copy or a move counted, in words: "2 directories, 40
+  // files, 1 link, 1.2 MB". A kind there is none of is left out.
+  function surveyInWords(survey) {
+    const parts = [];
+    if (survey.directories) parts.push(plural(survey.directories, 'directory', 'directories'));
+    if (survey.files) parts.push(plural(survey.files, 'file', 'files'));
+    if (survey.links) parts.push(plural(survey.links, 'link', 'links'));
+    if (!parts.length) parts.push('nothing');
+    return parts.join(', ') + ', ' + formatSize(survey.bytes);
+  }
+
+  // Whether a survey lets the copy or the move go on: the looking is done,
+  // and nothing stands in the way.
+  function mayTransfer(survey) {
+    return !!survey && survey.refused.length === 0;
+  }
+
+  // How many seconds are left of a copying, judged by how fast the last of
+  // it went. `samples` are moments of it, oldest first, each with the clock's
+  // milliseconds (`at`) and the bytes copied by then; `totalBytes` is what
+  // there is to copy in all. null while that cannot be said: before two
+  // moments a second apart are known, and while nothing moves.
+  function secondsLeft(samples, totalBytes) {
+    if (samples.length < 2) return null;
+    const first = samples[0], last = samples[samples.length - 1];
+    const milliseconds = last.at - first.at, bytes = last.bytes - first.bytes;
+    if (milliseconds < 1000 || bytes <= 0) return null;
+    const bytesPerSecond = bytes / (milliseconds / 1000);
+    return Math.max(0, totalBytes - last.bytes) / bytesPerSecond;
+  }
+
+  // "about 40 s left", "about 3 min left", "about 2 h 10 min left". Coarse on
+  // purpose: the figure is a guess from the speed of the last seconds.
+  function timeLeftInWords(seconds) {
+    if (seconds < 5) return 'a few seconds left';
+    if (seconds < 55) return 'about ' + Math.ceil(seconds / 5) * 5 + ' s left';
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 60) return 'about ' + minutes + ' min left';
+    const hours = Math.floor(minutes / 60), rest = minutes % 60;
+    return 'about ' + hours + ' h' + (rest ? ' ' + rest + ' min' : '') + ' left';
+  }
+
+  // How far a copy or a move is, in words. `done` and `total` each count
+  // items and bytes; `seconds` is what secondsLeft gave. With bytes to copy:
+  // "Copied 12.0 MB of 52.4 MB, 40.4 MB to go · 3 of 6 items · about 20 s
+  // left". A move that is a renaming copies no bytes, and is counted in items
+  // alone: "Moved 2 of 3 items".
+  function transferInWords(moving, done, total, seconds) {
+    const verb = moving ? 'Moved' : 'Copied';
+    const items = Math.min(done.items, total.items).toLocaleString('en-US') + ' of ' + plural(total.items, 'item', 'items');
+    if (!total.bytes) return verb + ' ' + items;
+    const bytes = Math.min(done.bytes, total.bytes);
+    const parts = [
+      verb + ' ' + formatSize(bytes) + ' of ' + formatSize(total.bytes) + ', ' + formatSize(total.bytes - bytes) + ' to go',
+      items,
+    ];
+    if (seconds !== null) parts.push(timeLeftInWords(seconds));
+    return parts.join(' \u00b7 ');
+  }
+
+  // How much of a copy or a move is done, from 0 to 1: by the bytes when
+  // there are bytes to copy, by the items when there are none.
+  function transferFraction(done, total) {
+    const part = total.bytes ? done.bytes / total.bytes : (total.items ? done.items / total.items : 0);
+    return Math.max(0, Math.min(1, part));
   }
 
   // What the foot of a panel says after the paths of the items called
@@ -285,6 +352,7 @@
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
       actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
+      surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
     };
     return;
   }
@@ -479,8 +547,8 @@
   //   options.onLine   is given each line as it comes
   // What is asked for with a POST: what starts something on the machine the
   // Commander runs on, and what is about the items of a directory. Only
-  // `trash`, `rename` and `duplicate` change the disk.
-  const POSTED = ['run', 'reveal', 'assess', 'trash', 'rename', 'duplicate'];
+  // `trash`, `rename`, `duplicate` and `transfer` change the disk.
+  const POSTED = ['run', 'reveal', 'assess', 'trash', 'rename', 'duplicate', 'survey', 'transfer'];
 
   async function ask(name, params, holder, options) {
     options = options || {};
@@ -1317,8 +1385,10 @@
   // same page, with a name for the copy in the field already. Swap exchanges the
   // panels, which is undone by doing it again, so it is started from the list.
   // So is Copy path, which changes only the clipboard; when the browser does
-  // not let it, the list says so. Copy and Move end
-  // on the third with a button that is off: they are not built.
+  // not let it, the list says so. Copy and Move take the items to the
+  // directory of the other panel: their second page looks at everything that
+  // would go and says what it found, and only when nothing stands in the way,
+  // Next leads to the third, where Enter starts and a bar shows how far it is.
 
   // The wizard's pages, in the order Enter goes through them and Esc goes
   // back. Nothing on the first two changes the disk, so they can be stepped
@@ -1341,8 +1411,14 @@
   // holds its own, and `asked` counts them so that a late answer is dropped.
   //   assessing   while the items of a delete are counted
   //   assessment  what the counting found
-  //   running     while an action is done: Reveal, Rename, Duplicate, or the
-  //               move to the Trash
+  //   surveying   while the items of a copy or a move are looked at
+  //   survey      what the looking found
+  //   running     while an action is done: Reveal, Rename, Duplicate, the move
+  //               to the Trash, a copy or a move
+  //   total       how many items and bytes a running copy or move has to do,
+  //               once it has said so; `progress` is how many are done, and
+  //               `samples` are the last moments of it, for the time left
+  //   bar         the bar that shows how far a copy or a move is
   //   field, hint the field for the new name of Rename or the name of
   //               Duplicate's copy, which has the keyboard while its page
   //               shows, and the line under it that says why a name cannot
@@ -1350,9 +1426,11 @@
   //   siblings    the names of the items in `origin`, which a new name must
   //               not be one of
   //   failure     what went wrong with the counting or the action
-  //   result      what the Trash answered, when some items stayed
-  //   finished    after a delete that did not move everything: the wizard
-  //               can only be closed, because what it lists has changed
+  //   result      what the Trash, the copy or the move answered, when some
+  //               items stayed
+  //   finished    after a delete, a copy or a move that did not do
+  //               everything: the wizard can only be closed, because what it
+  //               lists has changed
   //   sorted      the panel whose list Sort orders: the one with the keyboard,
   //               or the one beside the inspector
   //   sortChosen  which of SORT_ORDERS is chosen on the page of Sort
@@ -1411,15 +1489,21 @@
     field.setAttribute('autocapitalize', 'off');
     field.addEventListener('input', nameTyped);
     const hint = wizardPart('div', 'cmd-wizard-hint');
+    const bar = wizardPart('div', 'cmd-wizard-bar');
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', '100');
+    bar.append(wizardPart('div', ''));
     const sorted = panels[fromInspector ? other(active) : active];
     const siblings = sorted.rows.filter(row => row.kind !== 'up').map(row => row.name);
     wizard = {
-      fromInspector, subject, origin, destination, choices, blocker, box, outcome, field, hint, siblings,
+      fromInspector, subject, origin, destination, choices, blocker, box, outcome, field, hint, bar, siblings,
       sorted, sortChosen: Math.max(0, SORT_ORDERS.findIndex(order => order.id === sorted.sort)),
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
       step: 'choose',
       request: null, waiting: false, asked: 0,
       assessing: false, assessment: null, running: false, failure: null, result: null, finished: false,
+      surveying: false, survey: null, total: null, progress: { items: 0, bytes: 0 }, samples: [],
       place: { inFoot: false, put: waitingBox => outcome.replaceChildren(waitingBox) },
     };
     renderWizard();
@@ -1569,10 +1653,61 @@
     return parts;
   }
 
+  // Whether the chosen action is Copy or Move.
+  function isTransfer(choice) {
+    return !!choice && (choice.id === 'copy' || choice.id === 'move');
+  }
+
+  // Findings of a survey under a `heading`, each with the first of the items
+  // it is about; `className` says whether they stand in the way or are told.
+  function findingsList(className, heading, findings) {
+    const box = wizardPart('div', className);
+    const list = wizardPart('ul', '');
+    findings.forEach(finding => {
+      const line = wizardPart('li', '', finding.what);
+      if (finding.examples.length) {
+        const more = finding.count - finding.examples.length;
+        line.append(wizardPart('div', 'examples',
+          finding.examples.join(', ') + (more > 0 ? ', and ' + more.toLocaleString('en-US') + ' more' : '')));
+      }
+      list.append(line);
+    });
+    box.append(wizardPart('div', '', heading), list);
+    return box;
+  }
+
+  // What the looking for a copy or a move found: how much there is and how it
+  // would go, what the user is told, and what stands in the way. Nothing
+  // while it still looks.
+  function surveyParts() {
+    const found = wizard.survey;
+    if (!found) return [];
+    const moving = wizard.choices[wizard.chosen].id === 'move';
+    const parts = [];
+    const tell = text => parts.push(wizardPart('div', 'cmd-wizard-total', text));
+    if (found.by_renaming) {
+      tell('Both directories are on the same disk, so nothing is copied: the items get their new place at once.');
+    } else {
+      tell('In all: ' + surveyInWords(found) + '.');
+      if (!found.same_disk && moving) {
+        tell('The destination is on another disk: the items are copied there, and each original is removed when its copy is whole.');
+      }
+      if (found.available !== null) {
+        tell('Takes about ' + formatSize(found.needed) + '; the destination\u2019s disk has ' + formatSize(found.available) + ' free.');
+      }
+    }
+    if (found.warned.length) parts.push(findingsList('cmd-wizard-warned', 'To know before it starts:', found.warned));
+    if (found.refused.length) {
+      const verb = moving ? 'moved' : 'copied';
+      parts.push(findingsList('cmd-wizard-kept', 'Nothing can be ' + verb + ' while this stands in the way:', found.refused));
+    }
+    return parts;
+  }
+
   // What a request that is open says while it waits (put there by `ask`), or
   // what went wrong with the last one.
   function outcomeOfWizard() {
-    const waits = wizard.assessing || wizard.running;
+    const waits = wizard.assessing || wizard.surveying || wizard.running;
     if (!waits) wizard.outcome.textContent = wizard.failure || '';
     wizard.outcome.classList.toggle('failed', !waits && !!wizard.failure);
     return wizard.outcome;
@@ -1622,10 +1757,16 @@
       keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', numbers), ' choose');
       body.append(...ordersOfWizard(), keys);
       buttons.append(back(), wizardButton('Enter', chosen.label, wizardRun));
-    } else if (wizard.step === 'review' && chosen.asksFirst) {
+    } else if (wizard.step === 'review' && isTransfer(chosen)) {
+      // Everything that would go is looked at here. Next is off until the
+      // looking is done and nothing stands in the way; after a looking that
+      // failed, the button looks again.
       body.append(whatWouldBeDone());
       if (wizard.subject.length > 1) body.append(namesOfSubject());
-      buttons.append(back(), wizardButton('Enter', 'Next', wizardNext));
+      body.append(...surveyParts(), outcomeOfWizard());
+      buttons.append(back(), wizard.failure
+        ? wizardButton('Enter', 'Look again', wizardSurvey)
+        : wizardButton('Enter', 'Next', mayTransfer(wizard.survey) ? wizardNext : null));
     } else if (wizard.step === 'review') {
       // An action that changes nothing on the disk is started here, with Enter.
       // While it runs, the waiting line is in `outcome` and Esc stops it.
@@ -1650,10 +1791,22 @@
       deleteIt.classList.add('danger');
       buttons.append(left, deleteIt);
     } else {
-      body.append(whatWouldBeDone(), wizardPart('div', 'cmd-wizard-note',
-        'The wizard ends here for now: ' + chosen.label + ' is not built yet.'));
-      // The button that would start the action.
-      buttons.append(back(), wizardButton(null, chosen.label, null));
+      // The page where a copy or a move is started, with Enter. While it runs,
+      // the bar and the line under it say how far it is, and Esc stops it.
+      // Once it has run and items stayed, the page says which, and can only
+      // be closed.
+      body.append(whatWouldBeDone(), ...surveyParts());
+      if (wizard.result) {
+        const done = wizard.result.done, all = wizard.subject.length;
+        const verb = chosen.id === 'move' ? 'moved' : 'copied';
+        body.append(keptList(done + ' of ' + all + (done === 1 ? ' was ' : ' were ') + verb + '. Not ' + verb + ':', wizard.result.kept));
+      }
+      if (wizard.running && wizard.total) body.append(wizard.bar);
+      body.append(outcomeOfWizard());
+      let left = back();
+      if (wizard.running) left = stopIt();
+      else if (wizard.finished) left = wizardButton('Esc', 'Close', closeWizard);
+      buttons.append(left, wizardButton('Enter', chosen.label, wizard.running || wizard.finished ? null : wizardRun));
     }
     // Putting the field on the page again takes the keyboard from it, and in
     // some browsers the caret too, so both are given back.
@@ -1738,10 +1891,10 @@
   }
 
   // What Enter does. On the list of actions and on a page that only tells,
-  // it goes to the next page; a delete's second page lets it through only
-  // when the counting is done and nothing stands in the way, and counts again
-  // after a counting that failed. On the last page of an action that is
-  // built, it starts the action.
+  // it goes to the next page; the second page of a delete, a copy or a move
+  // lets it through only when the counting or the looking is done and nothing
+  // stands in the way, and counts or looks again after one that failed. On an
+  // action's last page, it starts the action.
   function wizardNext() {
     const chosen = wizard.choices[wizard.chosen];
     if (!chosen) return;
@@ -1752,16 +1905,21 @@
       if (wizard.failure) return wizardAssess();
       if (!mayDelete(wizard.assessment)) return;
     }
+    if (isTransfer(chosen) && wizard.step === 'review') {
+      if (wizard.failure) return wizardSurvey();
+      if (!mayTransfer(wizard.survey)) return;
+    }
     wizard.failure = null;
     wizard.step = steps[at + 1];
     if (chosen.id === 'delete' && wizard.step === 'review') wizardAssess();
+    if (isTransfer(chosen) && wizard.step === 'review') wizardSurvey();
     if (NAME_ACTIONS[chosen.id] && wizard.step === 'review') nameFieldOpens();
   }
 
   // What Esc does: to the page before, and out of the wizard from its first
   // page. An action that runs is stopped instead, and the page stays; a
-  // counting is given up, because its page is left. After a delete that did
-  // not move everything, it closes the wizard.
+  // counting or a looking is given up, because its page is left. After a
+  // delete, a copy or a move that did not do everything, it closes the wizard.
   function wizardBack() {
     if (wizard.running) return stop(wizard);
     if (wizard.finished) return closeWizard();
@@ -1774,6 +1932,8 @@
       stop(wizard);
       wizard.assessing = false;
       wizard.assessment = null;
+      wizard.surveying = false;
+      wizard.survey = null;
     }
   }
 
@@ -1806,8 +1966,8 @@
   }
 
   // Starts the chosen action on its last page: Reveal, Rename, Duplicate,
-  // Sort, Delete, or Swap and Copy path, whose last page is the list. The others are not
-  // built, and nothing is started for them.
+  // Sort, Delete, Copy, Move, or Swap and Copy path, whose last page is the
+  // list.
   function wizardRun() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.running || wizard.finished) return;
@@ -1821,6 +1981,7 @@
     else if (chosen.id === 'reveal') wizardReveal();
     else if (NAME_ACTIONS[chosen.id]) wizardWithName();
     else if (chosen.id === 'delete' && mayDelete(wizard.assessment)) wizardDelete();
+    else if (isTransfer(chosen) && mayTransfer(wizard.survey)) wizardTransfer();
   }
 
   // Renames the item to the name in the field, or makes a copy of it under
@@ -1926,6 +2087,106 @@
       }
     }
     listAgain(mine.origin);
+  }
+
+  // The items the wizard copies or moves, as a request names them: where they
+  // are, where they go, and whether they are moved there.
+  function transferOfWizard(ofWizard) {
+    const items = itemsOfWizard(ofWizard);
+    return {
+      directory: items.directory, names: items.names,
+      to: ofWizard.destination, move: ofWizard.choices[ofWizard.chosen].id === 'move',
+    };
+  }
+
+  // Looks at everything a copy or a move would take, and asks what stands in
+  // the way. The line that says how far the looking is has a Stop button.
+  async function wizardSurvey() {
+    const mine = wizard;
+    const ticket = ++mine.asked;
+    let seen = { items: 0, bytes: 0 };
+    mine.surveying = true;
+    mine.survey = null;
+    mine.failure = null;
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    const answer = await ask('survey', transferOfWizard(mine), mine, {
+      after: 0,
+      onLine: line => { if (line.type === 'progress') seen = line; },
+      text: () => 'Looking at ' + plural(seen.items, 'item', 'items') + ' \u2026 ' + formatSize(seen.bytes),
+    });
+    if (wizard !== mine || ticket !== mine.asked) return;   // closed, left, or asked again
+    mine.surveying = false;
+    if (answer.type === 'survey') mine.survey = answer;
+    else mine.failure = answer.type === 'error' ? answer.error : 'The looking ended early.';
+    renderWizard();
+  }
+
+  // For how long back the speed of a copying is judged for the time left, in
+  // milliseconds: long enough to even out one slow file, short enough to
+  // follow a disk that gets slower.
+  const SPEED_JUDGED_OVER = 10000;
+
+  // Takes in a line of a running copy or move: how much there is in all, or
+  // how much is done, which also moves the bar.
+  function transferLine(ofWizard, line) {
+    if (line.type === 'total') {
+      ofWizard.total = line;
+      renderWizard();   // the bar comes onto the page
+    } else if (line.type === 'progress' && ofWizard.total) {
+      ofWizard.progress = line;
+      const now = performance.now();
+      ofWizard.samples.push({ at: now, bytes: line.bytes });
+      while (ofWizard.samples.length > 2 && now - ofWizard.samples[0].at > SPEED_JUDGED_OVER) ofWizard.samples.shift();
+    } else {
+      return;
+    }
+    const percent = Math.round(100 * transferFraction(ofWizard.progress, ofWizard.total));
+    ofWizard.bar.firstChild.style.width = percent + '%';
+    ofWizard.bar.setAttribute('aria-valuenow', String(percent));
+  }
+
+  // Copies or moves the items to the other panel's directory. When all of
+  // them went, the wizard closes; when some stayed, or it was stopped or
+  // failed, the page says so and can only be closed, because what it lists is
+  // no longer what is there. Whatever happened, the panels that list either
+  // directory list it again: what was stopped has still done what it got to.
+  async function wizardTransfer() {
+    const mine = wizard;
+    const ticket = ++mine.asked;
+    const moving = mine.choices[mine.chosen].id === 'move';
+    mine.running = true;
+    mine.failure = null;
+    mine.total = null;
+    mine.progress = { items: 0, bytes: 0 };
+    mine.samples = [];
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    const answer = await ask('transfer', transferOfWizard(mine), mine, {
+      after: 0,
+      onLine: line => { if (wizard === mine && ticket === mine.asked) transferLine(mine, line); },
+      // Until it says how much there is, it looks at the items once more.
+      text: () => mine.total
+        ? transferInWords(moving, mine.progress, mine.total, secondsLeft(mine.samples, mine.total.bytes))
+        : 'Looking at the items once more \u2026',
+    });
+    if (wizard === mine && ticket === mine.asked) {
+      mine.running = false;
+      if (answer.type === 'transferred' && answer.kept.length === 0) {
+        closeWizard();
+      } else {
+        mine.finished = true;
+        if (answer.type === 'transferred') mine.result = answer;
+        else if (answer.kind === 'stopped') {
+          mine.failure = 'Stopped. The items ' + (moving ? 'moved' : 'copied') + ' by then are in the destination. '
+            + 'Of the one it was at, an unfinished copy may be left there, with .partial after its name, to be deleted.';
+        }
+        else mine.failure = answer.type === 'error' ? answer.error : 'It ended early.';
+        renderWizard();
+      }
+    }
+    await listAgain(mine.origin);
+    if (mine.destination !== mine.origin) listAgain(mine.destination);
   }
 
   // Lists again every panel that shows `directory`, and has the inspector

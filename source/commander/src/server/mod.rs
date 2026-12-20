@@ -17,6 +17,7 @@ pub mod route;
 pub mod run_host;
 pub mod static_files;
 pub mod stuck;
+pub mod transfer;
 
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,6 +40,7 @@ use crate::server::reveal::answer_reveal;
 use crate::server::route::Route;
 use crate::server::run_host::{answer_run, answer_run_host, RunFolders};
 use crate::server::static_files::StaticFiles;
+use crate::server::transfer::{answer_survey, answer_transfer};
 
 /// What every request's thread shares.
 struct Shared {
@@ -248,6 +250,8 @@ fn route(request: IncomingRequest, shared: &Shared) {
         Route::ApiTrash => answer_trash(&shared.operations, request, &shared.home),
         Route::ApiRename => answer_rename(&shared.operations, request, &shared.home),
         Route::ApiDuplicate => answer_duplicate(&shared.operations, request, &shared.home),
+        Route::ApiSurvey => answer_survey(&shared.operations, request, &shared.home),
+        Route::ApiTransfer => answer_transfer(&shared.operations, request, &shared.home),
         Route::File => answer_file(
             &shared.operations,
             request,

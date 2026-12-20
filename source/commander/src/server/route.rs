@@ -28,13 +28,17 @@ pub enum Route {
     ApiRename,
     /// `/api/duplicate`: a copy of an item, made beside it.
     ApiDuplicate,
+    /// `/api/survey`: what copying or moving some items to another directory would meet.
+    ApiSurvey,
+    /// `/api/transfer`: items copied or moved to another directory.
+    ApiTransfer,
     /// `/files/...`: a file's bytes.
     File,
 }
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 12] = [
+    pub const ALL: [Route; 14] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
@@ -46,12 +50,14 @@ impl Route {
         Route::ApiTrash,
         Route::ApiRename,
         Route::ApiDuplicate,
+        Route::ApiSurvey,
+        Route::ApiTransfer,
         Route::File,
     ];
 
     /// Whether the route takes a POST: those that start something on this machine, and those
-    /// about the items of a directory. Of all the routes only `ApiTrash`, `ApiRename` and
-    /// `ApiDuplicate` change the disk.
+    /// about the items of a directory. Of all the routes only `ApiTrash`, `ApiRename`,
+    /// `ApiDuplicate` and `ApiTransfer` change the disk.
     pub fn takes_post(&self) -> bool {
         matches!(
             self,
@@ -61,6 +67,8 @@ impl Route {
                 | Route::ApiTrash
                 | Route::ApiRename
                 | Route::ApiDuplicate
+                | Route::ApiSurvey
+                | Route::ApiTransfer
         )
     }
 
@@ -94,6 +102,8 @@ impl Route {
             ["api", "trash"] => Some(Route::ApiTrash),
             ["api", "rename"] => Some(Route::ApiRename),
             ["api", "duplicate"] => Some(Route::ApiDuplicate),
+            ["api", "survey"] => Some(Route::ApiSurvey),
+            ["api", "transfer"] => Some(Route::ApiTransfer),
             ["files", _, ..] => Some(Route::File),
             _ => None,
         }
@@ -110,7 +120,7 @@ mod tests {
     }
 
     #[test]
-    fn six_routes_take_a_post_and_the_rest_only_read_with_get() {
+    fn eight_routes_take_a_post_and_the_rest_only_read_with_get() {
         let posted: Vec<Route> = Route::ALL
             .into_iter()
             .filter(|route| route.method() == Method::Post)
@@ -123,7 +133,9 @@ mod tests {
                 Route::ApiAssess,
                 Route::ApiTrash,
                 Route::ApiRename,
-                Route::ApiDuplicate
+                Route::ApiDuplicate,
+                Route::ApiSurvey,
+                Route::ApiTransfer
             ]
         );
         for route in Route::ALL {
@@ -167,6 +179,14 @@ mod tests {
         assert_eq!(
             Route::find(&names(&["api", "duplicate"])),
             Some(Route::ApiDuplicate)
+        );
+        assert_eq!(
+            Route::find(&names(&["api", "survey"])),
+            Some(Route::ApiSurvey)
+        );
+        assert_eq!(
+            Route::find(&names(&["api", "transfer"])),
+            Some(Route::ApiTransfer)
         );
         assert_eq!(Route::find(&names(&["files", "a", "b"])), Some(Route::File));
         assert_eq!(Route::find(&names(&["api", "nope"])), None);

@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 
 use commander::path::AbsolutePath;
 use commander::protocol::{
-    ByteRange, Entry, EntryKind, FailureKind, Kept, Line, Operation, RequestedRange, TreeNode,
+    ByteRange, Entry, EntryKind, FailureKind, Finding, Kept, Line, Operation, RequestedRange,
+    TreeNode,
 };
 use common::{
     fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_environment,
@@ -1663,4 +1664,754 @@ fn a_duplicate_is_refused_for_what_is_not_a_name_and_for_what_is_not_there() {
     }
     assert_eq!(listed_names(&directory), ["good.txt", "sub"]);
     assert_eq!(listed_names(&outer), ["work"]);
+}
+
+/// Makes the worker count the destination as being on another disk than the items.
+const ON_ANOTHER_DISK: [(&str, &str); 1] = [("COMMANDER_OTHER_DISK", "1")];
+
+/// What a `Survey` line says.
+#[derive(Debug)]
+struct Surveyed {
+    directories: u64,
+    files: u64,
+    links: u64,
+    aliases: u64,
+    bytes: u64,
+    by_renaming: bool,
+    same_disk: bool,
+    needed: u64,
+    available: Option<u64>,
+    refused: Vec<Finding>,
+    warned: Vec<Finding>,
+}
+
+impl Surveyed {
+    /// The line's content; fails the test for any other line.
+    fn from_line(line: &Line) -> Surveyed {
+        match line.clone() {
+            Line::Survey {
+                directories,
+                files,
+                links,
+                aliases,
+                bytes,
+                by_renaming,
+                same_disk,
+                needed,
+                available,
+                refused,
+                warned,
+            } => Surveyed {
+                directories,
+                files,
+                links,
+                aliases,
+                bytes,
+                by_renaming,
+                same_disk,
+                needed,
+                available,
+                refused,
+                warned,
+            },
+            other => panic!("expected a survey, got {other:?}"),
+        }
+    }
+
+    /// What stands in the way, each as its sentence and the items it names.
+    fn in_the_way(&self) -> Vec<(&str, Vec<&str>)> {
+        said_by(&self.refused)
+    }
+
+    /// What the user is told, each as its sentence and the items it names.
+    fn told(&self) -> Vec<(&str, Vec<&str>)> {
+        said_by(&self.warned)
+    }
+}
+
+/// Findings as their sentences and the items they name.
+fn said_by(findings: &[Finding]) -> Vec<(&str, Vec<&str>)> {
+    findings
+        .iter()
+        .map(|finding| {
+            let examples = finding.examples.iter().map(String::as_str).collect();
+            (finding.what.as_str(), examples)
+        })
+        .collect()
+}
+
+/// The survey of copying the items called `names` in `directory` to `destination`, or of
+/// moving them when `moving`, with `environment` added to the worker's own.
+fn surveyed_with(
+    directory: &Path,
+    names: &[&str],
+    destination: &Path,
+    moving: bool,
+    environment: &[(&str, &str)],
+) -> Surveyed {
+    let operation = Operation::Survey {
+        directory: absolute(directory),
+        names: names_of(names),
+        destination: absolute(destination),
+        moving,
+        home: absolute(&directory.join("no-home")),
+    };
+    let lines = run_worker_with_environment(&operation, environment);
+    Surveyed::from_line(lines.last().expect("a last line"))
+}
+
+/// The survey of a copy, on the disk the test runs on.
+fn surveyed_copy(directory: &Path, names: &[&str], destination: &Path) -> Surveyed {
+    surveyed_with(directory, names, destination, false, &[])
+}
+
+/// The lines `Transfer` writes for the items called `names` in `directory`.
+fn transferred_with(
+    directory: &Path,
+    names: &[&str],
+    destination: &Path,
+    moving: bool,
+    environment: &[(&str, &str)],
+) -> Vec<Line> {
+    let operation = Operation::Transfer {
+        directory: absolute(directory),
+        names: names_of(names),
+        destination: absolute(destination),
+        moving,
+        home: absolute(&directory.join("no-home")),
+    };
+    run_worker_with_environment(&operation, environment)
+}
+
+/// Two directories side by side for a copy or a move: `work`, where the items are, and
+/// `other`, where they go. What is given keeps them until it is dropped.
+fn two_directories(test_name: &str) -> (TestDirectory, std::path::PathBuf, std::path::PathBuf) {
+    let outer = fresh_directory(test_name).real();
+    let work = outer.join("work");
+    let other = outer.join("other");
+    fs::create_dir_all(&work).unwrap();
+    fs::create_dir_all(&other).unwrap();
+    (outer, work, other)
+}
+
+/// Sets when the item at `path` was last changed to a day in 1999.
+fn date_in_1999(path: &Path) -> std::time::SystemTime {
+    let day = std::time::UNIX_EPOCH + Duration::from_secs(925_000_000);
+    fs::File::open(path).unwrap().set_modified(day).unwrap();
+    day
+}
+
+#[test]
+fn a_survey_counts_what_a_copy_would_write() {
+    let (_outer, work, other) = two_directories("survey-counts");
+    fs::create_dir_all(work.join("project/src/deep")).unwrap();
+    fs::create_dir(work.join("project/empty")).unwrap();
+    fs::write(work.join("project/readme.txt"), "x".repeat(10)).unwrap();
+    fs::write(work.join("project/src/deep/code.txt"), "x".repeat(5000)).unwrap();
+    fs::write(work.join("notes.txt"), "x".repeat(300)).unwrap();
+    fs::write(work.join("not asked for.txt"), "x".repeat(999)).unwrap();
+
+    let survey = surveyed_copy(&work, &["project", "notes.txt"], &other);
+    assert_eq!((survey.directories, survey.files, survey.links), (4, 3, 0));
+    assert_eq!(survey.bytes, 5310);
+    // Four directories and three files, each in whole pieces of the disk: how large a piece
+    // is depends on the disk the test runs on, so the room is only held to its least.
+    assert!(survey.needed >= survey.bytes, "{}", survey.needed);
+    assert!(survey.needed >= 7 * 512, "{}", survey.needed);
+    assert!(survey.same_disk);
+    assert!(!survey.by_renaming);
+    assert!(survey.available.is_some_and(|available| available > 0));
+    assert_eq!(survey.aliases, 0);
+    assert!(survey.in_the_way().is_empty(), "{:?}", survey.refused);
+    assert!(survey.told().is_empty(), "{:?}", survey.warned);
+}
+
+#[test]
+fn a_survey_tells_about_links_and_aliases() {
+    let (_outer, work, other) = two_directories("survey-tells");
+    fs::create_dir(work.join("folder")).unwrap();
+    fs::write(work.join("folder/target.txt"), "x").unwrap();
+    symlink("target.txt", work.join("folder/link")).unwrap();
+    symlink("/nowhere", work.join("dangling")).unwrap();
+    // What "Make Alias" writes begins like this.
+    let mut alias = b"book\0\0\0\0mark\0\0\0\0".to_vec();
+    alias.extend_from_slice(&[7; 400]);
+    fs::write(work.join("folder/target alias"), alias).unwrap();
+    // A file that only begins a little like one is no alias.
+    fs::write(work.join("folder/book.txt"), "book").unwrap();
+
+    let survey = surveyed_copy(&work, &["folder", "dangling"], &other);
+    assert_eq!((survey.directories, survey.files, survey.links), (1, 3, 2));
+    assert_eq!(survey.aliases, 1);
+    assert!(survey.in_the_way().is_empty(), "{:?}", survey.refused);
+    let told = survey.told();
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert_eq!(
+        told[0].0,
+        "2 links go as links: each leads where it led before, which from the new place may \
+         be somewhere else, or nowhere"
+    );
+    let mut links = told[0].1.clone();
+    links.sort();
+    assert_eq!(links, ["dangling", "folder/link"]);
+    assert_eq!(
+        told[1],
+        (
+            "1 file is an alias of the macOS desktop; it is copied as it is, and keeps \
+             pointing at the original",
+            vec!["folder/target alias"]
+        )
+    );
+}
+
+#[test]
+fn a_survey_says_what_cannot_be_copied() {
+    let (_outer, work, other) = two_directories("survey-refuses");
+    fs::create_dir_all(work.join("folder/sub")).unwrap();
+    fs::write(work.join("folder/plain.txt"), "x").unwrap();
+    // A pipe, a socket, and a file with two names.
+    let made = Command::new("mkfifo")
+        .arg(work.join("folder/pipe"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    // A socket's path must be short, so it is made in /tmp and moved to its place.
+    let short_path = format!("/tmp/commander-test-{}.socket", std::process::id());
+    let _ = fs::remove_file(&short_path);
+    let _socket = std::os::unix::net::UnixListener::bind(&short_path).unwrap();
+    fs::rename(&short_path, work.join("folder/sub/socket")).unwrap();
+    fs::write(work.join("folder/one name.txt"), "x").unwrap();
+    fs::hard_link(
+        work.join("folder/one name.txt"),
+        work.join("folder/sub/other name.txt"),
+    )
+    .unwrap();
+
+    let survey = surveyed_copy(&work, &["folder"], &other);
+    let in_the_way = survey.in_the_way();
+    assert_eq!(in_the_way.len(), 3, "{in_the_way:?}");
+    assert_eq!(
+        in_the_way[0],
+        ("1 named pipe cannot be copied", vec!["folder/pipe"])
+    );
+    assert_eq!(
+        in_the_way[1],
+        ("1 socket cannot be copied", vec!["folder/sub/socket"])
+    );
+    assert_eq!(
+        in_the_way[2].0,
+        "2 files have more than one name (hard links); a copy would be a file of its own, no \
+         longer one with the others"
+    );
+    let mut linked = in_the_way[2].1.clone();
+    linked.sort();
+    assert_eq!(linked, ["folder/one name.txt", "folder/sub/other name.txt"]);
+    // What stands in the way is still counted: the survey says how much there is.
+    assert_eq!((survey.directories, survey.files), (2, 3));
+}
+
+#[test]
+fn a_survey_says_what_cannot_be_read() {
+    if runs_as_root() {
+        return;
+    }
+    let (_outer, work, other) = two_directories("survey-unreadable");
+    fs::create_dir_all(work.join("folder/closed")).unwrap();
+    fs::write(work.join("folder/closed/inside.txt"), "x").unwrap();
+    fs::write(work.join("folder/secret.txt"), "x").unwrap();
+    fs::write(work.join("secret too.txt"), "x").unwrap();
+    let closed = |path: &Path, mode: u32| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    closed(&work.join("folder/secret.txt"), 0o000);
+    closed(&work.join("secret too.txt"), 0o200);
+    closed(&work.join("folder/closed"), 0o000);
+    let survey = surveyed_copy(&work, &["folder", "secret too.txt"], &other);
+    closed(&work.join("folder/closed"), 0o755);
+
+    let in_the_way = survey.in_the_way();
+    assert_eq!(in_the_way.len(), 2, "{in_the_way:?}");
+    assert_eq!(
+        in_the_way[0],
+        ("1 directory cannot be read", vec!["folder/closed"])
+    );
+    assert_eq!(in_the_way[1].0, "2 files cannot be read");
+    let mut files = in_the_way[1].1.clone();
+    files.sort();
+    assert_eq!(files, ["folder/secret.txt", "secret too.txt"]);
+}
+
+#[test]
+fn a_survey_says_when_the_destination_cannot_take_the_items() {
+    let (_outer, work, other) = two_directories("survey-destination");
+    fs::create_dir_all(work.join("folder/inner")).unwrap();
+    fs::write(work.join("taken.txt"), "mine").unwrap();
+    fs::write(work.join("half.txt"), "mine").unwrap();
+    fs::write(work.join("free.txt"), "mine").unwrap();
+    fs::write(other.join("taken.txt"), "theirs").unwrap();
+    fs::write(other.join("half.txt.partial"), "half").unwrap();
+    // A link that leads nowhere takes a name too.
+    fs::create_dir(work.join("dangling")).unwrap();
+    symlink("/nowhere", other.join("dangling")).unwrap();
+
+    let names = ["taken.txt", "half.txt", "free.txt", "dangling", "gone.txt"];
+    let survey = surveyed_copy(&work, &names, &other);
+    let in_the_way = survey.in_the_way();
+    assert_eq!(
+        in_the_way,
+        [
+            ("1 item is not there any more", vec!["gone.txt"]),
+            (
+                "the destination already has items of these 2 names",
+                vec!["taken.txt", "dangling"]
+            ),
+            (
+                "an unfinished copy of this name is in the destination, to be deleted first",
+                vec!["half.txt"]
+            ),
+        ]
+    );
+
+    // Into itself, and into the directory the items are in already.
+    let survey = surveyed_copy(&work, &["folder"], &work.join("folder/inner"));
+    assert_eq!(
+        survey.in_the_way(),
+        [(
+            format!(
+                "{} is inside folder, which would go into itself",
+                work.join("folder/inner").display()
+            )
+            .as_str(),
+            vec![]
+        )]
+    );
+    let survey = surveyed_copy(&work, &["free.txt"], &work);
+    assert_eq!(
+        survey.in_the_way(),
+        [(
+            format!("the items are in {} already", work.display()).as_str(),
+            vec![]
+        )]
+    );
+
+    // A destination that is not there, or is a file, is an error and no survey.
+    for (destination, kind) in [
+        (work.join("nowhere"), FailureKind::NotFound),
+        (work.join("free.txt"), FailureKind::NotADirectory),
+    ] {
+        let (found, _) = failure_of(&Operation::Survey {
+            directory: absolute(&work),
+            names: names_of(&["folder"]),
+            destination: absolute(&destination),
+            moving: false,
+            home: absolute(&work.join("no-home")),
+        });
+        assert_eq!(found, kind, "{}", destination.display());
+    }
+}
+
+#[test]
+fn a_survey_says_when_the_destination_may_not_be_added_to() {
+    if runs_as_root() {
+        return;
+    }
+    let (_outer, work, other) = two_directories("survey-read-only");
+    fs::write(work.join("notes.txt"), "x").unwrap();
+    fs::set_permissions(&other, fs::Permissions::from_mode(0o555)).unwrap();
+    let survey = surveyed_copy(&work, &["notes.txt"], &other);
+    fs::set_permissions(&other, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        survey.in_the_way(),
+        [(
+            format!(
+                "nothing can be added to {}: you have no permission to change it, or it is \
+                 on a disk that is read-only",
+                other.display()
+            )
+            .as_str(),
+            vec![]
+        )]
+    );
+}
+
+#[test]
+fn a_move_on_one_disk_is_a_renaming_and_looks_at_nothing_under_the_items() {
+    let (_outer, work, other) = two_directories("survey-renaming");
+    fs::create_dir_all(work.join("folder/sub")).unwrap();
+    fs::write(work.join("folder/sub/a.txt"), "x".repeat(100)).unwrap();
+    fs::write(work.join("notes.txt"), "x").unwrap();
+    symlink("notes.txt", work.join("link")).unwrap();
+    // What would stand in the way of a copy goes along with a renaming.
+    let made = Command::new("mkfifo")
+        .arg(work.join("folder/pipe"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    fs::hard_link(work.join("notes.txt"), work.join("folder/second name.txt")).unwrap();
+
+    let names = ["folder", "notes.txt", "link"];
+    let survey = surveyed_with(&work, &names, &other, true, &[]);
+    assert!(survey.by_renaming && survey.same_disk);
+    // The items alone are counted.
+    assert_eq!((survey.directories, survey.files, survey.links), (1, 1, 1));
+    assert_eq!(
+        (survey.bytes, survey.needed, survey.available),
+        (0, 0, None)
+    );
+    assert!(survey.in_the_way().is_empty(), "{:?}", survey.refused);
+    assert_eq!(
+        survey.told(),
+        [(
+            "1 link goes as a link: it leads where it led before, which from the new place \
+             may be somewhere else, or nowhere",
+            vec!["link"]
+        )]
+    );
+
+    // A name that is taken stands in the way of a renaming as of a copy.
+    fs::write(other.join("notes.txt"), "theirs").unwrap();
+    let survey = surveyed_with(&work, &names, &other, true, &[]);
+    assert_eq!(
+        survey.in_the_way(),
+        [(
+            "the destination already has an item of this name",
+            vec!["notes.txt"]
+        )]
+    );
+}
+
+#[test]
+fn a_move_to_another_disk_is_surveyed_like_a_copy_and_must_be_let_to_remove() {
+    if runs_as_root() {
+        return;
+    }
+    let (_outer, work, other) = two_directories("survey-move-away");
+    fs::create_dir_all(work.join("folder/kept shut")).unwrap();
+    fs::write(work.join("folder/kept shut/a.txt"), "x").unwrap();
+    fs::write(work.join("folder/b.txt"), "x").unwrap();
+    // It can be read, so it can be copied; but nothing can be taken out of it.
+    fs::set_permissions(
+        work.join("folder/kept shut"),
+        fs::Permissions::from_mode(0o555),
+    )
+    .unwrap();
+    let survey = surveyed_with(&work, &["folder"], &other, true, &ON_ANOTHER_DISK);
+    let as_a_copy = surveyed_with(&work, &["folder"], &other, false, &ON_ANOTHER_DISK);
+    fs::set_permissions(
+        work.join("folder/kept shut"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+
+    assert!(!survey.by_renaming && !survey.same_disk);
+    assert_eq!((survey.directories, survey.files), (2, 2));
+    assert_eq!(
+        survey.in_the_way(),
+        [(
+            "1 directory cannot be taken away: you have no permission to change it",
+            vec!["folder/kept shut"]
+        )]
+    );
+    assert!(as_a_copy.in_the_way().is_empty(), "{:?}", as_a_copy.refused);
+
+    // What holds the home directory stays where it is.
+    let operation = Operation::Survey {
+        directory: absolute(&work),
+        names: names_of(&["folder"]),
+        destination: absolute(&other),
+        moving: true,
+        home: absolute(&work.join("folder/kept shut")),
+    };
+    let lines = run_worker_with_environment(&operation, &ON_ANOTHER_DISK);
+    let survey = Surveyed::from_line(lines.last().unwrap());
+    assert_eq!(
+        survey.in_the_way(),
+        [(
+            "folder stays where it is: it holds your home directory",
+            vec![]
+        )]
+    );
+}
+
+#[test]
+fn a_locked_item_is_told_about_for_a_copy_and_stands_in_the_way_of_a_move() {
+    if !cfg!(target_os = "macos") {
+        return;
+    }
+    let (_outer, work, other) = two_directories("survey-locked");
+    fs::create_dir(work.join("folder")).unwrap();
+    let locked = work.join("folder/locked.txt");
+    fs::write(&locked, "x").unwrap();
+    let lock = |flag: &str| {
+        let status = Command::new("chflags")
+            .arg(flag)
+            .arg(&locked)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    lock("uchg");
+    let copy = surveyed_copy(&work, &["folder"], &other);
+    let moved = surveyed_with(&work, &["folder"], &other, true, &ON_ANOTHER_DISK);
+    lock("nouchg");
+    assert!(copy.in_the_way().is_empty(), "{:?}", copy.refused);
+    assert_eq!(
+        copy.told(),
+        [(
+            "1 item is locked, and so is its copy: it cannot be changed or deleted until it \
+             is unlocked",
+            vec!["folder/locked.txt"]
+        )]
+    );
+    assert_eq!(
+        moved.in_the_way(),
+        [(
+            "1 item is locked, so the original cannot be removed",
+            vec!["folder/locked.txt"]
+        )]
+    );
+}
+
+/// What the `Progress` lines among `lines` counted last, as items and bytes.
+fn last_progress(lines: &[Line]) -> Option<(u64, u64)> {
+    lines.iter().rev().find_map(|line| match line {
+        Line::Progress { items, bytes } => Some((*items, *bytes)),
+        _ => None,
+    })
+}
+
+#[test]
+fn items_are_copied_to_another_directory_and_the_originals_stay() {
+    let (_outer, work, other) = two_directories("transfer-copy");
+    fs::create_dir_all(work.join("project/src")).unwrap();
+    fs::create_dir(work.join("project/empty")).unwrap();
+    fs::write(work.join("project/src/code.txt"), "the code").unwrap();
+    fs::write(work.join("notes.txt"), "the notes").unwrap();
+    fs::write(work.join("untouched.txt"), "x").unwrap();
+    symlink("src/code.txt", work.join("project/shortcut")).unwrap();
+    fs::write(other.join("was here.txt"), "theirs").unwrap();
+    // Dates and permissions go along.
+    fs::set_permissions(
+        work.join("project/src/code.txt"),
+        fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    fs::set_permissions(
+        work.join("project/empty"),
+        fs::Permissions::from_mode(0o750),
+    )
+    .unwrap();
+    let day = date_in_1999(&work.join("project/src/code.txt"));
+    date_in_1999(&work.join("project/src"));
+    date_in_1999(&work.join("project"));
+
+    let lines = transferred_with(&work, &["project", "notes.txt"], &other, false, &[]);
+    // It looks first, and says how much there is; the last line is the answer.
+    assert_eq!(
+        lines[0],
+        Line::Total {
+            items: 6,
+            bytes: 17
+        }
+    );
+    assert_eq!(
+        lines.last(),
+        Some(&Line::Transferred {
+            done: 2,
+            kept: Vec::new()
+        })
+    );
+    assert_eq!(
+        listed_names(&other),
+        ["notes.txt", "project", "was here.txt"]
+    );
+    assert_eq!(
+        listed_names(&other.join("project")),
+        ["empty", "shortcut", "src"]
+    );
+    assert_eq!(
+        fs::read_to_string(other.join("project/src/code.txt")).unwrap(),
+        "the code"
+    );
+    assert_eq!(
+        fs::read_link(other.join("project/shortcut")).unwrap(),
+        Path::new("src/code.txt")
+    );
+    assert_eq!(mode_of(&other.join("project/src/code.txt")), 0o640);
+    assert_eq!(mode_of(&other.join("project/empty")), 0o750);
+    for dated in ["project/src/code.txt", "project/src", "project"] {
+        let modified = fs::metadata(other.join(dated)).unwrap().modified().unwrap();
+        assert_eq!(modified, day, "{dated}");
+    }
+    // The originals are as they were.
+    assert_eq!(
+        listed_names(&work),
+        ["notes.txt", "project", "untouched.txt"]
+    );
+    assert_eq!(
+        fs::read_to_string(work.join("project/src/code.txt")).unwrap(),
+        "the code"
+    );
+}
+
+#[test]
+fn a_move_on_one_disk_renames_whatever_the_items_hold() {
+    let (_outer, work, other) = two_directories("transfer-rename");
+    fs::create_dir_all(work.join("folder/sub")).unwrap();
+    fs::write(work.join("folder/sub/a.txt"), "inside").unwrap();
+    fs::write(work.join("notes.txt"), "the notes").unwrap();
+    fs::write(work.join("stays.txt"), "x").unwrap();
+    let made = Command::new("mkfifo")
+        .arg(work.join("folder/pipe"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+
+    let lines = transferred_with(&work, &["folder", "notes.txt"], &other, true, &[]);
+    // A renaming: the two items alone are counted.
+    assert_eq!(lines[0], Line::Total { items: 2, bytes: 0 });
+    assert_eq!(
+        lines.last(),
+        Some(&Line::Transferred {
+            done: 2,
+            kept: Vec::new()
+        })
+    );
+    assert_eq!(listed_names(&work), ["stays.txt"]);
+    assert_eq!(listed_names(&other), ["folder", "notes.txt"]);
+    assert_eq!(
+        fs::read_to_string(other.join("folder/sub/a.txt")).unwrap(),
+        "inside"
+    );
+    assert!(other.join("folder/pipe").exists());
+}
+
+#[test]
+fn a_move_to_another_disk_copies_and_then_removes_the_originals() {
+    let (_outer, work, other) = two_directories("transfer-move-away");
+    fs::create_dir_all(work.join("folder/sub")).unwrap();
+    fs::write(work.join("folder/sub/a.txt"), "inside").unwrap();
+    fs::write(work.join("folder/b.txt"), "x".repeat(2000)).unwrap();
+    symlink("b.txt", work.join("folder/link")).unwrap();
+    fs::write(work.join("notes.txt"), "the notes").unwrap();
+    fs::write(work.join("stays.txt"), "x").unwrap();
+
+    let names = ["folder", "notes.txt"];
+    let lines = transferred_with(&work, &names, &other, true, &ON_ANOTHER_DISK);
+    // Everything under the items is counted: it is copied, not renamed.
+    assert_eq!(
+        lines[0],
+        Line::Total {
+            items: 6,
+            bytes: 2015
+        }
+    );
+    assert_eq!(
+        lines.last(),
+        Some(&Line::Transferred {
+            done: 2,
+            kept: Vec::new()
+        })
+    );
+    assert_eq!(listed_names(&work), ["stays.txt"]);
+    assert_eq!(listed_names(&other), ["folder", "notes.txt"]);
+    assert_eq!(
+        listed_names(&other.join("folder")),
+        ["b.txt", "link", "sub"]
+    );
+    assert_eq!(
+        fs::read_to_string(other.join("folder/sub/a.txt")).unwrap(),
+        "inside"
+    );
+    assert_eq!(
+        fs::read_to_string(other.join("notes.txt")).unwrap(),
+        "the notes"
+    );
+}
+
+#[test]
+fn nothing_is_copied_or_moved_while_something_stands_in_the_way() {
+    let (_outer, work, other) = two_directories("transfer-refused");
+    fs::create_dir(work.join("folder")).unwrap();
+    fs::write(work.join("folder/a.txt"), "mine").unwrap();
+    fs::write(work.join("notes.txt"), "mine").unwrap();
+    fs::write(other.join("notes.txt"), "theirs").unwrap();
+    for moving in [false, true] {
+        let lines = transferred_with(&work, &["folder", "notes.txt"], &other, moving, &[]);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        match &lines[0] {
+            Line::Error { kind, error } => {
+                assert_eq!(*kind, FailureKind::Other);
+                assert_eq!(
+                    *error,
+                    format!(
+                        "nothing is {}: the destination already has an item of this name",
+                        if moving { "moved" } else { "copied" }
+                    )
+                );
+            }
+            other => panic!("it started: {other:?}"),
+        }
+        // Not even the item whose name is free went.
+        assert_eq!(listed_names(&work), ["folder", "notes.txt"]);
+        assert_eq!(listed_names(&other), ["notes.txt"]);
+        assert_eq!(
+            fs::read_to_string(other.join("notes.txt")).unwrap(),
+            "theirs"
+        );
+    }
+
+    // Several things in the way: the first is said, and how many more there are.
+    fs::hard_link(work.join("folder/a.txt"), work.join("folder/second name")).unwrap();
+    let lines = transferred_with(&work, &["folder", "notes.txt"], &other, false, &[]);
+    match &lines[0] {
+        Line::Error { error, .. } => assert_eq!(
+            error,
+            "nothing is copied: the destination already has an item of this name, and 1 \
+             thing more stands in the way"
+        ),
+        other => panic!("it started: {other:?}"),
+    }
+}
+
+#[test]
+fn a_large_copy_reports_how_far_it_is() {
+    let (_outer, work, other) = two_directories("transfer-progress");
+    fs::create_dir(work.join("many")).unwrap();
+    for number in 0..3000 {
+        fs::write(work.join(format!("many/{number}.txt")), "x".repeat(100)).unwrap();
+    }
+    // Large enough to be watched while it is copied.
+    fs::write(work.join("large.bin"), vec![7u8; 9 * 1024 * 1024]).unwrap();
+    let names = ["many", "large.bin"];
+    let lines = transferred_with(&work, &names, &other, false, &ON_ANOTHER_DISK);
+    let all_bytes = 3000 * 100 + 9 * 1024 * 1024;
+    assert_eq!(
+        lines[0],
+        Line::Total {
+            items: 3002,
+            bytes: all_bytes
+        }
+    );
+    assert_eq!(
+        lines.last(),
+        Some(&Line::Transferred {
+            done: 2,
+            kept: Vec::new()
+        })
+    );
+    // No line says more than there is.
+    for line in &lines {
+        if let Line::Progress { items, bytes } = line {
+            assert!(*items <= 3002 && *bytes <= all_bytes, "{line:?}");
+        }
+    }
+    if let Some((items, bytes)) = last_progress(&lines) {
+        assert!(items <= 3002 && bytes <= all_bytes);
+    }
+    assert_eq!(
+        fs::metadata(other.join("large.bin")).unwrap().len(),
+        9 * 1024 * 1024
+    );
+    assert_eq!(fs::read_dir(other.join("many")).unwrap().count(), 3000);
 }

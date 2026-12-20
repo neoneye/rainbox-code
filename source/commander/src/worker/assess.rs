@@ -15,21 +15,15 @@ use std::fs;
 use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
-use std::time::{Duration, Instant};
+use std::process::ExitCode;
 
 use crate::path::AbsolutePath;
 use crate::protocol::{write_line, Kept, Line};
+use crate::worker::access::{access_of, is_locked, user_id, STICKY};
 use crate::worker::failure_from;
 use crate::worker::items::{items_of, why_not_looked_at, Item, NeverTrashed};
 use crate::worker::measure::in_the_cloud;
-
-/// How often a `Progress` line goes out.
-const PROGRESS_EVERY: Duration = Duration::from_millis(200);
-/// How many paths one question to the shell carries.
-const PATHS_PER_QUESTION: usize = 100;
-/// The bit of a directory's mode that lets only an item's owner take it out.
-const STICKY: u32 = 0o1000;
+use crate::worker::progress::Reporter;
 
 /// What has been counted.
 #[derive(Default)]
@@ -72,30 +66,6 @@ impl Count {
     }
 }
 
-/// Writes `Progress` lines while the counting goes on, not more often than `PROGRESS_EVERY`.
-struct Reporter<'output> {
-    /// Where the lines go.
-    output: &'output mut dyn Write,
-    /// When the last one went out.
-    last: Instant,
-}
-
-impl Reporter<'_> {
-    /// Writes a line when it is time for one. `false` means that it could not be written:
-    /// nobody reads the lines any more, and the counting should stop.
-    fn report(&mut self, count: &Count) -> bool {
-        if self.last.elapsed() < PROGRESS_EVERY {
-            return true;
-        }
-        self.last = Instant::now();
-        let progress = Line::Progress {
-            items: count.items(),
-            bytes: count.bytes,
-        };
-        write_line(self.output, &progress).is_ok()
-    }
-}
-
 /// Assesses the items called `names` in `directory`, writing `Progress` lines and then one
 /// `Assessment` line; one `Error` line instead when the names are not names of items or the
 /// directory cannot be looked at. The exit code is not zero after an error, and when a line
@@ -118,10 +88,7 @@ pub fn assess(
     };
     let never = NeverTrashed::in_directory(directory, home);
     let mut count = Count::default();
-    let mut reporter = Reporter {
-        output,
-        last: Instant::now(),
-    };
+    let mut reporter = Reporter::new(output);
     // Each item with its own metadata, or with why it cannot be looked at.
     let mut looked_at = Vec::with_capacity(items.len());
     for item in &items {
@@ -197,7 +164,7 @@ fn count_below(
                 to_read.push(entry.path());
             }
         }
-        if !reporter.report(count) {
+        if !reporter.report(count.items(), count.bytes) {
             return false;
         }
     }
@@ -217,9 +184,7 @@ fn why_closed(
         return Some("it is locked".to_string());
     }
     let access = access_of(&[directory.as_path()])?;
-    let may_change = access
-        .first()
-        .is_some_and(|access| access.write && access.search);
+    let may_change = access.first().is_some_and(|access| access.may_change());
     (!may_change).then(|| {
         "you have no permission to change it, or it is on a disk that is read-only".to_string()
     })
@@ -277,74 +242,4 @@ fn items_that_stay(
         }
     }
     kept
-}
-
-/// Whether the item is marked as one that must not be changed or removed.
-#[cfg(target_os = "macos")]
-fn is_locked(metadata: &fs::Metadata) -> bool {
-    // The user's and the system's "immutable" and "append only" flags, the system's "no
-    // unlink", and the flag of what System Integrity Protection guards.
-    const KEEPS_IT_IN_PLACE: u32 = 0x2 | 0x4 | 0x2_0000 | 0x4_0000 | 0x8_0000 | 0x10_0000;
-    std::os::macos::fs::MetadataExt::st_flags(metadata) & KEEPS_IT_IN_PLACE != 0
-}
-
-/// Whether the item is marked as one that must not be changed; only macOS tells.
-#[cfg(not(target_os = "macos"))]
-fn is_locked(_metadata: &fs::Metadata) -> bool {
-    false
-}
-
-/// What the user may do with a directory.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Access {
-    /// Add, rename and take out items.
-    write: bool,
-    /// Reach the items in it.
-    search: bool,
-}
-
-/// What the user may do with each of `paths`, in their order, as the system judges it: the
-/// shell asks the system, so access lists and read-only disks count as well as the mode.
-/// `None` when the shell cannot be asked; then there is no forecast.
-fn access_of(paths: &[&Path]) -> Option<Vec<Access>> {
-    const QUESTION: &str = r#"for path do
-  write=n; search=n
-  [ -w "$path" ] && write=y
-  [ -x "$path" ] && search=y
-  echo "$write$search"
-done"#;
-    let mut answers = Vec::with_capacity(paths.len());
-    for question in paths.chunks(PATHS_PER_QUESTION) {
-        let output = Command::new("/bin/sh")
-            .args(["-c", QUESTION, "sh"])
-            .args(question)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .ok()?;
-        let text = String::from_utf8(output.stdout).ok()?;
-        let of_question: Vec<Access> = text
-            .lines()
-            .map(|line| Access {
-                write: line.starts_with('y'),
-                search: line.ends_with('y'),
-            })
-            .collect();
-        if of_question.len() != question.len() {
-            return None;
-        }
-        answers.extend(of_question);
-    }
-    Some(answers)
-}
-
-/// The number of the user this worker runs as, from `id -u`; `None` when it cannot be asked.
-fn user_id() -> Option<u32> {
-    let output = Command::new("id")
-        .arg("-u")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    String::from_utf8(output.stdout).ok()?.trim().parse().ok()
 }

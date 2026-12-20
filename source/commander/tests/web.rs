@@ -781,3 +781,116 @@ fn an_extension_is_what_follows_the_last_dot() {
         .expect("node ran a moment ago");
     assert_eq!(orders, json!(["name", "date", "size", "extension"]));
 }
+
+#[test]
+fn a_survey_is_put_in_words_and_lets_a_copy_go_on_only_with_nothing_in_the_way() {
+    let Some(said) = node_value(
+        "commander.js",
+        "[{directories:2,files:40,links:1,bytes:1200000},{directories:0,files:1,links:0,bytes:10},\
+          {directories:0,files:0,links:0,bytes:0}].map(m.surveyInWords)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        said,
+        json!([
+            "2 directories, 40 files, 1 link, 1.2 MB",
+            "1 file, 10 B",
+            "nothing, 0 B"
+        ])
+    );
+    let verdicts = node_value(
+        "commander.js",
+        "[null, {refused:[]}, {refused:[{what:'x',count:0,examples:[]}]}].map(m.mayTransfer)",
+    )
+    .unwrap();
+    assert_eq!(verdicts, json!([false, true, false]));
+}
+
+#[test]
+fn the_time_left_is_judged_by_the_speed_of_the_last_moments() {
+    let Some(seconds) = node_value(
+        "commander.js",
+        "[\
+           m.secondsLeft([], 100),\
+           m.secondsLeft([{at:0,bytes:0}], 100),\
+           m.secondsLeft([{at:0,bytes:0},{at:500,bytes:50}], 100),\
+           m.secondsLeft([{at:0,bytes:40},{at:2000,bytes:40}], 100),\
+           m.secondsLeft([{at:0,bytes:0},{at:2000,bytes:4000000}], 52000000),\
+           m.secondsLeft([{at:1000,bytes:10},{at:2000,bytes:20},{at:3000,bytes:90}], 100),\
+           m.secondsLeft([{at:0,bytes:0},{at:2000,bytes:120}], 100)\
+         ]",
+    ) else {
+        return;
+    };
+    // Unknown before two moments a second apart, and while nothing moves.
+    assert_eq!(seconds, json!([null, null, null, null, 24, 0.25, 0]));
+    let said = node_value(
+        "commander.js",
+        "[0, 4.9, 5, 21, 54, 55, 200, 3599, 7300, 7800].map(m.timeLeftInWords)",
+    )
+    .unwrap();
+    assert_eq!(
+        said,
+        json!([
+            "a few seconds left",
+            "a few seconds left",
+            "about 5 s left",
+            "about 25 s left",
+            "about 55 s left",
+            "about 1 min left",
+            "about 3 min left",
+            "about 1 h left",
+            "about 2 h 2 min left",
+            "about 2 h 10 min left"
+        ])
+    );
+}
+
+#[test]
+fn a_copy_says_how_much_is_done_and_how_much_is_to_go() {
+    let Some(said) = node_value(
+        "commander.js",
+        "[\
+           m.transferInWords(false, {items:3,bytes:12000000}, {items:6,bytes:52400000}, 20),\
+           m.transferInWords(true, {items:0,bytes:0}, {items:1,bytes:2000}, null),\
+           m.transferInWords(true, {items:2,bytes:0}, {items:3,bytes:0}, null),\
+           m.transferInWords(false, {items:9,bytes:999}, {items:6,bytes:500}, 0)\
+         ]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        said,
+        json!([
+            "Copied 12.0 MB of 52.4 MB, 40.4 MB to go \u{b7} 3 of 6 items \u{b7} about 20 s left",
+            "Moved 0 B of 2.0 kB, 2.0 kB to go \u{b7} 0 of 1 item",
+            // A renaming copies no bytes, and is counted in items.
+            "Moved 2 of 3 items",
+            // Never more than there is.
+            "Copied 500 B of 500 B, 0 B to go \u{b7} 6 of 6 items \u{b7} a few seconds left"
+        ])
+    );
+    let fractions = node_value(
+        "commander.js",
+        "[\
+           m.transferFraction({items:1,bytes:25}, {items:9,bytes:100}),\
+           m.transferFraction({items:1,bytes:0}, {items:4,bytes:0}),\
+           m.transferFraction({items:0,bytes:0}, {items:0,bytes:0}),\
+           m.transferFraction({items:9,bytes:300}, {items:9,bytes:100})\
+         ]",
+    )
+    .unwrap();
+    assert_eq!(fractions, json!([0.25, 0.25, 0, 1]));
+}
+
+#[test]
+fn a_line_that_says_how_much_there_is_in_all_is_no_answer() {
+    let Some(result) = node_value(
+        "commander.js",
+        "m.resultOf('{\"type\":\"total\",\"items\":6,\"bytes\":10}\\n').error",
+    ) else {
+        return;
+    };
+    assert_eq!(result, json!("no answer from the Commander's server"));
+}

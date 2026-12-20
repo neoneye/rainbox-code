@@ -1,7 +1,7 @@
 //! What a POST to this server carries: JSON, sent as `application/json`. The POSTs are the
 //! requests that do more than read a place: they start something on the machine the Commander
 //! runs on (a page to run, the file manager), or are about several items at once (what a
-//! delete would take, and the delete). Those that start something are for a browser on that
+//! delete would take, and the delete; what a copy or a move would meet, and the copy or move). Those that start something are for a browser on that
 //! machine and no other.
 
 use crate::path::AbsolutePath;
@@ -91,17 +91,69 @@ pub fn posted_items(
 ) -> Result<(AbsolutePath, Vec<String>), Refusal> {
     let required = || Refusal::new(FailureKind::Other, "a directory and names are required");
     let posted = posted_json(request, MAX_BODY_OF_ITEMS).ok_or_else(required)?;
-    let text = text_field(&posted, "directory").ok_or_else(required)?;
+    directory_and_names(&posted, home, required)
+}
+
+/// What a copy or a move is asked with.
+pub struct PostedTransfer {
+    /// The directory the items are in.
+    pub directory: AbsolutePath,
+    /// The names of the items in it.
+    pub names: Vec<String>,
+    /// The directory they are to go to.
+    pub destination: AbsolutePath,
+    /// Whether they are to be moved, not copied.
+    pub moving: bool,
+}
+
+/// What a POST of `{"directory": D, "names": [N], "to": T, "move": true or false}` carries:
+/// the items of one directory, the directory they are to go to, and whether they are moved
+/// there or copied. The names are held to what `posted_items` holds them to.
+pub fn posted_transfer(
+    request: &mut IncomingRequest,
+    home: &AbsolutePath,
+) -> Result<PostedTransfer, Refusal> {
+    let required = || {
+        Refusal::new(
+            FailureKind::Other,
+            "a directory, names, a destination and whether to move are required",
+        )
+    };
+    let posted = posted_json(request, MAX_BODY_OF_ITEMS).ok_or_else(required)?;
+    let (directory, names) = directory_and_names(&posted, home, required)?;
+    let text = text_field(&posted, "to").ok_or_else(required)?;
+    let destination = AbsolutePath::from_request(&text, home)
+        .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))?;
+    let moving = posted
+        .get("move")
+        .and_then(|moving| moving.as_bool())
+        .ok_or_else(required)?;
+    Ok(PostedTransfer {
+        directory,
+        names,
+        destination,
+        moving,
+    })
+}
+
+/// The directory and the names of items in it that `posted` carries as `directory` and
+/// `names`; `required` is the refusal when one of them is missing.
+fn directory_and_names(
+    posted: &serde_json::Value,
+    home: &AbsolutePath,
+    required: impl Fn() -> Refusal,
+) -> Result<(AbsolutePath, Vec<String>), Refusal> {
+    let text = text_field(posted, "directory").ok_or_else(&required)?;
     let directory = AbsolutePath::from_request(&text, home)
         .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))?;
     let listed = posted
         .get("names")
         .and_then(|names| names.as_array())
         .filter(|names| !names.is_empty())
-        .ok_or_else(required)?;
+        .ok_or_else(&required)?;
     let mut names = Vec::with_capacity(listed.len());
     for name in listed {
-        let name = name.as_str().ok_or_else(required)?;
+        let name = name.as_str().ok_or_else(&required)?;
         if directory.child(name).is_none() {
             return Err(Refusal::new(
                 FailureKind::Other,

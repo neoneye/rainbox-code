@@ -322,6 +322,8 @@ fn a_wrong_method_is_refused() {
         "/api/trash",
         "/api/rename",
         "/api/duplicate",
+        "/api/survey",
+        "/api/transfer",
     ] {
         let answer = server.get(address);
         assert_eq!(answer.status, 405, "{address}");
@@ -2092,4 +2094,155 @@ fn nothing_is_duplicated_for_a_request_that_is_not_the_commanders_own() {
         1,
         "something appeared outside the directory"
     );
+}
+
+/// POST `body` as `application/json` to `address`.
+fn posted_json(server: &TestServer, address: &str, body: &serde_json::Value) -> common::TestAnswer {
+    let headers = [("Content-Type", "application/json")];
+    server.request("POST", address, &headers, body.to_string().as_bytes())
+}
+
+#[test]
+fn items_are_surveyed_and_then_copied_over_http() {
+    let outer = common::fresh_directory("transfer-http").real();
+    let (work, other) = (outer.join("work"), outer.join("other"));
+    std::fs::create_dir_all(work.join("folder/sub")).expect("make a directory");
+    std::fs::create_dir_all(&other).expect("make a directory");
+    std::fs::write(work.join("folder/sub/inside.txt"), "inside").expect("write a file");
+    std::fs::write(work.join("notes.txt"), "the notes").expect("write a file");
+    let server = TestServer::start();
+    let body = serde_json::json!({
+        "directory": text_of(&work), "names": ["folder", "notes.txt"],
+        "to": text_of(&other), "move": false
+    });
+
+    // The survey reads, and changes nothing.
+    let answer = posted_json(&server, "/api/survey", &body);
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Survey {
+            directories,
+            files,
+            bytes,
+            by_renaming,
+            refused,
+            ..
+        } => {
+            assert_eq!((directories, files, bytes), (2, 2, 15));
+            assert!(!by_renaming);
+            assert!(refused.is_empty(), "{refused:?}");
+        }
+        other => panic!("no survey: {other:?}"),
+    }
+    assert_eq!(std::fs::read_dir(&other).expect("read it").count(), 0);
+
+    let answer = posted_json(&server, "/api/transfer", &body);
+    assert_eq!(answer.status, 200);
+    assert_eq!(
+        answer.last_line(),
+        Line::Transferred {
+            done: 2,
+            kept: Vec::new()
+        }
+    );
+    for directory in [&work, &other] {
+        assert_eq!(
+            std::fs::read_to_string(directory.join("folder/sub/inside.txt")).expect("read it"),
+            "inside"
+        );
+        assert_eq!(
+            std::fs::read_to_string(directory.join("notes.txt")).expect("read it"),
+            "the notes"
+        );
+    }
+
+    // The same again: the names are taken, and nothing is copied.
+    let answer = posted_json(&server, "/api/transfer", &body);
+    assert_eq!(answer.status, 200);
+    assert_eq!(
+        error_text_of(&answer.last_line(), FailureKind::Other),
+        "nothing is copied: the destination already has items of these 2 names"
+    );
+
+    // A move of what is left, on the one disk: a renaming.
+    std::fs::write(work.join("more.txt"), "more").expect("write a file");
+    let body = serde_json::json!({
+        "directory": text_of(&work), "names": ["more.txt"], "to": text_of(&other), "move": true
+    });
+    let answer = posted_json(&server, "/api/transfer", &body);
+    assert_eq!(
+        answer.last_line(),
+        Line::Transferred {
+            done: 1,
+            kept: Vec::new()
+        }
+    );
+    assert!(!work.join("more.txt").exists());
+    assert_eq!(
+        std::fs::read_to_string(other.join("more.txt")).expect("read it"),
+        "more"
+    );
+}
+
+#[test]
+fn nothing_is_copied_for_a_request_that_is_not_the_commanders_own() {
+    let outer = common::fresh_directory("transfer-http-refused").real();
+    let (work, other) = (outer.join("work"), outer.join("other"));
+    std::fs::create_dir_all(work.join("sub")).expect("make a directory");
+    std::fs::create_dir_all(&other).expect("make a directory");
+    std::fs::write(work.join("notes.txt"), "x").expect("write a file");
+    let server = TestServer::start();
+    let valid = serde_json::json!({
+        "directory": text_of(&work), "names": ["notes.txt"], "to": text_of(&other), "move": true
+    });
+    for address in ["/api/survey", "/api/transfer"] {
+        // Only a body of type application/json is a request; another site can send the others.
+        for headers in [
+            vec![("Content-Type", "text/plain")],
+            vec![("Content-Type", "application/x-www-form-urlencoded")],
+            vec![],
+        ] {
+            let body = valid.to_string();
+            let answer = server.request("POST", address, &headers, body.as_bytes());
+            assert_eq!(answer.status, 400, "{address} {headers:?}");
+        }
+        // A body that lacks one of the four, or says it in another way than asked.
+        for body in [
+            serde_json::json!({ "names": ["notes.txt"], "to": text_of(&other), "move": true }),
+            serde_json::json!({ "directory": text_of(&work), "to": text_of(&other), "move": true }),
+            serde_json::json!({ "directory": text_of(&work), "names": [], "to": text_of(&other), "move": true }),
+            serde_json::json!({ "directory": text_of(&work), "names": ["notes.txt"], "move": true }),
+            serde_json::json!({ "directory": text_of(&work), "names": ["notes.txt"], "to": text_of(&other) }),
+            serde_json::json!({ "directory": text_of(&work), "names": ["notes.txt"], "to": text_of(&other), "move": "yes" }),
+        ] {
+            let answer = posted_json(&server, address, &body);
+            assert_eq!(answer.status, 400, "{address} {body}");
+            assert_eq!(
+                error_text_of(&answer.last_line(), FailureKind::Other),
+                "a directory, names, a destination and whether to move are required",
+                "{address} {body}"
+            );
+        }
+        // A name that would take an item from outside the directory.
+        for bad in ["../work/notes.txt", "sub/../notes.txt", "..", "."] {
+            let body = serde_json::json!({
+                "directory": text_of(&work), "names": [bad], "to": text_of(&other), "move": true
+            });
+            let answer = posted_json(&server, address, &body);
+            assert_eq!(answer.status, 400, "{address} {bad:?}");
+        }
+        // A host that the server does not allow is refused at the gate.
+        let other_site = server.request(
+            "POST",
+            address,
+            &[
+                ("Content-Type", "application/json"),
+                ("Host", "files.example"),
+            ],
+            valid.to_string().as_bytes(),
+        );
+        assert_eq!(other_site.status, 403, "{address}");
+    }
+    assert!(work.join("notes.txt").exists());
+    assert_eq!(std::fs::read_dir(&other).expect("read it").count(), 0);
 }

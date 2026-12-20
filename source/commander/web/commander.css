@@ -165,11 +165,18 @@
 .cmd-wizard-kept{margin:6px;padding:6px 8px;border-radius:4px;background:#fef2f2;color:#b91c1c;overflow-wrap:anywhere}
 .cmd-wizard-kept ul{margin:2px 0 0;padding:0 0 0 18px;max-height:140px;overflow:auto}
 .cmd-wizard-kept .more{list-style:none}
+/* What a copy or a move tells before it starts, and the bar that shows how far it is. */
+.cmd-wizard-warned{margin:6px;padding:6px 8px;border-radius:4px;background:#fffbeb;color:#92400e;overflow-wrap:anywhere}
+.cmd-wizard-warned ul{margin:2px 0 0;padding:0 0 0 18px;max-height:140px;overflow:auto}
+.cmd-wizard-kept .examples,.cmd-wizard-warned .examples{font-size:0.78rem;opacity:0.8}
+.cmd-wizard-bar{height:8px;margin:8px 6px 2px;border-radius:4px;background:#e5e7eb;overflow:hidden}
+.cmd-wizard-bar div{height:100%;width:0;background:#2563eb;transition:width 0.15s linear}
 /* Under what an action does: that it waits, with a Stop button, or what went wrong. */
 .cmd-wizard-outcome{padding:0 6px;overflow-wrap:anywhere}
 .cmd-wizard-outcome:empty{display:none}
 .cmd-wizard-outcome.failed{margin:6px;padding:6px 8px;border-radius:4px;background:#fef2f2;color:#b91c1c}
 .cmd-wizard-outcome .cmd-scan{flex-direction:row;justify-content:flex-start;height:auto;padding:6px 0}
+.cmd-wizard-outcome .cmd-scan button{flex:none}
 .cmd-wizard-keys{padding:6px 6px 0;color:#6b7280;font-size:0.78rem}
 .cmd-wizard-keys kbd{font-family:inherit;font-weight:600;color:#374151}
 .cmd-wizard-buttons{display:flex;justify-content:space-between;gap:6px;padding:8px 12px;border-top:1px solid #e5e7eb;

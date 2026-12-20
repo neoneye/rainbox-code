@@ -69,6 +69,37 @@ pub enum Operation {
         name: String,
         new_name: String,
     },
+    /// What copying the items called `names` in `directory` to the directory `destination`
+    /// would meet, or moving them there when `moving`: how much there is, what the user
+    /// should know, and what stands in the way. It only reads.
+    Survey {
+        directory: AbsolutePath,
+        names: Vec<String>,
+        destination: AbsolutePath,
+        moving: bool,
+        home: AbsolutePath,
+    },
+    /// The items called `names` in `directory` copied to the directory `destination`, or
+    /// moved there when `moving`. It changes the disk, and never replaces an item.
+    Transfer {
+        directory: AbsolutePath,
+        names: Vec<String>,
+        destination: AbsolutePath,
+        moving: bool,
+        home: AbsolutePath,
+    },
+}
+
+/// Something a `Survey` found: what the user should know before a copy or a move, or what
+/// stands in its way.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Finding {
+    /// What was found, in a sentence.
+    pub what: String,
+    /// How many items it is about; 0 when it is about the whole of it.
+    pub count: u64,
+    /// The first few of those items, as paths from the directory the items are in.
+    pub examples: Vec<String>,
 }
 
 /// An item that stays where it is, and why.
@@ -175,10 +206,14 @@ pub enum TreeNode {
 pub enum Line {
     /// From the server, while the worker has said nothing.
     Waiting { seconds: f64 },
-    /// From `Measure` and `Assess`, several times a second: what was counted so far. From
-    /// `Duplicate`, as often: what was copied so far. From `Trash`, after each item: how many
-    /// items were dealt with, and no bytes.
+    /// From `Measure`, `Assess` and `Survey`, several times a second: what was counted so
+    /// far. From `Duplicate` and `Transfer`, as often: what was copied so far. From `Trash`,
+    /// after each item: how many items were dealt with, and no bytes.
     Progress { items: u64, bytes: u64 },
+    /// From `Transfer`, once, before anything is copied or moved: how many items and bytes
+    /// there are in all, so that the `Progress` lines after it can be set against them. For
+    /// a move on one disk, which is a renaming, the items alone are counted, and no bytes.
+    Total { items: u64, bytes: u64 },
     /// The answer of `List`.
     Listing {
         path: AbsolutePath,
@@ -237,6 +272,35 @@ pub enum Line {
     Renamed { path: AbsolutePath },
     /// The answer of `Duplicate`: where the copy is.
     Duplicated { path: AbsolutePath },
+    /// The answer of `Survey`. The counts take in the items themselves and everything under
+    /// them.
+    Survey {
+        /// How many directories.
+        directories: u64,
+        /// How many regular files.
+        files: u64,
+        /// How many links. They are copied as links.
+        links: u64,
+        /// How many of the files are aliases of the macOS desktop.
+        aliases: u64,
+        /// The bytes of the files: what a copy has to write.
+        bytes: u64,
+        /// Whether this is a move on one disk. That is a renaming: nothing is copied, so
+        /// what is under the items was not looked at, and the counts are of the items alone.
+        by_renaming: bool,
+        /// Whether the destination is on the disk the items are on.
+        same_disk: bool,
+        /// About how many bytes the copy takes on the destination's disk; 0 for a renaming.
+        needed: u64,
+        /// How many bytes can still be written to the destination's disk, when it tells.
+        available: Option<u64>,
+        /// What stands in the way. Nothing is copied or moved while there is one.
+        refused: Vec<Finding>,
+        /// What the user should know before starting.
+        warned: Vec<Finding>,
+    },
+    /// The answer of `Transfer`: how many items were copied or moved, and which were not.
+    Transferred { done: u64, kept: Vec<Kept> },
     /// Why an operation failed.
     Error { kind: FailureKind, error: String },
 }
@@ -279,7 +343,9 @@ impl Operation {
             Operation::Assess { directory, .. }
             | Operation::Trash { directory, .. }
             | Operation::Rename { directory, .. }
-            | Operation::Duplicate { directory, .. } => directory.clone(),
+            | Operation::Duplicate { directory, .. }
+            | Operation::Survey { directory, .. }
+            | Operation::Transfer { directory, .. } => directory.clone(),
             Operation::SendRunFile { folder, .. } => folder.clone(),
         }
     }
@@ -303,9 +369,9 @@ impl Line {
     }
 
     /// Whether nothing follows a line whose `type` is `line_type`: every type but those of
-    /// `Waiting`, `Progress` and `FileHeader`.
+    /// `Waiting`, `Progress`, `Total` and `FileHeader`.
     pub fn is_last_type(line_type: &str) -> bool {
-        !matches!(line_type, "waiting" | "progress" | "file_header")
+        !matches!(line_type, "waiting" | "progress" | "total" | "file_header")
     }
 }
 
@@ -413,6 +479,20 @@ mod tests {
                 name: "b.txt".into(),
                 new_name: "b copy.txt".into(),
             },
+            Operation::Survey {
+                directory: path("/a"),
+                names: vec!["b.txt".into(), "c".into()],
+                destination: path("/d"),
+                moving: false,
+                home: path("/Users/you"),
+            },
+            Operation::Transfer {
+                directory: path("/a"),
+                names: vec!["b.txt".into()],
+                destination: path("/d"),
+                moving: true,
+                home: path("/Users/you"),
+            },
         ];
         for operation in operations {
             survives_json(operation);
@@ -438,6 +518,10 @@ mod tests {
         };
         let lines = vec![
             Line::Waiting { seconds: 0.25 },
+            Line::Total {
+                items: 12,
+                bytes: 3400,
+            },
             Line::Progress { items: 3, bytes: 9 },
             Line::Listing {
                 path: path("/a"),
@@ -503,6 +587,30 @@ mod tests {
             },
             Line::Duplicated {
                 path: path("/a/b copy.txt"),
+            },
+            Line::Survey {
+                directories: 2,
+                files: 40,
+                links: 1,
+                aliases: 1,
+                bytes: 4096,
+                by_renaming: false,
+                same_disk: false,
+                needed: 8192,
+                available: Some(65536),
+                refused: vec![Finding {
+                    what: "1 file has more than one name".into(),
+                    count: 1,
+                    examples: vec!["c/linked.txt".into()],
+                }],
+                warned: Vec::new(),
+            },
+            Line::Transferred {
+                done: 1,
+                kept: vec![Kept {
+                    name: "c".into(),
+                    reason: "it is not there any more".into(),
+                }],
             },
             Line::error(FailureKind::Other, "cannot open /a: gone"),
         ];
@@ -607,6 +715,7 @@ mod tests {
         let lines = [
             (Line::Waiting { seconds: 1.0 }, false),
             (Line::Progress { items: 0, bytes: 0 }, false),
+            (Line::Total { items: 0, bytes: 0 }, false),
             (header, false),
             (Line::error(FailureKind::Other, "x"), true),
             (Line::RunAddress { url: "u".into() }, true),
@@ -614,6 +723,13 @@ mod tests {
             (
                 Line::Trashed {
                     moved: 0,
+                    kept: Vec::new(),
+                },
+                true,
+            ),
+            (
+                Line::Transferred {
+                    done: 0,
                     kept: Vec::new(),
                 },
                 true,
