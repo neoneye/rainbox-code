@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use commander::path::AbsolutePath;
 use commander::protocol::{
-    ByteRange, Entry, EntryKind, FailureKind, FileVersion, Finding, FollowChange, Kept, Line,
-    Operation, RequestedRange, SearchAs, SearchIn, TreeNode, Written, MAX_EDITED,
+    ByteRange, BytesAt, Entry, EntryKind, FailureKind, FileVersion, Finding, FollowChange, Kept,
+    Line, Operation, RequestedRange, SearchAs, SearchIn, TreeNode, Written, MAX_EDITED,
 };
 use common::{
     fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_environment,
@@ -4119,4 +4119,188 @@ fn macos_writes_into_a_file_that_has_an_access_control_list() {
         .output()
         .unwrap();
     assert!(String::from_utf8_lossy(&listed.stdout).contains("everyone allow read"));
+}
+
+/// The version of `file` that a part read from it says it is.
+fn version_of_a_part(file: &Path) -> FileVersion {
+    let lines = run_worker(&Operation::ReadPart {
+        file: absolute(file),
+        offset: 0,
+    });
+    match lines.into_iter().next().unwrap() {
+        Line::FilePart { version, .. } => version,
+        other => panic!("expected a file part, got {other:?}"),
+    }
+}
+
+/// Writes `changes`, each a place and its bytes, over the bytes of `file`: the one line the
+/// worker answers with.
+fn patch_line(file: &Path, changes: &[(u64, &[u8])], expected: Option<FileVersion>) -> Line {
+    let changes = changes
+        .iter()
+        .map(|(offset, bytes)| BytesAt {
+            offset: *offset,
+            bytes: bytes.to_vec(),
+        })
+        .collect();
+    let lines = run_worker(&Operation::Patch {
+        file: absolute(file),
+        changes,
+        expected,
+    });
+    assert_eq!(lines.len(), 1);
+    lines.into_iter().next().unwrap()
+}
+
+/// The error a patch is refused with; fails the test when it was written.
+fn patch_failure(
+    file: &Path,
+    changes: &[(u64, &[u8])],
+    expected: Option<FileVersion>,
+) -> (FailureKind, String) {
+    match patch_line(file, changes, expected) {
+        Line::Error { kind, error } => (kind, error),
+        other => panic!("expected an error, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_part_says_which_version_of_the_file_it_was_read_from() {
+    let directory = fresh_directory("part-version");
+    let file = directory.join("data.bin");
+    fs::write(&file, b"0123456789").unwrap();
+    let metadata = fs::metadata(&file).unwrap();
+    let version = version_of_a_part(&file);
+    assert_eq!(version.size, 10);
+    assert_eq!(version.modified_seconds, metadata.mtime());
+    assert_eq!(version.modified_nanoseconds, metadata.mtime_nsec());
+}
+
+#[test]
+fn bytes_are_written_over_bytes_of_a_file_where_they_are() {
+    let directory = fresh_directory("patch");
+    let file = directory.join("data.bin");
+    fs::write(&file, b"0123456789abcdef").unwrap();
+    // A second name for the file: the file stays the same file, so it reads the change too.
+    let second = directory.join("second-name.bin");
+    fs::hard_link(&file, &second).unwrap();
+    let inode = fs::metadata(&file).unwrap().ino();
+    let opened_as = version_of_a_part(&file);
+
+    let line = patch_line(&file, &[(2, b"XY"), (15, &[0xff])], Some(opened_as));
+    let version = match line {
+        Line::Saved {
+            path,
+            version,
+            written,
+        } => {
+            assert_eq!(path.as_path(), file);
+            assert_eq!(written, Written::InPlace);
+            version
+        }
+        other => panic!("expected a save, got {other:?}"),
+    };
+    assert_eq!(fs::read(&file).unwrap(), b"01XY456789abcde\xff");
+    assert_eq!(fs::read(&second).unwrap(), b"01XY456789abcde\xff");
+    assert_eq!(fs::metadata(&file).unwrap().ino(), inode);
+    assert_eq!(names_in(&directory), ["data.bin", "second-name.bin"]);
+    // The version that is answered is the file's, and the one a part says next.
+    assert_eq!(version, version_of_a_part(&file));
+    assert_eq!(version.size, 16);
+
+    // Through a link, the file it points at is written to.
+    let link = directory.join("link.bin");
+    symlink(&file, &link).unwrap();
+    assert!(matches!(
+        patch_line(&link, &[(0, b"Z")], None),
+        Line::Saved { .. }
+    ));
+    assert_eq!(fs::read(&file).unwrap(), b"Z1XY456789abcde\xff");
+    assert!(fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+}
+
+#[test]
+fn a_patch_that_cannot_be_written_whole_writes_nothing() {
+    let directory = fresh_directory("patch-refused");
+    let file = directory.join("data.bin");
+    fs::write(&file, b"0123456789").unwrap();
+    let opened_as = version_of_a_part(&file);
+    let untouched = |file: &Path| assert_eq!(fs::read(file).unwrap(), b"0123456789");
+
+    // A change that reaches past the end: the file is never made longer, and the change
+    // before it is not written either.
+    let (kind, error) = patch_failure(&file, &[(0, b"A"), (9, b"BC")], Some(opened_as));
+    assert_eq!(kind, FailureKind::Other);
+    assert!(
+        error.ends_with("2 bytes at 9 are not inside the file, which holds 10 bytes"),
+        "{error}"
+    );
+    untouched(&file);
+    let (kind, _) = patch_failure(&file, &[(u64::MAX, b"A")], None);
+    assert_eq!(kind, FailureKind::Other);
+    untouched(&file);
+
+    // No changes at all, and changes of no bytes.
+    for changes in [&[][..], &[(3, &b""[..])][..]] {
+        let (kind, error) = patch_failure(&file, changes, None);
+        assert_eq!(kind, FailureKind::Other);
+        assert!(
+            error.ends_with("is not saved: there are no changed bytes"),
+            "{error}"
+        );
+    }
+
+    // What is no file to write to.
+    assert_eq!(
+        patch_failure(&directory, &[(0, b"A")], None).0,
+        FailureKind::NotARegularFile
+    );
+    let missing = directory.join("missing.bin");
+    assert_eq!(
+        patch_failure(&missing, &[(0, b"A")], None).0,
+        FailureKind::NotFound
+    );
+    let (kind, error) = patch_failure(&missing, &[(0, b"A")], Some(opened_as));
+    assert_eq!(kind, FailureKind::ChangedMeanwhile);
+    assert!(
+        error.ends_with("is not saved: it is not there any more"),
+        "{error}"
+    );
+    assert!(!missing.exists());
+
+    // A file that may not be written to.
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap();
+    assert_eq!(
+        patch_failure(&file, &[(0, b"A")], None).0,
+        FailureKind::PermissionDenied
+    );
+    untouched(&file);
+}
+
+#[test]
+fn a_patch_is_refused_when_the_file_is_another_version_than_expected() {
+    let directory = fresh_directory("patch-changed");
+    let file = directory.join("data.bin");
+    fs::write(&file, b"0123456789").unwrap();
+    let opened_as = version_of_a_part(&file);
+
+    // Another program writes the file: it is longer now.
+    fs::write(&file, b"0123456789 and more").unwrap();
+    let (kind, error) = patch_failure(&file, &[(0, b"A")], Some(opened_as));
+    assert_eq!(kind, FailureKind::ChangedMeanwhile);
+    assert!(
+        error.ends_with("data.bin is not saved: it was changed on the disk after it was opened"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&file).unwrap(), b"0123456789 and more");
+
+    // Without a version the bytes are written whatever version is there.
+    assert!(matches!(
+        patch_line(&file, &[(0, b"A")], None),
+        Line::Saved { .. }
+    ));
+    assert_eq!(fs::read(&file).unwrap(), b"A123456789 and more");
 }

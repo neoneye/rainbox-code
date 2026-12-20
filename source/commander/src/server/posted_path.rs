@@ -5,7 +5,7 @@
 //! machine and no other.
 
 use crate::path::AbsolutePath;
-use crate::protocol::{FailureKind, FileVersion, NewItem, OpenWith, MAX_EDITED};
+use crate::protocol::{BytesAt, FailureKind, FileVersion, NewItem, OpenWith, MAX_EDITED};
 use crate::server::http::IncomingRequest;
 
 /// The longest body that names one path.
@@ -263,20 +263,52 @@ pub fn posted_save(
     let path = text_field(&posted, "path").ok_or_else(required)?;
     let file = AbsolutePath::from_request(&path, home)
         .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))?;
-    let expected = match posted.get_mut("expected").map(serde_json::Value::take) {
-        None | Some(serde_json::Value::Null) => None,
-        Some(version) => Some(serde_json::from_value(version).map_err(|_| {
-            Refusal::new(
-                FailureKind::Other,
-                "expected must be a version: a size, and the seconds and nanoseconds of a time",
-            )
-        })?),
-    };
+    let expected = expected_version(&mut posted)?;
     let text = match posted.get_mut("text").map(serde_json::Value::take) {
         Some(serde_json::Value::String(text)) => text,
         _ => return Err(required()),
     };
     Ok((file, text, expected))
+}
+
+/// The version a save expects its file to be, which a POST carries as `"expected": V`. Left
+/// out or null it is no version at all.
+fn expected_version(posted: &mut serde_json::Value) -> Result<Option<FileVersion>, Refusal> {
+    match posted.get_mut("expected").map(serde_json::Value::take) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(version) => serde_json::from_value(version).map(Some).map_err(|_| {
+            Refusal::new(
+                FailureKind::Other,
+                "expected must be a version: a size, and the seconds and nanoseconds of a time",
+            )
+        }),
+    }
+}
+
+/// The file, the bytes to write over its bytes and the version it must still be, which a
+/// POST of `{"path": P, "changes": [{"offset": N, "bytes": [B, …]}, …], "expected": V}`
+/// carries.
+pub fn posted_patch(
+    request: &mut IncomingRequest,
+    home: &AbsolutePath,
+) -> Result<(AbsolutePath, Vec<BytesAt>, Option<FileVersion>), Refusal> {
+    let required = || Refusal::new(FailureKind::Other, "a path and changes are required");
+    let mut posted = posted_json(request, MAX_BODY_OF_ITEMS).ok_or_else(required)?;
+    let path = text_field(&posted, "path").ok_or_else(required)?;
+    let file = AbsolutePath::from_request(&path, home)
+        .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))?;
+    let expected = expected_version(&mut posted)?;
+    let changes = posted
+        .get_mut("changes")
+        .map(serde_json::Value::take)
+        .ok_or_else(required)?;
+    let changes: Vec<BytesAt> = serde_json::from_value(changes).map_err(|_| {
+        Refusal::new(
+            FailureKind::Other,
+            "changes must be a list, each with an offset and its bytes as numbers from 0 to 255",
+        )
+    })?;
+    Ok((file, changes, expected))
 }
 
 /// The directory, the name of an item in it and a new name there (the one the item is to

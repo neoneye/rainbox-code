@@ -2283,7 +2283,7 @@ fn an_edit_view_says_where_its_text_stands() {
           m.editFoot({ size: 88, ending: 'lf', changed: false, saving: false, saved: { at: '23:59:07', written: 'swapped_in' }, saveKey: 'Ctrl+S' }), \
           m.editFoot({ size: 88, ending: 'lf', changed: false, saving: false, saved: { at: '23:59:07', written: 'in_place' }, saveKey: 'Ctrl+S' }), \
           m.editFoot({ size: 88, ending: 'lf', changed: true, saving: false, saved: { at: '23:59:07', written: 'in_place' }, saveKey: 'Ctrl+S' }), \
-          m.unsavedInWords('Ctrl+S'), \
+          m.unsavedInWords('Ctrl+S', true), \
           m.withNameForPath('/a/b.txt is not saved: it is not there any more', '/a/b.txt', 'b.txt'), \
           m.timeOfDay(new Date(1999, 11, 31, 23, 59, 7)), \
           m.timeOfDay(new Date(1999, 11, 31, 0, 5, 0)), \
@@ -2328,4 +2328,108 @@ fn an_edit_view_finds_the_place_that_raw_was_scrolled_to() {
     // A line break of two characters is one in the field, and a byte order mark, which raw
     // does not show, is a character of the field; a place past the end is the end.
     assert_eq!(value, json!([4, 4, 8, 5, 0, 7, 0]));
+}
+
+#[test]
+fn a_hex_edit_finds_the_bytes_in_the_rows_of_the_hex_view() {
+    let Some(value) = node_value(
+        "commander.js",
+        "(() => { \
+           const bytes = Uint8Array.from({ length: 32 }, (unused, index) => 0x41 + index); \
+           const rows = m.hexRows(bytes, 0); \
+           const row = rows.split('\\n')[1]; \
+           return [ \
+             rows.indexOf('\\n') + 1 === m.HEX_ROW_LENGTH, \
+             [0, 7, 8, 15].map(index => row.substr(m.hexColumnOf(index), 2)), \
+             [0, 7, 8, 15].map(index => row[m.textColumnOf(index)]), \
+             [0, 9, 10, 11, 12, 13, 34, 35, 36, 59, 60, 75, 76].map(m.byteAtHexColumn), \
+             [0x1f, 0x20, 0x41, 0x7e, 0x7f, 0xff].map(m.byteAsCharacter)]; \
+         })()",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            true,
+            ["51", "58", "59", "60"],
+            ["Q", "X", "Y", "`"],
+            [
+                null,
+                null,
+                { "index": 0, "side": "hex", "nibble": 0 },
+                { "index": 0, "side": "hex", "nibble": 1 },
+                { "index": 0, "side": "hex", "nibble": 1 },
+                { "index": 1, "side": "hex", "nibble": 0 },
+                null,
+                { "index": 8, "side": "hex", "nibble": 0 },
+                { "index": 8, "side": "hex", "nibble": 1 },
+                null,
+                { "index": 0, "side": "text", "nibble": 0 },
+                { "index": 15, "side": "text", "nibble": 0 },
+                null
+            ],
+            [".", " ", "A", "~", ".", "."]
+        ])
+    );
+}
+
+#[test]
+fn a_hex_edit_writes_digits_and_sends_its_changes_in_runs() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.withNibble(0x12, 0xa, 0), \
+          m.withNibble(0x12, 0xa, 1), \
+          m.withNibble(0xff, 0, 0), \
+          m.runsOfBytes(new Map()), \
+          m.runsOfBytes(new Map([[9, 3], [5, 1], [6, 2], [7, 0], [300, 255]])), \
+          m.sameVersion({ size: 1, modified_seconds: 2, modified_nanoseconds: 3 }, { size: 1, modified_seconds: 2, modified_nanoseconds: 3 }), \
+          m.sameVersion({ size: 1, modified_seconds: 2, modified_nanoseconds: 3 }, { size: 1, modified_seconds: 2, modified_nanoseconds: 4 }), \
+          m.sameVersion(null, { size: 1, modified_seconds: 2, modified_nanoseconds: 3 })]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            0xa2,
+            0x1a,
+            0x0f,
+            [],
+            [
+                { "offset": 5, "bytes": [1, 2, 0] },
+                { "offset": 9, "bytes": [3] },
+                { "offset": 300, "bytes": [255] }
+            ],
+            true,
+            false,
+            false
+        ])
+    );
+}
+
+#[test]
+fn a_hex_edit_says_where_its_cursor_and_its_changes_stand() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.hexEditFoot({ offset: 0xaa471, value: 0xde, changed: 0, saving: false, saved: null, saveKey: 'Ctrl+S' }), \
+          m.hexEditFoot({ offset: 0, value: 5, changed: 1, saving: false, saved: null, saveKey: 'Ctrl+S' }), \
+          m.hexEditFoot({ offset: 0, value: 5, changed: 3, saving: false, saved: { at: '23:59:07' }, saveKey: 'Ctrl+S' }), \
+          m.hexEditFoot({ offset: 0, value: 5, changed: 0, saving: false, saved: { at: '23:59:07' }, saveKey: 'Ctrl+S' }), \
+          m.hexEditFoot({ offset: 0, value: 5, changed: 3, saving: true, saved: null, saveKey: 'Ctrl+S' }), \
+          m.unsavedInWords('Ctrl+S', false)]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            "At 000aa471: de (222) \u{2014} type over the bytes; Tab goes between the digits and the text, Esc leaves",
+            "At 00000000: 05 (5) \u{2014} 1 byte changed, Ctrl+S saves, Esc leaves",
+            "At 00000000: 05 (5) \u{2014} 3 bytes changed, Ctrl+S saves, Esc leaves",
+            "At 00000000: 05 (5) \u{2014} saved 23:59:07",
+            "Saving \u{2026}",
+            "Not saved. Ctrl+S saves; Esc twice discards the changes."
+        ])
+    );
 }

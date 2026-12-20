@@ -45,7 +45,8 @@ fallback.
   names and file contents. Shift + Space opens its Action wizard, which can
   change the disk (delete to the Trash, rename, duplicate, new directory or
   file, copy, move), so treat it as you would Finder. Its inspector (Space)
-  can also edit a text file: key 9, Cmd + S or Ctrl + S saves. A repository
+  can also edit a file: key E edits the text in raw and the bytes in hex,
+  and Cmd + S or Ctrl + S saves. A repository
   on `/git` links to it.
 - `/profile` — person profiles (folder tree, structured person fields,
   ordered language competence/preference rows, and per-topic knowledge

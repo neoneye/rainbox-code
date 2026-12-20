@@ -2854,3 +2854,75 @@ fn a_text_as_long_as_is_edited_is_saved_over_http() {
         commander::protocol::MAX_EDITED
     );
 }
+
+#[test]
+fn bytes_of_a_file_are_written_over_http() {
+    let directory = common::fresh_directory("patch-http").real();
+    let file = directory.join("data.bin");
+    std::fs::write(&file, b"0123456789").expect("write a file");
+    let server = TestServer::start();
+
+    // A part says which version of the file it is of, and the save sends it back.
+    let answer = server.get(&format!("/api/file?path={}&offset=0", text_of(&file)));
+    let version = match answer.last_line() {
+        Line::FilePart { version, .. } => version,
+        other => panic!("not a file part: {other:?}"),
+    };
+    let body = serde_json::json!({
+        "path": text_of(&file),
+        "changes": [{ "offset": 1, "bytes": [65, 66] }, { "offset": 9, "bytes": [255] }],
+        "expected": version,
+    });
+    let answer = post_json(&server, "/api/patch", body.clone(), &[]);
+    assert_eq!(answer.status, 200);
+    assert!(
+        matches!(answer.last_line(), Line::Saved { .. }),
+        "{:?}",
+        answer.last_line()
+    );
+    assert_eq!(std::fs::read(&file).expect("read it"), b"0AB345678\xff");
+
+    // The same request again expects a version that the file is not any more.
+    let answer = post_json(&server, "/api/patch", body, &[]);
+    assert_eq!(answer.status, 200);
+    let error = error_text_of(&answer.last_line(), FailureKind::ChangedMeanwhile);
+    assert!(
+        error.ends_with("it was changed on the disk after it was opened"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(&file).expect("read it"), b"0AB345678\xff");
+}
+
+#[test]
+fn a_patch_needs_a_path_and_changes_of_bytes() {
+    let directory = common::fresh_directory("patch-http-refused").real();
+    let file = directory.join("data.bin");
+    std::fs::write(&file, b"0123456789").expect("write a file");
+    let server = TestServer::start();
+    let refused = |body: serde_json::Value, with: &str| {
+        let answer = post_json(&server, "/api/patch", body, &[]);
+        assert_eq!(answer.status, 400);
+        assert_eq!(error_text_of(&answer.last_line(), FailureKind::Other), with);
+    };
+
+    let required = "a path and changes are required";
+    refused(serde_json::json!({ "changes": [] }), required);
+    refused(serde_json::json!({ "path": text_of(&file) }), required);
+    // A byte is a number from 0 to 255, and a change has a place.
+    let malformed =
+        "changes must be a list, each with an offset and its bytes as numbers from 0 to 255";
+    for changes in [
+        serde_json::json!("AB"),
+        serde_json::json!([{ "offset": 0, "bytes": [256] }]),
+        serde_json::json!([{ "offset": 0, "bytes": "AB" }]),
+        serde_json::json!([{ "offset": -1, "bytes": [1] }]),
+        serde_json::json!([{ "bytes": [1] }]),
+    ] {
+        refused(
+            serde_json::json!({ "path": text_of(&file), "changes": changes }),
+            malformed,
+        );
+    }
+    assert_eq!(server.get("/api/patch").status, 405);
+    assert_eq!(std::fs::read(&file).expect("read it"), b"0123456789");
+}

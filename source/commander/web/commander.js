@@ -25,6 +25,83 @@
   }
 
   // Rows of 16 bytes: offset, hex in two groups of eight, printable ASCII.
+  // How a byte shows in the text beside the hex digits: as its character when
+  // it is a printable one of ASCII, and as a dot otherwise.
+  function byteAsCharacter(byte) {
+    return byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : '.';
+  }
+
+  // A row of the hex view is the place of its first byte in eight digits, two
+  // spaces, sixteen bytes in two digits and a space each with one space more
+  // after the eighth, a space, and the sixteen bytes as text. A whole row
+  // with its line break is this many characters.
+  const HEX_ROW_LENGTH = 77;
+
+  // The column of a row where the two digits of its byte number `index`
+  // (0 to 15) begin, and the one where its character stands in the text.
+  function hexColumnOf(index) { return 10 + index * 3 + (index >= 8 ? 1 : 0); }
+  function textColumnOf(index) { return 60 + index; }
+
+  // Which byte of its row the character in `column` belongs to:
+  // { index, side, nibble }, the byte's number in the row, whether the column
+  // is among the digits ('hex') or in the text ('text'), and which of the two
+  // digits it is. The space after a byte's digits counts as its second digit.
+  // Null for a column of the row's place, or between the two sides.
+  function byteAtHexColumn(column) {
+    if (column >= 60) return column < 76 ? { index: column - 60, side: 'text', nibble: 0 } : null;
+    for (let index = 0; index < 16; index++) {
+      const begins = hexColumnOf(index);
+      if (column >= begins && column <= begins + 2) return { index, side: 'hex', nibble: column === begins ? 0 : 1 };
+    }
+    return null;
+  }
+
+  // The byte `value` with one of its two hex digits written over: the first
+  // digit when `nibble` is 0, the second when it is 1.
+  function withNibble(value, digit, nibble) {
+    return nibble === 0 ? (digit << 4) | (value & 0x0f) : (value & 0xf0) | digit;
+  }
+
+  // The changed bytes of a hex edit as a save sends them. `changes` is a Map
+  // from the place of a byte to its new value; the answer is a list of
+  // { offset, bytes }, in order, with bytes that follow one another in one
+  // entry (BytesAt in src/protocol.rs).
+  function runsOfBytes(changes) {
+    const runs = [];
+    [...changes.keys()].sort((a, b) => a - b).forEach(offset => {
+      const last = runs[runs.length - 1];
+      if (last && last.offset + last.bytes.length === offset) last.bytes.push(changes.get(offset));
+      else runs.push({ offset, bytes: [changes.get(offset)] });
+    });
+    return runs;
+  }
+
+  // Whether two versions of a file (FileVersion in src/protocol.rs) are the
+  // same one.
+  function sameVersion(a, b) {
+    return !!a && !!b && a.size === b.size && a.modified_seconds === b.modified_seconds &&
+      a.modified_nanoseconds === b.modified_nanoseconds;
+  }
+
+  // The foot of a hex edit view.
+  //   offset    the place of the byte under the cursor
+  //   value     that byte, as it would be saved
+  //   changed   how many bytes differ from what is on the disk
+  //   saving    whether a save is on its way
+  //   saved     after a save: { at: the time of day }; null before the first
+  //   saveKey   what the key that saves is called
+  function hexEditFoot(state) {
+    if (state.saving) return 'Saving \u2026';
+    const where = 'At ' + state.offset.toString(16).padStart(8, '0') + ': ' +
+      state.value.toString(16).padStart(2, '0') + ' (' + state.value + ')';
+    if (state.changed) {
+      return where + ' \u2014 ' + state.changed + (state.changed === 1 ? ' byte' : ' bytes') + ' changed, ' +
+        state.saveKey + ' saves, Esc leaves';
+    }
+    if (state.saved) return where + ' \u2014 saved ' + state.saved.at;
+    return where + ' \u2014 type over the bytes; Tab goes between the digits and the text, Esc leaves';
+  }
+
   function hexRows(bytes, offset) {
     const rows = [];
     for (let i = 0; i < bytes.length; i += 16) {
@@ -34,7 +111,7 @@
         if (i + j < bytes.length) {
           const b = bytes[i + j];
           hex += b.toString(16).padStart(2, '0') + ' ';
-          text += b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '.';
+          text += byteAsCharacter(b);
         } else {
           hex += '   ';
         }
@@ -1050,8 +1127,10 @@
   }
 
   // The line that says there are unsaved changes, and what to do about them.
-  function unsavedInWords(saveKey) {
-    return 'Not saved. ' + saveKey + ' saves; Esc twice in the text discards the changes.';
+  // `inTheText` says that Esc is read from a text field, which must have the
+  // keyboard for it.
+  function unsavedInWords(saveKey, inTheText) {
+    return 'Not saved. ' + saveKey + ' saves; Esc twice ' + (inTheText ? 'in the text ' : '') + 'discards the changes.';
   }
 
   // What the Commander said about the file at `path`, for a foot, which is
@@ -1082,7 +1161,8 @@
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
-      selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
+      selectRange, hexRows, byteAsCharacter, HEX_ROW_LENGTH, hexColumnOf, textColumnOf, byteAtHexColumn, withNibble,
+      runsOfBytes, sameVersion, hexEditFoot, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
       SEARCH_PLACES, SEARCH_READINGS, choiceAfter, pathBelow, searchingInWords, searchInWords,
       actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
@@ -1152,7 +1232,7 @@
               <button type="button" data-mode="html" title="Show as a web page, with its scripts off (5)"><kbd>5</kbd>html</button>
               <button type="button" data-mode="run" title="Show as a web page and run its scripts (6). They can use the web, and read the files in the page's folder."><kbd>6</kbd>run</button>
               <button type="button" data-mode="follow" title="Show the end of the file, and what is added to it as it is written (8)"><kbd>8</kbd>follow</button>
-              <button type="button" data-mode="edit" title="Change the text of the file, and save it (9)"><kbd>9</kbd>edit</button>
+              <button type="button" data-mode="edit" title="Change the file and save it: its text in raw, its bytes in hex (E)" disabled><kbd>E</kbd>edit</button>
             </span>
           </div>
           <div class="cmd-body" data-el="body"></div>
@@ -1259,6 +1339,8 @@
   // After an edit view was left: { path, top }, the file whose raw text is to
   // be scrolled as far down as the field was, once it is shown. Null otherwise.
   let scrollToCarry = null;
+  // The item E was pressed for before it was shown; it is edited once it is.
+  let editWantedFor = null;
 
   // The inspector holds one request too, and waits in its body.
   const inspector = {
@@ -1307,9 +1389,10 @@
   //   options.onLine   is given each line as it comes
   // What is asked for with a POST: what starts something on the machine the
   // Commander runs on, and what is about the items of a directory. Only
-  // `save`, `trash`, `rename`, `duplicate`, `create` and `transfer` change the
-  // disk. `save` carries the text of a file.
-  const POSTED = ['save', 'run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'create', 'survey', 'transfer'];
+  // `save`, `patch`, `trash`, `rename`, `duplicate`, `create` and `transfer`
+  // change the disk. `save` carries the text of a file, and `patch` the bytes
+  // that were changed in it.
+  const POSTED = ['save', 'patch', 'run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'create', 'survey', 'transfer'];
 
   async function ask(name, params, holder, options) {
     options = options || {};
@@ -1792,6 +1875,7 @@
     if (inspecting()) {
       if (keptByUnsavedEdit()) return;
       stop(inspector);
+      panels[inspectorSide].el.body.classList.remove('hexedit');
       const files = other(inspectorSide);
       panels[inspectorSide].inspectorView.hidden = true;
       // Ends what it holds: a sound, or the scripts of a running page.
@@ -1830,14 +1914,20 @@
     // A file that is edited stays until its edit view is left: the inspector
     // does not go with the cursor meanwhile, and a list that is read again,
     // as it is after a save, does not take the text away.
-    if (item && item.edit && !again) {
+    if (item && (item.edit || item.hexEdit) && !again) {
       if (row.path === item.row.path) item.row = row;
       return;
     }
+    el.body.classList.remove('hexedit');
     if (scrollToCarry && scrollToCarry.path !== row.path) scrollToCarry = null;
     stop(inspector);
     const it = item = {
       row, el, mode: null, ready: false, size: 0, parts: [], loaded: 0, loading: false, decoder: null,
+      // Which version of the file the parts were read from, and whether a
+      // part came from another one: the file was written to while it was read.
+      version: null, mixed: false,
+      // The edit views: of the text, over raw, and of the bytes, over hex.
+      edit: null, hexEdit: null,
       // What the Commander said when the file could not be read, or null.
       unread: null,
       // For an item that is neither a file nor a directory: why it has no
@@ -1919,9 +2009,15 @@
   // items after this one, one for files and one for directories. Returns
   // whether the item has such a mode; a choice it does not have keeps nothing.
   function chooseMode(mode) {
-    if (item && item.edit && mode !== 'edit') {
+    if (mode === 'edit') { toggleEdit(); return false; }
+    if (item && item.edit) {
       if (!keptByUnsavedEdit()) leaveEditFor(item, mode);
       return false;
+    }
+    if (item && item.hexEdit) {
+      if (keptByUnsavedEdit()) return false;
+      endHexEdit(item);
+      if (mode === 'hex') return true;
     }
     setMode(mode);
     const it = item;
@@ -1952,6 +2048,8 @@
     if (wantedRow !== it.row) return null;
     const key = wantedKey;
     wantedKey = wantedRow = null;
+    // E asks for no mode: the file is edited once it is shown.
+    if (key === 'e') { editWantedFor = it; return null; }
     return key === null ? null : modeOfKey(it, key);
   }
 
@@ -2003,6 +2101,8 @@
     const bytes = Uint8Array.from(atob(d.data), c => c.charCodeAt(0));
     it.parts.push(bytes);
     it.loaded += bytes.length;
+    if (!it.version) it.version = d.version;
+    else if (!sameVersion(it.version, d.version)) it.mixed = true;
     // A part shorter than asked for at the end of the file also ends it, so a
     // file cut shorter while it is read does not leave the page asking on.
     it.size = bytes.length ? d.size : it.loaded;
@@ -2150,7 +2250,7 @@
       if (!it || !it.ready) return;
       stop(inspector);
       it.mode = mode;
-      it.el.modes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+      lightModes(it);
       it.el.body.scrollTop = 0;
       it.el.body.classList.remove('framed');
       showInfo(it);
@@ -2160,7 +2260,7 @@
       if (mode !== 'raw') return;
       stop(inspector);
       it.mode = mode;
-      it.el.modes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+      lightModes(it);
       it.el.body.scrollTop = 0;
       it.el.body.classList.remove('framed');
       it.el.itemFoot.textContent = '';
@@ -2170,11 +2270,10 @@
     if (!it || !it.parts.length || (mode === 'run' && !isPage(it.row))) return;
     if (MEDIA.includes(mode) && mediaKind(it.row.name) !== mode) return;
     if (mode === 'follow') return followFile(it);
-    if (mode === 'edit') return editFile(it);
     // A page asked to run is not wanted any more; the next part of the file is.
     if (!it.loading) stop(inspector);
     it.mode = mode;
-    it.el.modes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+    lightModes(it);
     it.el.body.scrollTop = 0;
     it.el.body.classList.toggle('framed', inFrame(mode) && it.size > 0);
     if (it.size === 0) {
@@ -2254,6 +2353,9 @@
   }
 
   function afterRender(it) {
+    it.el.itemFoot.classList.remove('err');
+    // A hex view that is edited has a foot of its own.
+    if (it.hexEdit) { showHexFoot(it); loadMoreIfNeeded(); return; }
     const paged = !readByBrowser(it.mode);
     it.el.itemFoot.textContent = formatSize(it.size) +
       (it.mode === 'html' ? ' — scripts are off, and nothing is loaded from the web' : '') +
@@ -2262,17 +2364,19 @@
       (it.row.mtime ? ' — modified ' + formatTime(it.row.mtime) : '');
     carryScroll(it);
     loadMoreIfNeeded();
+    if (editWantedFor === it) { editWantedFor = null; beginEdit(it); }
   }
 
-  // Scrolls raw text that is shown after its edit view was left as far down as
-  // the field was. Raw shows a long file a part at a time, so the place may
-  // not be there yet: the text is then scrolled to its end, which asks for
-  // the next part (loadMoreIfNeeded), and this is tried again when it is
-  // shown. Any other mode is laid out in another way and starts at its top.
+  // Scrolls a file that is shown again after its edit view was left as far
+  // down as the view was, in the mode it was edited in. A long file is shown
+  // a part at a time, so the place may not be there yet: the text is then
+  // scrolled to its end, which asks for the next part (loadMoreIfNeeded), and
+  // this is tried again when it is shown. Any other mode is laid out in
+  // another way and starts at its top.
   function carryScroll(it) {
     const carry = scrollToCarry;
     if (!carry) return;
-    if (it.mode !== 'raw' || it.row.path !== carry.path) { scrollToCarry = null; return; }
+    if (it.mode !== carry.mode || it.row.path !== carry.path) { scrollToCarry = null; return; }
     const body = it.el.body;
     body.scrollTop = carry.top;
     if (body.scrollTop >= carry.top - 1 || it.loaded >= it.size) scrollToCarry = null;
@@ -2288,20 +2392,77 @@
     const top = body.scrollTop;
     if (top === 0) return { top, offset: 0 };
     // Half a line below the top edge, at the left edge of the text.
-    const box = body.getBoundingClientRect(), x = pre.getBoundingClientRect().left + 1, y = box.top + 8;
-    let node = null, within = 0;
+    const place = textPlaceAt(pre.getBoundingClientRect().left + 1, body.getBoundingClientRect().top + 8);
+    // The text of raw is the text nodes of its element, one for each part.
+    if (!place || place.node.parentNode !== pre) return { top, offset: null };
+    let offset = place.offset;
+    for (let earlier = place.node.previousSibling; earlier; earlier = earlier.previousSibling) offset += earlier.textContent.length;
+    return { top, offset };
+  }
+
+  // The character of the page's text at a point of the window: { node,
+  // offset }, the text node and the character's place in it, or null when
+  // the browser cannot say.
+  function textPlaceAt(x, y) {
     if (document.caretPositionFromPoint) {
       const position = document.caretPositionFromPoint(x, y);
-      if (position) { node = position.offsetNode; within = position.offset; }
-    } else if (document.caretRangeFromPoint) {
-      const range = document.caretRangeFromPoint(x, y);
-      if (range) { node = range.startContainer; within = range.startOffset; }
+      return position ? { node: position.offsetNode, offset: position.offset } : null;
     }
-    // The text of raw is the text nodes of its element, one for each part.
-    if (!node || node.parentNode !== pre) return { top, offset: null };
-    let offset = within;
-    for (let earlier = node.previousSibling; earlier; earlier = earlier.previousSibling) offset += earlier.textContent.length;
-    return { top, offset };
+    if (document.caretRangeFromPoint) {
+      const range = document.caretRangeFromPoint(x, y);
+      return range ? { node: range.startContainer, offset: range.startOffset } : null;
+    }
+    return null;
+  }
+
+  // ---- Edit, beside the modes ----
+
+  // Whether the file `it` shows can be edited as it is shown: as text in
+  // raw, and as bytes in hex. No other mode has an edit.
+  function canEdit(it) {
+    if (!it || isDir(it.row) || !it.ready || it.unread || it.noContent) return false;
+    return it.mode === 'raw' || (it.mode === 'hex' && it.loaded > 0);
+  }
+
+  // Lights the button of the mode `it` shows. The Edit button is lit beside
+  // it while the file is edited, and grayed out in a mode that has no edit.
+  function lightModes(it) {
+    const editing = !!(it.edit || it.hexEdit);
+    // The text is edited over raw.
+    const shown = it.mode === 'edit' ? 'raw' : it.mode;
+    it.el.modes.querySelectorAll('button').forEach(button => {
+      const isEdit = button.dataset.mode === 'edit';
+      button.classList.toggle('on', isEdit ? editing : button.dataset.mode === shown);
+      if (isEdit) button.disabled = !(editing || canEdit(it));
+    });
+  }
+
+  // Edits the file as it is shown: its text in raw, its bytes in hex.
+  function beginEdit(it) {
+    if (!canEdit(it) || it.edit || it.hexEdit) return;
+    if (it.mode === 'raw') editFile(it);
+    else editBytes(it);
+  }
+
+  // The key E. Before the item under the cursor is shown the key is
+  // remembered, as a mode key is.
+  function startEdit() {
+    const p = panels[other(inspectorSide)];
+    if (!item || !item.ready || item.row !== p.rows[p.cursor]) {
+      wantedKey = 'e';
+      wantedRow = p.rows[p.cursor];
+      return;
+    }
+    beginEdit(item);
+  }
+
+  // The Edit button: it edits, and pressed while the file is edited it
+  // leaves the edit as Esc does.
+  function toggleEdit() {
+    const it = item;
+    if (it && it.edit) escapeEdit(it);
+    else if (it && it.hexEdit) escapeHexEdit(it);
+    else if (it) beginEdit(it);
   }
 
   // Read the next part of the file when the end of what is shown is near.
@@ -2342,7 +2503,7 @@
     const pre = document.createElement('pre');
     pre.className = 'cmd-text raw follow';
     it.mode = 'follow';
-    it.el.modes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === 'follow'));
+    lightModes(it);
     body.classList.remove('framed');
     body.replaceChildren(pre);
     const view = it.follow = {
@@ -2471,47 +2632,45 @@
   // leave the file half written.
   const saver = { request: null, waiting: false, place: { inFoot: true, put: () => {} } };
 
-  // Shows the file as text that can be changed, in a text field that fills
-  // the inspector and takes the keyboard (src/worker/read_text.rs). Saving
-  // writes the whole text back (src/worker/save.rs).
+  // Shows the file as text that can be changed, in a text field that takes the
+  // place of raw and takes the keyboard (src/worker/read_text.rs). Saving
+  // writes the whole text back (src/worker/save.rs). `place` says where the
+  // field opens ({ top, caret }); without it, it opens where raw is.
   //
   // The keys of the field: the save key saves, Tab types a tab, and Esc
   // leaves. With changes that are not saved, the first Esc only says so, and
   // the second discards them.
   //
-  // The view is left by Esc, by another mode, or by hiding the inspector;
+  // The view is left by Esc or the Edit button, which go back to raw, by
+  // another mode, or by hiding the inspector;
   // moving the cursor in the file panel does not leave it. While there are
   // changes that are not saved, another mode and hiding the inspector are
   // refused, and closing the page asks first. Leaving reads the file again,
   // so every other mode shows what is on the disk now.
-  async function editFile(it) {
+  async function editFile(it, place) {
     // A text that is being edited is not read again over what was typed.
-    if (it.mode === 'edit' && it.edit) return;
-    const body = it.el.body;
-    // Where raw is scrolled to, if raw is what the field takes the place of.
-    const place = placeInRaw(it);
+    if (it.edit) return;
+    const body = it.el.body, foot = it.el.itemFoot;
     stop(inspector);
-    it.mode = 'edit';
-    it.edit = null;
-    it.el.modes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === 'edit'));
-    body.classList.remove('framed');
-    body.replaceChildren();
-    it.el.itemFoot.textContent = '';
-    it.el.itemFoot.classList.remove('err');
+    foot.classList.remove('err');
+    // Raw stays as it is shown until the text has come: the waiting line
+    // goes in the foot, under it.
     const ticket = ++inspector.asked;
-    const answer = await ask('text', { path: it.row.path }, inspector, { what: it.row.name });
-    if (ticket !== inspector.asked || item !== it || it.mode !== 'edit') return;
+    const answer = await ask('text', { path: it.row.path }, inspector, {
+      what: it.row.name,
+      place: { inFoot: true, put: box => foot.replaceChildren(box) },
+    });
+    if (ticket !== inspector.asked || item !== it || it.edit || (it.mode !== 'raw' && it.mode !== 'edit')) return;
     if (answer.type === 'error') {
-      const again = () => { it.mode = null; setMode('edit'); };
-      if (canAskAgain(answer)) return startAgain(it, answer.error, again);
-      const box = document.createElement('div');
-      box.className = 'cmd-unread';
-      const heading = note('This file is not edited here.');
-      heading.classList.add('heading');
-      box.append(heading, note(answer.error));
-      body.replaceChildren(box);
+      // The file stays as it is shown, and the foot says why it is not edited.
+      foot.classList.add('err');
+      foot.textContent = withNameForPath(answer.error, it.row.path, it.row.name);
       return;
     }
+    // Where raw is scrolled to now, when raw is what the field takes the
+    // place of.
+    if (!place) place = placeInRaw(it);
+    it.mode = 'edit';
     const field = document.createElement('textarea');
     field.className = 'cmd-edit';
     field.spellcheck = false;
@@ -2550,9 +2709,12 @@
     field.focus();
     // The field opens where raw was scrolled to, with the caret in the first
     // line that is seen, so that typing does not jump to the top of the file.
-    const caret = place && place.offset !== null ? offsetForEditing(answer.text, place.offset) : 0;
+    let caret = 0;
+    if (place && place.caret !== undefined) caret = Math.min(place.caret, clean.length);
+    else if (place && place.offset !== null) caret = offsetForEditing(answer.text, place.offset);
     field.setSelectionRange(caret, caret);
     field.scrollTop = place ? place.top : 0;
+    lightModes(it);
     showEditFoot(it);
   }
 
@@ -2582,8 +2744,14 @@
   // way. It then keeps what it shows, and says why in its foot.
   function keptByUnsavedEdit() {
     const it = item;
+    if (it && it.hexEdit) {
+      const view = it.hexEdit;
+      if (!view.saving && !view.changes.size) return false;
+      if (!view.saving) showHexFoot(it, unsavedInWords(SAVE_KEY, false));
+      return true;
+    }
     if (!it || !it.edit || !(it.edit.saving || editIsChanged(it))) return false;
-    if (!it.edit.saving) showEditFoot(it, unsavedInWords(SAVE_KEY));
+    if (!it.edit.saving) showEditFoot(it, unsavedInWords(SAVE_KEY, true));
     return true;
   }
 
@@ -2629,22 +2797,9 @@
 
   // Reads the file again into the edit view, over what was typed.
   function reopenEdit(it) {
+    const field = it.edit.field;
     it.edit = null;
-    editFile(it);
-  }
-
-  // Leaves the edit view: the keyboard goes back to the file panel, and the
-  // inspector shows what is under the cursor there, as it is on the disk now
-  // and in the mode files open in. That is the file that was edited, unless
-  // the cursor was moved meanwhile.
-  function leaveEdit(it) {
-    const view = it.edit;
-    it.edit = null;
-    it.el.itemFoot.classList.remove('err');
-    scrollToCarry = { path: it.row.path, top: view.field.scrollTop };
-    view.field.blur();
-    setActive(other(inspectorSide));
-    loadItem();
+    editFile(it, { top: field.scrollTop, caret: field.selectionStart });
   }
 
   // Leaves the edit view for another mode. The file is read again first: what
@@ -2656,7 +2811,7 @@
     const view = it.edit;
     it.edit = null;
     it.el.itemFoot.classList.remove('err');
-    scrollToCarry = { path: it.row.path, top: view.field.scrollTop };
+    scrollToCarry = { path: it.row.path, mode: 'raw', top: view.field.scrollTop };
     view.field.blur();
     setActive(other(inspectorSide));
     wantedKey = key || null;
@@ -2683,21 +2838,413 @@
       return true;
     }
     if (e.key === 'Escape') {
-      if (view.saving) return true;
-      if (editIsChanged(it) && !view.warned) {
-        view.warned = true;
-        showEditFoot(it, unsavedInWords(SAVE_KEY));
-      } else {
-        leaveEdit(it);
-      }
+      escapeEdit(it);
       return true;
     }
     return false;
   }
 
+  // Esc in the field, or the Edit button pressed again: back to raw. With
+  // changes that are not saved the first time only says so.
+  function escapeEdit(it) {
+    const view = it.edit;
+    if (view.saving) return;
+    if (editIsChanged(it) && !view.warned) {
+      view.warned = true;
+      showEditFoot(it, unsavedInWords(SAVE_KEY, true));
+    } else {
+      leaveEditFor(it, 'raw');
+    }
+  }
+
+  // ---- the hex edit view ----
+
+  // Edits the bytes of the file over its hex view: a cursor stands on a byte,
+  // and what is typed is written over bytes. Nothing is put in between and
+  // nothing is taken out, so the file keeps its length. The changed bytes are
+  // kept beside the view and drawn over it, in a layer of their own, until
+  // they are saved (src/worker/patch.rs); the hex view under them stays what
+  // is on the disk, so discarding is taking the layer away.
+  //
+  // The keys, while the keyboard is in the inspector: the arrows, PageUp,
+  // PageDown, Home and End move the cursor; Tab goes between the digits and
+  // the text beside them; among the digits 0-9 and a-f write a digit, and in
+  // the text a character of ASCII writes its byte; Backspace steps back and
+  // takes the change of that byte back; the save key saves, Cmd/Ctrl + Z
+  // takes the last change back, and Esc leaves, as it does a text that is
+  // edited. A click puts the cursor on a byte.
+  function editBytes(it) {
+    if (it.hexEdit || it.mode !== 'hex' || !it.loaded) return;
+    // Parts read from different versions of the file do not belong together:
+    // the file is read again, and can be edited then.
+    if (it.mixed) return showBytesAgain(it);
+    const body = it.el.body;
+    const layer = document.createElement('div');
+    layer.className = 'cmd-hexedit';
+    const box = name => {
+      const element = document.createElement('div');
+      element.className = name;
+      layer.append(element);
+      return element;
+    };
+    it.hexEdit = {
+      layer,
+      // The place of the byte under the cursor, which of its two digits is
+      // written next, and whether the digits or the text take what is typed.
+      cursor: firstByteSeen(it), nibble: 0, side: 'hex',
+      // The bytes that differ from the disk: place -> value. And what is
+      // drawn over the view for each: place -> [over the digits, over the text].
+      changes: new Map(), marks: new Map(),
+      // The changes in the order they were made, each { offset, before }
+      // with the value before it (undefined: as on the disk).
+      undo: [],
+      saving: false, saved: null,
+      // Whether Esc was pressed once with changes that are not saved.
+      warned: false,
+      overDigits: box('cmd-hexcursor'), overText: box('cmd-hexcursor'), underDigit: box('cmd-hexnibble'),
+    };
+    body.classList.add('hexedit');
+    body.append(layer);
+    setActive(inspectorSide);
+    lightModes(it);
+    showHexCursor(it, false);
+    showHexFoot(it);
+  }
+
+  // The part of `it` that holds the byte at `offset`: { index, start }, its
+  // number and the place of its first byte. Every part but the last holds a
+  // whole number of rows.
+  function partOf(it, offset) {
+    let start = 0;
+    for (let index = 0; index < it.parts.length; index++) {
+      if (offset < start + it.parts[index].length) return { index, start };
+      start += it.parts[index].length;
+    }
+    return null;
+  }
+
+  // The byte at `offset` as it is on the disk.
+  function byteOnDisk(it, offset) {
+    const part = partOf(it, offset);
+    return it.parts[part.index][offset - part.start];
+  }
+
+  // The byte at `offset` as it would be saved.
+  function byteNow(it, offset) {
+    const changes = it.hexEdit.changes;
+    return changes.has(offset) ? changes.get(offset) : byteOnDisk(it, offset);
+  }
+
+  // Where in the inspector's body the byte at `offset` is drawn, among the
+  // digits ('hex') or in the text ('text'): { left, top, width, height } in
+  // pixels from the corner of what the body scrolls. The hex view is one text
+  // node for each part, so the browser is asked where those characters are.
+  function cellOf(it, offset, side) {
+    const body = it.el.body, pre = body.firstChild;
+    const part = partOf(it, offset);
+    const inPart = offset - part.start;
+    const column = side === 'hex' ? hexColumnOf(inPart % 16) : textColumnOf(inPart % 16);
+    const begins = Math.floor(inPart / 16) * HEX_ROW_LENGTH + column;
+    const range = document.createRange();
+    range.setStart(pre.childNodes[part.index], begins);
+    range.setEnd(pre.childNodes[part.index], begins + (side === 'hex' ? 2 : 1));
+    const drawn = range.getBoundingClientRect(), frame = body.getBoundingClientRect();
+    return {
+      left: drawn.left - frame.left - body.clientLeft + body.scrollLeft,
+      top: drawn.top - frame.top - body.clientTop + body.scrollTop,
+      width: drawn.width,
+      height: drawn.height,
+    };
+  }
+
+  // Puts an element of the layer where `cell` is.
+  function putOver(element, cell) {
+    element.style.left = cell.left + 'px';
+    element.style.top = cell.top + 'px';
+    element.style.width = cell.width + 'px';
+    element.style.height = cell.height + 'px';
+    element.style.lineHeight = cell.height + 'px';
+  }
+
+  // The place of the first byte of the first row that is seen.
+  function firstByteSeen(it) {
+    const body = it.el.body, pre = body.firstChild;
+    if (body.scrollTop === 0) return 0;
+    const place = textPlaceAt(pre.getBoundingClientRect().left + 1, body.getBoundingClientRect().top + 8);
+    if (!place || place.node.parentNode !== pre) return 0;
+    const index = Array.prototype.indexOf.call(pre.childNodes, place.node);
+    let start = 0;
+    for (let earlier = 0; earlier < index; earlier++) start += it.parts[earlier].length;
+    return Math.min(it.loaded - 1, start + Math.floor(place.offset / HEX_ROW_LENGTH) * 16);
+  }
+
+  // Draws the cursor: a box over the digits of its byte and one over its
+  // character, the one that takes what is typed framed, and a line under the
+  // digit that is written next. With `intoView` the body is scrolled so that
+  // the cursor is seen.
+  function showHexCursor(it, intoView) {
+    const view = it.hexEdit, body = it.el.body;
+    const digits = cellOf(it, view.cursor, 'hex'), character = cellOf(it, view.cursor, 'text');
+    putOver(view.overDigits, digits);
+    putOver(view.overText, character);
+    view.overDigits.classList.toggle('active', view.side === 'hex');
+    view.overText.classList.toggle('active', view.side === 'text');
+    view.underDigit.hidden = view.side !== 'hex';
+    putOver(view.underDigit, {
+      left: digits.left + view.nibble * digits.width / 2, top: digits.top, width: digits.width / 2, height: digits.height,
+    });
+    if (!intoView) return;
+    const margin = 10;
+    if (digits.top < body.scrollTop + margin) body.scrollTop = digits.top - margin;
+    else if (digits.top + digits.height > body.scrollTop + body.clientHeight - margin) {
+      body.scrollTop = digits.top + digits.height - body.clientHeight + margin;
+    }
+    // Sideways too, in a panel too narrow for a whole row: the side that is
+    // typed into is the one to see.
+    const typedInto = view.side === 'hex' ? digits : character;
+    const right = typedInto.left + typedInto.width;
+    // What is seen without scrolling sideways is shown so: the row's place
+    // at its left is seen then too.
+    if (right <= body.clientWidth - margin) body.scrollLeft = 0;
+    else if (right > body.scrollLeft + body.clientWidth - margin) body.scrollLeft = right - body.clientWidth + margin;
+    else if (typedInto.left < body.scrollLeft + margin) body.scrollLeft = typedInto.left - margin;
+  }
+
+  // Draws the byte at `offset` over the view as it would be saved, or takes
+  // that away when the byte is as on the disk.
+  function markByte(it, offset) {
+    const view = it.hexEdit;
+    (view.marks.get(offset) || []).forEach(element => element.remove());
+    view.marks.delete(offset);
+    if (!view.changes.has(offset)) return;
+    const value = view.changes.get(offset);
+    const over = (side, text) => {
+      const element = document.createElement('div');
+      element.className = 'cmd-hexmark';
+      element.textContent = text;
+      putOver(element, cellOf(it, offset, side));
+      // Under the cursor's boxes, which are the first of the layer's.
+      view.layer.prepend(element);
+      return element;
+    };
+    view.marks.set(offset, [over('hex', value.toString(16).padStart(2, '0')), over('text', byteAsCharacter(value))]);
+  }
+
+  // Gives the byte at `offset` the value `value`. `remembered` says whether
+  // Cmd/Ctrl + Z can take it back.
+  function setByte(it, offset, value, remembered) {
+    const view = it.hexEdit;
+    const before = view.changes.get(offset);
+    if (value === byteNow(it, offset)) return;
+    if (remembered) view.undo.push({ offset, before });
+    if (value === byteOnDisk(it, offset)) view.changes.delete(offset);
+    else view.changes.set(offset, value);
+    view.warned = false;
+    markByte(it, offset);
+  }
+
+  // Takes the last change back, and puts the cursor on its byte.
+  function undoByte(it) {
+    const view = it.hexEdit;
+    const last = view.undo.pop();
+    if (!last) return;
+    setByte(it, last.offset, last.before === undefined ? byteOnDisk(it, last.offset) : last.before, false);
+    view.cursor = last.offset;
+    view.nibble = 0;
+  }
+
+  // The foot of the hex edit view: the byte under the cursor, where the
+  // changes stand, and a button that saves. `failure` is what a save that
+  // failed said.
+  function showHexFoot(it, failure) {
+    const view = it.hexEdit, foot = it.el.itemFoot;
+    const save = againButton('Save', () => saveBytes(it, false));
+    save.disabled = view.saving || !view.changes.size;
+    foot.classList.toggle('err', !!failure);
+    foot.replaceChildren(save, document.createTextNode(failure || hexEditFoot({
+      offset: view.cursor,
+      value: byteNow(it, view.cursor),
+      changed: view.changes.size,
+      saving: view.saving,
+      saved: view.saved,
+      saveKey: SAVE_KEY,
+    })));
+  }
+
+  // A key pressed while the bytes are edited. Returns whether it was used;
+  // a key with a modifier that is not used is the browser's.
+  function hexEditKey(e) {
+    const it = item, view = it.hexEdit;
+    if (isSaveKey(e)) { saveBytes(it, false); return true; }
+    const withCommand = (e.metaKey || e.ctrlKey) && !e.altKey;
+    if (withCommand && !e.shiftKey && e.key.toLowerCase() === 'z') {
+      if (!view.saving) { undoByte(it); showHexCursor(it, true); showHexFoot(it); }
+      return true;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return false;
+    if (e.key === 'Escape') { escapeHexEdit(it); return true; }
+    // Nothing moves and nothing is written while a save is on its way.
+    if (view.saving) return true;
+    const last = it.loaded - 1;
+    // How many rows are seen, less one, for PageUp and PageDown.
+    const rowHeight = it.el.body.firstChild.getBoundingClientRect().height / Math.ceil(it.loaded / 16);
+    const page = Math.max(1, Math.floor(it.el.body.clientHeight / rowHeight) - 1) * 16;
+    const rowStart = view.cursor - view.cursor % 16;
+    const moves = {
+      ArrowLeft: view.cursor - 1, ArrowRight: view.cursor + 1, ArrowUp: view.cursor - 16, ArrowDown: view.cursor + 16,
+      PageUp: view.cursor - page, PageDown: view.cursor + page, Home: rowStart, End: rowStart + 15,
+    };
+    const digit = view.side === 'hex' && /^[0-9a-fA-F]$/.test(e.key) ? parseInt(e.key, 16) : null;
+    const character = view.side === 'text' && e.key.length === 1 ? e.key.charCodeAt(0) : null;
+    if (e.key in moves) {
+      // A move past either end of what is read stays on the row it is on.
+      let to = moves[e.key];
+      if (to < 0) to = e.key === 'ArrowLeft' ? 0 : view.cursor % 16;
+      if (to > last) to = e.key === 'ArrowRight' || e.key === 'End' ? last : view.cursor;
+      view.cursor = to;
+      view.nibble = 0;
+    } else if (e.key === 'Tab') {
+      view.side = view.side === 'hex' ? 'text' : 'hex';
+      view.nibble = 0;
+    } else if (e.key === 'Backspace') {
+      // Half a byte that was typed is taken back where it is; otherwise the
+      // byte before the cursor.
+      if (view.nibble === 0 && view.cursor > 0) view.cursor -= 1;
+      view.nibble = 0;
+      setByte(it, view.cursor, byteOnDisk(it, view.cursor), true);
+    } else if (digit !== null) {
+      setByte(it, view.cursor, withNibble(byteNow(it, view.cursor), digit, view.nibble), true);
+      if (view.nibble === 0) view.nibble = 1;
+      else { view.nibble = 0; view.cursor = Math.min(last, view.cursor + 1); }
+    } else if (character !== null && character >= 0x20 && character < 0x7f) {
+      setByte(it, view.cursor, character, true);
+      view.cursor = Math.min(last, view.cursor + 1);
+    } else {
+      // A character that writes nothing is not the page's either: Space
+      // would hide the inspector.
+      return e.key.length === 1;
+    }
+    showHexCursor(it, true);
+    showHexFoot(it);
+    return true;
+  }
+
+  // A click in the body puts the cursor on the byte that is clicked, among
+  // the digits or in the text.
+  function hexEditMouseDown(e) {
+    const it = item;
+    if (!it || !it.hexEdit || e.button !== 0 || e.currentTarget !== it.el.body || it.hexEdit.saving) return;
+    const pre = it.el.body.firstChild;
+    const place = textPlaceAt(e.clientX, e.clientY);
+    if (!place || place.node.parentNode !== pre) return;
+    const hit = byteAtHexColumn(place.offset % HEX_ROW_LENGTH);
+    if (!hit) return;
+    const index = Array.prototype.indexOf.call(pre.childNodes, place.node);
+    let start = 0;
+    for (let earlier = 0; earlier < index; earlier++) start += it.parts[earlier].length;
+    const offset = start + Math.floor(place.offset / HEX_ROW_LENGTH) * 16 + hit.index;
+    if (offset >= it.loaded) return;
+    const view = it.hexEdit;
+    view.cursor = offset;
+    view.side = hit.side;
+    view.nibble = hit.nibble;
+    showHexCursor(it, false);
+    showHexFoot(it);
+  }
+
+  // Saves the changed bytes. With `anyway` they are written whatever version
+  // the file is by now.
+  async function saveBytes(it, anyway) {
+    const view = it.hexEdit;
+    if (!view || view.saving || !view.changes.size) return;
+    // Nothing is typed while the save is on its way, so these are the changes.
+    const changes = new Map(view.changes);
+    view.saving = true;
+    view.warned = false;
+    showHexFoot(it);
+    const params = { path: it.row.path, changes: runsOfBytes(changes) };
+    if (!anyway) params.expected = it.version;
+    // No waiting line with a Stop button: a save is not cut off.
+    const answer = await ask('patch', params, saver, { what: it.row.name, after: Infinity });
+    view.saving = false;
+    if (item !== it || it.hexEdit !== view) return;
+    if (answer.type === 'saved') {
+      it.version = answer.version;
+      takeAsSaved(it, changes);
+      view.saved = { at: timeOfDay(new Date()) };
+      showHexFoot(it);
+      // The list that shows the file shows its new date.
+      const directory = it.row.path.replace(/\/[^/]*$/, '') || '/';
+      panels.forEach((p, side) => { if (side !== inspectorSide && p.path === directory) reloadPanel(p); });
+    } else if (answer.kind === 'changed_meanwhile') {
+      const foot = it.el.itemFoot;
+      foot.classList.add('err');
+      foot.replaceChildren(
+        againButton('Save anyway', () => saveBytes(it, true)),
+        againButton('Load from the disk', () => { if (item === it && it.hexEdit === view) { endHexEdit(it); showBytesAgain(it); } }),
+        document.createTextNode(withNameForPath(answer.error, it.row.path, it.row.name)));
+    } else {
+      showHexFoot(it, withNameForPath(answer.error, it.row.path, it.row.name));
+    }
+  }
+
+  // The changes that were saved are what is on the disk now: they go into
+  // the bytes that were read and into the hex view, a part at a time, and
+  // out of the layer over it.
+  function takeAsSaved(it, changes) {
+    const view = it.hexEdit, pre = it.el.body.firstChild;
+    const touched = new Map();
+    changes.forEach((value, offset) => {
+      const part = partOf(it, offset);
+      it.parts[part.index][offset - part.start] = value;
+      touched.set(part.index, part.start);
+    });
+    touched.forEach((start, index) => { pre.childNodes[index].data = hexRows(it.parts[index], start); });
+    view.changes.clear();
+    view.marks.forEach(elements => elements.forEach(element => element.remove()));
+    view.marks.clear();
+    view.undo = [];
+    showHexCursor(it, false);
+  }
+
+  // Esc, or the Edit button pressed again: back to the hex view. With
+  // changes that are not saved the first time only says so.
+  function escapeHexEdit(it) {
+    const view = it.hexEdit;
+    if (view.saving) return;
+    if (view.changes.size && !view.warned) {
+      view.warned = true;
+      showHexFoot(it, unsavedInWords(SAVE_KEY, false));
+    } else {
+      endHexEdit(it);
+    }
+  }
+
+  // Ends the editing of the bytes: the layer goes, with the changes that
+  // were not saved, and the keyboard goes back to the file panel. The hex
+  // view stays, and holds what was saved.
+  function endHexEdit(it) {
+    const view = it.hexEdit;
+    it.hexEdit = null;
+    view.layer.remove();
+    it.el.body.classList.remove('hexedit');
+    setActive(other(inspectorSide));
+    lightModes(it);
+    afterRender(it);
+  }
+
+  // Reads the file again and shows it in hex, scrolled to where it is now.
+  function showBytesAgain(it) {
+    scrollToCarry = { path: it.row.path, mode: 'hex', top: it.el.body.scrollTop };
+    wantedKey = Object.keys(MODES).find(key => MODES[key] === 'hex');
+    wantedRow = it.row;
+    loadItem(it.row);
+  }
+
   // Closing the page, or loading it again, asks first while text is not saved.
   window.addEventListener('beforeunload', event => {
-    if (item && item.edit && (item.edit.saving || editIsChanged(item))) {
+    const hexView = item && item.hexEdit;
+    if ((item && item.edit && (item.edit.saving || editIsChanged(item))) || (hexView && (hexView.saving || hexView.changes.size))) {
       event.preventDefault();
       event.returnValue = '';
     }
@@ -4457,7 +5004,7 @@
 
   // The keys of a file's views. Info has the key it has for a directory. Key
   // 7 is the one of image, audio or video, whichever the file is.
-  const MODES = { 1: 'info', 2: 'raw', 3: 'hex', 4: 'markdown', 5: 'html', 6: 'run', 8: 'follow', 9: 'edit' };
+  const MODES = { 1: 'info', 2: 'raw', 3: 'hex', 4: 'markdown', 5: 'html', 6: 'run', 8: 'follow' };
   const MEDIA_KEY = '7';
   const DIR_MODES = { 1: 'info', 2: 'treemap' };
 
@@ -4516,6 +5063,19 @@
       e.preventDefault();
       return;
     }
+    // The bytes of a file that is edited take the keys while the keyboard is
+    // in the inspector, and the key that saves from the file panel too.
+    if (item && item.hexEdit && !wizard && !keyIsTheHosts(e)) {
+      if (active === inspectorSide) {
+        if (hexEditKey(e)) e.preventDefault();
+        return;
+      }
+      if (isSaveKey(e)) {
+        saveBytes(item, false);
+        e.preventDefault();
+        return;
+      }
+    }
     // Keys with a modifier are the browser's.
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || keyIsTheHosts(e)) return;
     if (wizard) { if (wizardKey(e)) e.preventDefault(); return; }
@@ -4527,6 +5087,7 @@
     else if (e.key === ' ' && e.shiftKey) { if (!e.repeat) openWizard(); }
     else if (e.key === ' ') { if (!e.repeat) toggleInspector(); }
     else if ((MODES[e.key] || e.key === MEDIA_KEY) && inspecting()) modeKey(e.key);
+    else if (e.key.toLowerCase() === 'e' && inspecting()) { if (!e.repeat) startEdit(); }
     else if (e.key.toLowerCase() === 'p') { if (!e.repeat) playPause(); }
     else used = inspectorSide === active ? inspectorKey(e) : filesKey(e);
     if (used) e.preventDefault();
@@ -4573,6 +5134,7 @@
     });
     p.el.body.addEventListener('scroll', loadMoreIfNeeded);
     p.el.body.addEventListener('scroll', followScrolled);
+    p.el.body.addEventListener('mousedown', hexEditMouseDown);
     // The filter bar: the ways of looking for the typed name, one button
     // each. A click on the bar must not take the keyboard from the field,
     // or give it to a button.

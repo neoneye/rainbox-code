@@ -36,6 +36,12 @@
 .cmd-modes button[data-mode=info]{position:relative;margin-right:11px}
 .cmd-modes button[data-mode=info]::after{content:"";position:absolute;top:1px;bottom:1px;right:-9px;width:1px;
   background:#cbd5e1}
+/* Edit is no mode of its own: it edits what raw and hex show, and a line stands before it. In
+   the modes that have no edit it is grayed out. */
+.cmd-modes button[data-mode=edit]{position:relative;margin-left:11px}
+.cmd-modes button[data-mode=edit]::before{content:"";position:absolute;top:1px;bottom:1px;left:-9px;width:1px;
+  background:#cbd5e1}
+.cmd-modes button:disabled{opacity:0.45;cursor:default}
 /* The key of a mode, before its name on the button. */
 .cmd-modes button kbd{font-family:inherit;font-weight:600;margin-right:5px;color:#9ca3af}
 .cmd-modes button.on kbd{color:#cbd5e1}
@@ -109,6 +115,19 @@
 .cmd-edit{display:block;box-sizing:border-box;width:100%;height:100%;margin:0;padding:10px;border:0;outline:0;
   white-space:pre-wrap;overflow-wrap:anywhere;resize:none;background:#fff;color:inherit;font-family:ui-monospace,monospace;font-size:0.8rem;line-height:1.45}
 .cmd-foot button:disabled{opacity:0.5;cursor:default}
+/* Editing bytes: a layer over the hex view, which scrolls with it. Nothing of it takes a click,
+   so a click finds the byte of the view under it. */
+.cmd-body.hexedit{position:relative}
+.cmd-hexedit{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+.cmd-hexedit>div{position:absolute;box-sizing:border-box}
+/* A changed byte, drawn over the one on the disk. */
+.cmd-hexmark{background:#fde68a;color:#7c2d12;font-family:ui-monospace,monospace;font-size:0.8rem;white-space:pre}
+/* The cursor: over the digits of its byte and over its character; the side that is typed into
+   is framed, and a line stands under the digit that is written next. */
+.cmd-hexcursor{background:rgba(37,99,235,0.18)}
+.cmd-hexcursor.active{outline:2px solid #2563eb}
+.cmd-hexnibble{border-bottom:2px solid #1d4ed8}
+.cmd-hexnibble[hidden]{display:none}
 .cmd-note{color:#6b7280}
 /* The labels have one width whatever they are, wide enough for the longest ("Symlink
    permissions"), so that the values begin at the same place in every item. */

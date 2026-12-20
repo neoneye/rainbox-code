@@ -44,7 +44,7 @@ use crate::server::rename::answer_rename;
 use crate::server::reveal::answer_reveal;
 use crate::server::route::Route;
 use crate::server::run_host::{answer_run, answer_run_host, RunFolders};
-use crate::server::save::answer_save;
+use crate::server::save::{answer_patch, answer_save};
 use crate::server::static_files::StaticFiles;
 use crate::server::transfer::{answer_survey, answer_transfer};
 
@@ -249,6 +249,7 @@ fn route(request: IncomingRequest, shared: &Shared) {
         Route::ApiFollow => api_follow(request, shared),
         Route::ApiText => api_text(request, shared),
         Route::ApiSave => answer_save(&shared.operations, request, &shared.home),
+        Route::ApiPatch => answer_patch(&shared.operations, request, &shared.home),
         Route::ApiPermissions => api_permissions(request, shared),
         Route::ApiRun => answer_run(
             &shared.operations,

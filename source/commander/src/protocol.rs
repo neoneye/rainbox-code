@@ -128,6 +128,16 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected: Option<FileVersion>,
     },
+    /// Each of `changes` written over the bytes of `file` at its place; the file keeps its
+    /// length. It changes the disk.
+    Patch {
+        file: AbsolutePath,
+        changes: Vec<BytesAt>,
+        /// The version the file must still be, as `ReadPart` gave it; `None` writes whatever
+        /// version is there.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected: Option<FileVersion>,
+    },
     /// The end of the regular file `file`, and then what is added to it, for as long as
     /// somebody reads. It only reads, and it never has a result: it ends with an error, or
     /// when nobody reads any more.
@@ -457,6 +467,8 @@ pub enum Line {
         offset: u64,
         length: u64,
         data: Base64Text,
+        /// The version of the file the part was read from.
+        version: FileVersion,
     },
     /// The answer of `Measure`.
     Tree {
@@ -604,7 +616,7 @@ pub enum Line {
         text: String,
         version: FileVersion,
     },
-    /// The answer of `Save`: the file has the text.
+    /// The answer of `Save` and of `Patch`: the file has the text, or the changed bytes.
     Saved {
         path: AbsolutePath,
         /// The version the file is now.
@@ -642,6 +654,15 @@ pub struct FileVersion {
     pub modified_seconds: i64,
     /// The part of a second that follows, in nanoseconds.
     pub modified_nanoseconds: i64,
+}
+
+/// Bytes, and where in a file they belong: one change of a `Patch`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BytesAt {
+    /// The place of the first byte, counted from the start of the file.
+    pub offset: u64,
+    /// The bytes, each a number from 0 to 255.
+    pub bytes: Vec<u8>,
 }
 
 /// How a save got its text into the file.
@@ -711,6 +732,7 @@ impl Operation {
             | Operation::SendFile { file, .. }
             | Operation::ReadText { file }
             | Operation::Save { file, .. }
+            | Operation::Patch { file, .. }
             | Operation::Follow { file } => file.parent().unwrap_or_else(|| file.clone()),
             Operation::Reveal { path }
             | Operation::Permissions { path }
@@ -952,6 +974,24 @@ mod tests {
                 text: String::new(),
                 expected: None,
             },
+            Operation::Patch {
+                file: path("/a/b.bin"),
+                changes: vec![
+                    BytesAt {
+                        offset: 0,
+                        bytes: vec![0, 255],
+                    },
+                    BytesAt {
+                        offset: 4096,
+                        bytes: vec![7],
+                    },
+                ],
+                expected: Some(FileVersion {
+                    size: 8192,
+                    modified_seconds: 945_672_300,
+                    modified_nanoseconds: 1,
+                }),
+            },
         ];
         for operation in operations {
             survives_json(operation);
@@ -1008,6 +1048,11 @@ mod tests {
                 offset: 0,
                 length: 3,
                 data: Base64Text::encode(b"foo"),
+                version: FileVersion {
+                    size: 3,
+                    modified_seconds: 945_672_300,
+                    modified_nanoseconds: 0,
+                },
             },
             Line::Tree {
                 items: 4,

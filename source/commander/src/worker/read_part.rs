@@ -7,6 +7,7 @@ use crate::base64::Base64Text;
 use crate::path::AbsolutePath;
 use crate::protocol::{FailureKind, Line, MAX_PART};
 use crate::worker::failure_from;
+use crate::worker::read_text::version_of;
 
 /// Up to `MAX_PART` bytes of the regular file `file`, from `offset`. Anything that is not a
 /// regular file is refused before it is opened, so a named pipe cannot make the worker wait.
@@ -25,9 +26,10 @@ pub fn read_part(file: &AbsolutePath, offset: u64) -> Line {
         Ok(opened) => opened,
         Err(error) => return failure_from(&error, "read", file),
     };
-    // The file may have been replaced between the two looks.
-    match opened.metadata() {
-        Ok(handle) if handle.is_file() => {}
+    // The file may have been replaced between the two looks, so the opened one says which
+    // version the part is of.
+    let version = match opened.metadata() {
+        Ok(handle) if handle.is_file() => version_of(&handle),
         Ok(_) => {
             return Line::error(
                 FailureKind::NotARegularFile,
@@ -35,7 +37,7 @@ pub fn read_part(file: &AbsolutePath, offset: u64) -> Line {
             )
         }
         Err(error) => return failure_from(&error, "read", file),
-    }
+    };
     let mut data = Vec::new();
     let read = opened
         .seek(SeekFrom::Start(offset))
@@ -49,5 +51,6 @@ pub fn read_part(file: &AbsolutePath, offset: u64) -> Line {
         offset,
         length: data.len() as u64,
         data: Base64Text::encode(&data),
+        version,
     }
 }

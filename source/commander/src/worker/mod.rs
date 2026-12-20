@@ -11,6 +11,7 @@ mod items;
 mod list;
 mod measure;
 pub mod open;
+pub mod patch;
 pub mod permissions;
 mod progress;
 mod read_part;
@@ -59,6 +60,11 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             text,
             expected,
         } => save::save(&file, &text, expected),
+        Operation::Patch {
+            file,
+            changes,
+            expected,
+        } => patch::patch(&file, &changes, expected),
         Operation::ResolvePage { file, home } => resolve_page::resolve_page(&file, &home),
         Operation::Reveal { path } => reveal::reveal(&path),
         Operation::Permissions { path } => permissions::permissions(&path),

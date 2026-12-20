@@ -7,8 +7,8 @@ items to the Trash, where they can be taken back from, **Rename** gives
 one item another name where it is, **Duplicate** makes a copy of one item
 beside it, **New directory** and **New file** make an empty item in the
 directory a panel lists, **Copy** and **Move** take items to the
-directory of the other panel, and **Edit**, a mode of the inspector, saves
-the text of a file that was changed there. Nothing else it offers writes to the disk. Three actions start another
+directory of the other panel, and **Edit**, in the inspector, saves
+the text or the bytes of a file that were changed there. Nothing else it offers writes to the disk. Three actions start another
 program: Reveal the desktop's file manager, Open an app that opens an
 item, and Search the program that does its matching, ripgrep or grep. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
@@ -40,12 +40,12 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/openers` and `/api/open`: the apps that open an item, and the item opened with one | `src/server/open.rs` |
 | `/api/assess` and `/api/trash`: the two requests of Delete | `src/server/delete.rs` |
 | `/api/rename`: an item given another name | `src/server/rename.rs` |
-| `/api/save`: a text written as the content of a file | `src/server/save.rs` |
+| `/api/save` and `/api/patch`: a text written as the content of a file, and bytes written over bytes of one | `src/server/save.rs` |
 | `/api/duplicate`: a copy of an item, made beside it | `src/server/duplicate.rs` |
 | `/api/create`: a new, empty directory or file | `src/server/create.rs` |
 | `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -59,13 +59,13 @@ The server never touches the disk it shows. Whatever is done there, a read or
 a change, is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are twenty-one operations: list a directory, read part of a
+worker writes. There are twenty-two operations: list a directory, read part of a
 file, read a file whole as text to be edited, follow what is added to a file, measure a directory, search below a directory for a text, tell an item's permissions and who owns it, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
 manager, ask which apps open an item, open an item with one, assess what a
 delete would take, survey what a copy or a move would
 meet, move items to the Trash, rename an item, duplicate an item, make a new
-directory or file, copy or move items, and save a text as the content of a file. Only the last six change the disk. The worker answers in lines of JSON
+directory or file, copy or move items, save a text as the content of a file, and write bytes over bytes of a file. Only the last seven change the disk. The worker answers in lines of JSON
 (a listing, an error, progress, a find, a step of a following, a text, a tree), or with a header line followed by raw
 bytes.
 
@@ -139,8 +139,8 @@ of a long read until that worker's next write.
 | 1 2 3 4 5 6 | info, raw, hex, markdown, html, run (while inspecting a file) | the same |
 | 7 | image, audio or video, for a file that is one | the same |
 | 8 | follow: the end of a file, and what is added to it as it is written | the same |
-| 9 | edit: the text of a file in a field, where it can be changed and saved | the same |
-| Cmd + S or Ctrl + S | save the text, while a file is edited | the same |
+| E | edit what is shown: the text of a file in `raw`, its bytes in `hex` | the same |
+| Cmd + S or Ctrl + S | save, while a file is edited | the same |
 | 1 2 | info, treemap (while inspecting a directory) | the same |
 | P | play or pause a sound or a video that is inspected | the same |
 | Esc | stop a wait, else clear the selection | stop a wait, else hide the inspector |
@@ -955,8 +955,8 @@ move down a listing looking at the same thing in every item.
   a file opens in anyway; `raw` and `hex` are kept as themselves when they are
   chosen for a file that would open as something else. `run` is never the
   mode a file opens in, so no script of a page runs without being asked for.
-  Choosing `follow` or `edit` keeps nothing: each is chosen for one file, and
-  the files after it open as they did before.
+  Choosing `follow` keeps nothing: it is chosen for one file, and the files
+  after it open as they did before. Edit is no mode, and keeps nothing either.
 - A choice the item does not have keeps nothing, and a kept mode the item
   does not have (`hex` for a file that cannot be read) opens it as it would
   open by itself.
@@ -1048,16 +1048,28 @@ follows again.
 
 ## Edit
 
-`edit`, key 9, shows the text of a file in a text field that fills the
-inspector, where it can be changed, and saves it. The field is the browser's
-own, in a fixed-width font, so selecting, copying, pasting, undoing and
-searching are the browser's. It takes the keyboard when the file is opened.
+Edit is no mode of its own: it edits a file as it is shown. In `raw` it
+edits the text, and in `hex` the bytes. Its button stands after the modes,
+behind a line, and is lit beside `raw` or `hex` while the file is edited; in
+every other mode (`info`, markdown, html, run, an image, a sound, a video,
+`follow`) there is nothing to edit, and the button is grayed out. The key is
+E; pressed before the file is shown it is remembered, as a mode key is.
+Pressing the button while the file is edited leaves the edit, as Esc does.
+
+### The text, in raw
+
+The text of the file is shown in a text field that takes the place of `raw`,
+where it can be changed, and saved. The field is the browser's own, in a
+fixed-width font, so selecting, copying, pasting, undoing and searching are
+the browser's. It takes the keyboard when the file is opened. Until the text
+has come `raw` stays as it is, and a file that is not edited stays in `raw`
+with the reason in the foot.
 
 | Key in the field | What it does |
 |---|---|
 | Cmd + S or Ctrl + S | save; the Commander takes this one key from the browser, and it saves from the file panel too |
 | Tab | types a tab, which the field's undo takes back |
-| Esc | leaves the view; with changes that are not saved the first Esc only says so, and the second discards them |
+| Esc | back to `raw`; with changes that are not saved the first Esc only says so, and the second discards them |
 | every other key | the field's |
 
 The foot says where the text stands (unchanged, changed, being saved, saved
@@ -1076,7 +1088,7 @@ mode is laid out in another way and starts at its top.
 UTF-8 text with no zero byte in it, and that may be written to: the worker
 opens it for writing before it answers, so a file that cannot be saved is
 refused when it is opened and not when the work is done. Anything else is
-refused in a sentence, which the view shows in place of the field. The text
+refused in a sentence, which the foot shows. The text
 is read whole in one answer (`GET /api/text?path=P`, the operation
 `ReadText`), with the *version* the file is: its size and when it was last
 modified, to the nanosecond.
@@ -1119,16 +1131,68 @@ step either: a program that writes between them is written over.
 **Text that is not saved is not dropped.** While a file is edited the
 inspector keeps it: moving the cursor in the file panel does not show
 another item, and the list of the directory is read again after a save
-without taking the view away. The view is left by Esc, by another mode, or
-by hiding the inspector. Leaving reads the file again, so `raw` and every
-other mode show what is on the disk after a save and not what the inspector
-had read before the edit: Esc shows what is under the cursor, and another
-mode shows the file that was edited in that mode. With changes that are not saved, another mode and hiding the
-inspector are refused, the foot saying why, and closing or reloading the
-page asks first. The request of a save is not one of the inspector's own,
+without taking the view away. The view is left by Esc or the Edit button,
+which go back to `raw`, by another mode, or by hiding the inspector. Leaving
+reads the file again, so `raw` and every other mode show what is on the disk
+after a save and not what the inspector had read before the edit. With
+changes that are not saved, another mode and hiding the inspector are
+refused, the foot saying why, and closing or reloading the page asks first.
+All of this holds for the bytes edited in `hex` too. The request of a save is not one of the inspector's own,
 so nothing the inspector asks for closes it, and it has no Stop button: a
 save that is cut off in the middle of a write into the file itself would
 leave half a text.
+
+### The bytes, in hex
+
+The hex view stays as it is, and a cursor stands on one of its bytes: a box
+over the byte's two digits and one over its character in the text beside
+them. What is typed is written *over* bytes. Nothing is put in between and
+nothing is taken out, so the file keeps its length. Any file that `hex`
+shows can be edited, of any size and any content, in the parts of it that
+are read; scrolling on reads more, as it does without the edit.
+
+| Key | What it does |
+|---|---|
+| ← → ↑ ↓ PageUp PageDown Home End | move the cursor: a byte, a row, a page, the ends of the row |
+| Tab | goes between the digits and the text; the side that is typed into is framed |
+| 0–9 a–f, among the digits | writes one digit of the byte, the first and then the second, and moves on; a line under the digit shows which is next |
+| a character of ASCII, in the text | writes its byte and moves on |
+| Backspace | steps back one byte and takes its change back; after half a byte was typed, takes that back |
+| Cmd + Z or Ctrl + Z | takes the last change back |
+| Cmd + S or Ctrl + S | save |
+| Esc | back to the hex view; with changes that are not saved the first Esc only says so, and the second discards them |
+
+A click puts the cursor on a byte, among the digits or in the text. The keys
+are the editor's while the keyboard is in the inspector. The foot tells the
+place of the byte under the cursor and its value, how many bytes are
+changed, and has a Save button.
+
+The changed bytes are kept beside the view (place and value) and drawn over
+it in a layer of their own, marked, each where the browser says its
+characters stand. The view under the layer stays what is on the disk, so
+discarding the changes is taking the layer away.
+
+**Saving** is one operation (`POST /api/patch`, `Patch`) that carries only
+the changed bytes, in runs of bytes that follow one another, each with its
+place, and the version of the file. The worker writes each run over the
+bytes at its place, in the file itself, and forces the file to the disk.
+Nothing is put in the file's place, so its other names, its permissions and
+whatever else the system keeps about it are untouched, and a file of any
+size is saved by writing a few bytes. All runs are looked at before the
+first is written: one that reaches past the end of the file refuses the
+whole save, so the file is never made longer. The runs are written one
+after the other, so a worker that is stopped in the middle leaves the first
+of them written and the rest not; at most 2 MiB of changed bytes are saved
+at once. After a save the changed bytes go into the view and out of the
+layer.
+
+**The version** of the file comes with every part that is read (`FilePart`).
+A save is refused as for a text when the file is another version by then,
+with the same two buttons; *Load from the disk* reads the file again and
+shows it in hex where it was scrolled to. When the parts that are shown were
+read from different versions, because the file was written to meanwhile, E
+reads the file again and edits nothing, and is pressed once more. Whether
+the file may be written to is found out at the save, which says so.
 
 ## Treemap
 
@@ -1234,7 +1298,7 @@ the host allows. Three checks, for every request:
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
 
-Twelve requests are POSTs, and each must carry a body of type
+Thirteen requests are POSTs, and each must carry a body of type
 `application/json`, which no page elsewhere can send without asking first, a
 question this server never answers. Four of them, `/api/run`, `/api/reveal`,
 `/api/openers` and `/api/open`, start something on the machine the Commander
@@ -1242,10 +1306,11 @@ runs on, or tell what is installed there, so they pass one check more: the `Host
 `127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. Two are Delete's:
 `/api/assess` only reads, and `/api/trash` moves to the Trash. Two are Copy's
 and Move's: `/api/survey` only reads, and `/api/transfer` copies or moves. The
-other four are `/api/rename`, `/api/duplicate`, `/api/create` and `/api/save`,
-which carries the text of a file. Six of the
-twelve change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
-`/api/create`, `/api/transfer` and `/api/save`.
+other five are `/api/rename`, `/api/duplicate`, `/api/create`, `/api/save`,
+which carries the text of a file, and `/api/patch`, which carries the bytes
+that were changed in one. Seven of the
+thirteen change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
+`/api/create`, `/api/transfer`, `/api/save` and `/api/patch`.
 Whoever is answered may read, delete, rename, duplicate, make new items, copy,
 move and edit through the Commander, wherever the user it runs as may.
 
