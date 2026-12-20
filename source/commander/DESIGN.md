@@ -146,7 +146,7 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload, Open, New directory and New file, the
+   Copy path, Duplicate, Sort, Reload, Open, New directory, New file and Go to, the
    first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
@@ -160,8 +160,8 @@ three pages, and its title says where in them the reader is:
    off, as Copy and Move are when the other panel lists such a directory. A
    directory where only the owner of an item may remove it, as `/tmp`, counts
    as one that may be changed, and what the system refuses there is said
-   when it is tried. Swap is about the panels, and Sort and Reload about a
-   panel's list, so they are never off. New directory and New file are about
+   when it is tried. Swap is about the panels, Sort and Reload about a
+   panel's list, and Go to about where a panel is, so they are never off. New directory and New file are about
    the directory a panel lists and need no item.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
@@ -169,7 +169,7 @@ three pages, and its title says where in them the reader is:
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
-   is. Reveal, Rename, Duplicate, Sort, New directory and New file are
+   is. Reveal, Rename, Duplicate, Sort, New directory, New file and Go to are
    started from their second page, and Swap, Copy path and Reload from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
@@ -375,6 +375,31 @@ new), so a new item never takes the place of one that is there, also not of
 one that appears in the same moment, and not of a link that leads nowhere. On
 a disk that does not tell capitals apart, a name that differs from an item's
 only in its capitals is taken.
+
+**Go to** takes a panel to a path that is typed or pasted: the panel the
+wizard was opened on, or from the inspector the one beside it. Its page,
+**Action → Go to**, is a field that opens with the path of the panel's
+directory, all of it selected, so that a paste takes its place and typing can
+start from it. Enter lists the directory the path leads to and closes the
+wizard. A path that leads to a file, or to anything else that is no
+directory, has its directory listed with the cursor on the item. A path that
+cannot be opened stays in the field, with what the worker said about it, and
+the panel stays where it was.
+
+A path comes from many places, so the field takes a few ways of writing one.
+Space around it is left out, and so are quotes around it.
+
+| Typed | Read as |
+|---|---|
+| `/Users/you/notes` | that path |
+| `~`, `~/notes` | a path from the home directory, which the Commander is asked for |
+| `notes/today`, `../other` | a path from the directory the panel lists |
+| `file:///Users/you/a%20b` | the path in the address a browser has for a file |
+
+The names `.` and `..` in a path are followed on the page, and doubled
+slashes and one at the end are left out, since the Commander takes a path
+without them. Go to has no digit as its key: it is reached with ↑ ↓, or by
+typing `g`.
 
 **Sort** puts the list of one panel in another order: the panel with the
 keyboard, or the one beside the inspector when the wizard is opened there. Its

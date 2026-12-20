@@ -69,7 +69,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reload", true],
             ["open", true],
             ["newdir", true],
-            ["newfile", true]
+            ["newfile", true],
+            ["goto", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
@@ -89,7 +90,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reload", true],
             ["open", false],
             ["newdir", true],
-            ["newfile", true]
+            ["newfile", true],
+            ["goto", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -108,7 +110,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reload", true],
             ["open", true],
             ["newdir", true],
-            ["newfile", true]
+            ["newfile", true],
+            ["goto", true]
         ]))
     );
     // Both panels list the same directory.
@@ -127,7 +130,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reload", true],
             ["open", true],
             ["newdir", true],
-            ["newfile", true]
+            ["newfile", true],
+            ["goto", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -146,7 +150,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reload", true],
             ["open", true],
             ["newdir", true],
-            ["newfile", true]
+            ["newfile", true],
+            ["goto", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -166,7 +171,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reload", true],
             ["open", false],
             ["newdir", true],
-            ["newfile", true]
+            ["newfile", true],
+            ["goto", true]
         ]))
     );
 }
@@ -198,7 +204,8 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
             ["reload", true, null],
             ["open", true, null],
             ["newdir", false, locked],
-            ["newfile", false, locked]
+            ["newfile", false, locked],
+            ["goto", true, null]
         ])
     );
     // The other panel lists such a directory: nothing can be transferred to it.
@@ -241,6 +248,56 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
                 "Rename gives one item another name, and 2 are selected.",
                 locked
             ]
+        ])
+    );
+}
+
+#[test]
+fn a_path_typed_for_go_to_is_read_in_the_ways_it_may_be_written() {
+    let Some(read) = node_value(
+        "commander.js",
+        "['/Users/you/notes', '  /Users/you/notes\\n', '~', '~/notes', 'notes/today', \
+          '\"/Users/you/my notes\"', \"'~/notes'\", 'file:///Users/you/a%20b', 'file://localhost/tmp', \
+          '', '   ', 'file:notes', 'file:///Users/you/100%'].map(m.pathTyped)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        read,
+        json!([
+            {"from": "root", "rest": "/Users/you/notes", "why": null},
+            {"from": "root", "rest": "/Users/you/notes", "why": null},
+            {"from": "home", "rest": "", "why": null},
+            {"from": "home", "rest": "notes", "why": null},
+            {"from": "here", "rest": "notes/today", "why": null},
+            {"from": "root", "rest": "/Users/you/my notes", "why": null},
+            {"from": "home", "rest": "notes", "why": null},
+            {"from": "root", "rest": "/Users/you/a b", "why": null},
+            {"from": "root", "rest": "/tmp", "why": null},
+            {"why": ""},
+            {"why": ""},
+            {"why": "An address of a file begins with file:/// and goes on with the path."},
+            {"why": "The address has a % that is not followed by the two digits of a character."}
+        ])
+    );
+    // The path the rest leads to: whole, without . and .., which are followed.
+    let paths = node_value(
+        "commander.js",
+        "[['/', '/Users/you/notes'], ['/', '/Users//you/notes/'], ['/Users/you', 'notes/today'], \
+          ['/Users/you', '../other/./x'], ['/Users/you', ''], ['/', '/../..'], ['/Users/you/notes.txt', '..']]\
+           .map(([base, rest]) => m.pathFrom(base, rest))",
+    )
+    .unwrap();
+    assert_eq!(
+        paths,
+        json!([
+            "/Users/you/notes",
+            "/Users/you/notes",
+            "/Users/you/notes/today",
+            "/Users/other/x",
+            "/Users/you",
+            "/",
+            "/Users/you"
         ])
     );
 }
@@ -324,6 +381,7 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(true),
+            &json!(false),
             &json!(false),
             &json!(false)
         ]
@@ -471,7 +529,9 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["open", false, false],
             // They are about the panel's directory, and ask for a name first.
             ["newdir", true, false],
-            ["newfile", true, false]
+            ["newfile", true, false],
+            // It is about the panel's directory too, and asks for a path first.
+            ["goto", true, false]
         ])
     );
 }
@@ -851,9 +911,12 @@ fn the_page_fetches_nothing_from_elsewhere() {
     assert!(files.iter().any(|file| file.ends_with("commander.js")));
     for file in files {
         let text = std::fs::read_to_string(&file).expect("a text file");
+        // The address of a file on this machine, which Go to reads a path out of, is no
+        // other site.
         let rest = text
             .replace("http://disk", "")
-            .replace(r"/^https?:\/\//i", "");
+            .replace(r"/^https?:\/\//i", "")
+            .replace("file:///", "");
         assert!(
             !rest.contains("://"),
             "{} names another site",
@@ -1149,7 +1212,9 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
     .unwrap();
     assert_eq!(
         round_trip,
-        json!([true, true, true, true, true, true, true, true, true, true, false, false, false])
+        json!([
+            true, true, true, true, true, true, true, true, true, true, false, false, false, false
+        ])
     );
 }
 
@@ -1213,7 +1278,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     assert_eq!(actions_with_letters("x"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(13));
+    assert_eq!(all.as_array().map(Vec::len), Some(14));
 }
 
 #[test]

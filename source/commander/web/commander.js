@@ -248,7 +248,52 @@
       choice('open', 'Open', 'with its app, or with one you choose', nothing || notOneOpen, true),
       choice('newdir', 'New directory', 'makes an empty directory here', lockedHere, false),
       choice('newfile', 'New file', 'makes an empty file here', lockedHere, false),
+      choice('goto', 'Go to', 'a path you type or paste', null, false),
     ];
+  }
+
+  // What a reader typed or pasted into the field of Go to, read as a path.
+  // It may come from many places, so a few ways of writing one are taken:
+  //   /Users/you/notes      a whole path
+  //   ~/notes, ~            a path from the home directory
+  //   notes/today           a path from the directory the panel lists
+  //   "/Users/you/notes"    quotes around any of them, single or double
+  //   file:///Users/you/a%20b   the address a browser has for a file
+  // Space around it, as a paste often brings, is left out. The answer says
+  // where the path starts `from` ('root', 'home' or 'here') and the `rest`
+  // of it, for pathFrom to put together; or `why` it cannot be read, which is
+  // '' while nothing is typed.
+  function pathTyped(text) {
+    let typed = text.trim();
+    const quoted = /^(["'])(.*)\1$/.exec(typed);
+    if (quoted) typed = quoted[2];
+    if (typed === '') return { why: '' };
+    if (/^file:/i.test(typed)) {
+      const address = /^file:\/\/(?:localhost)?(\/.*)$/i.exec(typed);
+      if (!address) return { why: 'An address of a file begins with file:/// and goes on with the path.' };
+      try {
+        typed = decodeURIComponent(address[1]);
+      } catch (e) {
+        return { why: 'The address has a % that is not followed by the two digits of a character.' };
+      }
+    }
+    if (typed === '~' || typed.startsWith('~/')) return { from: 'home', rest: typed.slice(2), why: null };
+    if (typed.startsWith('/')) return { from: 'root', rest: typed, why: null };
+    return { from: 'here', rest: typed, why: null };
+  }
+
+  // The path that `rest` leads to from the directory `base`, as the Commander
+  // takes one: whole, with one slash between the names and none at the end,
+  // and without the names . (this directory) and .. (the one above), which
+  // are followed here. Above the root there is only the root.
+  function pathFrom(base, rest) {
+    const names = [];
+    (base + '/' + rest).split('/').forEach(name => {
+      if (name === '' || name === '.') return;
+      if (name === '..') names.pop();
+      else names.push(name);
+    });
+    return '/' + names.join('/');
   }
 
   // The key that chooses the wizard's choice number `index`, counted from 0:
@@ -732,7 +777,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
-      actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
+      actionChoices, pathTyped, pathFrom, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
@@ -1069,6 +1114,14 @@
       else showFoot(p, d.error);
       return d;
     }
+    showListing(p, d, cursorName);
+    return d;
+  }
+
+  // Puts the listing `d`, which the Commander answered with, in a panel: its
+  // rows in the panel's order, nothing selected, and the cursor on the item
+  // called `cursorName`, or on the first row when there is no such item.
+  function showListing(p, d, cursorName) {
     p.path = d.path;
     p.parent = d.parent;
     // Whether the Commander may not change the directory. Only a plain no
@@ -1082,7 +1135,6 @@
     renderRows(p);
     rememberPaths();
     if (p === panels[active]) inspectCurrent();
-    return d;
   }
   // The rows of a panel: '..' first, except at the root, then what is listed,
   // in the panel's order.
@@ -2017,10 +2069,10 @@
   //               once it has said so; `progress` is how many are done, and
   //               `samples` are the last moments of it, for the time left
   //   bar         the bar that shows how far a copy or a move is
-  //   field, hint the field for the new name of Rename or the name of
-  //               Duplicate's copy, which has the keyboard while its page
-  //               shows, and the line under it that says why a name cannot
-  //               be used
+  //   field, hint the field for the new name of Rename, the name of
+  //               Duplicate's copy or the path of Go to, which has the
+  //               keyboard while its page shows, and the line under it that
+  //               says why what is in it cannot be used
   //   siblings    the names of the items in `origin`, which a new name must
   //               not be one of
   //   failure     what went wrong with the counting or the action
@@ -2096,7 +2148,7 @@
     field.spellcheck = false;
     field.autocomplete = 'off';
     field.setAttribute('autocapitalize', 'off');
-    field.addEventListener('input', nameTyped);
+    field.addEventListener('input', fieldTyped);
     const hint = wizardPart('div', 'cmd-wizard-hint');
     const bar = wizardPart('div', 'cmd-wizard-bar');
     bar.setAttribute('role', 'progressbar');
@@ -2236,13 +2288,14 @@
   }
 
   // Whether the page that is shown is about the directory a panel lists, and
-  // not about the selected items: the page of Sort, and those of New
-  // directory and New file. Such a page names the directory under its title.
+  // not about the selected items: the pages of Sort and Go to, and those of
+  // New directory and New file. Such a page names the directory under its
+  // title.
   function onPanelPage() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.step === 'choose' || !chosen) return false;
     const named = NAME_ACTIONS[chosen.id];
-    return chosen.id === 'sort' || (!!named && !!named.makes);
+    return chosen.id === 'sort' || chosen.id === 'goto' || (!!named && !!named.makes);
   }
 
   // The page of Sort: the orders, one to a row.
@@ -2470,6 +2523,18 @@
       wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
       buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
       nameTyped();
+    } else if (wizard.step === 'review' && chosen.id === 'goto') {
+      // The field has the keyboard, and Enter goes to the path in it. While
+      // the Commander is asked for it, Esc stops that.
+      const label = wizardPart('label', 'cmd-wizard-field');
+      label.append(wizardPart('span', '', 'Path:'), wizard.field);
+      const about = wizardPart('div', 'cmd-wizard-keys',
+        'A directory is listed in the panel. For a file, its directory is listed, with the cursor on the file. ' +
+        '~ is the home directory, and a path that does not begin with / starts in the directory the panel lists.');
+      body.append(label, wizard.hint, about, outcomeOfWizard());
+      wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
+      buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
+      pathFieldTyped();
     } else if (wizard.step === 'review' && chosen.id === 'sort') {
       // The orders, with the one the panel is in chosen. Enter sorts.
       const keys = wizardPart('div', 'cmd-wizard-keys');
@@ -2659,6 +2724,87 @@
     if (wizard.nameButton) wizard.nameButton.disabled = !check.ok || wizard.running;
   }
 
+  // After what is in the field changed: the page of Go to reads it as a path,
+  // and the pages that ask for a name as a name.
+  function fieldTyped() {
+    if (wizard.choices[wizard.chosen].id === 'goto') pathFieldTyped();
+    else nameTyped();
+  }
+
+  // After the path in the field of Go to changed: says why it cannot be read
+  // as one, and has the button that goes there follow. What the last try said
+  // goes when the path is another; while it stands, it is the one thing said.
+  function pathFieldTyped() {
+    const typed = pathTyped(wizard.field.value);
+    if (wizard.failure && !wizard.running && wizard.field.value !== wizard.triedName) {
+      wizard.failure = null;
+      outcomeOfWizard();
+    }
+    wizard.hint.textContent = wizard.failure ? '' : (typed.why || '');
+    if (wizard.nameButton) wizard.nameButton.disabled = typed.why !== null || wizard.running;
+  }
+
+  // Puts the path of the panel's directory in the field of Go to as its page
+  // opens, all of it selected: a paste takes its place, and typing can start
+  // from it.
+  function pathFieldOpens() {
+    wizard.field.value = wizard.listing.path || '';
+    wizard.field.readOnly = false;
+    wizard.field.select();
+    wizard.triedName = null;
+  }
+
+  // Goes to the path in the field of Go to: the panel the wizard was opened
+  // on lists it, and the wizard closes. A path that leads to a file, or to
+  // anything else that is no directory, has its directory listed, with the
+  // cursor on the item. A path that cannot be opened stays in the field, with
+  // what the Commander said about it, and the panel stays where it was.
+  async function wizardGoTo() {
+    const mine = wizard;
+    const typed = pathTyped(mine.field.value);
+    if (typed.why !== null) return;
+    const ticket = ++mine.asked;
+    mine.running = true;
+    mine.failure = null;
+    mine.triedName = mine.field.value;
+    mine.field.readOnly = true;
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    const stillOpen = () => wizard === mine && ticket === mine.asked;
+    const failed = answer => {
+      mine.running = false;
+      mine.field.readOnly = false;
+      mine.failure = answer.kind === 'stopped' ? 'Stopped.' : answer.error;
+      renderWizard();
+    };
+    // Where the path starts. The home directory is the Commander's to tell:
+    // it lists it when it is asked for no path.
+    let base = '/';
+    if (typed.from === 'here') base = mine.listing.path || '/';
+    if (typed.from === 'home') {
+      const home = await ask('list', { path: '' }, mine, { what: 'the home directory' });
+      if (!stillOpen()) return;
+      if (home.type === 'error') return failed(home);
+      base = home.path;
+    }
+    const path = pathFrom(base, typed.rest);
+    let answer = await ask('list', { path }, mine, { what: nameOf(path) });
+    if (!stillOpen()) return;
+    let cursorName = null;
+    if (answer.type === 'error' && answer.kind === 'not_a_directory' && path !== '/') {
+      cursorName = nameOf(path);
+      answer = await ask('list', { path: pathFrom(path, '..') }, mine, { what: nameOf(path) });
+      if (!stillOpen()) return;
+    }
+    if (answer.type === 'error') return failed(answer);
+    const panel = mine.listing;
+    closeWizard();
+    panel.asked++;   // an answer the panel still waits for is not shown over this one
+    showListing(panel, answer, cursorName);
+    // From the inspector, the item under the cursor of the new listing is shown.
+    inspectCurrent(true);
+  }
+
   // Puts a name in the field as its page opens: the item's own for Rename,
   // one for the copy for Duplicate, with the part before the ending selected;
   // none for a new item.
@@ -2705,6 +2851,7 @@
     if (chosen.id === 'delete' && wizard.step === 'review') wizardAssess();
     if (isTransfer(chosen) && wizard.step === 'review') wizardSurvey();
     if (NAME_ACTIONS[chosen.id] && wizard.step === 'review') nameFieldOpens();
+    if (chosen.id === 'goto' && wizard.step === 'review') pathFieldOpens();
   }
 
   // What Esc does: to the page before, and out of the wizard from its first
@@ -2776,6 +2923,7 @@
       closeWizard();
       reloadPanel(listing);
     }
+    else if (chosen.id === 'goto') wizardGoTo();
     else if (chosen.id === 'paths') wizardCopyPaths();
     else if (chosen.id === 'reveal') wizardReveal();
     else if (chosen.id === 'open') wizardOpen({ app: wizard.openers.apps[wizard.appChosen].id });
