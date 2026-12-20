@@ -1243,6 +1243,28 @@ fn the_inspector_says_what_a_symlink_points_at_and_tells_its_times_apart() {
 }
 
 #[test]
+fn the_size_of_a_file_is_told_short_and_from_a_thousand_bytes_on_also_exactly() {
+    let Some(sizes) = node_value(
+        "commander.js",
+        "[0, 181, 999, 1000, 245512, 56076944, 1234567890123].map(m.sizeInWords)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        sizes,
+        json!([
+            "0 B",
+            "181 B",
+            "999 B",
+            "1.0 kB (1 000 bytes)",
+            "245.5 kB (245 512 bytes)",
+            "56.1 MB (56 076 944 bytes)",
+            "1.2 TB (1 234 567 890 123 bytes)"
+        ])
+    );
+}
+
+#[test]
 fn permissions_are_written_as_letters_with_the_number_beside() {
     let Some(written) = node_value(
         "commander.js",

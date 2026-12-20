@@ -53,6 +53,15 @@
     return n.toFixed(1) + ' ' + units[u];
   }
 
+  // The size of a file for the inspector's info: the short form, and from a
+  // thousand bytes on the exact count beside it, its digits in threes:
+  // "245.5 kB (245 512 bytes)".
+  function sizeInWords(bytes) {
+    if (bytes < 1000) return formatSize(bytes);
+    const digitsInThrees = String(bytes).replace(/\B(?=(\d{3})+$)/g, ' ');
+    return formatSize(bytes) + ' (' + digitsInThrees + ' bytes)';
+  }
+
   // 'image', 'audio' or 'video' by the file's name, or null.
   function mediaKind(name) {
     if (/\.(a?png|jpe?g|gif|webp|avif|svg|bmp|ico|tiff?|heic|jxl)$/i.test(name)) return 'image';
@@ -544,7 +553,7 @@
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
-      kindInWords, timeFacts, permissionsInWords, holderInWords, permissionFacts,
+      kindInWords, timeFacts, permissionsInWords, holderInWords, permissionFacts, sizeInWords,
     };
     return;
   }
@@ -593,6 +602,7 @@
               <button type="button" data-mode="markdown" title="Show as formatted markdown (3)"><kbd>3</kbd>markdown</button>
               <button type="button" data-mode="html" title="Show as a web page, with its scripts off (4)"><kbd>4</kbd>html</button>
               <button type="button" data-mode="run" title="Show as a web page and run its scripts (5). They can use the web, and read the files in the page's folder."><kbd>5</kbd>run</button>
+              <button type="button" data-mode="info" title="Show the facts about the file: its size, its times, and who may do what with it (7)"><kbd>7</kbd>info</button>
             </span>
           </div>
           <div class="cmd-body" data-el="body"></div>
@@ -1136,6 +1146,7 @@
     el.itemPath.parentElement.title = row.path;
     el.body.scrollTop = 0;
     el.modes.hidden = row.kind !== 'file';
+    el.modes.querySelectorAll('button').forEach(button => { button.hidden = false; });
     el.modes.querySelector('[data-mode=run]').hidden = !isPage(row);
     MEDIA.forEach(m => {
       el.modes.querySelector('[data-mode=' + m + ']').hidden = mediaKind(row.name) !== m;
@@ -1151,9 +1162,13 @@
     it.ready = true;
     const wanted = takeWantedMode(it);
     if (d.type === 'error') {
-      el.modes.hidden = true;
+      // A file that cannot be read shows why. Its info can still be told, and
+      // says who may read it, so that is the one view left to choose.
+      el.modes.querySelectorAll('button').forEach(button => { button.hidden = button.dataset.mode !== 'info'; });
+      el.modes.querySelector('[data-mode=info]').classList.remove('on');
       el.body.classList.remove('framed');
       el.itemFoot.textContent = '';
+      if (wanted === 'info') return setMode('info');
       if (canAskAgain(d)) startAgain(it, d.error, () => loadItem(row));
       else el.body.replaceChildren(note(d.error));
       return;
@@ -1244,6 +1259,9 @@
     el.itemFoot.textContent = '';
     const facts = [['Kind', kindInWords(row)]];
     if (row.link) facts.push(['Links to', row.link]);
+    if (row.kind === 'file' && row.size !== null && row.size !== undefined) {
+      facts.push(['Size', sizeInWords(row.size)]);
+    }
     timeFacts(row).forEach(([what, seconds]) => facts.push([what, formatTime(seconds)]));
     // Who may do what with it is asked of the Commander. When the asking was
     // stopped, or the Commander is held up, the inspector offers to start
@@ -1251,17 +1269,20 @@
     // of the info does not hang on them.
     const ticket = ++inspector.asked;
     const allowed = await ask('permissions', { path: row.path }, inspector, { what: 'the permissions of ' + nameOf(row.path) });
-    if (ticket !== inspector.asked || item !== it) return;
+    // The answer is for the info of this item: not when another item is
+    // inspected by now, or another view of this one.
+    const stillShown = () => ticket === inspector.asked && item === it && it.mode === 'info';
+    if (!stillShown()) return;
     if (allowed.type === 'error' && canAskAgain(allowed)) {
-      startAgain(it, allowed.error, () => setDirMode('info'));
+      startAgain(it, allowed.error, () => setMode('info'));
       return;
     }
     if (allowed.type === 'permissions') facts.push(...permissionFacts(row, allowed));
     if (row.kind === 'dir' || row.kind === 'up') {
       const d = await ask('list', { path: row.path }, inspector, { what: nameOf(row.path) });
-      if (ticket !== inspector.asked || item !== it) return;
+      if (!stillShown()) return;
       if (d.type === 'error' && canAskAgain(d)) {
-        startAgain(it, d.error, () => setDirMode('info'));
+        startAgain(it, d.error, () => setMode('info'));
         return;
       }
       const listed = d.type !== 'error';
@@ -1334,6 +1355,19 @@
       if (mode === 'info' || mode === 'treemap') setDirMode(mode);
       return;
     }
+    // The info of a file is not made of its content, so a file that could not
+    // be read has it too. The reading of a next part is given up: it is
+    // asked for again when a view that shows the content is back.
+    if (mode === 'info') {
+      if (!it || !it.ready) return;
+      stop(inspector);
+      it.mode = mode;
+      it.el.modes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+      it.el.body.scrollTop = 0;
+      it.el.body.classList.remove('framed');
+      showInfo(it);
+      return;
+    }
     if (!it || !it.parts.length || (mode === 'run' && !isPage(it.row))) return;
     if (MEDIA.includes(mode) && mediaKind(it.row.name) !== mode) return;
     // A page asked to run is not wanted any more; the next part of the file is.
@@ -1384,7 +1418,7 @@
   // Read the next part of the file when the end of what is shown is near.
   async function loadMoreIfNeeded() {
     const it = item;
-    if (!it || !it.mode || isDir(it.row) || readByBrowser(it.mode) || it.loading || it.loaded >= it.size) return;
+    if (!it || !it.mode || it.mode === 'info' || isDir(it.row) || readByBrowser(it.mode) || it.loading || it.loaded >= it.size) return;
     const b = it.el.body;
     if (b.scrollTop + b.clientHeight < b.scrollHeight - 400) return;
     it.loading = true;
@@ -1399,7 +1433,7 @@
     if (ticket !== inspector.asked || item !== it) return;
     if (d.type === 'error') { it.el.itemFoot.textContent = d.error; return; }
     addPart(it, d);
-    if (readByBrowser(it.mode)) return;   // switched while the part was read
+    if (readByBrowser(it.mode) || it.mode === 'info') return;   // switched while the part was read
     if (it.mode === 'markdown') renderMarkdown(it);
     else appendPart(it, it.parts[it.parts.length - 1], offset);
     afterRender(it);
@@ -2791,7 +2825,7 @@
 
   // ---- keyboard and mouse -------------------------------------------------
 
-  const MODES = { 1: 'raw', 2: 'hex', 3: 'markdown', 4: 'html', 5: 'run' };
+  const MODES = { 1: 'raw', 2: 'hex', 3: 'markdown', 4: 'html', 5: 'run', 7: 'info' };
   const DIR_MODES = { 1: 'info', 2: 'treemap' };
 
   function inspectorKey(e) {

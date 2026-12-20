@@ -132,6 +132,7 @@ of a long read until that worker's next write.
 | Shift + Space | open the Action wizard on what is selected | open it on the inspected item |
 | 1 2 3 4 5 | raw, hex, markdown, html, run (while inspecting) | the same |
 | 1 2 | info, treemap (while inspecting a directory) | the same |
+| 7 | info, the facts about a file that is inspected | the same |
 | 6 | image, audio or video, for a file that is one | the same |
 | P | play or pause a sound or a video that is inspected | the same |
 | Esc | stop a wait, else clear the selection | stop a wait, else hide the inspector |
@@ -743,6 +744,14 @@ Keys do not leave a running page that has been clicked; a click on the files
 takes them back. The frame is not given the camera or the microphone, because
 the browser would go by what the host's own page was allowed. "Open in a tab" is for
 a page that needs them: there it asks for itself.
+
+## Info
+
+A file has the same facts as a directory, as the view `info` beside those that
+show its content, with its size in place of what it contains: the short form
+and, from a thousand bytes on, the exact count (`245.5 kB (245 512 bytes)`).
+The view is not made of the file's content, so a file that cannot be read has
+it too, as the one view left to choose: it says who may read the file.
 
 ## Treemap
 
