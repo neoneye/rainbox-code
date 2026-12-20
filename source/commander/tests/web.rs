@@ -64,7 +64,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["rename", true],
             ["swap", true],
             ["paths", true],
-            ["duplicate", true]
+            ["duplicate", true],
+            ["sort", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, and Duplicate copies one.
@@ -78,7 +79,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["rename", false],
             ["swap", true],
             ["paths", true],
-            ["duplicate", false]
+            ["duplicate", false],
+            ["sort", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -92,7 +94,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["rename", true],
             ["swap", true],
             ["paths", true],
-            ["duplicate", true]
+            ["duplicate", true],
+            ["sort", true]
         ]))
     );
     // Both panels list the same directory.
@@ -106,7 +109,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["rename", true],
             ["swap", true],
             ["paths", true],
-            ["duplicate", true]
+            ["duplicate", true],
+            ["sort", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -120,7 +124,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["rename", true],
             ["swap", true],
             ["paths", true],
-            ["duplicate", true]
+            ["duplicate", true],
+            ["sort", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -135,7 +140,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["rename", false],
             ["swap", true],
             ["paths", false],
-            ["duplicate", false]
+            ["duplicate", false],
+            ["sort", true]
         ]))
     );
 }
@@ -201,6 +207,7 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(true),
             &json!(true),
             &json!(true),
+            &json!(false),
             &json!(false),
             &json!(false),
             &json!(false),
@@ -278,7 +285,8 @@ fn swap_and_copy_path_are_done_from_the_list() {
             // It is about the panels, so it needs no item and no directory to transfer to.
             ["swap", true, true],
             ["paths", false, true],
-            ["duplicate", false, false]
+            ["duplicate", false, false],
+            ["sort", true, false]
         ])
     );
 }
@@ -659,4 +667,117 @@ fn vendored_files_match_their_checksums() {
             "{file} is not the file that was recorded"
         );
     }
+}
+
+/// The names of a listing in the order called `order`. The listing is as the Commander
+/// gives it: directories first, each group in name order.
+fn names_sorted(order: &str) -> Option<Value> {
+    node_value(
+        "commander.js",
+        &format!(
+            "m.sortEntries([\
+               {{name: 'beta', kind: 'dir', size: null, mtime: 300}}, \
+               {{name: 'old.d', kind: 'dir', size: null, mtime: 100}}, \
+               {{name: 'zeta', kind: 'dir', size: null, mtime: 300}}, \
+               {{name: '.hidden', kind: 'file', size: 5, mtime: 200}}, \
+               {{name: 'Makefile', kind: 'file', size: 70, mtime: 400}}, \
+               {{name: 'apple.txt', kind: 'file', size: 70, mtime: 200}}, \
+               {{name: 'gone', kind: 'other', size: null, mtime: null}}, \
+               {{name: 'photo.JPG', kind: 'file', size: 900, mtime: 100}}, \
+               {{name: 'report.md', kind: 'file', size: 0, mtime: 400}}, \
+               {{name: 'zebra.txt', kind: 'file', size: 30, mtime: 500}}], '{order}')\
+             .map(entry => entry.name)"
+        ),
+    )
+}
+
+#[test]
+fn a_listing_is_sorted_by_name_date_size_or_extension_with_name_settling_a_tie() {
+    let Some(by_name) = names_sorted("name") else {
+        return;
+    };
+    let sorted = |order: &str| names_sorted(order).expect("node ran a moment ago");
+    // By name: as the Commander lists it.
+    assert_eq!(
+        by_name,
+        json!([
+            "beta",
+            "old.d",
+            "zeta",
+            ".hidden",
+            "Makefile",
+            "apple.txt",
+            "gone",
+            "photo.JPG",
+            "report.md",
+            "zebra.txt"
+        ])
+    );
+    // By date: the newest first, the directories among themselves too; an item whose
+    // date is not known comes last.
+    assert_eq!(
+        sorted("date"),
+        json!([
+            "beta",
+            "zeta",
+            "old.d",
+            "zebra.txt",
+            "Makefile",
+            "report.md",
+            ".hidden",
+            "apple.txt",
+            "photo.JPG",
+            "gone"
+        ])
+    );
+    // By size: the largest file first. Directories have no size and stay in name order.
+    assert_eq!(
+        sorted("size"),
+        json!([
+            "beta",
+            "old.d",
+            "zeta",
+            "photo.JPG",
+            "Makefile",
+            "apple.txt",
+            "zebra.txt",
+            ".hidden",
+            "report.md",
+            "gone"
+        ])
+    );
+    // By extension: files without one first, then a to z without regard to capitals.
+    // A directory's name has no extension, whatever dots are in it.
+    assert_eq!(
+        sorted("extension"),
+        json!([
+            "beta",
+            "old.d",
+            "zeta",
+            ".hidden",
+            "Makefile",
+            "gone",
+            "photo.JPG",
+            "report.md",
+            "apple.txt",
+            "zebra.txt"
+        ])
+    );
+    // An order that is not known leaves the listing as it is.
+    assert_eq!(sorted("color"), by_name);
+}
+
+#[test]
+fn an_extension_is_what_follows_the_last_dot() {
+    let Some(extensions) = node_value(
+        "commander.js",
+        "['notes.txt', 'Photo.JPG', 'archive.tar.gz', 'Makefile', '.gitignore', '.config.yml', 'ends.']\
+         .map(m.extensionOf)",
+    ) else {
+        return;
+    };
+    assert_eq!(extensions, json!(["txt", "jpg", "gz", "", "", "yml", ""]));
+    let orders = node_value("commander.js", "m.SORT_ORDERS.map(order => order.id)")
+        .expect("node ran a moment ago");
+    assert_eq!(orders, json!(["name", "date", "size", "extension"]));
 }

@@ -133,7 +133,8 @@
   // page of its own for the button that starts it; one that does not is
   // started from the page that says what it does; one that is done `atOnce`
   // has no page at all, and is started from the list. Copy and Move are not
-  // built. Swap is about the panels, not the items, so it is always there.
+  // built. Swap is about the panels, not the items, so it is always there,
+  // and so is Sort, which is about the order of a panel's list.
   // Copy path puts the paths of the items on the clipboard, and is named by
   // how many there are.
   function actionChoices(situation) {
@@ -162,6 +163,7 @@
       choice('paths', situation.count > 1 ? 'Copy paths' : 'Copy path',
         situation.count > 1 ? 'to the clipboard, one to a line' : 'to the clipboard', nothing, false, true),
       choice('duplicate', 'Duplicate', 'makes a copy beside it', nothing || notOneCopy, false),
+      choice('sort', 'Sort', 'by name, date, size or extension', null, false),
     ];
   }
 
@@ -226,13 +228,63 @@
     return isDirectory || dot <= 0 ? name.length : dot;
   }
 
+  // The orders a panel can list its items in. Directories come before the
+  // files in each of them, and items that an order does not tell apart are in
+  // name order.
+  //   by         how the foot of a panel names the order
+  //   detail     what the wizard says beside the label
+  const SORT_ORDERS = [
+    { id: 'name', label: 'Name', by: 'name', detail: 'a to z' },
+    { id: 'date', label: 'Date', by: 'date', detail: 'newest first, then by name' },
+    { id: 'size', label: 'Size', by: 'size', detail: 'largest first, then by name' },
+    { id: 'extension', label: 'Extension', by: 'extension', detail: 'a to z, then by name' },
+  ];
+
+  // What a file's name ends with after its last dot, in small letters:
+  // "txt" for "Notes.TXT". None ('') for a name without a dot, and for one
+  // whose only dot is its first, like ".gitignore".
+  function extensionOf(name) {
+    return name.slice(stemLength(name, false) + 1).toLowerCase();
+  }
+
+  // Compares two numbers so that the larger comes first, and one that is not
+  // known (null) comes last.
+  function largerFirst(one, other) {
+    if (one === other) return 0;
+    if (one === null || one === undefined) return 1;
+    if (other === null || other === undefined) return -1;
+    return other - one;
+  }
+
+  // The items of a listing in the order called `order` (an id of SORT_ORDERS).
+  // `entries` are as the Commander lists them: directories first, each group
+  // in name order. Sorting keeps items that compare equal in the order they
+  // had, so that name order is what settles a tie, and what the directories
+  // are in where the order is about files only (size, extension).
+  function sortEntries(entries, order) {
+    const isDirectory = entry => entry.kind === 'dir';
+    const compare = {
+      name: () => 0,
+      date: (one, other) => largerFirst(one.mtime, other.mtime),
+      size: (one, other) => isDirectory(one) ? 0 : largerFirst(one.size, other.size),
+      extension: (one, other) => {
+        if (isDirectory(one)) return 0;
+        const a = extensionOf(one.name), b = extensionOf(other.name);
+        return a < b ? -1 : a > b ? 1 : 0;
+      },
+    }[order];
+    if (!compare || order === 'name') return entries.slice();
+    return entries.slice().sort((one, other) =>
+      isDirectory(one) !== isDirectory(other) ? (isDirectory(one) ? -1 : 1) : compare(one, other));
+  }
+
   function plural(n, one, many) { return n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many); }
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
       actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
-      duplicateName,
+      duplicateName, SORT_ORDERS, extensionOf, sortEntries,
     };
     return;
   }
@@ -331,6 +383,7 @@
   const ICON_UP = ICON('<path d="M12 20V5"/><path d="M6 11l6-6 6 6"/>');
   const STORE_KEY = 'commander.paths';
   const AUTOPLAY_KEY = 'commander.autoplay';
+  const SORT_KEY = 'commander.sort';
 
   function makePanel(side) {
     const element = root.querySelector('#cmd-' + side);
@@ -342,6 +395,9 @@
       inspectorView: element.querySelector('[data-view=inspector]'),
       path: null,
       rows: [],          // what is listed; the first is '..' except at the root
+      parent: null,      // the directory above the listed one; null at the root
+      listed: [],        // the items as the Commander listed them, in name order
+      sort: 'name',      // the order the rows are in, an id of SORT_ORDERS
       cursor: 0,
       marks: new Set(),  // names of the selected items
       gesture: null,     // {anchor, base, on} while selecting with Shift
@@ -362,6 +418,13 @@
   // here, so a panel is held by itself, or looked up by its number when it is
   // needed, and never remembered by a number.
   const panels = [makePanel('left'), makePanel('right')];
+  // Each panel starts in the order it had when this browser last showed it.
+  try {
+    const saved = JSON.parse(localStorage.getItem(SORT_KEY));
+    panels.forEach((panel, index) => {
+      if (SORT_ORDERS.some(order => order.id === saved[index])) panel.sort = saved[index];
+    });
+  } catch (e) {}
   let active = 0;           // the panel with the keyboard
   let inspectorSide = null; // the panel the inspector covers; null = hidden
   let item = null;          // what the inspector shows
@@ -551,8 +614,9 @@
       return d;
     }
     p.path = d.path;
-    p.rows = (d.parent === null ? [] : [{ name: '..', kind: 'up', path: d.parent }])
-      .concat(d.entries.map(e => Object.assign(e, { path: joinPath(d.path, e.name) })));
+    p.parent = d.parent;
+    p.listed = d.entries.map(e => Object.assign(e, { path: joinPath(d.path, e.name) }));
+    p.rows = rowsInOrder(p);
     p.marks = new Set();
     p.gesture = null;
     p.cursor = Math.max(0, p.rows.findIndex(r => r.name === cursorName));
@@ -561,6 +625,30 @@
     if (p === panels[active]) inspectCurrent();
     return d;
   }
+  // The rows of a panel: '..' first, except at the root, then what is listed,
+  // in the panel's order.
+  function rowsInOrder(p) {
+    return (p.parent === null ? [] : [{ name: '..', kind: 'up', path: p.parent }])
+      .concat(sortEntries(p.listed, p.sort));
+  }
+
+  // Puts the rows of a panel in the order called `order`. The cursor stays on
+  // the item it is on, and the selection is kept.
+  function sortPanel(p, order) {
+    const under = p.rows[p.cursor];
+    p.sort = order;
+    p.rows = rowsInOrder(p);
+    p.cursor = Math.max(0, p.rows.findIndex(row => under && row.name === under.name));
+    p.gesture = null;
+    renderRows(p);
+    rememberSort();
+  }
+
+  // Each panel's order is kept in this browser's storage, left panel first.
+  function rememberSort() {
+    try { localStorage.setItem(SORT_KEY, JSON.stringify(panels.map(p => p.sort))); } catch (e) {}
+  }
+
   function span(cls, text) {
     const s = document.createElement('span');
     s.className = cls;
@@ -589,7 +677,7 @@
     });
     p.el.list.replaceChildren(list);
     p.el.list.scrollTop = 0;
-    renderState(p);
+    renderState(p);   // scrolls to the cursor
   }
 
   // The cursor, the selection and the line under the list.
@@ -602,7 +690,10 @@
     if (els[p.cursor]) els[p.cursor].scrollIntoView({ block: 'nearest' });
     const items = p.rows.filter(r => r.kind !== 'up');
     const marked = items.filter(r => p.marks.has(r.name));
-    showFoot(p, null, (marked.length ? 'Selected: ' : '') + summaryOf(marked.length ? marked : items));
+    // An order other than by name is named at the end of the line.
+    const order = SORT_ORDERS.find(one => one.id === p.sort);
+    showFoot(p, null, (marked.length ? 'Selected: ' : '') + summaryOf(marked.length ? marked : items) +
+      (order && order.id !== 'name' ? ' \u00b7 sorted by ' + order.by : ''));
   }
 
   // What these rows are, in a line: "2 directories, 1 file, 6.1 kB in the files".
@@ -679,6 +770,7 @@
     if (inspecting()) inspectorSide = other(inspectorSide);
     placePanels();
     rememberPaths();
+    rememberSort();
   }
 
   // Both directories are in the URL, so a reload or a copied link returns to
@@ -1261,6 +1353,9 @@
   //   result      what the Trash answered, when some items stayed
   //   finished    after a delete that did not move everything: the wizard
   //               can only be closed, because what it lists has changed
+  //   sorted      the panel whose list Sort orders: the one with the keyboard,
+  //               or the one beside the inspector
+  //   sortChosen  which of SORT_ORDERS is chosen on the page of Sort
   let wizard = null;
   // How many names the review page lists before it says "and N more".
   const WIZARD_NAMES_SHOWN = 8;
@@ -1316,10 +1411,11 @@
     field.setAttribute('autocapitalize', 'off');
     field.addEventListener('input', nameTyped);
     const hint = wizardPart('div', 'cmd-wizard-hint');
-    const siblings = panels[fromInspector ? other(active) : active].rows
-      .filter(row => row.kind !== 'up').map(row => row.name);
+    const sorted = panels[fromInspector ? other(active) : active];
+    const siblings = sorted.rows.filter(row => row.kind !== 'up').map(row => row.name);
     wizard = {
       fromInspector, subject, origin, destination, choices, blocker, box, outcome, field, hint, siblings,
+      sorted, sortChosen: Math.max(0, SORT_ORDERS.findIndex(order => order.id === sorted.sort)),
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
       step: 'choose',
       request: null, waiting: false, asked: 0,
@@ -1395,6 +1491,28 @@
       if (choice.available) detail.title = choice.detail;
       row.append(wizardPart('kbd', '', String(index + 1)), wizardPart('span', 'label', choice.label), detail);
       if (choice.available) row.addEventListener('click', () => { chooseAction(index); renderWizard(); });
+      return row;
+    });
+  }
+
+  // Whether the page that is shown is the one of Sort. It is about a panel's
+  // list, not about the selected items, and has a list of its own to choose in.
+  function onSortPage() {
+    const chosen = wizard.choices[wizard.chosen];
+    return wizard.step === 'review' && !!chosen && chosen.id === 'sort';
+  }
+
+  // The page of Sort: the orders, one to a row.
+  function ordersOfWizard() {
+    return SORT_ORDERS.map((order, index) => {
+      const row = wizardPart('div', 'cmd-wizard-choice');
+      row.setAttribute('role', 'radio');
+      row.setAttribute('aria-checked', String(index === wizard.sortChosen));
+      row.classList.toggle('chosen', index === wizard.sortChosen);
+      const detail = wizardPart('span', 'detail one-line');
+      detail.append(wizardPart('bdi', '', order.detail));
+      row.append(wizardPart('kbd', '', String(index + 1)), wizardPart('span', 'label', order.label), detail);
+      row.addEventListener('click', () => { wizard.sortChosen = index; renderWizard(); });
       return row;
     });
   }
@@ -1497,6 +1615,13 @@
       wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
       buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
       nameTyped();
+    } else if (wizard.step === 'review' && chosen.id === 'sort') {
+      // The orders, with the one the panel is in chosen. Enter sorts.
+      const keys = wizardPart('div', 'cmd-wizard-keys');
+      const numbers = SORT_ORDERS.map((order, index) => index + 1).join(' ');
+      keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', numbers), ' choose');
+      body.append(...ordersOfWizard(), keys);
+      buttons.append(back(), wizardButton('Enter', chosen.label, wizardRun));
     } else if (wizard.step === 'review' && chosen.asksFirst) {
       body.append(whatWouldBeDone());
       if (wizard.subject.length > 1) body.append(namesOfSubject());
@@ -1532,7 +1657,7 @@
     const caret = [wizard.field.selectionStart, wizard.field.selectionEnd];
     wizard.box.replaceChildren(
       wizardPart('div', 'cmd-wizard-title', wizardTitle()),
-      wizardPart('div', 'cmd-wizard-about', subjectLine()),
+      wizardPart('div', 'cmd-wizard-about', onSortPage() ? wizard.sorted.path : subjectLine()),
       body, buttons);
     if (wizard.field.isConnected) {
       wizard.field.focus();
@@ -1678,12 +1803,17 @@
   }
 
   // Starts the chosen action on its last page: Reveal, Rename, Duplicate,
-  // Delete, or Swap and Copy path, whose last page is the list. The others are not
+  // Sort, Delete, or Swap and Copy path, whose last page is the list. The others are not
   // built, and nothing is started for them.
   function wizardRun() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.running || wizard.finished) return;
     if (chosen.id === 'swap') { closeWizard(); swapPanels(); }
+    else if (chosen.id === 'sort') {
+      const sorted = wizard.sorted, order = SORT_ORDERS[wizard.sortChosen].id;
+      closeWizard();
+      sortPanel(sorted, order);
+    }
     else if (chosen.id === 'paths') wizardCopyPaths();
     else if (chosen.id === 'reveal') wizardReveal();
     else if (NAME_ACTIONS[chosen.id]) wizardWithName();
@@ -1848,6 +1978,13 @@
     if (event.key === ' ' && event.shiftKey) { if (!event.repeat) closeWizard(); }
     else if (event.key === 'Escape') wizardBack();
     else if (event.key === 'Enter') { if (!event.repeat) wizardNext(); }
+    else if (onSortPage()) {
+      // The page of Sort has a list of its own: the orders.
+      const last = SORT_ORDERS.length - 1;
+      if (event.key === 'ArrowDown') wizard.sortChosen = Math.min(last, wizard.sortChosen + 1);
+      else if (event.key === 'ArrowUp') wizard.sortChosen = Math.max(0, wizard.sortChosen - 1);
+      else if (SORT_ORDERS[Number(event.key) - 1]) wizard.sortChosen = Number(event.key) - 1;
+    }
     else if (wizard.step !== 'choose') return true;
     else if (event.key === 'ArrowDown') chooseTowards(1);
     else if (event.key === 'ArrowUp') chooseTowards(-1);

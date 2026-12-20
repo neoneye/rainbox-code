@@ -138,24 +138,25 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path and Duplicate, each with its key, and greys out what cannot be done with a line that
+   Copy path, Duplicate and Sort, each with its key, and greys out what cannot be done with a line that
    says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
    inspector, while both panels list the same directory, and in the inspector.
    Reveal shows one item, Rename names one and Duplicate copies one, so they
-   are off when several are selected. Swap is about the panels, so it is never off.
+   are off when several are selected. Swap is about the panels and Sort about
+   a panel's list, so they are never off.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go.
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy and
-   Move have such a page too; Reveal, Rename and Duplicate are started from
-   their second, and Swap and Copy path from the list.
+   Move have such a page too; Reveal, Rename, Duplicate and Sort are started
+   from their second, and Swap and Copy path from the list.
 
 On the first two pages of Delete, Copy and Move nothing changes the disk, so
 Enter can be pressed through them without care. The last row of each page has the way back at its
 left and the way on at its right, each button with its key: Esc goes to the
 page before, and out of the wizard from the first page; Enter goes to the next
 page, and on an action's last page starts it. On the first page ↑ ↓ or
-1 2 3 4 5 6 7 8 choose. Shift + Space closes the wizard from any page, and while it
+1 2 3 4 5 6 7 8 9 choose. Shift + Space closes the wizard from any page, and while it
 is open every key is its own. A key that is held down does not repeat Enter.
 
 Copy and Move are not built: the button on their third page is off.
@@ -247,6 +248,35 @@ says how many items and how much were copied so far, with Stop beside it; Esc
 stops as well. When the copy is made the wizard closes and the cursor is on
 the copy. A copy that was stopped is not finished, and the page says under
 which name what was copied by then may be found.
+
+**Sort** puts the list of one panel in another order: the panel with the
+keyboard, or the one beside the inspector when the wizard is opened there. Its
+second page, **Action → Sort**, lists the four orders with the one the panel
+is in chosen; ↑ ↓ or 1 2 3 4 choose, and Enter sorts. Under the title the page
+names the directory the panel lists, since the order is about the list and not
+about the selected items.
+
+| Order | What comes first |
+|---|---|
+| Name | a to z, without regard to capitals |
+| Date | the newest; an item whose date is not known comes last |
+| Size | the largest file |
+| Extension | files without one, then a to z without regard to capitals |
+
+Directories come before files in every order. Items that an order does not
+tell apart are in name order: two files of one size, two of one date, all
+files ending in `.txt`. Directories have no size and no extension here (a dot
+in a directory's name is part of the name), so by size and by extension they
+stay in name order; by date they are sorted like the files. An extension is
+what follows the last dot of a file's name, and a name whose only dot is its
+first, like `.gitignore`, has none.
+
+The cursor stays on the item it is on and the selection is kept. Each panel
+has its own order, keeps it from directory to directory, and takes it along
+through a Swap. The foot of a panel names an order other than by name
+("sorted by date"). The orders are kept in this browser's storage, so they are
+there again when the page is opened. Sorting is done in the page, on the
+listing it has: the Commander lists by name, and nothing is asked of it.
 
 **Swap** exchanges the two panels: what the left one showed is on the right,
 and what the right one showed is on the left. It has no page of its own. With
@@ -474,7 +504,8 @@ items". Of each directory only the 200 largest files are kept by name.
 
 Both directories are in the URL (`?left=…&right=…`), replaced as the reader
 moves, so Back leaves the page in one step. Without them the page opens the
-directories last shown in this browser, or home.
+directories last shown in this browser, or home. The order each panel lists in
+is kept in the browser's storage too, and is not in the URL.
 
 ## Who may read
 
