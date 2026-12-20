@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use commander::path::AbsolutePath;
 use commander::protocol::{
     ByteRange, Entry, EntryKind, FailureKind, Finding, Kept, Line, Operation, RequestedRange,
-    TreeNode,
+    SearchAs, SearchIn, TreeNode,
 };
 use common::{
     fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_environment,
@@ -3149,4 +3149,346 @@ fn a_large_copy_reports_how_far_it_is() {
         9 * 1024 * 1024
     );
     assert_eq!(fs::read_dir(other.join("many")).unwrap().count(), 3000);
+}
+
+/// A directory to search in: text on three levels, a hidden directory, a file that is not
+/// text, an empty file, and a link to a directory. `a.txt` ends without a line break, and
+/// the files after it must still be told apart from it.
+fn directory_to_search(test_name: &str) -> TestDirectory {
+    let directory = fresh_directory(test_name).real();
+    fs::create_dir_all(directory.join("docs/deep")).unwrap();
+    fs::create_dir(directory.join(".hidden")).unwrap();
+    let in_a = "first line\nError: disk is full here\n\tthe Errorless one and Error twice Error\nlast without a line break";
+    fs::write(directory.join("a.txt"), in_a).unwrap();
+    fs::write(directory.join("docs/notes.md"), "nothing here\n").unwrap();
+    fs::write(
+        directory.join("docs/deep/Error log.txt"),
+        "an Error deep down\n",
+    )
+    .unwrap();
+    fs::write(directory.join(".hidden/secret.txt"), "hidden Error\n").unwrap();
+    fs::write(directory.join("binary.dat"), b"bin\0ary Error\n").unwrap();
+    fs::write(directory.join("empty.txt"), "").unwrap();
+    symlink(directory.join("docs"), directory.join("link-to-docs")).unwrap();
+    directory
+}
+
+/// The `Search` operation for `text` below `directory`.
+fn search_for(directory: &Path, text: &str, looks_in: SearchIn, reads_as: SearchAs) -> Operation {
+    Operation::Search {
+        directory: absolute(directory),
+        text: text.to_string(),
+        looks_in,
+        reads_as,
+    }
+}
+
+/// The finds among `lines`, each as a short text: the path from `top` on, and for a find
+/// inside a file its line and the text around it, with the find between bars.
+fn finds_in(lines: &[Line], top: &Path) -> Vec<String> {
+    let mut finds = Vec::new();
+    for line in lines {
+        let Line::Hit { path, kind, place } = line else {
+            continue;
+        };
+        let below = path
+            .as_path()
+            .strip_prefix(top)
+            .expect("a find below the directory")
+            .to_str()
+            .unwrap();
+        finds.push(match place {
+            Some(place) => format!(
+                "{below}:{}:{}|{}|{}",
+                place.line, place.before, place.matched, place.after
+            ),
+            None => format!("{below} ({kind:?})"),
+        });
+    }
+    finds
+}
+
+/// The last line of a search that ran to its end: how many names or files it went through,
+/// how many directories it did not read, how many finds it had, and whether it was cut short.
+fn end_of_search(lines: &[Line]) -> (u64, u64, u64, bool) {
+    match lines.last() {
+        Some(Line::Searched {
+            searched,
+            unread,
+            hits,
+            cut_short,
+            ..
+        }) => (*searched, *unread, *hits, *cut_short),
+        other => panic!("not the end of a search: {other:?}"),
+    }
+}
+
+#[test]
+fn a_search_inside_files_gives_each_line_once_with_what_stands_around_the_find() {
+    let directory = directory_to_search("search-content");
+    let lines = run_worker(&search_for(
+        &directory,
+        "Error",
+        SearchIn::Content,
+        SearchAs::Exact,
+    ));
+    // The nearest level first, and each level in the order of the names. A line with the
+    // text three times is one find, at the first of them. The file that is not text and the
+    // files behind the link are not there.
+    assert_eq!(
+        finds_in(&lines, &directory),
+        [
+            "a.txt:2:|Error|: disk is full here",
+            "a.txt:3:the |Error|less one and Error twice Error",
+            ".hidden/secret.txt:1:hidden |Error|",
+            "docs/deep/Error log.txt:1:an |Error| deep down",
+        ]
+    );
+    // Four files of text were read: not the empty one, and not the one with a zero byte.
+    assert_eq!(end_of_search(&lines), (4, 0, 4, false));
+}
+
+#[test]
+fn a_search_tells_capital_letters_from_small_ones_and_reads_an_expression_only_when_asked() {
+    let directory = directory_to_search("search-reading");
+    let small = run_worker(&search_for(
+        &directory,
+        "error",
+        SearchIn::Content,
+        SearchAs::Exact,
+    ));
+    assert_eq!(end_of_search(&small), (4, 0, 0, false));
+    let expression = "E[a-z]+ (twice|log)";
+    let as_expression = run_worker(&search_for(
+        &directory,
+        expression,
+        SearchIn::Content,
+        SearchAs::Regex,
+    ));
+    assert_eq!(
+        finds_in(&as_expression, &directory),
+        ["a.txt:3:the Errorless one and |Error twice| Error"]
+    );
+    // As the very characters, the expression is in no file.
+    let as_text = run_worker(&search_for(
+        &directory,
+        expression,
+        SearchIn::Content,
+        SearchAs::Exact,
+    ));
+    assert_eq!(finds_in(&as_text, &directory), Vec::<String>::new());
+}
+
+#[test]
+fn a_search_in_names_finds_items_of_every_kind_on_every_level() {
+    let directory = directory_to_search("search-names");
+    let lines = run_worker(&search_for(
+        &directory,
+        "doc",
+        SearchIn::Names,
+        SearchAs::Exact,
+    ));
+    assert_eq!(
+        finds_in(&lines, &directory),
+        ["docs (Dir)", "link-to-docs (Other)"]
+    );
+    // Ten names: seven in the directory, one in the hidden one, two under docs.
+    assert_eq!(end_of_search(&lines), (10, 0, 2, false));
+    // An expression is matched against the name alone, not the path before it.
+    let lines = run_worker(&search_for(
+        &directory,
+        r"^[A-Za-e].*\.(txt|md)$",
+        SearchIn::Names,
+        SearchAs::Regex,
+    ));
+    assert_eq!(
+        finds_in(&lines, &directory),
+        [
+            "a.txt (File)",
+            "empty.txt (File)",
+            "docs/deep/Error log.txt (File)"
+        ]
+    );
+}
+
+#[test]
+fn both_matching_programs_find_the_same() {
+    use commander::worker::search::{search_with, Matcher};
+    let directory = directory_to_search("search-programs");
+    let searches = [
+        ("Error", SearchIn::Content, SearchAs::Exact),
+        ("E[a-z]+ (twice|log)", SearchIn::Content, SearchAs::Regex),
+        ("doc", SearchIn::Names, SearchAs::Exact),
+        (r"^[A-Za-e].*\.(txt|md)$", SearchIn::Names, SearchAs::Regex),
+        ("nowhere at all", SearchIn::Content, SearchAs::Exact),
+    ];
+    // The programs this machine has; each is tried, and what they find is compared.
+    let matchers: Vec<Matcher> = [Matcher::ripgrep(), Matcher::grep()]
+        .into_iter()
+        .flatten()
+        .collect();
+    assert!(
+        !matchers.is_empty(),
+        "neither ripgrep nor grep is installed"
+    );
+    for (text, looks_in, reads_as) in searches {
+        let mut found_by_each = Vec::new();
+        for matcher in &matchers {
+            let mut output: Vec<u8> = Vec::new();
+            let place = absolute(&directory);
+            // How it ended is read from its last line, below.
+            let _ = search_with(matcher, &place, text, looks_in, reads_as, &mut output);
+            let lines: Vec<Line> = String::from_utf8(output)
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str(line).expect("a line of the protocol"))
+                .collect();
+            assert!(
+                matches!(lines.last(), Some(Line::Searched { engine, .. }) if *engine == matcher.engine),
+                "{text}: {lines:?}"
+            );
+            found_by_each.push(finds_in(&lines, &directory));
+        }
+        for found in &found_by_each {
+            assert_eq!(found, &found_by_each[0], "{text}");
+        }
+    }
+}
+
+#[test]
+fn a_byte_order_mark_at_the_start_does_not_move_the_finds() {
+    use commander::worker::search::{search_with, Matcher};
+    let directory = fresh_directory("search-mark").real();
+    fs::write(
+        directory.join("marked.txt"),
+        "\u{FEFF}with a mark Error here\nsecond Error\n",
+    )
+    .unwrap();
+    // The mark is the first thing the matching program reads. Each find must still be
+    // where the program says it is, or the text around it could not be shown.
+    for matcher in [Matcher::ripgrep(), Matcher::grep()].into_iter().flatten() {
+        let mut output: Vec<u8> = Vec::new();
+        let place = absolute(&directory);
+        // How it ended is not what is looked at here.
+        let _ = search_with(
+            &matcher,
+            &place,
+            "Error",
+            SearchIn::Content,
+            SearchAs::Exact,
+            &mut output,
+        );
+        let lines: Vec<Line> = String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("a line of the protocol"))
+            .collect();
+        assert_eq!(
+            finds_in(&lines, &directory),
+            [
+                "marked.txt:1:\u{FEFF}with a mark |Error| here",
+                "marked.txt:2:second |Error|"
+            ],
+            "{:?}",
+            matcher.engine
+        );
+    }
+}
+
+#[test]
+fn a_search_that_cannot_be_made_says_why() {
+    let directory = directory_to_search("search-refused");
+    let nothing = search_for(&directory, "", SearchIn::Names, SearchAs::Exact);
+    assert_eq!(
+        failure_of(&nothing),
+        (FailureKind::Other, "cannot search for nothing".to_string())
+    );
+    let two_lines = search_for(&directory, "a\nb", SearchIn::Content, SearchAs::Exact);
+    assert_eq!(
+        failure_of(&two_lines).1,
+        "cannot search for a text with a line break in it"
+    );
+    let missing = search_for(
+        &directory.join("missing"),
+        "a",
+        SearchIn::Content,
+        SearchAs::Exact,
+    );
+    assert_eq!(failure_of(&missing).0, FailureKind::NotFound);
+    // The matching program says in its own words what is wrong with an expression.
+    let unclosed = search_for(&directory, "a(", SearchIn::Content, SearchAs::Regex);
+    let (kind, message) = failure_of(&unclosed);
+    assert_eq!(kind, FailureKind::Other);
+    assert!(
+        message.contains("does not take this regular expression: "),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_search_stops_at_the_most_finds_it_gives() {
+    use commander::worker::search::MOST_HITS;
+    let directory = fresh_directory("search-many").real();
+    let mut text = String::new();
+    for number in 0..MOST_HITS + 50 {
+        text.push_str(&format!("line {number} has it\n"));
+    }
+    fs::write(directory.join("many.txt"), text).unwrap();
+    let lines = run_worker(&search_for(
+        &directory,
+        "has it",
+        SearchIn::Content,
+        SearchAs::Exact,
+    ));
+    let finds = finds_in(&lines, &directory);
+    assert_eq!(finds.len() as u64, MOST_HITS);
+    assert_eq!(finds[0], "many.txt:1:line 0 |has it|");
+    assert_eq!(finds.last().unwrap(), "many.txt:1000:line 999 |has it|");
+    let (_, _, hits, cut_short) = end_of_search(&lines);
+    assert_eq!((hits, cut_short), (MOST_HITS, true));
+}
+
+#[test]
+fn a_search_ends_when_nobody_reads_and_leaves_no_matching_program() {
+    use std::io::{BufRead, BufReader, Write};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_commander"))
+        .arg("worker")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // The names of the whole disk are far more than are gone through before the first line.
+    let mut input = serde_json::to_vec(&search_for(
+        Path::new("/"),
+        "a name that no item has, surely \u{1F50D}",
+        SearchIn::Names,
+        SearchAs::Exact,
+    ))
+    .unwrap();
+    input.push(b'\n');
+    child.stdin.take().unwrap().write_all(&input).unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    assert!(
+        matches!(serde_json::from_str(&line), Ok(Line::Progress { .. })),
+        "{line}"
+    );
+    drop(reader);
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if started.elapsed() > Duration::from_secs(5) {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let Some(status) = status else {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("the worker went on searching with nobody reading");
+    };
+    assert!(!status.success());
 }

@@ -42,7 +42,7 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/create`: a new, empty directory or file | `src/server/create.rs` |
 | `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -106,8 +106,9 @@ launchd. When the system makes no more threads, a request or an operation is
 refused as busy too, with "the server cannot start another thread; try
 again". A worker's output is read in pieces of up to 64 KiB and four pieces at
 most are kept ahead of the reader, so a browser that reads slowly holds the
-worker back instead of filling the server's memory. A treemap worker runs at a
-low priority (`nice -n 10`).
+worker back instead of filling the server's memory. A worker that measures a
+directory for the treemap, or searches one, runs at a low priority
+(`nice -n 10`), and so does the matching program a search starts.
 
 **Ending.** With `--exit-with-parent` the server watches its standard input;
 when that closes, it removes its socket, kills every worker and exits. A server
@@ -156,7 +157,7 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to and Filter, the
+   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter and Search, the
    first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
@@ -171,7 +172,7 @@ three pages, and its title says where in them the reader is:
    directory where only the owner of an item may remove it, as `/tmp`, counts
    as one that may be changed, and what the system refuses there is said
    when it is tried. Swap is about the panels, Sort, Reload and Filter about a
-   panel's list, and Go to about where a panel is, so they are never off. New directory and New file are about
+   panel's list, Go to about where a panel is, and Search about the directory a panel lists, so they are never off. New directory and New file are about
    the directory a panel lists and need no item.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
@@ -179,7 +180,7 @@ three pages, and its title says where in them the reader is:
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
-   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to and Filter are
+   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Filter and Search are
    started from their second page, and Swap, Copy path and Reload from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
@@ -451,6 +452,62 @@ it is, with the typed name, until it is hidden, so the way back shows the list
 as it was left. The filter is on the page only: it is not kept over a
 reload, and the Commander lists the whole directory as before. Filter has no
 digit as its key: typing `fi` chooses it.
+
+**Search** looks through everything under the directory of one panel: the
+panel with the keyboard, or the one beside the inspector when the wizard is
+opened there. Its page has a field for what to search for and two choices,
+each a row of buttons:
+
+| Choice | Key | Either |
+|---|---|---|
+| Look in | Tab | **Inside files**: the lines of the files that hold text. **Names**: the names of the items, directories and everything else among them |
+| Read as | Shift + Tab | **Exact text**: the very characters. **Regular expression**: a pattern, matched against a line, or against a name alone and not the path before it |
+
+Capital and small letters are different letters in both readings. Enter
+searches, and the finds are listed on the page as they come, the page staying
+open on them; nothing is done with a find yet. A name that was found is a row
+with its path from the searched directory on, a directory with a slash at its
+end. A line that was found is a row with its number and the text around the
+find, the find marked, under a row that names its file once; a file with the
+text on several lines has a row for each, and a line with the text several
+times has one row, marked at the first. Around a find up to 40 characters
+before it and 120 after it are shown, cut with an ellipsis, a tab shown as a
+space. ↑ ↓ Page Up Page Down scroll the list, also while the search runs. A
+line under the list says how far the search is, with Stop, and Esc stops too;
+what was found by then stays. At its end the line says how much was found, how
+much was gone through, with which program, and how many directories were not
+read. A search gives 1,000 finds and then stops, saying that there are more.
+The page opens with the text and the choices of the search before it.
+
+The search is one operation, a worker of its own
+(`GET /api/search?path=P&text=T&in=names|content&as=exact|regex`), which only
+reads. It writes a `hit` line for each find, a `progress` line every 200 ms,
+and a `searched` line at the end. The worker goes through the directories
+itself, level by level, the nearest first and each in the order of its names,
+so the finds near the top come first. Hidden items are searched like the
+others, and nothing is left out because a `.gitignore` names it. No link is
+followed. A directory whose content is still in the cloud is not read, and
+counts as not read with those that cannot be read; a file whose content is in
+the cloud is passed over, since reading would fetch it. Inside files a search
+reads the files that are text, which is every file without a zero byte among
+its first 8 KiB.
+
+The matching is done by another program: **ripgrep** (`rg`) when it is
+installed, found in `PATH` or where a package manager puts it, and the
+system's **grep** otherwise. The page names the one that was used, because
+the two read a regular expression differently: ripgrep in the syntax of
+Rust's `regex`, grep as an extended expression (`grep -E`). That program
+opens no file. The worker starts it once, as a filter: it writes the program
+the names of the items, or the lines of the files, one directory or file after
+another, and the program writes back which lines have the text
+(`LINE:NAME`, and inside files `LINE:BYTE:FOUND`). The worker notes at which
+line each directory or file began, so it knows where a find belongs, and reads
+the text around a find from the file. What is searched is therefore the same
+with either program, and a search that is stopped leaves nothing running: the
+matching program ends when its lines stop coming. An expression the program
+does not take is refused before the search starts, in the program's own
+words. A name with a line break in it is not searched. Search has no digit as
+its key: typing `se` chooses it.
 
 **Sort** puts the list of one panel in another order: the panel with the
 keyboard, or the one beside the inspector when the wizard is opened there. Its

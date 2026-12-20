@@ -580,6 +580,126 @@ fn a_treemap_needs_a_path() {
 }
 
 #[test]
+fn a_search_needs_a_path_a_text_and_its_two_choices() {
+    let server = TestServer::start();
+    let directory = common::fresh_directory("search-parameters");
+    let path = encoded(text_of(&directory));
+    let refused = [
+        ("/api/search".to_string(), "a path is required"),
+        (
+            "/api/search?path=&text=a&in=names&as=exact".to_string(),
+            "a path is required",
+        ),
+        (
+            format!("/api/search?path={path}&in=names&as=exact"),
+            "a text to search for is required",
+        ),
+        (
+            format!("/api/search?path={path}&text=&in=names&as=exact"),
+            "a text to search for is required",
+        ),
+        (
+            format!("/api/search?path={path}&text=a&as=exact"),
+            "in must be names or content",
+        ),
+        (
+            format!("/api/search?path={path}&text=a&in=everywhere&as=exact"),
+            "in must be names or content",
+        ),
+        (
+            format!("/api/search?path={path}&text=a&in=names"),
+            "as must be exact or regex",
+        ),
+        (
+            format!("/api/search?path={path}&text=a&in=names&as=fuzzy"),
+            "as must be exact or regex",
+        ),
+    ];
+    for (address, message) in refused {
+        let answer = server.get(&address);
+        assert_eq!(answer.status, 400, "{address}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            message,
+            "{address}"
+        );
+    }
+}
+
+#[test]
+fn a_directory_is_searched_over_http_with_a_line_for_each_find() {
+    let directory = common::fresh_directory("searched-over-http");
+    std::fs::create_dir(directory.join("deep")).expect("make a directory");
+    std::fs::write(directory.join("a.txt"), "one\nit is here\n").expect("write a file");
+    std::fs::write(directory.join("deep/b here.txt"), "and here + there\n").expect("write a file");
+    let server = TestServer::start();
+    let path = encoded(text_of(&directory));
+
+    // Every find comes through, and the answer ends with what the search went through.
+    let answer = server.get(&format!(
+        "/api/search?path={path}&text=here&in=content&as=exact"
+    ));
+    assert_eq!(answer.status, 200);
+    let lines = answer.lines();
+    let finds: Vec<(String, u64, String)> = lines
+        .iter()
+        .filter_map(|line| match line {
+            Line::Hit {
+                path,
+                place: Some(place),
+                ..
+            } => Some((
+                path.file_name().unwrap_or_default().to_string(),
+                place.line,
+                format!("{}|{}|{}", place.before, place.matched, place.after),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        finds,
+        [
+            ("a.txt".to_string(), 2, "it is |here|".to_string()),
+            (
+                "b here.txt".to_string(),
+                1,
+                "and |here| + there".to_string()
+            ),
+        ]
+    );
+    assert!(
+        matches!(
+            lines.last(),
+            Some(Line::Searched {
+                searched: 2,
+                hits: 2,
+                cut_short: false,
+                ..
+            })
+        ),
+        "{lines:?}"
+    );
+
+    // A text with a plus and a space travels through the address as it is, and is read as
+    // an expression only when that is asked for.
+    let plus = encoded("here + there");
+    for (reads_as, hits) in [("exact", 1), ("regex", 0)] {
+        let answer = server.get(&format!(
+            "/api/search?path={path}&text={plus}&in=content&as={reads_as}"
+        ));
+        assert!(
+            matches!(answer.last_line(), Line::Searched { hits: found, .. } if found == hits),
+            "{reads_as}: {:?}",
+            answer.last_line()
+        );
+    }
+    let answer = server.get(&format!(
+        "/api/search?path={path}&text=here&in=names&as=exact"
+    ));
+    assert!(matches!(answer.last_line(), Line::Searched { hits: 1, .. }));
+}
+
+#[test]
 fn a_listing_failure_is_the_last_line() {
     let directory = common::fresh_directory("listing-failure");
     let missing = directory.join("missing");

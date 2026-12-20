@@ -26,7 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 
 use crate::path::AbsolutePath;
-use crate::protocol::{FailureKind, Operation};
+use crate::protocol::{FailureKind, Operation, SearchAs, SearchIn};
 use crate::server::access::{judge, Asker, Verdict};
 use crate::server::create::answer_create;
 use crate::server::delete::{answer_assess, answer_trash};
@@ -243,6 +243,7 @@ fn route(request: IncomingRequest, shared: &Shared) {
         Route::ApiList => api_list(request, shared),
         Route::ApiFile => api_file(request, shared),
         Route::ApiTreemap => api_treemap(request, shared),
+        Route::ApiSearch => api_search(request, shared),
         Route::ApiPermissions => api_permissions(request, shared),
         Route::ApiRun => answer_run(
             &shared.operations,
@@ -310,6 +311,41 @@ fn api_treemap(request: IncomingRequest, shared: &Shared) {
     };
     match AbsolutePath::from_request(&text, &shared.home) {
         Ok(directory) => run(request, shared, Operation::Measure { directory }),
+        Err(refusal) => bad_request(request, &refusal.to_string()),
+    }
+}
+
+/// `/api/search?path=P&text=T&in=WHERE&as=HOW`: the items below the directory whose name has
+/// the text (`in=names`), or the lines of the files there that have it (`in=content`). The
+/// text is taken as it stands (`as=exact`) or as a regular expression (`as=regex`). All four
+/// are required, and an empty path or an empty text is none.
+fn api_search(request: IncomingRequest, shared: &Shared) {
+    let Some(path) = request.query_value("path").filter(|text| !text.is_empty()) else {
+        return bad_request(request, "a path is required");
+    };
+    let Some(text) = request.query_value("text").filter(|text| !text.is_empty()) else {
+        return bad_request(request, "a text to search for is required");
+    };
+    let looks_in = match request.query_value("in").as_deref() {
+        Some("names") => SearchIn::Names,
+        Some("content") => SearchIn::Content,
+        _ => return bad_request(request, "in must be names or content"),
+    };
+    let reads_as = match request.query_value("as").as_deref() {
+        Some("exact") => SearchAs::Exact,
+        Some("regex") => SearchAs::Regex,
+        _ => return bad_request(request, "as must be exact or regex"),
+    };
+    match AbsolutePath::from_request(&path, &shared.home) {
+        Ok(directory) => {
+            let operation = Operation::Search {
+                directory,
+                text,
+                looks_in,
+                reads_as,
+            };
+            run(request, shared, operation);
+        }
         Err(refusal) => bad_request(request, &refusal.to_string()),
     }
 }

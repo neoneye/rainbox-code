@@ -102,6 +102,72 @@ pub enum Operation {
         moving: bool,
         home: AbsolutePath,
     },
+    /// The items below `directory`, on every level, whose name has `text`, or the lines of
+    /// the files there that have it. It only reads.
+    Search {
+        directory: AbsolutePath,
+        /// What is looked for. Capital and small letters are different letters.
+        text: String,
+        /// Where it is looked for.
+        looks_in: SearchIn,
+        /// How `text` is read.
+        reads_as: SearchAs,
+    },
+}
+
+/// Where a search looks for its text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchIn {
+    /// In the names of the items: files, directories and everything else.
+    Names,
+    /// In the lines of the files that hold text.
+    Content,
+}
+
+/// How the text of a search is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchAs {
+    /// As the very characters to find.
+    Exact,
+    /// As a regular expression, in the syntax of the program that does the matching.
+    Regex,
+}
+
+/// The program a search has its matching done by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchEngine {
+    /// `rg`, when it is installed.
+    Ripgrep,
+    /// The system's `grep`, otherwise.
+    Grep,
+}
+
+impl SearchEngine {
+    /// The name people call the program.
+    pub fn name(self) -> &'static str {
+        match self {
+            SearchEngine::Ripgrep => "ripgrep",
+            SearchEngine::Grep => "grep",
+        }
+    }
+}
+
+/// Where in a file a search found its text: the line, and the text around the find.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HitPlace {
+    /// The number of the line in the file, the first being 1.
+    pub line: u64,
+    /// What stands on the line before the find: the last few characters of it, after an
+    /// ellipsis when there is more.
+    pub before: String,
+    /// The text that was found.
+    pub matched: String,
+    /// What stands on the line after the find: the first few characters of it, before an
+    /// ellipsis when there is more.
+    pub after: String,
 }
 
 /// Who may do what with one item, and who holds it.
@@ -488,6 +554,31 @@ pub enum Line {
     },
     /// The answer of `Transfer`: how many items were copied or moved, and which were not.
     Transferred { done: u64, kept: Vec<Kept> },
+    /// From `Search`, once for each find: the item whose name has the text, or the file and
+    /// the place in it where a line has the text. A file is here once for each such line.
+    Hit {
+        path: AbsolutePath,
+        /// What the item is.
+        kind: EntryKind,
+        /// Where in the file the text is; `None` for a find in a name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<Box<HitPlace>>,
+    },
+    /// The answer of `Search`, after its `Hit` lines.
+    Searched {
+        /// The program that did the matching.
+        engine: SearchEngine,
+        /// How many names were looked at, or how many files were read.
+        searched: u64,
+        /// How many directories could not be read, or were not because their content is
+        /// in the cloud.
+        unread: u64,
+        /// How many `Hit` lines there were.
+        hits: u64,
+        /// Whether the search stopped because it had as many finds as it gives, so that
+        /// there may be more.
+        cut_short: bool,
+    },
     /// Why an operation failed.
     Error { kind: FailureKind, error: String },
 }
@@ -536,6 +627,7 @@ impl Operation {
             | Operation::Duplicate { directory, .. }
             | Operation::Create { directory, .. }
             | Operation::Survey { directory, .. }
+            | Operation::Search { directory, .. }
             | Operation::Transfer { directory, .. } => directory.clone(),
             Operation::SendRunFile { folder, .. } => folder.clone(),
         }
@@ -560,9 +652,12 @@ impl Line {
     }
 
     /// Whether nothing follows a line whose `type` is `line_type`: every type but those of
-    /// `Waiting`, `Progress`, `Total` and `FileHeader`.
+    /// `Waiting`, `Progress`, `Total`, `Hit` and `FileHeader`.
     pub fn is_last_type(line_type: &str) -> bool {
-        !matches!(line_type, "waiting" | "progress" | "total" | "file_header")
+        !matches!(
+            line_type,
+            "waiting" | "progress" | "total" | "hit" | "file_header"
+        )
     }
 }
 
@@ -729,6 +824,18 @@ mod tests {
                 destination: path("/d"),
                 moving: true,
                 home: path("/Users/you"),
+            },
+            Operation::Search {
+                directory: path("/a"),
+                text: "Error: [a-z]+".into(),
+                looks_in: SearchIn::Content,
+                reads_as: SearchAs::Regex,
+            },
+            Operation::Search {
+                directory: path("/a"),
+                text: "notes".into(),
+                looks_in: SearchIn::Names,
+                reads_as: SearchAs::Exact,
             },
         ];
         for operation in operations {
@@ -907,6 +1014,28 @@ mod tests {
                     reason: "it is not there any more".into(),
                 }],
             },
+            Line::Hit {
+                path: path("/a/notes.md"),
+                kind: EntryKind::File,
+                place: None,
+            },
+            Line::Hit {
+                path: path("/a/b.txt"),
+                kind: EntryKind::File,
+                place: Some(Box::new(HitPlace {
+                    line: 12,
+                    before: "the disk said ".into(),
+                    matched: "Error: full".into(),
+                    after: " and stopped".into(),
+                })),
+            },
+            Line::Searched {
+                engine: SearchEngine::Ripgrep,
+                searched: 40,
+                unread: 1,
+                hits: 2,
+                cut_short: false,
+            },
             Line::error(FailureKind::Other, "cannot open /a: gone"),
         ];
         for line in lines {
@@ -1036,6 +1165,24 @@ mod tests {
             (Line::Progress { items: 0, bytes: 0 }, false),
             (Line::Total { items: 0, bytes: 0 }, false),
             (header, false),
+            (
+                Line::Hit {
+                    path: path("/a/b"),
+                    kind: EntryKind::File,
+                    place: None,
+                },
+                false,
+            ),
+            (
+                Line::Searched {
+                    engine: SearchEngine::Grep,
+                    searched: 0,
+                    unread: 0,
+                    hits: 0,
+                    cut_short: false,
+                },
+                true,
+            ),
             (Line::error(FailureKind::Other, "x"), true),
             (Line::RunAddress { url: "u".into() }, true),
             (Line::Revealed { path: path("/a/b") }, true),

@@ -16,6 +16,7 @@ mod read_part;
 mod rename;
 mod resolve_page;
 pub mod reveal;
+pub mod search;
 mod send_file;
 pub mod survey;
 mod transfer;
@@ -72,6 +73,12 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             range,
         } => return send_file::send_run_file(&folder, &url_path, range, output),
         Operation::Measure { directory } => return measure::measure(&directory, output),
+        Operation::Search {
+            directory,
+            text,
+            looks_in,
+            reads_as,
+        } => return search::search(&directory, &text, looks_in, reads_as, output),
         Operation::Assess {
             directory,
             names,

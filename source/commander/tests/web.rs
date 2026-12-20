@@ -71,7 +71,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true]
+            ["filter", true],
+            ["search", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
@@ -93,7 +94,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true]
+            ["filter", true],
+            ["search", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -114,7 +116,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true]
+            ["filter", true],
+            ["search", true]
         ]))
     );
     // Both panels list the same directory.
@@ -135,7 +138,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true]
+            ["filter", true],
+            ["search", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -156,7 +160,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true]
+            ["filter", true],
+            ["search", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -178,7 +183,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true]
+            ["filter", true],
+            ["search", true]
         ]))
     );
 }
@@ -212,7 +218,8 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
             ["newdir", false, locked],
             ["newfile", false, locked],
             ["goto", true, null],
-            ["filter", true, null]
+            ["filter", true, null],
+            ["search", true, null]
         ])
     );
     // The other panel lists such a directory: nothing can be transferred to it.
@@ -513,6 +520,7 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(false),
+            &json!(false),
             &json!(false)
         ]
     );
@@ -663,7 +671,9 @@ fn swap_and_copy_path_are_done_from_the_list() {
             // It is about the panel's directory too, and asks for a path first.
             ["goto", true, false],
             // It is about the panel's list, and asks first what to show of the files.
-            ["filter", true, false]
+            ["filter", true, false],
+            // It is about the panel's directory, and asks first what to search for.
+            ["search", true, false]
         ])
     );
 }
@@ -1346,7 +1356,7 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
         round_trip,
         json!([
             true, true, true, true, true, true, true, true, true, true, false, false, false, false,
-            false
+            false, false
         ])
     );
 }
@@ -1383,7 +1393,8 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
             "Open",
             "New directory",
             "New file",
-            "Filter"
+            "Filter",
+            "Search"
         ]))
     );
     assert_eq!(
@@ -1412,7 +1423,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     assert_eq!(actions_with_letters("x"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(15));
+    assert_eq!(all.as_array().map(Vec::len), Some(16));
 }
 
 #[test]
@@ -2016,4 +2027,94 @@ fn opens_page_waits_for_the_apps_and_still_opens_when_they_cannot_be_asked_for()
             ["with", true, "the system asks which app", null]
         ]))
     );
+}
+
+#[test]
+fn a_search_offers_two_places_and_two_readings_and_a_key_goes_round_them() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.SEARCH_PLACES.map(place => place.id), m.SEARCH_READINGS.map(reading => reading.id), \
+         m.choiceAfter(m.SEARCH_PLACES, 'content'), m.choiceAfter(m.SEARCH_PLACES, 'names'), \
+         m.choiceAfter(m.SEARCH_READINGS, 'exact'), m.choiceAfter(m.SEARCH_READINGS, 'regex')]",
+    ) else {
+        return;
+    };
+    // The first of each is what a search starts with; the ids are what the Commander is
+    // asked with.
+    assert_eq!(
+        value,
+        json!([
+            ["content", "names"],
+            ["exact", "regex"],
+            "names",
+            "content",
+            "regex",
+            "exact"
+        ])
+    );
+}
+
+#[test]
+fn a_find_is_shown_by_its_path_from_the_searched_directory_on() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.pathBelow('/Users/you/work', '/Users/you/work/docs/notes.md'), \
+         m.pathBelow('/', '/etc/hosts'), \
+         m.pathBelow('/Users/you/work', '/Users/you/workshop/a.txt'), \
+         m.pathBelow('/Users/you/work', '/Users/you/work')]",
+    ) else {
+        return;
+    };
+    // A path that is not below the directory is shown whole; a name that only begins as
+    // the directory's does is not below it.
+    assert_eq!(
+        value,
+        json!([
+            "docs/notes.md",
+            "etc/hosts",
+            "/Users/you/workshop/a.txt",
+            "/Users/you/work"
+        ])
+    );
+}
+
+#[test]
+fn a_search_says_how_far_it_is_and_what_it_found() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.searchingInWords('content', 1240, 3), m.searchingInWords('names', 1, 0), \
+         m.searchInWords('content', {engine:'ripgrep',searched:240,unread:0,hits:3,cut_short:false}, 2), \
+         m.searchInWords('content', {engine:'grep',searched:1,unread:1,hits:1,cut_short:false}, 1), \
+         m.searchInWords('names', {engine:'ripgrep',searched:5200,unread:2,hits:4,cut_short:false}, 0), \
+         m.searchInWords('names', {engine:'grep',searched:12,unread:0,hits:0,cut_short:false}, 0), \
+         m.searchInWords('content', {engine:'ripgrep',searched:90,unread:0,hits:1000,cut_short:true}, 31)]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            "Searching \u{2026} 1,240 files read, 3 found",
+            "Searching \u{2026} 1 name looked at, 0 found",
+            "Found on 3 lines of 2 files. Read 240 files of text with ripgrep.",
+            "Found on 1 line of 1 file. Read 1 file of text with grep. 1 directory was not read.",
+            "Found in 4 names. Looked at 5,200 names with ripgrep. 2 directories were not read.",
+            "Not found. Looked at 12 names with grep.",
+            "These are the first 1,000 finds; there are more. Read 90 files of text with ripgrep."
+        ])
+    );
+}
+
+#[test]
+fn an_answer_that_ends_in_a_find_has_no_result() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.resultOf('{\"type\":\"hit\",\"path\":\"/a/b\",\"kind\":\"file\"}\\n').kind, \
+         m.resultOf('{\"type\":\"hit\",\"path\":\"/a/b\",\"kind\":\"file\"}\\n\
+{\"type\":\"searched\",\"engine\":\"grep\",\"searched\":1,\"unread\":0,\"hits\":1,\"cut_short\":false}\\n').type]",
+    ) else {
+        return;
+    };
+    // A search whose worker ended after a find and before its last line was cut off.
+    assert_eq!(value, json!(["other", "searched"]));
 }

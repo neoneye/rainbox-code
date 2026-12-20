@@ -192,6 +192,27 @@
   border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:inherit}
 .cmd-wizard-field input:focus{outline:2px solid #2563eb;outline-offset:-1px}
 .cmd-wizard-field input:read-only{color:#6b7280}
+/* The page of Search: a wider box, the two choices as rows of buttons, and the list of finds, which has its
+   height from the start, so the box does not grow as the finds come. */
+.cmd-wizard.wide{width:min(760px,calc(100% - 24px))}
+.cmd-wizard-options{display:flex;align-items:center;gap:8px;padding:4px 6px 0}
+.cmd-wizard-options .what{flex:none;width:52px;color:#6b7280}
+.cmd-wizard-options .set{display:flex;gap:2px}
+.cmd-wizard-options button{font:inherit;font-size:0.78rem;padding:1px 8px;border:1px solid transparent;border-radius:5px;
+  background:transparent;color:#374151;cursor:pointer}
+.cmd-wizard-options button.on{background:#1e293b;border-color:#1e293b;color:#fff}
+.cmd-wizard-options button:disabled{cursor:default;opacity:0.6}
+.cmd-wizard-options kbd{font-family:inherit;font-weight:600;font-size:0.78rem;color:#6b7280}
+.cmd-wizard-results{height:min(300px,38vh);margin:8px 6px 2px;padding:2px 0;border:1px solid #e5e7eb;border-radius:4px;
+  overflow:auto;font-size:0.8rem;line-height:1.45}
+.cmd-wizard-results .file,.cmd-wizard-results .name{padding:0 8px;overflow-wrap:anywhere}
+.cmd-wizard-results .file{font-weight:600}
+.cmd-wizard-results .line + .file{margin-top:4px}
+.cmd-wizard-results .line{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;padding:0 8px;
+  font-family:ui-monospace,monospace;white-space:pre}
+.cmd-wizard-results .number{text-align:right;color:#9ca3af}
+.cmd-wizard-results .text{overflow:hidden;text-overflow:ellipsis}
+.cmd-wizard-results mark{border-radius:2px;background:#fde68a;color:inherit}
 .cmd-wizard-hint{padding:0 6px;color:#b91c1c;overflow-wrap:anywhere}
 .cmd-wizard-hint:empty{display:none}
 /* What a delete would take, and the items that stay with the reason for each. */

@@ -193,7 +193,8 @@ impl Operations {
     /// refused as busy.
     fn spawn(&self, operation: &Operation) -> Result<(u32, Receiver<Vec<u8>>), Line> {
         let mut command = match operation {
-            Operation::Measure { .. } => {
+            // Reading a whole tree is long work, and gives way to everything else.
+            Operation::Measure { .. } | Operation::Search { .. } => {
                 let mut command = Command::new("nice");
                 command.args(["-n", "10"]).arg(&self.worker_program);
                 command

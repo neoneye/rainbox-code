@@ -138,7 +138,7 @@
   function resultOf(text) {
     let line;
     try { line = lastLine(text); } catch (error) { line = null; }
-    if (!line || line.type === 'waiting' || line.type === 'progress' || line.type === 'total') {
+    if (!line || ['waiting', 'progress', 'total', 'hit'].includes(line.type)) {
       return { type: 'error', kind: 'other', error: NO_ANSWER };
     }
     return line;
@@ -250,6 +250,7 @@
       choice('newfile', 'New file', 'makes an empty file here', lockedHere, false),
       choice('goto', 'Go to', 'a path you type or paste', null, false),
       choice('filter', 'Filter', 'shows only some of the items', null, false),
+      choice('search', 'Search', 'for names, or for text inside files', null, false),
     ];
   }
 
@@ -880,9 +881,65 @@
 
   function plural(n, one, many) { return n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many); }
 
+  // Where a search looks for its text, and how it reads the text, as the page
+  // of Search offers them and as the Commander is asked for them. The first of
+  // each is what a search starts with.
+  const SEARCH_PLACES = [
+    { id: 'content', label: 'Inside files' },
+    { id: 'names', label: 'Names' },
+  ];
+  const SEARCH_READINGS = [
+    { id: 'exact', label: 'Exact text' },
+    { id: 'regex', label: 'Regular expression' },
+  ];
+
+  // The choice after the one with `id` in `choices`, and the first after the last.
+  function choiceAfter(choices, id) {
+    const at = choices.findIndex(choice => choice.id === id);
+    return choices[(at + 1) % choices.length].id;
+  }
+
+  // A path that was found as the list of finds shows it: from the directory
+  // that was searched on, since everything found is under it.
+  function pathBelow(directory, path) {
+    const above = directory.endsWith('/') ? directory : directory + '/';
+    return path.startsWith(above) ? path.slice(above.length) : path;
+  }
+
+  // What a search says while it runs: how much it went through, and how much
+  // it found. `searched` counts names for a search in names, and files for
+  // one inside files.
+  function searchingInWords(looksIn, searched, hits) {
+    const through = looksIn === 'names'
+      ? plural(searched, 'name', 'names') + ' looked at'
+      : plural(searched, 'file', 'files') + ' read';
+    return 'Searching \u2026 ' + through + ', ' + hits.toLocaleString('en-US') + ' found';
+  }
+
+  // What a search says when it is over. `found` is the Commander's last line
+  // about it, and `files` how many files the lines that were found are in.
+  function searchInWords(looksIn, found, files) {
+    const inNames = looksIn === 'names';
+    let result = 'Not found.';
+    if (found.cut_short) {
+      result = 'These are the first ' + found.hits.toLocaleString('en-US') + ' finds; there are more.';
+    } else if (found.hits > 0 && inNames) {
+      result = 'Found in ' + plural(found.hits, 'name', 'names') + '.';
+    } else if (found.hits > 0) {
+      result = 'Found on ' + plural(found.hits, 'line', 'lines') + ' of ' + plural(files, 'file', 'files') + '.';
+    }
+    const through = inNames
+      ? 'Looked at ' + plural(found.searched, 'name', 'names')
+      : 'Read ' + plural(found.searched, 'file', 'files') + ' of text';
+    const unread = found.unread
+      ? ' ' + plural(found.unread, 'directory was', 'directories were') + ' not read.' : '';
+    return result + ' ' + through + ' with ' + found.engine + '.' + unread;
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
+      SEARCH_PLACES, SEARCH_READINGS, choiceAfter, pathBelow, searchingInWords, searchInWords,
       actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
@@ -2337,6 +2394,11 @@
   //   openChosen  which of the two rows of Open's page is chosen
   //   appChosen   which app is chosen on the page of Open With…
   let wizard = null;
+
+  // The text of the last search of this page and its two choices, which the
+  // page of Search opens with. Before any search: no text, inside files, as
+  // the very characters.
+  let lastSearch = { text: '', looksIn: SEARCH_PLACES[0].id, readsAs: SEARCH_READINGS[0].id };
   // How many names the review page lists before it says "and N more".
   const WIZARD_NAMES_SHOWN = 8;
 
@@ -2399,11 +2461,15 @@
     bar.setAttribute('aria-valuemin', '0');
     bar.setAttribute('aria-valuemax', '100');
     bar.append(wizardPart('div', ''));
+    // What a search found, a row for each find. It is kept over the drawing
+    // of the page, so that the finds are added to it as they come.
+    const results = wizardPart('div', 'cmd-wizard-results');
     const listing = panels[fromInspector ? other(active) : active];
     // Every item of the directory, also one a filter keeps from showing.
     const siblings = listing.listed.map(entry => entry.name);
     wizard = {
       fromInspector, subject, origin, destination, choices, blocker, box, outcome, field, hint, bar, siblings,
+      results, search: newSearch(),
       listing, sortChosen: Math.max(0, SORT_ORDERS.findIndex(order => order.id === listing.sort)),
       filterChosen: Math.max(0, FILTER_KINDS.findIndex(kind => !!listing.filter && kind.id === listing.filter.kind)),
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
@@ -2542,14 +2608,20 @@
   }
 
   // Whether the page that is shown is about the directory a panel lists, and
-  // not about the selected items: the pages of Sort, Go to and Filter, and
+  // not about the selected items: the pages of Sort, Go to, Filter and Search, and
   // those of New directory and New file. Such a page names the directory under its
   // title.
   function onPanelPage() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.step === 'choose' || !chosen) return false;
     const named = NAME_ACTIONS[chosen.id];
-    return ['sort', 'goto', 'filter'].includes(chosen.id) || (!!named && !!named.makes);
+    return ['sort', 'goto', 'filter', 'search'].includes(chosen.id) || (!!named && !!named.makes);
+  }
+
+  // Whether the page that is shown is the one of Search.
+  function onSearchPage() {
+    const chosen = wizard.choices[wizard.chosen];
+    return wizard.step === 'review' && !!chosen && chosen.id === 'search';
   }
 
   // Whether the page that is shown is the one of Filter, which has a list of
@@ -2760,6 +2832,9 @@
 
   function renderWizard() {
     const chosen = wizard.choices[wizard.chosen];
+    // How far the finds of a search are scrolled, read before the list is
+    // taken off the page to be put on it again, which scrolls it to its top.
+    const findsScrolled = wizard.results.scrollTop;
     const body = wizardPart('div', 'cmd-wizard-body');
     // The last row: the way back at its left, the way on at its right.
     const buttons = wizardPart('div', 'cmd-wizard-buttons');
@@ -2811,6 +2886,31 @@
       wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
       buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
       pathFieldTyped();
+    } else if (wizard.step === 'review' && chosen.id === 'search') {
+      // The field has the keyboard, and Enter searches for the text in it.
+      // While the search runs, the line under the finds says how far it is
+      // and Esc stops it; what was found by then stays.
+      const search = wizard.search;
+      const label = wizardPart('label', 'cmd-wizard-field');
+      label.append(wizardPart('span', '', 'Search for:'), wizard.field);
+      let about = 'Everything under this directory is looked through, hidden items too, and no link is followed. ' +
+        'Capital and small letters are different letters.';
+      if (search.readsAs === 'regex') {
+        about += ' The expression is read by ripgrep when it is installed, and by grep otherwise.';
+      }
+      const keys = wizardPart('div', 'cmd-wizard-keys');
+      keys.append(wizardPart('kbd', '', '\u2191 \u2193 Page Up Page Down'), ' scroll what was found');
+      body.append(label,
+        searchOption('Look in', SEARCH_PLACES, search.looksIn, 'Tab', id => { search.looksIn = id; }),
+        searchOption('Read as', SEARCH_READINGS, search.readsAs, 'Shift Tab', id => { search.readsAs = id; }),
+        wizardPart('div', 'cmd-wizard-keys', about), wizard.results);
+      if (search.found) {
+        body.append(wizardPart('div', 'cmd-wizard-total', searchInWords(search.ranIn, search.found, search.files)));
+      }
+      body.append(keys, outcomeOfWizard());
+      wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
+      buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
+      searchFieldTyped();
     } else if (wizard.step === 'review' && chosen.id === 'filter') {
       // What to show of the files, with what the panel's filter shows chosen.
       // Enter puts the filter bar over the panel's list.
@@ -2905,6 +3005,8 @@
     // to where it was scrolled, and then far enough to show the chosen app.
     const appsBefore = wizard.box.querySelector('.cmd-wizard-apps');
     const scrolled = appsBefore ? appsBefore.scrollTop : 0;
+    // The page of Search is wider, for the lines that were found.
+    wizard.box.classList.toggle('wide', onSearchPage());
     wizard.box.replaceChildren(
       wizardPart('div', 'cmd-wizard-title', wizardTitle()),
       wizardPart('div', 'cmd-wizard-about', onPanelPage() ? wizard.listing.path : subjectLine()),
@@ -2915,6 +3017,8 @@
       const chosenApp = apps.querySelector('.chosen');
       if (chosenApp) chosenApp.scrollIntoView({ block: 'nearest' });
     }
+    // The finds of a search are scrolled as they were.
+    wizard.results.scrollTop = findsScrolled;
     if (wizard.field.isConnected) {
       wizard.field.focus();
       wizard.field.setSelectionRange(caret[0], caret[1]);
@@ -3011,9 +3115,12 @@
   }
 
   // After what is in the field changed: the page of Go to reads it as a path,
-  // and the pages that ask for a name as a name.
+  // the page of Search as a text to search for, and the pages that ask for a
+  // name as a name.
   function fieldTyped() {
-    if (wizard.choices[wizard.chosen].id === 'goto') pathFieldTyped();
+    const id = wizard.choices[wizard.chosen].id;
+    if (id === 'goto') pathFieldTyped();
+    else if (id === 'search') searchFieldTyped();
     else nameTyped();
   }
 
@@ -3091,6 +3198,161 @@
     inspectCurrent(true);
   }
 
+  // What the page of Search keeps: where the search looks and how it reads
+  // its text, and of the search that ran last what the Commander said at its
+  // end (`found`, nothing while it runs and after it was stopped), where it
+  // ran (`directory`, `ranIn`), how many finds and files the list has, and
+  // the file of the last find, which the next find may be in too. A wizard
+  // starts with the choices of the search before.
+  function newSearch() {
+    return {
+      looksIn: lastSearch.looksIn, readsAs: lastSearch.readsAs,
+      found: null, directory: '', ranIn: lastSearch.looksIn, hits: 0, files: 0, lastPath: null,
+    };
+  }
+
+  // Puts the text of the search before in the field of Search as its page
+  // opens, all of it selected, and empties the list of finds.
+  function searchFieldOpens() {
+    wizard.search = newSearch();
+    wizard.results.replaceChildren();
+    wizard.field.value = lastSearch.text;
+    wizard.field.readOnly = false;
+    wizard.field.select();
+    wizard.triedName = null;
+  }
+
+  // After the text in the field of Search changed: the button that searches
+  // is off while there is no text. What the last try said goes when the text
+  // is another.
+  function searchFieldTyped() {
+    if (wizard.failure && !wizard.running && wizard.field.value !== wizard.triedName) {
+      wizard.failure = null;
+      outcomeOfWizard();
+    }
+    if (wizard.nameButton) wizard.nameButton.disabled = wizard.field.value === '' || wizard.running;
+  }
+
+  // One of the two choices of the page of Search, as a row: what is chosen
+  // (`what`), a button for each of `choices` with the one whose id is
+  // `chosenId` marked, and the key that goes to the next of them. `choose`
+  // takes the id of a button that is clicked. Nothing is chosen while a
+  // search runs.
+  function searchOption(what, choices, chosenId, keyName, choose) {
+    const row = wizardPart('div', 'cmd-wizard-options');
+    const buttons = wizardPart('span', 'set');
+    buttons.setAttribute('role', 'radiogroup');
+    buttons.setAttribute('aria-label', what);
+    choices.forEach(choice => {
+      const button = wizardPart('button', choice.id === chosenId ? 'on' : '', choice.label);
+      button.type = 'button';
+      button.setAttribute('role', 'radio');
+      button.setAttribute('aria-checked', String(choice.id === chosenId));
+      button.disabled = wizard.running;
+      button.addEventListener('click', () => { choose(choice.id); renderWizard(); });
+      buttons.append(button);
+    });
+    row.append(wizardPart('span', 'what', what), buttons, wizardPart('kbd', '', keyName));
+    return row;
+  }
+
+  // How far one press of an arrow key scrolls the list of finds, in pixels.
+  const FINDS_SCROLLED_BY_ARROW = 40;
+
+  // The keys the page of Search reads before its field does: Tab goes to the
+  // next place to look in, and Shift + Tab to the next way to read the text;
+  // the arrows and the page keys scroll the list of finds, since the field
+  // has one line and no use for them. Returns whether the key was one of these.
+  function searchKey(event) {
+    const search = wizard.search;
+    if (event.key === 'Tab') {
+      if (wizard.running) return true;
+      if (event.shiftKey) search.readsAs = choiceAfter(SEARCH_READINGS, search.readsAs);
+      else search.looksIn = choiceAfter(SEARCH_PLACES, search.looksIn);
+      renderWizard();
+      return true;
+    }
+    const page = wizard.results.clientHeight - FINDS_SCROLLED_BY_ARROW;
+    const scrolls = {
+      ArrowDown: FINDS_SCROLLED_BY_ARROW, ArrowUp: -FINDS_SCROLLED_BY_ARROW, PageDown: page, PageUp: -page,
+    }[event.key];
+    if (scrolls === undefined) return false;
+    wizard.results.scrollTop += scrolls;
+    return true;
+  }
+
+  // Adds a find to the list of finds of the wizard `ofWizard`. A name that
+  // was found is a row with its path, from the directory that was searched
+  // on, and a directory has a slash at its end. A line that was found is a
+  // row with its number and the text around the find, the find itself
+  // marked; the file it is in is named once, in a row over its lines.
+  function showFind(ofWizard, hit) {
+    const search = ofWizard.search;
+    const below = pathBelow(search.directory, hit.path);
+    search.hits++;
+    if (!hit.place) {
+      const row = wizardPart('div', 'name', hit.kind === 'dir' ? below + '/' : below);
+      row.title = hit.path;
+      ofWizard.results.append(row);
+      return;
+    }
+    if (hit.path !== search.lastPath) {
+      search.lastPath = hit.path;
+      search.files++;
+      const file = wizardPart('div', 'file', below);
+      file.title = hit.path;
+      ofWizard.results.append(file);
+    }
+    const text = wizardPart('span', 'text');
+    text.append(hit.place.before, wizardPart('mark', '', hit.place.matched), hit.place.after);
+    const row = wizardPart('div', 'line');
+    row.append(wizardPart('span', 'number', String(hit.place.line)), text);
+    ofWizard.results.append(row);
+  }
+
+  // Searches for the text in the field of Search, below the directory of the
+  // panel the wizard was opened on. The finds are listed as the Commander
+  // sends them, and the wizard stays open on them. A search that is stopped,
+  // or that the Commander refuses, as for a regular expression the matching
+  // program does not take, says so on the page; what was found by then stays.
+  async function wizardSearch() {
+    const mine = wizard;
+    const text = mine.field.value;
+    if (text === '') return;
+    const ticket = ++mine.asked;
+    const stillOpen = () => wizard === mine && ticket === mine.asked;
+    const search = mine.search;
+    lastSearch = { text, looksIn: search.looksIn, readsAs: search.readsAs };
+    Object.assign(search, {
+      found: null, directory: mine.listing.path || '/', ranIn: search.looksIn, hits: 0, files: 0, lastPath: null,
+    });
+    mine.running = true;
+    mine.failure = null;
+    mine.triedName = text;
+    mine.field.readOnly = true;
+    mine.results.replaceChildren();
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    let searched = 0;
+    const answer = await ask('search',
+      { path: search.directory, text, in: search.looksIn, as: search.readsAs }, mine, {
+        after: 0,
+        onLine: line => {
+          if (!stillOpen()) return;
+          if (line.type === 'progress') searched = line.items;
+          else if (line.type === 'hit') showFind(mine, line);
+        },
+        text: () => searchingInWords(search.ranIn, searched, search.hits),
+      });
+    if (!stillOpen()) return;   // closed, left, or searched again
+    mine.running = false;
+    mine.field.readOnly = false;
+    if (answer.type === 'searched') search.found = answer;
+    else if (answer.type === 'error') mine.failure = answer.kind === 'stopped' ? 'Stopped.' : answer.error;
+    else mine.failure = 'The search ended early.';
+    renderWizard();
+  }
+
   // Puts a name in the field as its page opens: the item's own for Rename,
   // one for the copy for Duplicate, with the part before the ending selected;
   // none for a new item.
@@ -3138,6 +3400,7 @@
     if (isTransfer(chosen) && wizard.step === 'review') wizardSurvey();
     if (NAME_ACTIONS[chosen.id] && wizard.step === 'review') nameFieldOpens();
     if (chosen.id === 'goto' && wizard.step === 'review') pathFieldOpens();
+    if (chosen.id === 'search' && wizard.step === 'review') searchFieldOpens();
   }
 
   // What Esc does: to the page before, and out of the wizard from its first
@@ -3210,6 +3473,7 @@
       reloadPanel(listing);
     }
     else if (chosen.id === 'goto') wizardGoTo();
+    else if (chosen.id === 'search') wizardSearch();
     else if (chosen.id === 'filter') {
       // The panel whose list is filtered gets the keyboard, also from the
       // inspector: the field of the bar is in it.
@@ -3536,6 +3800,8 @@
   // Esc from it, and Tab, which stays in the field. For a key the field
   // takes, this returns false.
   function wizardKey(event) {
+    // The page of Search reads some keys of its own, also from its field.
+    if (onSearchPage() && searchKey(event)) return true;
     const inField = event.target === wizard.field;
     if (inField && !['Enter', 'Escape', 'Tab'].includes(event.key)) return false;
     const numbered = wizard.choices[choiceOfKey(event.key)];
