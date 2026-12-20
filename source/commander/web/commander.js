@@ -531,6 +531,25 @@
     return facts;
   }
 
+  // How long ago a time was, in words: "13 hours ago". `seconds` is the time
+  // and `now` the time it is told at, both in seconds since 1970. It is told
+  // in the largest unit that has passed whole, so 90 minutes is "1 hour ago"
+  // and 400 days "1 year ago"; a month counts as a twelfth of a year, and a
+  // year as 365 days and a quarter. Less than a minute either way is "just
+  // now", and a time that is still to come is told as "in 3 days".
+  function timeAgo(seconds, now) {
+    const apart = Math.abs(now - seconds);
+    const minute = 60, hour = 60 * minute, day = 24 * hour, year = 365.25 * day, month = year / 12;
+    if (apart < minute) return 'just now';
+    let count;
+    if (apart < hour) count = plural(Math.floor(apart / minute), 'minute', 'minutes');
+    else if (apart < day) count = plural(Math.floor(apart / hour), 'hour', 'hours');
+    else if (apart < month) count = plural(Math.floor(apart / day), 'day', 'days');
+    else if (apart < year) count = plural(Math.floor(apart / month), 'month', 'months');
+    else count = plural(Math.floor(apart / year), 'year', 'years');
+    return seconds > now ? 'in ' + count : count + ' ago';
+  }
+
   // The letters of permission bits as `ls` writes them, in their three
   // groups: ['rwx', 'r-x', 'r-x']. The first three letters are what the owner
   // may do (read, write, execute), the next three the group, the last three
@@ -564,7 +583,8 @@
 
   // What the inspector's info tells about who may do what with the item of a
   // row, as pairs of what a line is and its text; the line of the permission
-  // letters has 'permissions' as a third, which is how it is drawn. `answer`
+  // letters has 'permissions' as a third, which is how it is drawn, and a
+  // line that lists flags, entries or attributes has 'list'. `answer`
   // is what the Commander said about its permissions. An item has its permissions, its
   // owner and its group, and what the system keeps beside those: its flags,
   // the entries of its access control list, and the names of its extended
@@ -596,7 +616,8 @@
         [what('group'), holderInWords(permissions.group)],
       ];
       const addList = (word, list, between) => {
-        if (list) lines.push([what(word), list.length ? list.join(between) : 'none']);
+        if (!list) return;
+        lines.push(list.length ? [what(word), list.join(between), 'list'] : [what(word), 'none']);
       };
       addList('flags', permissions.flags, ', ');
       addList('ACL', permissions.access_control, '\n');
@@ -867,7 +888,7 @@
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
-      kindInWords, whyNoContent, timeFacts, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
+      kindInWords, whyNoContent, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
   }
@@ -1771,7 +1792,13 @@
     if (row.kind === 'file' && row.size !== null && row.size !== undefined) {
       facts.push(['Size', sizeInWords(row.size)]);
     }
-    timeFacts(row).forEach(([what, seconds]) => facts.push([what, formatTime(seconds), 'time']));
+    // Each time is followed by how long ago it was, as it is when the info
+    // is put together: "2026-12-20 06:45 (13 hours ago)". It is not counted
+    // on while the info is shown.
+    const now = Date.now() / 1000;
+    timeFacts(row).forEach(([what, seconds]) => {
+      facts.push([what, formatTime(seconds) + ' (' + timeAgo(seconds, now) + ')', 'time']);
+    });
     // Who may do what with it is asked of the Commander. When the asking was
     // stopped, or the Commander is held up, the inspector offers to start
     // again; after any other failure the lines are left out, since the rest
@@ -1802,9 +1829,11 @@
     }
     const dl = document.createElement('dl');
     dl.className = 'cmd-info';
-    // A line may say how it is drawn. Times and permission letters are in a
-    // font where every character is as wide as the next, so that they stand
-    // under each other from line to line and from item to item. In the
+    // A line may say how it is drawn. Times, permission letters, and the
+    // lists of flags, of entries of the access control list and of extended
+    // attributes are in a font where every character is as wide as the next,
+    // so that they stand under each other from line to line and from item to
+    // item, and the names the system has for things read as such. In the
     // permission letters a - is drawn faint: it says that something is not
     // allowed, and the letters that say what is allowed should stand out.
     facts.forEach(([label, v, drawnAs]) => {

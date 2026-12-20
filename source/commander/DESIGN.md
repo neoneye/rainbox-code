@@ -935,10 +935,17 @@ whatever it is.
 The `info` of a directory is a few facts: what it is, when it was made and
 last modified, who may do what with it, and what it contains. The permissions
 are written with the letters of `ls`, a space between the owner's three, the
-group's and everyone else's, and the number beside (`rwx r-x r-x (755)`). They
-and the times are in a font where every character is as wide as the next, so
-that they stand under each other from line to line and from item to item, and
-a `-` among the letters is faint, so that what is allowed stands out. Under
+group's and everyone else's, and the number beside (`rwx r-x r-x (755)`). A
+time is followed by how long ago it was (`2026-12-20 06:45 (13 hours ago)`),
+in the largest unit that has passed whole: minutes, hours, days, months or
+years, "just now" within a minute, and "in 3 days" for a time still to come.
+It is worked out when the info is put together, and not counted on while the
+info is shown. The permissions, the times, and the flags, the entries of the
+access control list and the extended attributes are in a font where every
+character is as wide as the next, so that they stand under each other from
+line to line and from item to item, and the system's own names read as such;
+a list with nothing in it says "none" in the font of the words. A `-` among
+the letters is faint, so that what is allowed stands out. Under
 the permissions are the owner and the group by name, with their numbers
 (`you (501)`). The permissions and the two holders are an operation of their
 own, `GET /api/permissions?path=P`, asked when the

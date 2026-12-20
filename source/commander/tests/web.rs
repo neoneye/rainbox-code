@@ -1430,6 +1430,43 @@ fn a_letter_of_any_alphabet_is_typed_and_no_other_key() {
 }
 
 #[test]
+fn a_time_is_told_with_how_long_ago_it_was_in_the_largest_whole_unit() {
+    // Seconds before the time it is told at, or after it when negative.
+    let Some(told) = node_value(
+        "commander.js",
+        "[0, 59, 60, 119, 3599, 3600, 5400, 86399, 86400, 2 * 86400, 30 * 86400, 31 * 86400, \
+          364 * 86400, 366 * 86400, 400 * 86400, 5660 * 86400, -30, -90, -3 * 86400]\
+         .map(ago => m.timeAgo(946684800 - ago, 946684800))",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        told,
+        json!([
+            "just now",
+            "just now",
+            "1 minute ago",
+            "1 minute ago",
+            "59 minutes ago",
+            "1 hour ago",
+            "1 hour ago",
+            "23 hours ago",
+            "1 day ago",
+            "2 days ago",
+            "30 days ago",
+            "1 month ago",
+            "11 months ago",
+            "1 year ago",
+            "1 year ago",
+            "15 years ago",
+            "just now",
+            "in 1 minute",
+            "in 3 days"
+        ])
+    );
+}
+
+#[test]
 fn the_inspector_says_what_a_symlink_points_at_and_tells_its_times_apart() {
     // A directory: what it is, and its two times.
     let Some(directory) = node_value(
@@ -1837,9 +1874,10 @@ fn the_inspector_tells_who_holds_an_item_and_for_a_symlink_also_its_target() {
     assert_eq!(
         beside,
         json!([
-            ["Flags", "hidden, restricted"],
+            // A list with something in it says that it is drawn as a list; "none" is words.
+            ["Flags", "hidden, restricted", "list"],
             ["ACL", "none"],
-            ["XAttr", "com.example.note\ncom.example.other"]
+            ["XAttr", "com.example.note\ncom.example.other", "list"]
         ])
     );
     // A label that is written short is written out for the pointer that rests on it.
