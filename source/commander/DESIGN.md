@@ -191,7 +191,10 @@ Either way the panels that list either directory list it again.
 
 **Delete** moves the items to the Trash. Its second page starts counting as
 soon as it opens: every item under the selected ones, by kind (directories,
-files, and what is neither), and what they take up on the disk. While it
+files, and what is neither), and the bytes in the files, counted as the foot
+of a panel counts them, so the two figures agree. A file that is kept in the
+cloud has its size and takes no room on this disk; when there are such files,
+a second line says how many, and what the items take here. While it
 counts, a line says how far it is, and Next is off. When the counting is done
 the page says the totals, and Next lights up, unless something stands in the
 way; then the page says what, in red, and Next stays off:

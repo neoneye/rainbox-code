@@ -186,14 +186,24 @@
   }
 
   // What an assessment counted, in words: "2 directories, 40 files, 1 other
-  // item, 1.2 MB on the disk". A kind there is none of is left out.
+  // item, 1.2 MB in the files". A kind there is none of is left out. The
+  // bytes are those of the files, as the foot of a panel counts them.
   function assessmentInWords(assessment) {
     const parts = [];
     if (assessment.directories) parts.push(plural(assessment.directories, 'directory', 'directories'));
     if (assessment.files) parts.push(plural(assessment.files, 'file', 'files'));
     if (assessment.others) parts.push(plural(assessment.others, 'other item', 'other items'));
     if (!parts.length) parts.push('nothing');
-    return parts.join(', ') + ', ' + formatSize(assessment.bytes) + ' on the disk';
+    return parts.join(', ') + ', ' + formatSize(assessment.bytes) + ' in the files';
+  }
+
+  // What an assessment says about files that are kept in the cloud: such a
+  // file has its size and takes no room on this disk, so the items take less
+  // here than the files hold. null when no file is in the cloud.
+  function cloudInWords(assessment) {
+    if (!assessment.in_cloud) return null;
+    return plural(assessment.in_cloud, 'file is', 'files are') + ' in the cloud, not on this disk: here the items take ' +
+      formatSize(assessment.on_disk) + '.';
   }
 
   // Whether an assessment lets the delete go on: the counting is done, the
@@ -371,7 +381,7 @@
       actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
-      keyOfChoice, choiceOfKey,
+      keyOfChoice, choiceOfKey, cloudInWords,
     };
     return;
   }
@@ -1703,6 +1713,8 @@
     const found = wizard.assessment;
     if (!found) return [];
     const parts = [wizardPart('div', 'cmd-wizard-total', 'In all: ' + assessmentInWords(found) + '.')];
+    const cloud = cloudInWords(found);
+    if (cloud) parts.push(wizardPart('div', 'cmd-wizard-total', cloud));
     if (found.unread) {
       parts.push(wizardPart('div', 'cmd-wizard-total',
         plural(found.unread, 'directory was', 'directories were') + ' not read, so there is more than this.'));

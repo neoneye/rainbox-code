@@ -2,9 +2,12 @@
 //! what stands in the way. It only reads.
 //!
 //! It counts the items themselves and everything under them: directories, files, and what is
-//! neither. Sizes are as `du` counts them (blocks of 512 bytes), and a file with several
-//! names is counted once. Links are not followed, and a directory on another disk, or one
-//! whose content is still in the cloud, is counted but not read.
+//! neither. The bytes are those of the files, as a listing shows them, so the figure is the
+//! one the user sees in the panel. Beside it goes what the items take on this disk, as `du`
+//! counts it (blocks of 512 bytes), which is less when files are kept in the cloud: such a
+//! file has its size and takes no room here. A file with several names is counted once.
+//! Links are not followed, and a directory on another disk, or one whose content is still in
+//! the cloud, is counted but not read.
 //!
 //! What stands in the way is a forecast, made from what moving an item to the Trash takes:
 //! leave to change the directory it is in, and for a directory also leave to change the
@@ -34,8 +37,12 @@ struct Count {
     files: u64,
     /// Links, sockets, devices: what is neither.
     others: u64,
-    /// The bytes of all of them on the disk.
+    /// The bytes of the files, as their sizes say.
     bytes: u64,
+    /// What all of them take on this disk.
+    on_disk: u64,
+    /// The files whose content is in the cloud, not on this disk.
+    in_cloud: u64,
     /// Directories that were not read.
     unread: u64,
     /// The files with several names that were counted, by device and inode.
@@ -54,10 +61,14 @@ impl Count {
             if seen_before {
                 return;
             }
+            self.bytes += metadata.len();
+            if in_the_cloud(metadata) {
+                self.in_cloud += 1;
+            }
         } else {
             self.others += 1;
         }
-        self.bytes += metadata.blocks() * 512;
+        self.on_disk += metadata.blocks() * 512;
     }
 
     /// How many items there are.
@@ -113,6 +124,8 @@ pub fn assess(
         files: count.files,
         others: count.others,
         bytes: count.bytes,
+        on_disk: count.on_disk,
+        in_cloud: count.in_cloud,
         unread: count.unread,
         closed,
         kept,

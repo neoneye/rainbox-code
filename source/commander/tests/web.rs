@@ -253,9 +253,27 @@ fn an_assessment_is_put_in_words_without_the_kinds_there_are_none_of() {
     assert_eq!(
         words,
         json!([
-            "2 directories, 1,340 files, 1 other item, 1.2 MB on the disk",
-            "1 file, 4.1 kB on the disk",
-            "nothing, 0 B on the disk"
+            "2 directories, 1,340 files, 1 other item, 1.2 MB in the files",
+            "1 file, 4.1 kB in the files",
+            "nothing, 0 B in the files"
+        ])
+    );
+}
+
+#[test]
+fn an_assessment_says_when_files_are_in_the_cloud_and_what_the_items_take_here() {
+    let Some(words) = node_value(
+        "commander.js",
+        "[{bytes:103300000,on_disk:7139328,in_cloud:14}, {bytes:5000,on_disk:0,in_cloud:1},           {bytes:5000,on_disk:8192,in_cloud:0}].map(m.cloudInWords)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        words,
+        json!([
+            "14 files are in the cloud, not on this disk: here the items take 7.1 MB.",
+            "1 file is in the cloud, not on this disk: here the items take 0 B.",
+            null
         ])
     );
 }

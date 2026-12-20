@@ -249,7 +249,7 @@ pub enum Line {
     /// The answer of `Reveal`: the file manager was asked to show the item.
     Revealed { path: AbsolutePath },
     /// The answer of `Assess`. The counts take in the items themselves and everything under
-    /// them; `bytes` is what they take up on the disk, as `du` counts it.
+    /// them.
     Assessment {
         /// How many directories.
         directories: u64,
@@ -257,8 +257,13 @@ pub enum Line {
         files: u64,
         /// How many items that are neither: links, sockets, devices.
         others: u64,
-        /// The bytes of all of them.
+        /// The bytes of the files, as their sizes say: what a listing shows.
         bytes: u64,
+        /// What all of them take on this disk, as `du` counts it. Less than `bytes` when
+        /// files are kept in the cloud.
+        on_disk: u64,
+        /// How many of the files have their content in the cloud, not on this disk.
+        in_cloud: u64,
         /// How many directories were not read, so that what is in them is not counted.
         unread: u64,
         /// Why nothing can be taken out of the directory, when that is so.
@@ -570,7 +575,9 @@ mod tests {
                 directories: 2,
                 files: 40,
                 others: 1,
-                bytes: 4096,
+                bytes: 5000,
+                on_disk: 4096,
+                in_cloud: 3,
                 unread: 1,
                 closed: Some("it is on a disk that is read-only".into()),
                 kept: vec![Kept {

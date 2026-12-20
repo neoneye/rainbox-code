@@ -901,7 +901,18 @@ fn an_assessment_counts_the_items_and_everything_under_them() {
     assert_eq!(counts_of(&line), (2, 3, 1, 0));
     assert_eq!(in_the_way_of(&line), (Vec::new(), None));
     match line {
-        Line::Assessment { bytes, .. } => assert!(bytes >= 5000, "{bytes}"),
+        Line::Assessment {
+            bytes,
+            on_disk,
+            in_cloud,
+            ..
+        } => {
+            // The bytes of the three files, as a listing shows them.
+            assert_eq!(bytes, 5002);
+            // On the disk they take whole blocks, and the directories take some too.
+            assert!(on_disk >= 5000, "{on_disk}");
+            assert_eq!(in_cloud, 0);
+        }
         other => panic!("not an assessment: {other:?}"),
     }
 }
@@ -920,11 +931,12 @@ fn an_assessment_counts_a_file_with_two_names_once_and_follows_no_link() {
     let line = assessed(&directory, &["tree"]);
     assert_eq!(counts_of(&line), (1, 2, 1, 0));
     match line {
-        Line::Assessment { bytes, .. } => {
-            assert!(bytes >= 50_000, "{bytes}");
+        Line::Assessment { bytes, on_disk, .. } => {
+            assert_eq!(bytes, 50_000, "the two names or the link were counted");
+            assert!(on_disk >= 50_000, "{on_disk}");
             assert!(
-                bytes < 100_000,
-                "the two names or the link were counted: {bytes}"
+                on_disk < 100_000,
+                "the two names or the link were counted: {on_disk}"
             );
         }
         other => panic!("not an assessment: {other:?}"),
