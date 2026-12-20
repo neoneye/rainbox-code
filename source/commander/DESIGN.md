@@ -803,9 +803,14 @@ that sentence alone, and a reading that was stopped can be started again.
 
 The `info` of a directory is a few facts: what it is, when it was made and
 last modified, who may do what with it, and what it contains. The permissions
-are written as `ls` writes them, with the number beside (`rwxr-xr-x (755)`),
-and the owner and the group by name, with their numbers (`you (501)`). They
-are an operation of their own, `GET /api/permissions?path=P`, asked when the
+are written with the letters of `ls`, a space between the owner's three, the
+group's and everyone else's, and the number beside (`rwx r-x r-x (755)`). They
+and the times are in a font where every character is as wide as the next, so
+that they stand under each other from line to line and from item to item, and
+a `-` among the letters is faint, so that what is allowed stands out. Under
+the permissions are the owner and the group by name, with their numbers
+(`you (501)`). The permissions and the two holders are an operation of their
+own, `GET /api/permissions?path=P`, asked when the
 info is shown, because the names are the system's to tell: the worker reads
 the bits and the numbers from the item and runs `stat` once for the two names,
 which costs too much to do for every row of a listing. A number the system

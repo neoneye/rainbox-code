@@ -1350,7 +1350,7 @@ fn a_file_that_may_not_be_read_says_which_permission_letters_stand_in_the_way() 
         as_another,
         json!([
             "The Commander runs as you (501): neither the owner, root (0), nor a member of the group wheel (10).",
-            "The permissions are rw-r----- (640), and everyone else may not read: the last three letters, ---, have no r."
+            "The permissions are rw- r-- --- (640), and everyone else may not read: the last three letters, ---, have no r."
         ])
     );
 
@@ -1364,7 +1364,7 @@ fn a_file_that_may_not_be_read_says_which_permission_letters_stand_in_the_way() 
         in_the_group,
         json!([
             "The Commander runs as you (501): not the owner, root (0), but a member of the group wheel (10).",
-            "The permissions are rw----r-- (604), and the group may not read: the middle three letters, ---, have no r."
+            "The permissions are rw- --- r-- (604), and the group may not read: the middle three letters, ---, have no r."
         ])
     );
 
@@ -1379,7 +1379,7 @@ fn a_file_that_may_not_be_read_says_which_permission_letters_stand_in_the_way() 
         owned,
         json!([
             "The Commander runs as you (501): the owner of the file.",
-            "The permissions are -w-r--r-- (244), and the owner may not read: the first three letters, -w-, have no r."
+            "The permissions are -w- r-- r-- (244), and the owner may not read: the first three letters, -w-, have no r."
         ])
     );
 
@@ -1395,12 +1395,12 @@ fn a_file_that_may_not_be_read_says_which_permission_letters_stand_in_the_way() 
     .unwrap();
     assert_eq!(
         by_the_list[1],
-        json!("The permissions, rw-r--r-- (644), let everyone else read, so something else refuses: the access control list of the file has group:everyone deny read.")
+        json!("The permissions, rw- r-- r-- (644), let everyone else read, so something else refuses: the access control list of the file has group:everyone deny read.")
     );
     let by_something_else = why(file("0o644", "null"), you).unwrap();
     assert_eq!(
         by_something_else[1],
-        json!("The permissions, rw-r--r-- (644), let everyone else read, so something else refuses: a protection the system keeps for this place, or the permissions of a directory above the file.")
+        json!("The permissions, rw- r-- r-- (644), let everyone else read, so something else refuses: a protection the system keeps for this place, or the permissions of a directory above the file.")
     );
 
     // Root is not held back by the letters.
@@ -1409,7 +1409,26 @@ fn a_file_that_may_not_be_read_says_which_permission_letters_stand_in_the_way() 
         as_root,
         json!([
             "The Commander runs as root (0): the owner of the file.",
-            "The permissions, --------- (000), do not hold root back, so something else refuses: a protection the system keeps for this place, or the permissions of a directory above the file."
+            "The permissions, --- --- --- (000), do not hold root back, so something else refuses: a protection the system keeps for this place, or the permissions of a directory above the file."
+        ])
+    );
+}
+
+#[test]
+fn the_permission_letters_come_in_three_groups() {
+    let Some(letters) = node_value(
+        "commander.js",
+        "[0o755, 0o640, 0o1777, 0o4644].map(m.permissionLetters)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        letters,
+        json!([
+            ["rwx", "r-x", "r-x"],
+            ["rw-", "r--", "---"],
+            ["rwx", "rwx", "rwt"],
+            ["rwS", "r--", "r--"]
         ])
     );
 }
@@ -1425,19 +1444,19 @@ fn permissions_are_written_as_letters_with_the_number_beside() {
     assert_eq!(
         written,
         json!([
-            "rwxr-xr-x (755)",
-            "rw-r--r-- (644)",
-            "rw------- (600)",
-            "--------- (000)",
-            "rwxrwxrwx (777)",
+            "rwx r-x r-x (755)",
+            "rw- r-- r-- (644)",
+            "rw- --- --- (600)",
+            "--- --- --- (000)",
+            "rwx rwx rwx (777)",
             // The sticky bit, set-user-id and set-group-id stand where the x would be.
-            "rwxrwxrwt (1777)",
-            "rwsr-xr-x (4755)",
-            "rwxr-s--- (2750)",
+            "rwx rwx rwt (1777)",
+            "rws r-x r-x (4755)",
+            "rwx r-s --- (2750)",
             // A capital letter: the bit is set and the x under it is not.
-            "rwSr--r-- (4644)",
-            "rwxrwxrwT (1776)",
-            "------rwx (007)"
+            "rwS r-- r-- (4644)",
+            "rwx rwx rwT (1776)",
+            "--- --- rwx (007)"
         ])
     );
 }
@@ -1463,7 +1482,7 @@ fn the_inspector_tells_who_holds_an_item_and_for_a_symlink_also_its_target() {
     assert_eq!(
         plain,
         json!([
-            ["Permissions", "rwxr-xr-x (755)"],
+            ["Permissions", "rwx r-x r-x (755)", "permissions"],
             ["Owner", "you (501)"],
             ["Group", "staff (20)"]
         ])
@@ -1477,10 +1496,10 @@ fn the_inspector_tells_who_holds_an_item_and_for_a_symlink_also_its_target() {
     assert_eq!(
         link,
         json!([
-            ["Symlink permissions", "rwxr-xr-x (755)"],
+            ["Symlink permissions", "rwx r-x r-x (755)", "permissions"],
             ["Symlink owner", "you (501)"],
             ["Symlink group", "staff (20)"],
-            ["Target permissions", "rw-r--r-- (644)"],
+            ["Target permissions", "rw- r-- r-- (644)", "permissions"],
             ["Target owner", "root (0)"],
             ["Target group", "0"]
         ])

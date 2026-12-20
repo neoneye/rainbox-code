@@ -330,13 +330,14 @@
     return facts;
   }
 
-  // Permission bits as `ls` writes them, with the number beside:
-  // "rwxr-xr-x (755)". The first three letters are what the owner may do
-  // (read, write, execute), the next three the group, the last three everyone
-  // else. Set-user-id and set-group-id show as s where the x of the owner or
-  // the group would be, and the sticky bit as t where the x of everyone else
-  // would be; a capital S or T says that the x under it is not set.
-  function permissionsInWords(mode) {
+  // The letters of permission bits as `ls` writes them, in their three
+  // groups: ['rwx', 'r-x', 'r-x']. The first three letters are what the owner
+  // may do (read, write, execute), the next three the group, the last three
+  // everyone else. Set-user-id and set-group-id show as s where the x of the
+  // owner or the group would be, and the sticky bit as t where the x of
+  // everyone else would be; a capital S or T says that the x under it is not
+  // set.
+  function permissionLetters(mode) {
     const three = (shift, special, letter) => {
       const bits = (mode >> shift) & 7;
       const executes = (bits & 1) !== 0;
@@ -344,8 +345,14 @@
       if (mode & special) last = executes ? letter : letter.toUpperCase();
       return (bits & 4 ? 'r' : '-') + (bits & 2 ? 'w' : '-') + last;
     };
-    const letters = three(6, 0o4000, 's') + three(3, 0o2000, 's') + three(0, 0o1000, 't');
-    return letters + ' (' + mode.toString(8).padStart(3, '0') + ')';
+    return [three(6, 0o4000, 's'), three(3, 0o2000, 's'), three(0, 0o1000, 't')];
+  }
+
+  // Permission bits in words: the letters with a space between the owner's,
+  // the group's and everyone else's, and the number beside:
+  // "rwx r-x r-x (755)".
+  function permissionsInWords(mode) {
+    return permissionLetters(mode).join(' ') + ' (' + mode.toString(8).padStart(3, '0') + ')';
   }
 
   // A user or a group that holds an item: its name with its number beside,
@@ -355,8 +362,9 @@
   }
 
   // What the inspector's info tells about who may do what with the item of a
-  // row, as pairs of what a line is and its text. `answer` is what the
-  // Commander said about its permissions. An item has its permissions, its
+  // row, as pairs of what a line is and its text; the line of the permission
+  // letters has 'permissions' as a third, which is how it is drawn. `answer`
+  // is what the Commander said about its permissions. An item has its permissions, its
   // owner and its group, and what the system keeps beside those: its flags,
   // the entries of its access control list, and the names of its extended
   // attributes. One of these three that has nothing in it says "none", and
@@ -367,7 +375,7 @@
     const linesOf = (before, permissions) => {
       const what = word => before ? before + ' ' + word : word[0].toUpperCase() + word.slice(1);
       const lines = [
-        [what('permissions'), permissionsInWords(permissions.mode)],
+        [what('permissions'), permissionsInWords(permissions.mode), 'permissions'],
         [what('owner'), holderInWords(permissions.owner)],
         [what('group'), holderInWords(permissions.group)],
       ];
@@ -399,18 +407,18 @@
     const who = holderInWords(runsAs.user);
     const owner = holderInWords(permissions.owner), group = holderInWords(permissions.group);
     const letters = permissionsInWords(permissions.mode);
-    let whoItIs, whose, which, first;
+    let whoItIs, whose, which, whichThree;
     if (runsAs.user.id === permissions.owner.id) {
       whoItIs = 'the owner of the file';
-      whose = 'the owner'; which = 'first'; first = 0;
+      whose = 'the owner'; which = 'first'; whichThree = 0;
     } else if (runsAs.groups.includes(permissions.group.id)) {
       whoItIs = 'not the owner, ' + owner + ', but a member of the group ' + group;
-      whose = 'the group'; which = 'middle'; first = 3;
+      whose = 'the group'; which = 'middle'; whichThree = 1;
     } else {
       whoItIs = 'neither the owner, ' + owner + ', nor a member of the group ' + group;
-      whose = 'everyone else'; which = 'last'; first = 6;
+      whose = 'everyone else'; which = 'last'; whichThree = 2;
     }
-    const three = letters.slice(first, first + 3);
+    const three = permissionLetters(permissions.mode)[whichThree];
     const sentences = ['The Commander runs as ' + who + ': ' + whoItIs + '.'];
     const isRoot = runsAs.user.id === 0;
     if (three[0] !== 'r' && !isRoot) {
@@ -643,7 +651,7 @@
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
-      kindInWords, timeFacts, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
+      kindInWords, timeFacts, permissionLetters, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
   }
@@ -1389,7 +1397,7 @@
     if (row.kind === 'file' && row.size !== null && row.size !== undefined) {
       facts.push(['Size', sizeInWords(row.size)]);
     }
-    timeFacts(row).forEach(([what, seconds]) => facts.push([what, formatTime(seconds)]));
+    timeFacts(row).forEach(([what, seconds]) => facts.push([what, formatTime(seconds), 'time']));
     // Who may do what with it is asked of the Commander. When the asking was
     // stopped, or the Commander is held up, the inspector offers to start
     // again; after any other failure the lines are left out, since the rest
@@ -1420,10 +1428,26 @@
     }
     const dl = document.createElement('dl');
     dl.className = 'cmd-info';
-    facts.forEach(([k, v]) => {
+    // A line may say how it is drawn. Times and permission letters are in a
+    // font where every character is as wide as the next, so that they stand
+    // under each other from line to line and from item to item. In the
+    // permission letters a - is drawn faint: it says that something is not
+    // allowed, and the letters that say what is allowed should stand out.
+    facts.forEach(([k, v, drawnAs]) => {
       const dt = document.createElement('dt'), dd = document.createElement('dd');
       dt.textContent = k;
-      dd.textContent = v;
+      if (drawnAs) dd.className = 'even';
+      if (drawnAs === 'permissions') {
+        v.split(/(-+)/).filter(part => part !== '').forEach(part => {
+          if (part[0] !== '-') return dd.append(part);
+          const dashes = document.createElement('span');
+          dashes.className = 'dash';
+          dashes.textContent = part;
+          dd.append(dashes);
+        });
+      } else {
+        dd.textContent = v;
+      }
       dl.append(dt, dd);
     });
     el.body.replaceChildren(dl);
