@@ -1,0 +1,2 @@
+With ../slow-worker.sh as the worker, nothing in this directory ever answers:
+opening it, inspecting it or measuring it waits until it is stopped.

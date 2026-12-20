@@ -25,6 +25,8 @@ target/release/commander serve --listen 127.0.0.1:7878
 
 Then open `http://127.0.0.1:7878/`. The program says where it listens on its standard error. It starts in the home directory when the page names no directory. The home directory is read from `HOME`, which must be set to an absolute path; otherwise the program says "cannot start" and exits with status 1.
 
+`sample/` holds files to try the page on by hand: text, markdown, a picture, a sound, a page with a script, files of several sizes for the treemap, and a stand-in worker that makes one directory hang. `sample/README.md` says what each is for.
+
 Give the server at least 1024 open files. It holds a few for each connection, each read in progress and each worker that has not let go, and a process started by macOS's launchd may have only 256; a server that runs out stops taking requests, kills its workers and exits. In the shell that starts it:
 
 ```
