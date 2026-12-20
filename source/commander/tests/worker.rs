@@ -1667,6 +1667,129 @@ fn duplicated(directory: &Path, name: &str, new_name: &str) -> Line {
     lines.into_iter().last().expect("a last line")
 }
 
+/// What `Create` answers for a new `kind` called `name` in `directory`.
+fn created(directory: &Path, name: &str, kind: commander::protocol::NewItem) -> Line {
+    let lines = run_worker(&Operation::Create {
+        directory: absolute(directory),
+        name: name.to_string(),
+        kind,
+    });
+    assert_eq!(lines.len(), 1);
+    lines.into_iter().next().unwrap()
+}
+
+#[test]
+fn a_new_directory_and_a_new_file_are_made_empty() {
+    use commander::protocol::NewItem;
+    let directory = fresh_directory("create").real();
+
+    match created(&directory, "drafts", NewItem::Directory) {
+        Line::Created { path } => assert_eq!(path.as_path(), directory.join("drafts")),
+        other => panic!("not created: {other:?}"),
+    }
+    assert!(fs::symlink_metadata(directory.join("drafts"))
+        .unwrap()
+        .is_dir());
+    assert_eq!(
+        listed_names(&directory.join("drafts")),
+        Vec::<String>::new()
+    );
+
+    match created(&directory, "my notes.txt", NewItem::File) {
+        Line::Created { path } => assert_eq!(path.as_path(), directory.join("my notes.txt")),
+        other => panic!("not created: {other:?}"),
+    }
+    let of_file = fs::symlink_metadata(directory.join("my notes.txt")).unwrap();
+    assert!(of_file.is_file());
+    assert_eq!(of_file.len(), 0);
+    assert_eq!(listed_names(&directory), ["drafts", "my notes.txt"]);
+}
+
+#[test]
+fn a_new_item_never_takes_the_place_of_another() {
+    use commander::protocol::NewItem;
+    let directory = fresh_directory("create-taken").real();
+    fs::write(directory.join("notes.txt"), "the notes").unwrap();
+    fs::create_dir(directory.join("folder")).unwrap();
+    fs::write(directory.join("folder/inside.txt"), "inside").unwrap();
+    std::os::unix::fs::symlink(directory.join("nowhere"), directory.join("link")).unwrap();
+
+    // A file, a directory and a link that leads nowhere all hold their names, against both
+    // kinds of new item.
+    for name in ["notes.txt", "folder", "link"] {
+        for kind in [NewItem::Directory, NewItem::File] {
+            match created(&directory, name, kind) {
+                Line::Error {
+                    kind: failure,
+                    error,
+                } => {
+                    assert_eq!(failure, FailureKind::Other, "{name}");
+                    assert_eq!(
+                        error,
+                        format!(
+                            "there is already an item called {name} in {}",
+                            directory.display()
+                        )
+                    );
+                }
+                other => panic!("expected an error for {name}, got {other:?}"),
+            }
+        }
+    }
+    assert_eq!(
+        fs::read_to_string(directory.join("notes.txt")).unwrap(),
+        "the notes"
+    );
+    assert_eq!(
+        fs::read_to_string(directory.join("folder/inside.txt")).unwrap(),
+        "inside"
+    );
+    assert!(fs::symlink_metadata(directory.join("link"))
+        .unwrap()
+        .is_symlink());
+    assert!(!directory.join("nowhere").exists());
+}
+
+#[test]
+fn a_new_item_is_refused_for_what_is_not_a_name_and_where_it_cannot_be_made() {
+    use commander::protocol::NewItem;
+    let directory = fresh_directory("create-refused").real();
+
+    for name in ["", ".", "..", "a/b"] {
+        match created(&directory, name, NewItem::File) {
+            Line::Error { kind, error } => {
+                assert_eq!(kind, FailureKind::Other, "{name:?}");
+                assert!(
+                    error.starts_with("not a name an item can have: "),
+                    "{error}"
+                );
+            }
+            other => panic!("expected an error for {name:?}, got {other:?}"),
+        }
+    }
+    assert_eq!(listed_names(&directory), Vec::<String>::new());
+
+    // A directory that is not there.
+    match created(&directory.join("missing"), "x", NewItem::Directory) {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::NotFound);
+            assert!(error.starts_with("cannot create "), "{error}");
+        }
+        other => panic!("expected an error, got {other:?}"),
+    }
+
+    // A directory that may not be written to.
+    let closed = directory.join("closed");
+    fs::create_dir(&closed).unwrap();
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o555)).unwrap();
+    let answer = created(&closed, "x", NewItem::File);
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+    match answer {
+        Line::Error { kind, .. } => assert_eq!(kind, FailureKind::PermissionDenied),
+        other => panic!("expected an error, got {other:?}"),
+    }
+}
+
 /// The permission bits of the item at `path` itself.
 fn mode_of(path: &Path) -> u32 {
     fs::symlink_metadata(path).unwrap().permissions().mode() & 0o7777

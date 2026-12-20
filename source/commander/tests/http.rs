@@ -324,6 +324,7 @@ fn a_wrong_method_is_refused() {
         "/api/trash",
         "/api/rename",
         "/api/duplicate",
+        "/api/create",
         "/api/survey",
         "/api/transfer",
     ] {
@@ -2156,6 +2157,86 @@ fn duplicate_request(server: &TestServer, body: &serde_json::Value) -> common::T
         &headers,
         body.to_string().as_bytes(),
     )
+}
+
+#[test]
+fn a_directory_and_a_file_are_created_over_http() {
+    let directory = common::fresh_directory("create-http").real();
+    let server = TestServer::start();
+    let place = text_of(&directory);
+
+    let folder = serde_json::json!({ "directory": place, "name": "drafts", "kind": "directory" });
+    let answer = post_json(&server, "/api/create", folder.clone(), &[]);
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Created { path } => assert_eq!(path.as_path(), directory.join("drafts")),
+        other => panic!("not created: {other:?}"),
+    }
+    assert!(directory.join("drafts").is_dir());
+
+    let file = serde_json::json!({ "directory": place, "name": "notes.txt", "kind": "file" });
+    let answer = post_json(&server, "/api/create", file, &[]);
+    assert!(matches!(answer.last_line(), Line::Created { .. }));
+    let made = std::fs::metadata(directory.join("notes.txt")).expect("the file is there");
+    assert!(made.is_file());
+    assert_eq!(made.len(), 0);
+
+    // The same again: the name is taken, and the refusal comes in the worker's words.
+    let answer = post_json(&server, "/api/create", folder, &[]);
+    assert_eq!(answer.status, 200);
+    let error = error_text_of(&answer.last_line(), FailureKind::Other);
+    assert!(
+        error.starts_with("there is already an item called drafts in "),
+        "{error}"
+    );
+}
+
+#[test]
+fn nothing_is_created_for_a_request_that_is_not_the_commanders_own() {
+    let outer = common::fresh_directory("create-http-refused").real();
+    let directory = outer.join("work");
+    std::fs::create_dir(&directory).expect("make a directory");
+    let server = TestServer::start();
+    let place = text_of(&directory);
+    let valid = serde_json::json!({ "directory": place, "name": "notes.txt", "kind": "file" });
+    // Only a body of type application/json is a request; another site can send the others.
+    for headers in [
+        vec![("Content-Type", "text/plain")],
+        vec![("Content-Type", "application/x-www-form-urlencoded")],
+        vec![],
+    ] {
+        let body = valid.to_string();
+        let answer = server.request("POST", "/api/create", &headers, body.as_bytes());
+        assert_eq!(answer.status, 400, "{headers:?}");
+    }
+    // A body that lacks one of the three, or names a kind there is none of.
+    for body in [
+        serde_json::json!({ "name": "notes.txt", "kind": "file" }),
+        serde_json::json!({ "directory": place, "kind": "file" }),
+        serde_json::json!({ "directory": place, "name": "notes.txt" }),
+        serde_json::json!({ "directory": place, "name": "notes.txt", "kind": "link" }),
+    ] {
+        let answer = post_json(&server, "/api/create", body.clone(), &[]);
+        assert_eq!(answer.status, 400, "{body}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "a directory, a name and a kind, \"directory\" or \"file\", are required",
+            "{body}"
+        );
+    }
+    // A name that would put the new item outside the directory.
+    for name in ["../escaped.txt", "sub/inside.txt", "..", ""] {
+        let body = serde_json::json!({ "directory": place, "name": name, "kind": "file" });
+        let answer = post_json(&server, "/api/create", body, &[]);
+        assert_eq!(answer.status, 400, "{name:?}");
+    }
+    // A host that is not one the server allows is refused at the gate.
+    let other_site = post_json(&server, "/api/create", valid, &[("Host", "evil.example")]);
+    assert_eq!(other_site.status, 403);
+    // Nothing was made: not in the directory, and not beside it.
+    let count_in = |place: &Path| std::fs::read_dir(place).expect("read it").count();
+    assert_eq!(count_in(&directory), 0);
+    assert_eq!(count_in(&outer), 1);
 }
 
 #[test]

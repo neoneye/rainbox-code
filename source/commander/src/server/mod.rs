@@ -3,6 +3,7 @@
 pub mod access;
 pub mod address;
 pub mod byte_stream;
+pub mod create;
 pub mod delete;
 pub mod duplicate;
 pub mod files_route;
@@ -27,6 +28,7 @@ use std::sync::{mpsc, Arc};
 use crate::path::AbsolutePath;
 use crate::protocol::{FailureKind, Operation};
 use crate::server::access::{judge, Asker, Verdict};
+use crate::server::create::answer_create;
 use crate::server::delete::{answer_assess, answer_trash};
 use crate::server::duplicate::answer_duplicate;
 use crate::server::files_route::answer_file;
@@ -254,6 +256,7 @@ fn route(request: IncomingRequest, shared: &Shared) {
         Route::ApiTrash => answer_trash(&shared.operations, request, &shared.home),
         Route::ApiRename => answer_rename(&shared.operations, request, &shared.home),
         Route::ApiDuplicate => answer_duplicate(&shared.operations, request, &shared.home),
+        Route::ApiCreate => answer_create(&shared.operations, request, &shared.home),
         Route::ApiSurvey => answer_survey(&shared.operations, request, &shared.home),
         Route::ApiTransfer => answer_transfer(&shared.operations, request, &shared.home),
         Route::File => answer_file(

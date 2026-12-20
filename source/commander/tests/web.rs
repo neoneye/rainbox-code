@@ -67,7 +67,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["duplicate", true],
             ["sort", true],
             ["reload", true],
-            ["open", true]
+            ["open", true],
+            ["newdir", true],
+            ["newfile", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
@@ -85,7 +87,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["duplicate", false],
             ["sort", true],
             ["reload", true],
-            ["open", false]
+            ["open", false],
+            ["newdir", true],
+            ["newfile", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -102,7 +106,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["duplicate", true],
             ["sort", true],
             ["reload", true],
-            ["open", true]
+            ["open", true],
+            ["newdir", true],
+            ["newfile", true]
         ]))
     );
     // Both panels list the same directory.
@@ -119,7 +125,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["duplicate", true],
             ["sort", true],
             ["reload", true],
-            ["open", true]
+            ["open", true],
+            ["newdir", true],
+            ["newfile", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -136,11 +144,13 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["duplicate", true],
             ["sort", true],
             ["reload", true],
-            ["open", true]
+            ["open", true],
+            ["newdir", true],
+            ["newfile", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
-    // be swapped, and a panel sorted and listed again.
+    // be swapped, a panel sorted and listed again, and a directory or a file made in it.
     assert_eq!(
         offered("where:'files',count:0,destination:'/Users/you/other',sameDirectory:false"),
         Some(json!([
@@ -154,7 +164,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["duplicate", false],
             ["sort", true],
             ["reload", true],
-            ["open", false]
+            ["open", false],
+            ["newdir", true],
+            ["newfile", true]
         ]))
     );
 }
@@ -237,7 +249,9 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(false),
-            &json!(true)
+            &json!(true),
+            &json!(false),
+            &json!(false)
         ]
     );
     // Rename is not kept to the Commander's own machine, as Delete is not.
@@ -380,7 +394,10 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["sort", true, false],
             // It is about a panel, and lists it again at once.
             ["reload", true, true],
-            ["open", false, false]
+            ["open", false, false],
+            // They are about the panel's directory, and ask for a name first.
+            ["newdir", true, false],
+            ["newfile", true, false]
         ])
     );
 }
@@ -1049,7 +1066,7 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
             [0, 1, 8, 9, -1, -1, -1, -1, -1, -1, -1]
         ])
     );
-    // The first ten choices have a key that leads back to them; Open, the eleventh, has none.
+    // The first ten choices have a key that leads back to them; those after them have none.
     let round_trip = node_value(
         "commander.js",
         "m.actionChoices({where:'files',count:1,destination:'/a',sameDirectory:false})\
@@ -1058,7 +1075,7 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
     .unwrap();
     assert_eq!(
         round_trip,
-        json!([true, true, true, true, true, true, true, true, true, true, false])
+        json!([true, true, true, true, true, true, true, true, true, true, false, false, false])
     );
 }
 
@@ -1091,13 +1108,26 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
             "Rename",
             "Duplicate",
             "Reload",
-            "Open"
+            "Open",
+            "New directory",
+            "New file"
         ]))
     );
     assert_eq!(
         actions_with_letters("ee"),
-        Some(json!(["Delete", "Reveal", "Rename"]))
+        Some(json!([
+            "Delete",
+            "Reveal",
+            "Rename",
+            "New directory",
+            "New file"
+        ]))
     );
+    assert_eq!(
+        actions_with_letters("new"),
+        Some(json!(["New directory", "New file"]))
+    );
+    assert_eq!(actions_with_letters("nf"), Some(json!(["New file"])));
     // The order counts, the case does not, and a space in a name is passed over.
     assert_eq!(
         actions_with_letters("op"),
@@ -1109,7 +1139,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     assert_eq!(actions_with_letters("x"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(11));
+    assert_eq!(all.as_array().map(Vec::len), Some(13));
 }
 
 #[test]

@@ -1,11 +1,12 @@
 # Commander — design
 
 The Commander is a file browser with two panels, driven by the keyboard. It is
-made for reading, and it changes the disk in five ways only: **Delete** moves
+made for reading, and it changes the disk in seven ways only: **Delete** moves
 items to the Trash, where they can be taken back from, **Rename** gives
 one item another name where it is, **Duplicate** makes a copy of one item
-beside it, and **Copy** and **Move** take items to the directory of the other
-panel. Nothing else it offers writes to the disk. Two actions start another
+beside it, **New directory** and **New file** make an empty item in the
+directory a panel lists, and **Copy** and **Move** take items to the
+directory of the other panel. Nothing else it offers writes to the disk. Two actions start another
 program: Reveal the desktop's file manager, and Open an app that opens an
 item. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
@@ -38,9 +39,10 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/assess` and `/api/trash`: the two requests of Delete | `src/server/delete.rs` |
 | `/api/rename`: an item given another name | `src/server/rename.rs` |
 | `/api/duplicate`: a copy of an item, made beside it | `src/server/duplicate.rs` |
+| `/api/create`: a new, empty directory or file | `src/server/create.rs` |
 | `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `survey.rs`, `transfer.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -53,13 +55,13 @@ The page learns its prefix from its own script's address (everything before
 The server never reads the browsed disk. Every read is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are fifteen operations: list a directory, read part of a
+worker writes. There are sixteen operations: list a directory, read part of a
 file, measure a directory, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
 manager, ask which apps open an item, open an item with one, assess what a
 delete would take, survey what a copy or a move would
-meet, move items to the Trash, rename an item, duplicate an item, and copy or
-move items. Only the last four change the disk. The worker answers in lines of JSON
+meet, move items to the Trash, rename an item, duplicate an item, make a new
+directory or file, and copy or move items. Only the last five change the disk. The worker answers in lines of JSON
 (a listing, an error, progress, a tree), or with a header line followed by raw
 bytes.
 
@@ -144,22 +146,23 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload and Open, the first ten each with a
-   digit as its key, and greys out
+   Copy path, Duplicate, Sort, Reload, Open, New directory and New file, the
+   first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
    inspector, while both panels list the same directory, and in the inspector.
    Reveal shows one item, Rename names one, Duplicate copies one and Open
-   opens one, so they are off when several are selected. Swap is about the panels, and Sort and
-   Reload about a panel's list, so they are never off.
+   opens one, so they are off when several are selected. Swap is about the panels, Sort and
+   Reload about a panel's list, and New directory and New file about the
+   directory a panel lists, so they are never off.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
    for Copy and Move it looks at everything that would.
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
-   is. Reveal, Rename, Duplicate and Sort are started from their second
-   page, and Swap, Copy path and Reload from the list. Open's third page is
+   is. Reveal, Rename, Duplicate, Sort, New directory and New file are
+   started from their second page, and Swap, Copy path and Reload from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
 
@@ -342,6 +345,28 @@ says how many items and how much were copied so far, with Stop beside it; Esc
 stops as well. When the copy is made the wizard closes and the cursor is on
 the copy. A copy that was stopped is not finished, and the page says under
 which name what was copied by then may be found.
+
+**New directory** and **New file** make an empty directory, or a file of no
+bytes, in the directory the panel lists: the panel the wizard was opened on,
+or from the inspector the one that lists the inspected item's directory. They
+are about that directory and not about the selected items, so they are there
+also when nothing is selected, and their page names the directory under its
+title. The page is a field for the name, like Rename's, that opens empty. The
+same things are said under it while the name is typed: that a name cannot
+contain a slash, and that an item of that name is there. Enter makes the item
+and closes the wizard; every panel that lists the directory lists it again,
+and the cursor of the panel the wizard was opened on goes to the new item. A
+refusal stays on the page, in the worker's words, with the name still in the
+field.
+
+It is one operation, `Create`, with the kind of item beside the name: the
+page POSTs `{"directory": D, "name": N, "kind": "directory"}` or `"file"` to
+`/api/create`. The worker makes the item with the one call of the system that
+makes it only when its name is free (`mkdir`, or opening a file that must be
+new), so a new item never takes the place of one that is there, also not of
+one that appears in the same moment, and not of a link that leads nowhere. On
+a disk that does not tell capitals apart, a name that differs from an item's
+only in its capitals is taken.
 
 **Sort** puts the list of one panel in another order: the panel with the
 keyboard, or the one beside the inspector when the wizard is opened there. Its
@@ -775,7 +800,7 @@ the host allows. Three checks, for every request:
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
 
-Ten requests are POSTs, and each must carry a body of type
+Eleven requests are POSTs, and each must carry a body of type
 `application/json`, which no page elsewhere can send without asking first, a
 question this server never answers. Four of them, `/api/run`, `/api/reveal`,
 `/api/openers` and `/api/open`, start something on the machine the Commander
@@ -783,10 +808,12 @@ runs on, or tell what is installed there, so they pass one check more: the `Host
 `127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. Two are Delete's:
 `/api/assess` only reads, and `/api/trash` moves to the Trash. Two are Copy's
 and Move's: `/api/survey` only reads, and `/api/transfer` copies or moves. The
-other two are `/api/rename` and `/api/duplicate`. Four of the ten change the
-disk: `/api/trash`, `/api/rename`, `/api/duplicate` and `/api/transfer`.
+other three are `/api/rename`, `/api/duplicate` and `/api/create`. Five of the
+eleven change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
+`/api/create` and `/api/transfer`.
 Whoever may read through the Commander may also delete, rename, duplicate,
-copy and move through it, to any directory the user it runs as may write to.
+make new items, copy and move through it, in any directory the user it runs
+as may write to.
 
 A refusal is `403`, in one line saying that files are shown only to a browser
 the Commander's host allows. A name ending in `.localhost` is judged by run

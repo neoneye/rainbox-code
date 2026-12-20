@@ -142,7 +142,9 @@
   // and so is Sort, which is about the order of a panel's list.
   // Copy path puts the paths of the items on the clipboard, and is named by
   // how many there are. Open starts an app with one item, on the machine the
-  // Commander runs on, as Reveal opens its window there.
+  // Commander runs on, as Reveal opens its window there. New directory and
+  // New file make an empty item in the directory the panel lists, so they
+  // need no item and are always there.
   function actionChoices(situation) {
     const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
     let nowhere = null;
@@ -175,6 +177,8 @@
       choice('sort', 'Sort', 'by name, date, size or extension', null, false),
       choice('reload', 'Reload', 'lists the panel again', null, false, true),
       choice('open', 'Open', 'with its app, or with one you choose', nothing || notOneOpen, true),
+      choice('newdir', 'New directory', 'makes an empty directory here', null, false),
+      choice('newfile', 'New file', 'makes an empty file here', null, false),
     ];
   }
 
@@ -644,8 +648,8 @@
   //   options.onLine   is given each line as it comes
   // What is asked for with a POST: what starts something on the machine the
   // Commander runs on, and what is about the items of a directory. Only
-  // `trash`, `rename`, `duplicate` and `transfer` change the disk.
-  const POSTED = ['run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'survey', 'transfer'];
+  // `trash`, `rename`, `duplicate`, `create` and `transfer` change the disk.
+  const POSTED = ['run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'create', 'survey', 'transfer'];
 
   async function ask(name, params, holder, options) {
     options = options || {};
@@ -1774,6 +1778,16 @@
     return wizard.step === 'review' && !!chosen && chosen.id === 'sort';
   }
 
+  // Whether the page that is shown is about the directory a panel lists, and
+  // not about the selected items: the page of Sort, and those of New
+  // directory and New file. Such a page names the directory under its title.
+  function onPanelPage() {
+    const chosen = wizard.choices[wizard.chosen];
+    if (wizard.step === 'choose' || !chosen) return false;
+    const named = NAME_ACTIONS[chosen.id];
+    return chosen.id === 'sort' || (!!named && !!named.makes);
+  }
+
   // The page of Sort: the orders, one to a row.
   function ordersOfWizard() {
     return SORT_ORDERS.map((order, index) => {
@@ -1987,10 +2001,14 @@
         ? wizardButton('Enter', 'Count again', wizardAssess)
         : wizardButton('Enter', 'Next', mayDelete(wizard.assessment) ? wizardNext : null));
     } else if (wizard.step === 'review' && NAME_ACTIONS[chosen.id]) {
-      // The field has the keyboard, and Enter renames or duplicates once the
-      // name in it can be used. While that runs, Esc stops it.
+      // The field has the keyboard, and Enter renames, duplicates or makes
+      // the new item once the name in it can be used. While that runs, Esc
+      // stops it. What the field asks for names the item, unless the action
+      // makes one.
+      const action = NAME_ACTIONS[chosen.id];
+      const asks = action.makes ? action.asks : action.asks + ' ' + subjectInShort();
       const label = wizardPart('label', 'cmd-wizard-field');
-      label.append(wizardPart('span', '', NAME_ACTIONS[chosen.id].asks + ' ' + subjectInShort() + ':'), wizard.field);
+      label.append(wizardPart('span', '', asks + ':'), wizard.field);
       body.append(label, wizard.hint, outcomeOfWizard());
       wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
       buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
@@ -2081,7 +2099,7 @@
     const scrolled = appsBefore ? appsBefore.scrollTop : 0;
     wizard.box.replaceChildren(
       wizardPart('div', 'cmd-wizard-title', wizardTitle()),
-      wizardPart('div', 'cmd-wizard-about', onSortPage() ? wizard.listing.path : subjectLine()),
+      wizardPart('div', 'cmd-wizard-about', onPanelPage() ? wizard.listing.path : subjectLine()),
       body, buttons);
     const apps = wizard.box.querySelector('.cmd-wizard-apps');
     if (apps) {
@@ -2104,9 +2122,13 @@
     return button;
   }
 
-  // The two actions whose page is the field for a name. Rename asks for the
-  // item's new name; Duplicate for the name of the copy, and offers one.
+  // The four actions whose page is the field for a name. Rename asks for the
+  // item's new name; Duplicate for the name of the copy, and offers one; New
+  // directory and New file for the name of what they make, and offer none.
   //   asks      what the field is for, before the item's name
+  //   makes     for an action that makes a new item: what it is, 'directory'
+  //             or 'file'. Such an action is about the panel's directory and
+  //             has no item, so `row` is not given to it.
   //   request   what is asked of the Commander, and `answer`, the type of the
   //             line that says it was done
   //   offered   the name the field opens with
@@ -2140,6 +2162,24 @@
       },
       stopped: to => 'Stopped. What was copied by then may be left as ' + to + '.partial.',
     },
+    newdir: {
+      asks: 'Name of the new directory',
+      makes: 'directory',
+      request: 'create', answer: 'created',
+      offered: () => '',
+      own: () => '',
+      waiting: () => ({ what: 'the new directory' }),
+      stopped: to => 'Stopped. ' + to + ' may have been made by then.',
+    },
+    newfile: {
+      asks: 'Name of the new file',
+      makes: 'file',
+      request: 'create', answer: 'created',
+      offered: () => '',
+      own: () => '',
+      waiting: () => ({ what: 'the new file' }),
+      stopped: to => 'Stopped. ' + to + ' may have been made by then.',
+    },
   };
 
   // The name action that is chosen, and whether the name in the field can be
@@ -2163,13 +2203,14 @@
   }
 
   // Puts a name in the field as its page opens: the item's own for Rename,
-  // one for the copy for Duplicate, with the part before the ending selected.
+  // one for the copy for Duplicate, with the part before the ending selected;
+  // none for a new item.
   function nameFieldOpens() {
     const row = wizard.subject[0];
     const offered = nameAction().offered(row, wizard.siblings);
     wizard.field.value = offered;
     wizard.field.readOnly = false;
-    wizard.field.setSelectionRange(0, stemLength(offered, row.kind === 'dir'));
+    wizard.field.setSelectionRange(0, stemLength(offered, !!row && row.kind === 'dir'));
     wizard.triedName = null;
   }
 
@@ -2286,10 +2327,11 @@
     else if (isTransfer(chosen) && mayTransfer(wizard.survey)) wizardTransfer();
   }
 
-  // Renames the item to the name in the field, or makes a copy of it under
-  // that name. The wizard closes when that is done, and the panels that list
-  // the directory list it again, with the cursor on the item under its new
-  // name, or on the copy. A refusal stays on the page, in the Commander's
+  // Renames the item to the name in the field, makes a copy of it under that
+  // name, or makes a new directory or file of that name. The wizard closes
+  // when that is done, and the panels that list the directory list it again,
+  // with the cursor on the item under its new name, on the copy, or on the
+  // new item. A refusal stays on the page, in the Commander's
   // words, with the name still in the field. The directory is listed again
   // then too: what was stopped may have been done, or have left something.
   async function wizardWithName() {
@@ -2305,11 +2347,20 @@
     mine.field.readOnly = true;
     mine.outcome.replaceChildren();   // what the request before left there
     renderWizard();
-    const answer = await ask(action.request, { directory: mine.origin, name: row.name, to }, mine, action.waiting(row));
+    // What is asked: a new item of a kind under the name, or the item under
+    // its name and the name it or its copy is to have.
+    const asked = action.makes
+      ? { directory: mine.origin, name: to, kind: action.makes }
+      : { directory: mine.origin, name: row.name, to };
+    const answer = await ask(action.request, asked, mine, action.waiting(row));
     const done = answer.type === action.answer;
     const stillOpen = wizard === mine && ticket === mine.asked;
     if (stillOpen && done) closeWizard();
-    await listAgain(mine.origin, done ? { from: row.name, to } : null);
+    // The cursor goes to the item under its new name or to the copy, where it
+    // was on the item; and to a new item in the panel the wizard was opened on.
+    let cursorGoes = null;
+    if (done) cursorGoes = action.makes ? { on: mine.listing, to } : { from: row.name, to };
+    await listAgain(mine.origin, cursorGoes);
     if (!stillOpen || done || wizard !== mine || ticket !== mine.asked) return;   // done, closed, or left
     mine.running = false;
     mine.field.readOnly = false;
@@ -2540,13 +2591,17 @@
   // show what is under the cursor then. The cursor stays on the item it was
   // on, and on the row where it was when that item is gone. With `cursorGoes`
   // ({from, to}) a cursor on the item called `from` goes to the one called
-  // `to`: an item under its new name, or the copy that was made of it.
+  // `to`: an item under its new name, or the copy that was made of it. With
+  // ({on, to}) the cursor of the panel `on` goes to `to`, wherever it was: an
+  // item that was made.
   async function listAgain(directory, cursorGoes) {
     await Promise.all(panels.filter(panel => panel.path === directory).map(async panel => {
       const cursor = panel.cursor;
       const under = panel.rows[cursor];
       let name = under ? under.name : null;
-      if (cursorGoes && name === cursorGoes.from) name = cursorGoes.to;
+      if (cursorGoes && (panel === cursorGoes.on || (cursorGoes.from !== undefined && name === cursorGoes.from))) {
+        name = cursorGoes.to;
+      }
       const answer = await openDir(panel, panel.path, name);
       if (!answer || answer.type === 'error') return;
       if (!panel.rows.some(row => row.name === name)) {

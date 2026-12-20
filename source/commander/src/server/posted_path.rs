@@ -5,7 +5,7 @@
 //! machine and no other.
 
 use crate::path::AbsolutePath;
-use crate::protocol::{FailureKind, OpenWith};
+use crate::protocol::{FailureKind, NewItem, OpenWith};
 use crate::server::http::IncomingRequest;
 
 /// The longest body that names one path.
@@ -213,6 +213,38 @@ fn directory_and_names(
         names.push(name.to_string());
     }
     Ok((directory, names))
+}
+
+/// The directory, the name of a new item in it and what the item is, which a POST of
+/// `{"directory": D, "name": N, "kind": K}` carries, K being `"directory"` or `"file"`. The
+/// name must be one name of an item, so that it does not reach outside the directory.
+pub fn posted_new_item(
+    request: &mut IncomingRequest,
+    home: &AbsolutePath,
+) -> Result<(AbsolutePath, String, NewItem), Refusal> {
+    let required = || {
+        Refusal::new(
+            FailureKind::Other,
+            "a directory, a name and a kind, \"directory\" or \"file\", are required",
+        )
+    };
+    let posted = posted_json(request, MAX_BODY_OF_A_PATH).ok_or_else(required)?;
+    let text = text_field(&posted, "directory").ok_or_else(required)?;
+    let directory = AbsolutePath::from_request(&text, home)
+        .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))?;
+    let name = text_field(&posted, "name").ok_or_else(required)?;
+    let kind = match text_field(&posted, "kind").as_deref() {
+        Some("directory") => NewItem::Directory,
+        Some("file") => NewItem::File,
+        _ => return Err(required()),
+    };
+    if directory.child(&name).is_none() {
+        return Err(Refusal::new(
+            FailureKind::Other,
+            format!("not a name an item can have: {name:?}"),
+        ));
+    }
+    Ok((directory, name, kind))
 }
 
 /// The directory, the name of an item in it and a new name there (the one the item is to

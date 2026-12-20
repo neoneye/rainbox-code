@@ -75,6 +75,12 @@ pub enum Operation {
         name: String,
         new_name: String,
     },
+    /// A new, empty item called `name`, made in `directory` unless an item has that name.
+    Create {
+        directory: AbsolutePath,
+        name: String,
+        kind: NewItem,
+    },
     /// What copying the items called `names` in `directory` to the directory `destination`
     /// would meet, or moving them there when `moving`: how much there is, what the user
     /// should know, and what stands in the way. It only reads.
@@ -94,6 +100,16 @@ pub enum Operation {
         moving: bool,
         home: AbsolutePath,
     },
+}
+
+/// What a new item is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NewItem {
+    /// A directory with nothing in it.
+    Directory,
+    /// A file of no bytes.
+    File,
 }
 
 /// An application of the desktop that opens an item.
@@ -346,6 +362,8 @@ pub enum Line {
     Renamed { path: AbsolutePath },
     /// The answer of `Duplicate`: where the copy is.
     Duplicated { path: AbsolutePath },
+    /// The answer of `Create`: where the new item is.
+    Created { path: AbsolutePath },
     /// The answer of `Survey`. The counts take in the items themselves and everything under
     /// them.
     Survey {
@@ -420,6 +438,7 @@ impl Operation {
             | Operation::Trash { directory, .. }
             | Operation::Rename { directory, .. }
             | Operation::Duplicate { directory, .. }
+            | Operation::Create { directory, .. }
             | Operation::Survey { directory, .. }
             | Operation::Transfer { directory, .. } => directory.clone(),
             Operation::SendRunFile { folder, .. } => folder.clone(),
@@ -572,6 +591,16 @@ mod tests {
                 name: "b.txt".into(),
                 new_name: "b copy.txt".into(),
             },
+            Operation::Create {
+                directory: path("/a"),
+                name: "drafts".into(),
+                kind: NewItem::Directory,
+            },
+            Operation::Create {
+                directory: path("/a"),
+                name: "notes.txt".into(),
+                kind: NewItem::File,
+            },
             Operation::Survey {
                 directory: path("/a"),
                 names: vec!["b.txt".into(), "c".into()],
@@ -712,6 +741,9 @@ mod tests {
             },
             Line::Duplicated {
                 path: path("/a/b copy.txt"),
+            },
+            Line::Created {
+                path: path("/a/drafts"),
             },
             Line::Survey {
                 directories: 2,

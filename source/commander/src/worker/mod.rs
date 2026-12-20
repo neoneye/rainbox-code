@@ -3,6 +3,7 @@
 mod access;
 mod assess;
 mod copy_tree;
+mod create;
 pub mod desktop;
 pub mod duplicate;
 mod items;
@@ -49,6 +50,11 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
         Operation::ReadPart { file, offset } => read_part::read_part(&file, offset),
         Operation::ResolvePage { file, home } => resolve_page::resolve_page(&file, &home),
         Operation::Reveal { path } => reveal::reveal(&path),
+        Operation::Create {
+            directory,
+            name,
+            kind,
+        } => create::create(&directory, &name, kind),
         Operation::Openers { path } => open::openers(&path),
         Operation::Open { path, with } => open::open(&path, &with),
         Operation::Rename {
