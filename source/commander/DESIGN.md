@@ -403,6 +403,26 @@ wait for Finder to answer. The price is that Finder does not offer "Put Back"
 for such an item on every version of macOS; it is taken out of the Trash by
 dragging.
 
+There is one case where Finder is asked all the same. An item that a cloud
+file provider keeps (a file in iCloud Drive, or in a Desktop or Documents
+folder that iCloud keeps) goes to the provider's own Trash,
+`~/Library/Mobile Documents/.Trash` for iCloud, and the system lets only some
+programs put it there. A Commander started from Terminal is refused, with a
+sentence about permission, although the directory can be written and the item
+is not locked; `/usr/bin/trash` is refused the same way, and a Commander
+started from another program is not. Nothing that only reads tells the two
+apart, so the forecast cannot say it, and the page before would show nothing in
+the way. So when the system refuses an item, and one of the directories it is
+in has the provider's mark (the attribute `com.apple.file-provider-domain-id`,
+read with `xattr`), the worker has Finder move it: `osascript` with a script of
+four lines, and the path as the script's argument. Only a file or a directory
+is Finder's; a link is not, because Finder would take what it leads to. If
+Finder refuses too, the item stays and its reason has both answers; when the
+program that started the Commander may not control Finder, the reason says
+where that leave is given. The first time, macOS asks the user for that leave,
+and the delete waits for the answer; Stop ends the waiting, but an answer given
+after that still lets Finder move the item.
+
 **Never moved**, whoever asks, in the forecast and in the move alike: an item
 that holds the home directory, an item that holds the Trash, a disk (a
 directory on another device than the one it is listed in), and anything that

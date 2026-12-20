@@ -64,10 +64,17 @@ impl NeverTrashed {
     /// The rules for the items of `directory`, for a user whose home directory is `home`.
     pub fn in_directory(directory: &AbsolutePath, home: &AbsolutePath) -> NeverTrashed {
         let real_home = fs::canonicalize(home.as_path()).ok();
-        // Finder's Trash, and the one of the freedesktop.org convention.
+        // Finder's Trash, the one iCloud keeps for what it holds, and the one of the
+        // freedesktop.org convention.
         let trash_folders: Vec<PathBuf> = real_home
             .iter()
-            .flat_map(|home| [home.join(".Trash"), home.join(".local/share/Trash")])
+            .flat_map(|home| {
+                [
+                    home.join(".Trash"),
+                    home.join("Library/Mobile Documents/.Trash"),
+                    home.join(".local/share/Trash"),
+                ]
+            })
             .collect();
         let real_directory = fs::canonicalize(directory.as_path()).ok();
         let directory_is_in_trash = real_directory.as_ref().is_some_and(|directory| {
