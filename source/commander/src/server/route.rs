@@ -18,6 +18,8 @@ pub enum Route {
     ApiTreemap,
     /// `/api/search`: the names or the lines below a directory that have a text.
     ApiSearch,
+    /// `/api/follow`: the end of a file, and what is added to it.
+    ApiFollow,
     /// `/api/permissions`: who may do what with an item, and who owns it.
     ApiPermissions,
     /// `/api/run`: a page started to run.
@@ -48,13 +50,14 @@ pub enum Route {
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 19] = [
+    pub const ALL: [Route; 20] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
         Route::ApiFile,
         Route::ApiTreemap,
         Route::ApiSearch,
+        Route::ApiFollow,
         Route::ApiPermissions,
         Route::ApiRun,
         Route::ApiReveal,
@@ -115,6 +118,7 @@ impl Route {
             ["api", "file"] => Some(Route::ApiFile),
             ["api", "treemap"] => Some(Route::ApiTreemap),
             ["api", "search"] => Some(Route::ApiSearch),
+            ["api", "follow"] => Some(Route::ApiFollow),
             ["api", "permissions"] => Some(Route::ApiPermissions),
             ["api", "run"] => Some(Route::ApiRun),
             ["api", "reveal"] => Some(Route::ApiReveal),
@@ -188,6 +192,10 @@ mod tests {
         assert_eq!(
             Route::find(&names(&["api", "search"])),
             Some(Route::ApiSearch)
+        );
+        assert_eq!(
+            Route::find(&names(&["api", "follow"])),
+            Some(Route::ApiFollow)
         );
         assert_eq!(
             Route::find(&names(&["api", "permissions"])),

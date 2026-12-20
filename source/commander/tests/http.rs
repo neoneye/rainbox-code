@@ -2664,3 +2664,59 @@ fn nothing_is_copied_for_a_request_that_is_not_the_commanders_own() {
     assert!(work.join("notes.txt").exists());
     assert_eq!(std::fs::read_dir(&other).expect("read it").count(), 0);
 }
+
+#[test]
+fn following_needs_a_path() {
+    let server = TestServer::start();
+    for address in ["/api/follow", "/api/follow?path="] {
+        let answer = server.get(address);
+        assert_eq!(answer.status, 400, "{address}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "a path is required",
+            "{address}"
+        );
+    }
+}
+
+#[test]
+fn a_file_is_followed_over_http_until_the_request_is_closed() {
+    let directory = common::fresh_directory("followed-over-http");
+    let log = directory.join("app.log");
+    std::fs::write(&log, "one\n").expect("write the log");
+    let server = TestServer::start();
+
+    let mut answer = server.open(&format!("/api/follow?path={}", encoded(text_of(&log))));
+    assert_eq!(answer.status(), 200);
+    // The text of the next step that has bytes; the steps without are passed over, and so
+    // is a line that says the server waits.
+    let next_text = |answer: &mut common::OpenAnswer| -> String {
+        for _ in 0..50 {
+            match answer.next_line(Duration::from_secs(5)) {
+                Some(Line::Followed { data, .. }) if !data.as_str().is_empty() => {
+                    return data.as_str().to_string();
+                }
+                Some(Line::Followed { .. }) | Some(Line::Waiting { .. }) => {}
+                other => panic!("expected a step of the following, got {other:?}"),
+            }
+        }
+        panic!("the following told nothing");
+    };
+    // "one\n" and "two\n" in base64.
+    assert_eq!(next_text(&mut answer), "b25lCg==");
+    let mut opened = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&log)
+        .expect("open the log");
+    std::io::Write::write_all(&mut opened, b"two\n").expect("add a line");
+    assert_eq!(next_text(&mut answer), "dHdvCg==");
+
+    // One worker does the following, and it ends with the request.
+    assert_eq!(children_of(server.process_id()).len(), 1);
+    answer.close();
+    assert!(
+        eventually(Duration::from_secs(5), || children_of(server.process_id())
+            .is_empty()),
+        "the worker outlived its request"
+    );
+}

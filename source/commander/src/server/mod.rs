@@ -244,6 +244,7 @@ fn route(request: IncomingRequest, shared: &Shared) {
         Route::ApiFile => api_file(request, shared),
         Route::ApiTreemap => api_treemap(request, shared),
         Route::ApiSearch => api_search(request, shared),
+        Route::ApiFollow => api_follow(request, shared),
         Route::ApiPermissions => api_permissions(request, shared),
         Route::ApiRun => answer_run(
             &shared.operations,
@@ -346,6 +347,18 @@ fn api_search(request: IncomingRequest, shared: &Shared) {
             };
             run(request, shared, operation);
         }
+        Err(refusal) => bad_request(request, &refusal.to_string()),
+    }
+}
+
+/// `/api/follow?path=P`: the end of the file, and then what is added to it, in lines that keep
+/// coming until the request is closed; the path is required, and an empty path is no path.
+fn api_follow(request: IncomingRequest, shared: &Shared) {
+    let Some(text) = request.query_value("path").filter(|text| !text.is_empty()) else {
+        return bad_request(request, "a path is required");
+    };
+    match AbsolutePath::from_request(&text, &shared.home) {
+        Ok(file) => run(request, shared, Operation::Follow { file }),
         Err(refusal) => bad_request(request, &refusal.to_string()),
     }
 }

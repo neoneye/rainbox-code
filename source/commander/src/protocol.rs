@@ -113,6 +113,10 @@ pub enum Operation {
         /// How `text` is read.
         reads_as: SearchAs,
     },
+    /// The end of the regular file `file`, and then what is added to it, for as long as
+    /// somebody reads. It only reads, and it never has a result: it ends with an error, or
+    /// when nobody reads any more.
+    Follow { file: AbsolutePath },
 }
 
 /// Where a search looks for its text.
@@ -579,8 +583,40 @@ pub enum Line {
         /// there may be more.
         cut_short: bool,
     },
+    /// A step of `Follow`. There is at least one for every look at the file, so they keep
+    /// coming while the disk answers: with the bytes that were added to the file, or with
+    /// none when nothing was.
+    Followed {
+        /// What happened to the file since the step before, when it did more than grow.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change: Option<FollowChange>,
+        /// Where in the file `data` starts. In the first step, and in one that begins a
+        /// file again, more than 0 says that the file has more before it.
+        offset: u64,
+        /// How large the file that is read is now.
+        size: u64,
+        /// The bytes from `offset` on; at most `MAX_PART` of them.
+        data: Base64Text,
+    },
     /// Why an operation failed.
     Error { kind: FailureKind, error: String },
+}
+
+/// What happened to a file that is followed, other than that it grew.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FollowChange {
+    /// It got shorter than what was read of it, so it is begun again: the step holds its
+    /// end as it is now.
+    Emptied,
+    /// Another file has its name now, as after a log was rotated. What was still written
+    /// to the old file came in the steps before; this step begins the new one.
+    Replaced,
+    /// Nothing has its name any more. The file is read on, since a program that has it
+    /// open may still write to it.
+    Gone,
+    /// It has its name again, after it was `Gone`.
+    Back,
 }
 
 /// The reason an operation failed.
@@ -616,7 +652,8 @@ impl Operation {
             Operation::List { directory } | Operation::Measure { directory } => directory.clone(),
             Operation::ReadPart { file, .. }
             | Operation::ResolvePage { file, .. }
-            | Operation::SendFile { file, .. } => file.parent().unwrap_or_else(|| file.clone()),
+            | Operation::SendFile { file, .. }
+            | Operation::Follow { file } => file.parent().unwrap_or_else(|| file.clone()),
             Operation::Reveal { path }
             | Operation::Permissions { path }
             | Operation::Openers { path }
@@ -652,11 +689,11 @@ impl Line {
     }
 
     /// Whether nothing follows a line whose `type` is `line_type`: every type but those of
-    /// `Waiting`, `Progress`, `Total`, `Hit` and `FileHeader`.
+    /// `Waiting`, `Progress`, `Total`, `Hit`, `Followed` and `FileHeader`.
     pub fn is_last_type(line_type: &str) -> bool {
         !matches!(
             line_type,
-            "waiting" | "progress" | "total" | "hit" | "file_header"
+            "waiting" | "progress" | "total" | "hit" | "followed" | "file_header"
         )
     }
 }
@@ -837,6 +874,9 @@ mod tests {
                 looks_in: SearchIn::Names,
                 reads_as: SearchAs::Exact,
             },
+            Operation::Follow {
+                file: path("/a/app.log"),
+            },
         ];
         for operation in operations {
             survives_json(operation);
@@ -1014,6 +1054,18 @@ mod tests {
                     reason: "it is not there any more".into(),
                 }],
             },
+            Line::Followed {
+                change: None,
+                offset: 120,
+                size: 126,
+                data: Base64Text::encode(b"added\n"),
+            },
+            Line::Followed {
+                change: Some(FollowChange::Replaced),
+                offset: 0,
+                size: 0,
+                data: Base64Text::encode(b""),
+            },
             Line::Hit {
                 path: path("/a/notes.md"),
                 kind: EntryKind::File,
@@ -1132,6 +1184,10 @@ mod tests {
             offset: 0,
         };
         assert_eq!(read.place(), path("/a"));
+        let follow = Operation::Follow {
+            file: path("/a/app.log"),
+        };
+        assert_eq!(follow.place(), path("/a"));
         let list = Operation::List {
             directory: path("/a"),
         };
@@ -1182,6 +1238,15 @@ mod tests {
                     cut_short: false,
                 },
                 true,
+            ),
+            (
+                Line::Followed {
+                    change: None,
+                    offset: 0,
+                    size: 0,
+                    data: Base64Text::encode(b""),
+                },
+                false,
             ),
             (Line::error(FailureKind::Other, "x"), true),
             (Line::RunAddress { url: "u".into() }, true),

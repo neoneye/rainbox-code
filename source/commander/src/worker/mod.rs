@@ -6,6 +6,7 @@ mod copy_tree;
 mod create;
 pub mod desktop;
 pub mod duplicate;
+pub mod follow;
 mod items;
 mod list;
 mod measure;
@@ -79,6 +80,7 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             looks_in,
             reads_as,
         } => return search::search(&directory, &text, looks_in, reads_as, output),
+        Operation::Follow { file } => return follow::follow(&file, output),
         Operation::Assess {
             directory,
             names,

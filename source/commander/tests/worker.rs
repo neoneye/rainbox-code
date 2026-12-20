@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use commander::path::AbsolutePath;
 use commander::protocol::{
-    ByteRange, Entry, EntryKind, FailureKind, Finding, Kept, Line, Operation, RequestedRange,
-    SearchAs, SearchIn, TreeNode,
+    ByteRange, Entry, EntryKind, FailureKind, Finding, FollowChange, Kept, Line, Operation,
+    RequestedRange, SearchAs, SearchIn, TreeNode,
 };
 use common::{
     fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_environment,
@@ -3490,5 +3490,322 @@ fn a_search_ends_when_nobody_reads_and_leaves_no_matching_program() {
         let _ = child.wait();
         panic!("the worker went on searching with nobody reading");
     };
+    assert!(!status.success());
+}
+
+/// A worker that follows a file, read a line at a time. It is killed when the test is done
+/// with it.
+struct Following {
+    child: std::process::Child,
+    /// What the worker writes; `None` once the test has stopped reading.
+    reader: Option<std::io::BufReader<std::process::ChildStdout>>,
+}
+
+/// What a step of a following tells: what happened to the file, where in the file its bytes
+/// start, and the bytes as text.
+type News = (Option<FollowChange>, u64, String);
+
+impl Following {
+    /// Starts a worker that follows `file`.
+    fn start(file: &Path) -> Following {
+        use std::io::Write;
+        let mut child = Command::new(env!("CARGO_BIN_EXE_commander"))
+            .arg("worker")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = serde_json::to_vec(&Operation::Follow {
+            file: absolute(file),
+        })
+        .unwrap();
+        input.push(b'\n');
+        child.stdin.take().unwrap().write_all(&input).unwrap();
+        let reader = Some(std::io::BufReader::new(child.stdout.take().unwrap()));
+        Following { child, reader }
+    }
+
+    /// The next line the worker writes; `None` when it has ended.
+    fn next_line(&mut self) -> Option<Line> {
+        use std::io::BufRead;
+        let reader = self.reader.as_mut().expect("the test still reads");
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap() == 0 {
+            return None;
+        }
+        Some(serde_json::from_str(&line).unwrap_or_else(|_| panic!("not a line: {line}")))
+    }
+
+    /// Closes the end the worker writes to, as when nobody reads any more, and waits for the
+    /// worker to end; `None` when it has not ended after five seconds.
+    fn stop_reading(&mut self) -> Option<std::process::ExitStatus> {
+        self.reader = None;
+        let started = Instant::now();
+        loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return Some(status);
+            }
+            if started.elapsed() > Duration::from_secs(5) {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// The next step that tells something: one with bytes, or with a change. The steps
+    /// before it, which only say that nothing was written, are passed over.
+    fn next_news(&mut self) -> News {
+        // A step comes five times a second, so this is ten seconds of nothing.
+        for _ in 0..50 {
+            match self.next_line() {
+                Some(Line::Followed {
+                    change,
+                    offset,
+                    data,
+                    ..
+                }) => {
+                    let bytes = decode(data.as_str());
+                    if change.is_some() || !bytes.is_empty() {
+                        return (change, offset, String::from_utf8(bytes).expect("text"));
+                    }
+                }
+                other => panic!("expected a step of the following, got {other:?}"),
+            }
+        }
+        panic!("the following told nothing");
+    }
+
+    /// The `Error` line the following ends with, after any steps, and whether the worker
+    /// then ended as one that failed.
+    fn end(mut self) -> (FailureKind, String, bool) {
+        loop {
+            match self.next_line() {
+                Some(Line::Followed { .. }) => {}
+                Some(Line::Error { kind, error }) => {
+                    assert_eq!(self.next_line(), None, "a line after the error");
+                    let failed = !self.child.wait().unwrap().success();
+                    return (kind, error, failed);
+                }
+                other => panic!("expected the following to end in an error, got {other:?}"),
+            }
+        }
+    }
+}
+
+impl Drop for Following {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Adds `text` at the end of `file`.
+fn append(file: &Path, text: &str) {
+    use std::io::Write;
+    let mut opened = fs::OpenOptions::new().append(true).open(file).unwrap();
+    opened.write_all(text.as_bytes()).unwrap();
+}
+
+#[test]
+fn a_followed_file_gives_what_it_holds_and_then_what_is_added() {
+    let directory = fresh_directory("follow-added");
+    let log = directory.join("app.log");
+    fs::write(&log, "one\ntwo\n").unwrap();
+    let mut following = Following::start(&log);
+    assert_eq!(following.next_news(), (None, 0, "one\ntwo\n".to_string()));
+
+    // While nothing is written, a step comes all the same, with the size and no bytes.
+    let quiet = following.next_line().unwrap();
+    match quiet {
+        Line::Followed {
+            change: None,
+            offset: 8,
+            size: 8,
+            ref data,
+        } => assert_eq!(data.as_str(), ""),
+        other => panic!("expected a step with nothing in it, got {other:?}"),
+    }
+
+    append(&log, "three\n");
+    assert_eq!(following.next_news(), (None, 8, "three\n".to_string()));
+    // A line that is written in two halves comes in two halves.
+    append(&log, "half a line");
+    assert_eq!(following.next_news(), (None, 14, "half a line".to_string()));
+    append(&log, ", and its end\n");
+    assert_eq!(
+        following.next_news(),
+        (None, 25, ", and its end\n".to_string())
+    );
+}
+
+#[test]
+fn a_long_file_is_begun_at_a_whole_line_near_its_end() {
+    use commander::worker::follow::BEGINS_WITH;
+    let directory = fresh_directory("follow-long");
+    let log = directory.join("app.log");
+    let content: String = (1..=4000)
+        .map(|number| format!("line {number} of a log that is long enough\n"))
+        .collect();
+    assert!(content.len() as u64 > 2 * BEGINS_WITH);
+    fs::write(&log, &content).unwrap();
+    let mut following = Following::start(&log);
+    let (change, offset, text) = following.next_news();
+    assert_eq!(change, None);
+    assert!(offset > 0);
+    // It is the end of the file, at most as much as a file is begun with, from a whole line.
+    assert_eq!(text, content[offset as usize..]);
+    assert!(text.len() as u64 <= BEGINS_WITH, "{}", text.len());
+    assert!(
+        text.len() as u64 > BEGINS_WITH - 100,
+        "more was left out than the line the cut fell in"
+    );
+    assert!(text.starts_with("line "), "{}", &text[..40]);
+    assert!(text.ends_with("line 4000 of a log that is long enough\n"));
+}
+
+#[test]
+fn a_followed_file_that_is_emptied_is_begun_again() {
+    let directory = fresh_directory("follow-emptied");
+    let log = directory.join("app.log");
+    fs::write(&log, "a line that is longer than the new one\n").unwrap();
+    let mut following = Following::start(&log);
+    assert_eq!(following.next_news().0, None);
+
+    fs::write(&log, "new\n").unwrap();
+    assert_eq!(
+        following.next_news(),
+        (Some(FollowChange::Emptied), 0, "new\n".to_string())
+    );
+    append(&log, "more\n");
+    assert_eq!(following.next_news(), (None, 4, "more\n".to_string()));
+}
+
+#[test]
+fn a_followed_file_that_is_replaced_gives_the_rest_of_the_old_one_and_then_the_new() {
+    let directory = fresh_directory("follow-replaced");
+    let log = directory.join("app.log");
+    fs::write(&log, "old\n").unwrap();
+    let mut following = Following::start(&log);
+    assert_eq!(following.next_news(), (None, 0, "old\n".to_string()));
+
+    // The last line goes into the old file, and then another file takes its name, in one
+    // step of the disk, as when a log is rotated.
+    let new = directory.join("app.log.new");
+    fs::write(&new, "fresh\n").unwrap();
+    append(&log, "last of the old\n");
+    fs::rename(&new, &log).unwrap();
+    assert_eq!(
+        following.next_news(),
+        (None, 4, "last of the old\n".to_string())
+    );
+    assert_eq!(
+        following.next_news(),
+        (Some(FollowChange::Replaced), 0, "fresh\n".to_string())
+    );
+    append(&log, "more\n");
+    assert_eq!(following.next_news(), (None, 6, "more\n".to_string()));
+}
+
+#[test]
+fn a_followed_file_that_is_gone_is_read_on_until_it_is_back() {
+    let directory = fresh_directory("follow-gone");
+    let log = directory.join("app.log");
+    fs::write(&log, "one\n").unwrap();
+    let mut following = Following::start(&log);
+    assert_eq!(following.next_news(), (None, 0, "one\n".to_string()));
+
+    // The file loses its name, as when a log is renamed, and is still written to.
+    let renamed = directory.join("app.log.1");
+    fs::rename(&log, &renamed).unwrap();
+    assert_eq!(
+        following.next_news(),
+        (Some(FollowChange::Gone), 4, String::new())
+    );
+    append(&renamed, "written without the name\n");
+    assert_eq!(
+        following.next_news(),
+        (None, 4, "written without the name\n".to_string())
+    );
+
+    // It gets its name back, and is read on from where the reading stood.
+    fs::rename(&renamed, &log).unwrap();
+    assert_eq!(
+        following.next_news(),
+        (Some(FollowChange::Back), 29, String::new())
+    );
+    append(&log, "and with it\n");
+    assert_eq!(
+        following.next_news(),
+        (None, 29, "and with it\n".to_string())
+    );
+
+    // Gone again, and this time another file comes under the name.
+    fs::remove_file(&log).unwrap();
+    assert_eq!(following.next_news().0, Some(FollowChange::Gone));
+    fs::write(&log, "another file\n").unwrap();
+    assert_eq!(
+        following.next_news(),
+        (
+            Some(FollowChange::Replaced),
+            0,
+            "another file\n".to_string()
+        )
+    );
+}
+
+#[test]
+fn a_following_ends_when_the_name_is_no_file_any_more() {
+    let directory = fresh_directory("follow-no-file").real();
+    let log = directory.join("app.log");
+    fs::write(&log, "one\n").unwrap();
+    let mut following = Following::start(&log);
+    assert_eq!(following.next_news(), (None, 0, "one\n".to_string()));
+
+    fs::remove_file(&log).unwrap();
+    fs::create_dir(&log).unwrap();
+    let (kind, error, failed) = following.end();
+    assert_eq!(kind, FailureKind::NotARegularFile);
+    assert_eq!(
+        error,
+        format!("not a regular file: {}", log.to_str().unwrap())
+    );
+    assert!(failed);
+}
+
+#[test]
+fn only_a_regular_file_that_is_there_is_followed() {
+    let directory = fresh_directory("follow-refused").real();
+    let (kind, error) = failure_of(&Operation::Follow {
+        file: absolute(&directory),
+    });
+    assert_eq!(kind, FailureKind::NotARegularFile);
+    assert_eq!(
+        error,
+        format!("not a regular file: {}", directory.to_str().unwrap())
+    );
+
+    let missing = directory.join("missing.log");
+    let (kind, error) = failure_of(&Operation::Follow {
+        file: absolute(&missing),
+    });
+    assert_eq!(kind, FailureKind::NotFound);
+    assert!(
+        error.starts_with(&format!("cannot read {}", missing.to_str().unwrap())),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_following_ends_when_nobody_reads() {
+    let directory = fresh_directory("follow-nobody-reads");
+    let log = directory.join("app.log");
+    fs::write(&log, "one\n").unwrap();
+    let mut following = Following::start(&log);
+    assert_eq!(following.next_news(), (None, 0, "one\n".to_string()));
+
+    // The worker's next step does not go out, and that ends it.
+    let status = following
+        .stop_reading()
+        .expect("the worker went on following with nobody reading");
     assert!(!status.success());
 }

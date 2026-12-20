@@ -102,6 +102,7 @@
 .cmd-body pre.cmd-text{margin:0;font-family:ui-monospace,monospace;font-size:0.8rem;line-height:1.45}
 .cmd-body pre.raw{white-space:pre-wrap;overflow-wrap:anywhere}
 .cmd-body pre.hex{white-space:pre}
+.cmd-follow-line{display:block;color:#6b7280}
 .cmd-note{color:#6b7280}
 /* The labels have one width whatever they are, wide enough for the longest ("Symlink
    permissions"), so that the values begin at the same place in every item. */

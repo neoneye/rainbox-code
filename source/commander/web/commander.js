@@ -95,8 +95,11 @@
   // nothing but the file as what it is, so it keeps preview, as markdown,
   // html, run and the image, sound and video do. Raw and hex are kept as
   // themselves when they are chosen for a file that would open as something
-  // else: that is asking for the bytes.
+  // else: that is asking for the bytes. Follow keeps nothing, and null says
+  // so: it is chosen for one file, a log that is watched, and the files
+  // after it are not followed because of it.
   function fileModeToKeep(mode, usual) {
+    if (mode === 'follow') return null;
     if (mode === 'info') return 'info';
     if ((mode === 'raw' || mode === 'hex') && mode !== usual) return mode;
     return 'preview';
@@ -138,7 +141,7 @@
   function resultOf(text) {
     let line;
     try { line = lastLine(text); } catch (error) { line = null; }
-    if (!line || ['waiting', 'progress', 'total', 'hit'].includes(line.type)) {
+    if (!line || ['waiting', 'progress', 'total', 'hit', 'followed'].includes(line.type)) {
       return { type: 'error', kind: 'other', error: NO_ANSWER };
     }
     return line;
@@ -936,6 +939,63 @@
     return result + ' ' + through + ' with ' + found.engine + '.' + unread;
   }
 
+  // ---- following a file ----
+
+  // How many lines a follow view keeps at least, once it has that many. What
+  // came before them is let go, so that a file that is written to all day
+  // does not fill the page.
+  const FOLLOW_KEEPS = 5000;
+
+  // After how many milliseconds without a step a follow view says that the
+  // file does not answer. The steps come five times a second.
+  const FOLLOW_SILENT_AFTER = 2000;
+
+  // A follow view is made of pieces, one for each step that brought text,
+  // oldest first; `lines` is how many lines each piece holds. Returns how
+  // many pieces can be let go from the start so that those left still hold
+  // `keeps` lines. The newest piece always stays.
+  function piecesToLetGo(lines, keeps) {
+    let left = lines.reduce((sum, count) => sum + count, 0);
+    let letGo = 0;
+    while (letGo < lines.length - 1 && left - lines[letGo] >= keeps) {
+      left -= lines[letGo];
+      letGo++;
+    }
+    return letGo;
+  }
+
+  // The line a follow view shows where the file called `name` did more than
+  // grow; `change` is the one of the step (FollowChange in src/protocol.rs).
+  function followChangeInWords(change, name) {
+    const words = {
+      emptied: name + ' was emptied; this is what it holds now',
+      replaced: 'another file is called ' + name + ' now; this is the new one',
+      gone: name + ' is gone; what is still written to it is shown',
+      back: name + ' is back',
+    };
+    return words[change] || '';
+  }
+
+  // The line a follow view shows where it begins a file at `offset` and not
+  // at its start.
+  function followSkippedInWords(offset) {
+    return 'the ' + formatSize(offset) + ' before this are not shown; raw shows the file from its start';
+  }
+
+  // The foot of a follow view of the file called `name`.
+  //   size     how many bytes the file holds
+  //   atEnd    whether the view is scrolled to its end, where it stays as
+  //            lines come
+  //   below    how many lines came while it was not
+  //   silent   for how many seconds no step has come; 0 while they come
+  function followFoot(name, state) {
+    if (state.silent) return name + ' has not answered for ' + state.silent + ' s';
+    const size = formatSize(state.size) + ' — following';
+    if (state.atEnd) return size;
+    if (!state.below) return size + '; End goes to the newest line';
+    return size + '; ' + state.below + (state.below === 1 ? ' new line' : ' new lines') + ' below, End shows them';
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
@@ -945,6 +1005,7 @@
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
+      FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
       kindInWords, whyNoContent, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
@@ -1005,6 +1066,7 @@
               <button type="button" data-mode="markdown" title="Show as formatted markdown (4)"><kbd>4</kbd>markdown</button>
               <button type="button" data-mode="html" title="Show as a web page, with its scripts off (5)"><kbd>5</kbd>html</button>
               <button type="button" data-mode="run" title="Show as a web page and run its scripts (6). They can use the web, and read the files in the page's folder."><kbd>6</kbd>run</button>
+              <button type="button" data-mode="follow" title="Show the end of the file, and what is added to it as it is written (8)"><kbd>8</kbd>follow</button>
             </span>
           </div>
           <div class="cmd-body" data-el="body"></div>
@@ -1198,7 +1260,11 @@
           answer.slice(handed, end).split('\n')
             .filter(line => line.trim() !== '')
             .forEach(line => options.onLine(JSON.parse(line)));
-          handed = end + 1;
+          // Only the last line can be the result, so the lines before it are
+          // let go: an answer that goes on for hours does not pile up.
+          const startOfLast = answer.lastIndexOf('\n', end - 1) + 1;
+          answer = answer.slice(startOfLast);
+          handed = end + 1 - startOfLast;
         }
       }
       answer += decoder.decode();
@@ -1755,8 +1821,11 @@
     const it = item;
     if (!it || it.mode !== mode) return false;
     if (!isDir(it.row)) {
-      keptModes.file = fileModeToKeep(mode, it.usual);
-      try { localStorage.setItem(FILE_MODE_KEY, keptModes.file); } catch (e) {}
+      const toKeep = fileModeToKeep(mode, it.usual);
+      if (toKeep) {
+        keptModes.file = toKeep;
+        try { localStorage.setItem(FILE_MODE_KEY, keptModes.file); } catch (e) {}
+      }
     } else {
       keptModes.dir = mode;
       try { localStorage.setItem(DIR_MODE_KEY, keptModes.dir); } catch (e) {}
@@ -1994,6 +2063,7 @@
     }
     if (!it || !it.parts.length || (mode === 'run' && !isPage(it.row))) return;
     if (MEDIA.includes(mode) && mediaKind(it.row.name) !== mode) return;
+    if (mode === 'follow') return followFile(it);
     // A page asked to run is not wanted any more; the next part of the file is.
     if (!it.loading) stop(inspector);
     it.mode = mode;
@@ -2089,7 +2159,7 @@
   // Read the next part of the file when the end of what is shown is near.
   async function loadMoreIfNeeded() {
     const it = item;
-    if (!it || !it.mode || it.mode === 'info' || isDir(it.row) || readByBrowser(it.mode) || it.loading || it.loaded >= it.size) return;
+    if (!it || !it.mode || it.mode === 'info' || it.mode === 'follow' || isDir(it.row) || readByBrowser(it.mode) || it.loading || it.loaded >= it.size) return;
     const b = it.el.body;
     if (b.scrollTop + b.clientHeight < b.scrollHeight - 400) return;
     it.loading = true;
@@ -2108,6 +2178,140 @@
     if (it.mode === 'markdown') renderMarkdown(it);
     else appendPart(it, it.parts[it.parts.length - 1], offset);
     afterRender(it);
+  }
+
+  // ---- the follow view ----
+
+  // Shows the end of the file and then what is added to it, as it is written,
+  // until another mode or another item is chosen (src/worker/follow.rs). The
+  // answer is one request that stays open; closing it ends the following.
+  //
+  // The view stays at its end while it is scrolled to its end, so new lines
+  // come into sight. Scrolled up it stays where the reader is, and the foot
+  // counts the lines that came meanwhile. Text is shown as raw shows it.
+  async function followFile(it) {
+    const body = it.el.body;
+    const pre = document.createElement('pre');
+    pre.className = 'cmd-text raw follow';
+    it.mode = 'follow';
+    it.el.modes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === 'follow'));
+    body.classList.remove('framed');
+    body.replaceChildren(pre);
+    const view = it.follow = {
+      pre,
+      // What the view is made of, oldest first: a piece is the text of one
+      // step, or a line of the view's own, with how many lines it holds.
+      pieces: [],
+      // A character that is cut in two between two steps waits here.
+      decoder: new TextDecoder(),
+      atEnd: true,
+      below: 0,
+      size: it.size,
+      // When the last step came, by this page's clock, and for how many
+      // seconds none has come since, once that is long.
+      lastStep: performance.now(),
+      silent: 0,
+      // Whether the first step has come, and whether the following has ended
+      // by itself.
+      begun: false,
+      ended: false,
+    };
+    const showFoot = () => { it.el.itemFoot.textContent = followFoot(it.row.name, view); };
+    showFoot();
+    const ticket = ++inspector.asked;
+    const isShown = () => ticket === inspector.asked && item === it && it.mode === 'follow';
+
+    // The steps come five times a second while the disk answers, so a while
+    // without one means that it does not.
+    const clock = setInterval(() => {
+      if (!isShown()) return;
+      const since = performance.now() - view.lastStep;
+      const silent = since < FOLLOW_SILENT_AFTER ? 0 : Math.floor(since / 1000);
+      if (silent !== view.silent) {
+        view.silent = silent;
+        showFoot();
+      }
+    }, 250);
+
+    const answer = await ask('follow', { path: it.row.path }, inspector, {
+      what: it.row.name,
+      // The view says itself when the file does not answer, in its foot.
+      after: Infinity,
+      onLine: line => {
+        if (isShown() && line.type === 'followed') followStep(it, line);
+      },
+    });
+    clearInterval(clock);
+    if (!isShown()) return;
+    // The following ended by itself: the file cannot be read any more, or the
+    // Commander's server went away.
+    view.ended = true;
+    addFollowLine(it, answer.error);
+    it.el.itemFoot.replaceChildren(
+      document.createTextNode('The following has ended.'),
+      againButton('Follow again', () => { if (item === it && it.mode === 'follow') followFile(it); }));
+  }
+
+  // A step of the following (Line::Followed in src/protocol.rs): what was
+  // added to the file, and what else happened to it.
+  function followStep(it, step) {
+    const view = it.follow;
+    const first = !view.begun;
+    view.begun = true;
+    view.lastStep = performance.now();
+    view.silent = 0;
+    view.size = step.size;
+    if (step.change) addFollowLine(it, followChangeInWords(step.change, it.row.name));
+    // A file is begun in the first step, and again after it was emptied or
+    // replaced: from its start when it is short, and otherwise near its end.
+    const begins = first || step.change === 'emptied' || step.change === 'replaced';
+    if (begins) {
+      view.decoder = new TextDecoder();
+      if (step.offset > 0) addFollowLine(it, followSkippedInWords(step.offset));
+    }
+    if (step.data) {
+      const bytes = Uint8Array.from(atob(step.data), c => c.charCodeAt(0));
+      const text = view.decoder.decode(bytes, { stream: true });
+      if (text) addFollowPiece(it, document.createTextNode(text), text.split('\n').length - 1);
+    }
+    it.el.itemFoot.textContent = followFoot(it.row.name, view);
+  }
+
+  // A line of the view's own among the file's lines: `words` between dashes.
+  function addFollowLine(it, words) {
+    const line = document.createElement('span');
+    line.className = 'cmd-follow-line';
+    line.textContent = '— ' + words + ' —';
+    addFollowPiece(it, line, 1);
+  }
+
+  // Puts `node`, which holds `lines` lines, at the end of the view, lets go
+  // of the oldest pieces when the view holds more than it keeps, and stays at
+  // the end when the view was there.
+  function addFollowPiece(it, node, lines) {
+    const view = it.follow, body = it.el.body;
+    view.pre.append(node);
+    view.pieces.push({ node, lines });
+    if (!view.atEnd) view.below += lines;
+    const letGo = piecesToLetGo(view.pieces.map(piece => piece.lines), FOLLOW_KEEPS);
+    if (letGo) {
+      // What is let go is above what the reader looks at, so the view is
+      // moved up by its height and the lines in sight stay where they are.
+      const heightBefore = body.scrollHeight;
+      view.pieces.splice(0, letGo).forEach(piece => piece.node.remove());
+      if (!view.atEnd) body.scrollTop -= heightBefore - body.scrollHeight;
+    }
+    if (view.atEnd) body.scrollTop = body.scrollHeight;
+  }
+
+  // The reader scrolled the follow view: at its end it follows again.
+  function followScrolled() {
+    const it = item;
+    if (!it || it.mode !== 'follow') return;
+    const view = it.follow, body = it.el.body;
+    view.atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 4;
+    if (view.atEnd) view.below = 0;
+    if (view.begun && !view.ended) it.el.itemFoot.textContent = followFoot(it.row.name, view);
   }
 
   // The settings at the top of some files, between two lines of '---', are no
@@ -3862,9 +4066,9 @@
 
   // ---- keyboard and mouse -------------------------------------------------
 
-  // The keys of a file's views. Info has the key it has for a directory. The
-  // last key is the one of image, audio or video, whichever the file is.
-  const MODES = { 1: 'info', 2: 'raw', 3: 'hex', 4: 'markdown', 5: 'html', 6: 'run' };
+  // The keys of a file's views. Info has the key it has for a directory. Key
+  // 7 is the one of image, audio or video, whichever the file is.
+  const MODES = { 1: 'info', 2: 'raw', 3: 'hex', 4: 'markdown', 5: 'html', 6: 'run', 8: 'follow' };
   const MEDIA_KEY = '7';
   const DIR_MODES = { 1: 'info', 2: 'treemap' };
 
@@ -3967,6 +4171,7 @@
       });
     });
     p.el.body.addEventListener('scroll', loadMoreIfNeeded);
+    p.el.body.addEventListener('scroll', followScrolled);
     // The filter bar: the ways of looking for the typed name, one button
     // each. A click on the bar must not take the keyboard from the field,
     // or give it to a button.

@@ -43,7 +43,7 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/create`: a new, empty directory or file | `src/server/create.rs` |
 | `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -57,14 +57,14 @@ The server never touches the disk it shows. Whatever is done there, a read or
 a change, is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are eighteen operations: list a directory, read part of a
-file, measure a directory, search below a directory for a text, tell an item's permissions and who owns it, check whether a file is a page that may run, send a
+worker writes. There are nineteen operations: list a directory, read part of a
+file, follow what is added to a file, measure a directory, search below a directory for a text, tell an item's permissions and who owns it, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
 manager, ask which apps open an item, open an item with one, assess what a
 delete would take, survey what a copy or a move would
 meet, move items to the Trash, rename an item, duplicate an item, make a new
 directory or file, and copy or move items. Only the last five change the disk. The worker answers in lines of JSON
-(a listing, an error, progress, a find, a tree), or with a header line followed by raw
+(a listing, an error, progress, a find, a step of a following, a tree), or with a header line followed by raw
 bytes.
 
 The reason is that work on a disk can hang for good: a network volume that has
@@ -136,6 +136,7 @@ of a long read until that worker's next write.
 | Shift + Space | open the Action wizard on what is selected | open it on the inspected item |
 | 1 2 3 4 5 6 | info, raw, hex, markdown, html, run (while inspecting a file) | the same |
 | 7 | image, audio or video, for a file that is one | the same |
+| 8 | follow: the end of a file, and what is added to it as it is written | the same |
 | 1 2 | info, treemap (while inspecting a directory) | the same |
 | P | play or pause a sound or a video that is inspected | the same |
 | Esc | stop a wait, else clear the selection | stop a wait, else hide the inspector |
@@ -950,6 +951,8 @@ move down a listing looking at the same thing in every item.
   a file opens in anyway; `raw` and `hex` are kept as themselves when they are
   chosen for a file that would open as something else. `run` is never the
   mode a file opens in, so no script of a page runs without being asked for.
+  Choosing `follow` keeps nothing: it is chosen for one file, and the files
+  after it open as they did before.
 - A choice the item does not have keeps nothing, and a kept mode the item
   does not have (`hex` for a file that cannot be read) opens it as it would
   open by itself.
@@ -988,6 +991,56 @@ from what the item is, not found out by trying, because the Commander reads
 the content of regular files only. A symlink that points at nothing says where
 it points and that nothing is there. So every item has `info` under the key 1,
 whatever it is.
+
+## Follow
+
+`follow`, key 8, shows the end of a file and then what is added to it, as it
+is written: a log that is watched (`tail -f`). The view stays at its end
+while it is scrolled to its end, so new lines come into sight. Scrolled up it
+stays where the reader is, and the foot counts the lines that came meanwhile
+("12 new lines below, End shows them"); End, or scrolling down to the end,
+follows again. The text is shown as `raw` shows it. The view keeps the last
+5,000 lines and lets go of what came before them, in the pieces it arrived
+in, so a file that is written to all day does not fill the page; `raw` shows
+the file from its start.
+
+It is one operation that does not end, `GET /api/follow?path=P`, and its
+request stays open. The worker looks at the file five times a second and
+writes at least one line for every look, a *step*: the bytes that came since
+the look before (at most 256 KiB in a line), where in the file they start,
+and how large the file is now. A step with no bytes says that nothing was
+written. Because a step comes for every look, the page can tell a file that
+is quiet from a disk that does not answer: after two seconds without a step
+the foot says for how long the file has not answered. The server's own
+`waiting` lines count the seconds since the operation started, which says
+nothing here, so the page goes by its own clock. Choosing another mode,
+moving to another item or closing the inspector closes the request, and that
+ends the worker, as for every operation.
+
+A file is *begun* with its last 64 KiB, from the first whole line in them; a
+shorter file is sent whole. When the beginning is not the start of the file,
+the view says how much stands before it.
+
+The worker goes by the name and not only by the file it opened, since a log
+is rotated. A step says what happened, and the view shows it as a line of
+its own between dashes:
+
+| What happened | How the worker tells | What it does |
+|---|---|---|
+| emptied | the file is shorter than what was read of it | begins the file again |
+| replaced | the name belongs to another file (another device or inode number) | sends what was still written to the old file, then begins the new one |
+| gone | nothing has the name | keeps the old file open and reads on, since the program that writes it may go on writing |
+| back | the name belongs to the file again, after it was gone | reads on from where it stood |
+
+A file that was emptied and has grown past where the reading stood before
+the next look is not told from one that grew.
+
+Only a regular file is followed, and it is refused before it is opened, so
+a named pipe cannot make the worker wait. The following has no result. It
+ends when the request is closed, or with an error when the file cannot be
+read any more or the name has become something that is no regular file; the
+view then shows the error as its last line, and the foot has a button that
+follows again.
 
 ## Treemap
 

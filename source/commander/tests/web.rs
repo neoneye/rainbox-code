@@ -2118,3 +2118,87 @@ fn an_answer_that_ends_in_a_find_has_no_result() {
     // A search whose worker ended after a find and before its last line was cut off.
     assert_eq!(value, json!(["other", "searched"]));
 }
+
+#[test]
+fn choosing_follow_keeps_no_mode_for_the_files_after_it() {
+    let Some(kept) = node_value(
+        "commander.js",
+        "[['follow','raw'], ['follow','hex'], ['follow','markdown']]\
+         .map(([mode, usual]) => m.fileModeToKeep(mode, usual))",
+    ) else {
+        return;
+    };
+    assert_eq!(kept, json!([null, null, null]));
+}
+
+#[test]
+fn a_follow_view_lets_go_of_its_oldest_pieces_and_keeps_enough_lines() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.FOLLOW_KEEPS, \
+          m.piecesToLetGo([], 10), \
+          m.piecesToLetGo([4, 3, 2], 10), \
+          m.piecesToLetGo([4, 3, 3], 10), \
+          m.piecesToLetGo([4, 3, 3, 1], 10), \
+          m.piecesToLetGo([4, 3, 3, 4], 10), \
+          m.piecesToLetGo([4, 3, 3, 7], 10), \
+          m.piecesToLetGo([1, 1, 50], 10), \
+          m.piecesToLetGo([50], 10), \
+          m.piecesToLetGo([2, 0, 0, 30, 0], 10)]",
+    ) else {
+        return;
+    };
+    // Pieces go from the start while those left still hold the lines that are kept; the
+    // newest piece stays, however many lines it holds or however few.
+    assert_eq!(value, json!([5000, 0, 0, 0, 0, 1, 2, 2, 0, 3]));
+}
+
+#[test]
+fn a_follow_view_says_what_happened_to_the_file_and_where_it_stands() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.followChangeInWords('emptied', 'app.log'), \
+          m.followChangeInWords('replaced', 'app.log'), \
+          m.followChangeInWords('gone', 'app.log'), \
+          m.followChangeInWords('back', 'app.log'), \
+          m.followChangeInWords('grown', 'app.log'), \
+          m.followSkippedInWords(201400), \
+          m.followFoot('app.log', { size: 267000, atEnd: true, below: 0, silent: 0 }), \
+          m.followFoot('app.log', { size: 267000, atEnd: false, below: 0, silent: 0 }), \
+          m.followFoot('app.log', { size: 267000, atEnd: false, below: 1, silent: 0 }), \
+          m.followFoot('app.log', { size: 267000, atEnd: false, below: 12, silent: 0 }), \
+          m.followFoot('app.log', { size: 267000, atEnd: true, below: 0, silent: 3 })]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            "app.log was emptied; this is what it holds now",
+            "another file is called app.log now; this is the new one",
+            "app.log is gone; what is still written to it is shown",
+            "app.log is back",
+            "",
+            "the 201.4 kB before this are not shown; raw shows the file from its start",
+            "267.0 kB \u{2014} following",
+            "267.0 kB \u{2014} following; End goes to the newest line",
+            "267.0 kB \u{2014} following; 1 new line below, End shows them",
+            "267.0 kB \u{2014} following; 12 new lines below, End shows them",
+            "app.log has not answered for 3 s"
+        ])
+    );
+}
+
+#[test]
+fn an_answer_that_ends_in_a_step_of_a_following_has_no_result() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.resultOf('{\"type\":\"followed\",\"offset\":0,\"size\":0,\"data\":\"\"}\\n').kind, \
+         m.resultOf('{\"type\":\"followed\",\"offset\":0,\"size\":0,\"data\":\"\"}\\n\
+{\"type\":\"error\",\"kind\":\"not_a_regular_file\",\"error\":\"not a regular file: /a\"}\\n').kind]",
+    ) else {
+        return;
+    };
+    // A following never has a result: it ends in an error, or it was cut off.
+    assert_eq!(value, json!(["other", "not_a_regular_file"]));
+}
