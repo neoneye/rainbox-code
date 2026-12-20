@@ -131,8 +131,9 @@
   //   onThisMachine  whether the browser is on the machine the Commander runs on
   // A choice that is not `available` says `why`. One that `asksFirst` has a
   // page of its own for the button that starts it; one that does not is
-  // started from the page that says what it does. Copy and Move are not
-  // built.
+  // started from the page that says what it does; one that is done `atOnce`
+  // has no page at all, and is started from the list. Copy and Move are not
+  // built. Swap is about the panels, not the items, so it is always there.
   function actionChoices(situation) {
     const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
     let nowhere = null;
@@ -144,8 +145,8 @@
     else if (!situation.onThisMachine) notOne = 'Reveal opens a window on the machine the Commander runs on, and this browser is on another.';
     const notOneName = situation.count > 1
       ? 'Rename gives one item another name, and ' + situation.count + ' are selected.' : null;
-    const choice = (id, label, detail, why, asksFirst) =>
-      ({ id, label, detail, available: !why, why: why || null, asksFirst });
+    const choice = (id, label, detail, why, asksFirst, atOnce) =>
+      ({ id, label, detail, available: !why, why: why || null, asksFirst, atOnce: !!atOnce });
     const there = 'to ' + (situation.destination || 'the other panel');
     return [
       choice('delete', 'Delete', 'moves to Trash', nothing, true),
@@ -153,6 +154,7 @@
       choice('move', 'Move', there, nothing || nowhere, true),
       choice('reveal', 'Reveal', 'in ' + (situation.fileManager || 'the file manager'), nothing || notOne, false),
       choice('rename', 'Rename', 'gives it another name', nothing || notOneName, false),
+      choice('swap', 'Swap', 'left panel \u2194 right panel', null, false, true),
     ];
   }
 
@@ -305,7 +307,7 @@
     const el = {};
     element.querySelectorAll('[data-el]').forEach(e => { el[e.dataset.el] = e; });
     const panel = {
-      side, root: element, el,
+      root: element, el,
       filesView: element.querySelector('[data-view=files]'),
       inspectorView: element.querySelector('[data-view=inspector]'),
       path: null,
@@ -326,6 +328,9 @@
     return panel;
   }
 
+  // The two panels, the left one first. Swapping them exchanges their places
+  // here, so a panel is held by itself, or looked up by its number when it is
+  // needed, and never remembered by a number.
   const panels = [makePanel('left'), makePanel('right')];
   let active = 0;           // the panel with the keyboard
   let inspectorSide = null; // the panel the inspector covers; null = hidden
@@ -581,6 +586,27 @@
   function setActive(i) {
     active = i;
     panels.forEach((p, n) => p.root.classList.toggle('active', n === i));
+  }
+
+  // Puts each panel on the side its place in `panels` says. The elements stay
+  // where they are in the page and are only shown in another order, because
+  // an element that is moved starts a running page again and stops a sound.
+  function placePanels() {
+    panels.forEach((panel, index) => {
+      panel.root.style.order = index;
+      panel.root.classList.toggle('at-right', index === 1);
+    });
+  }
+
+  // Exchanges the two panels: each shows on the other side what it showed,
+  // with its cursor and its selection, and the inspector and the keyboard go
+  // along with the panel that has them. Nothing is listed again.
+  function swapPanels() {
+    panels.reverse();
+    active = other(active);
+    if (inspecting()) inspectorSide = other(inspectorSide);
+    placePanels();
+    rememberPaths();
   }
 
   // Both directories are in the URL, so a reload or a copied link returns to
@@ -1123,7 +1149,8 @@
   // counts what would go and says what stands in the way, and only when that
   // is done and nothing does, Next leads to the third, where Enter deletes.
   // Rename has a field for the new name on its second page, and Enter there
-  // renames: the name that was typed is what is confirmed. Copy and Move end
+  // renames: the name that was typed is what is confirmed. Swap exchanges the
+  // panels, which is undone by doing it again, so it is started from the list. Copy and Move end
   // on the third with a button that is off: they are not built.
 
   // The wizard's pages, in the order Enter goes through them and Esc goes
@@ -1134,6 +1161,7 @@
 
   // The pages the wizard has for a choice.
   function stepsOf(choice) {
+    if (choice.atOnce) return WIZARD_STEPS.slice(0, 1);
     return choice.asksFirst ? WIZARD_STEPS : WIZARD_STEPS.slice(0, 2);
   }
 
@@ -1368,9 +1396,11 @@
       const numbers = wizard.choices.map((choice, index) => index + 1).join(' ');
       keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', numbers), ' choose');
       body.append(...choicesOfWizard(), keys);
+      // Enter goes to the chosen action's page, or does the action when it
+      // has none.
       buttons.append(
         wizardButton('Esc', 'Cancel', closeWizard),
-        wizardButton('Enter', 'Next', chosen ? wizardNext : null));
+        wizardButton('Enter', chosen && chosen.atOnce ? chosen.label : 'Next', chosen ? wizardNext : null));
     } else if (wizard.step === 'review' && chosen.id === 'delete') {
       // What would go is counted here. Next is off until the counting is done
       // and nothing stands in the way; after a counting that failed, the
@@ -1523,12 +1553,14 @@
     renderWizard();
   }
 
-  // Starts the chosen action on its last page: Reveal, Rename, or Delete.
-  // The others are not built, and nothing is started for them.
+  // Starts the chosen action on its last page: Reveal, Rename, Delete, or
+  // Swap, whose last page is the list. The others are not built, and nothing
+  // is started for them.
   function wizardRun() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.running || wizard.finished) return;
-    if (chosen.id === 'reveal') wizardReveal();
+    if (chosen.id === 'swap') { closeWizard(); swapPanels(); }
+    else if (chosen.id === 'reveal') wizardReveal();
     else if (chosen.id === 'rename') wizardRename();
     else if (chosen.id === 'delete' && mayDelete(wizard.assessment)) wizardDelete();
   }
@@ -1733,8 +1765,8 @@
     if (inspecting() && panels[inspectorSide].el.body.contains(document.activeElement)) setActive(inspectorSide);
   });
 
-  panels.forEach((p, i) => {
-    p.root.addEventListener('mousedown', () => setActive(i));
+  panels.forEach(p => {
+    p.root.addEventListener('mousedown', () => setActive(panels.indexOf(p)));
     const rowIndex = e => {
       const row = e.target.closest('.cmd-row');
       return row ? Number(row.dataset.index) : -1;
@@ -1808,6 +1840,7 @@
     p.el.foot.replaceChildren(againButton('Try again', again), says);
   }
 
+  placePanels();
   setActive(0);
   const first = firstPaths();
   // The first listing waits for the rest of the page; whatever cannot be

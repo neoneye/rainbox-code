@@ -61,7 +61,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["copy", true],
             ["move", true],
             ["reveal", true],
-            ["rename", true]
+            ["rename", true],
+            ["swap", true]
         ])
     );
     // Several items: Reveal shows one, and Rename names one.
@@ -72,7 +73,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["copy", true],
             ["move", true],
             ["reveal", false],
-            ["rename", false]
+            ["rename", false],
+            ["swap", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -83,7 +85,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["copy", false],
             ["move", false],
             ["reveal", true],
-            ["rename", true]
+            ["rename", true],
+            ["swap", true]
         ]))
     );
     // Both panels list the same directory.
@@ -94,7 +97,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["copy", false],
             ["move", false],
             ["reveal", true],
-            ["rename", true]
+            ["rename", true],
+            ["swap", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -105,10 +109,12 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["copy", false],
             ["move", false],
             ["reveal", true],
-            ["rename", true]
+            ["rename", true],
+            ["swap", true]
         ]))
     );
-    // Nothing to act on ('..' under the cursor and nothing selected).
+    // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
+    // be swapped.
     assert_eq!(
         offered("where:'files',count:0,destination:'/Users/you/other',sameDirectory:false"),
         Some(json!([
@@ -116,7 +122,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["copy", false],
             ["move", false],
             ["reveal", false],
-            ["rename", false]
+            ["rename", false],
+            ["swap", true]
         ]))
     );
 }
@@ -179,6 +186,7 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(true),
             &json!(true),
             &json!(false),
+            &json!(false),
             &json!(false)
         ]
     );
@@ -230,6 +238,29 @@ fn a_delete_goes_on_only_after_a_counting_that_found_nothing_in_the_way() {
         return;
     };
     assert_eq!(verdicts, json!([false, true, false, false]));
+}
+
+#[test]
+fn swap_is_the_one_action_that_is_done_from_the_list() {
+    let Some(choices) = node_value(
+        "commander.js",
+        "m.actionChoices({where:'inspector',count:0,destination:null,sameDirectory:false,onThisMachine:false})\
+         .map(choice => [choice.id, choice.available, choice.atOnce])",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        choices,
+        json!([
+            ["delete", false, false],
+            ["copy", false, false],
+            ["move", false, false],
+            ["reveal", false, false],
+            ["rename", false, false],
+            // It is about the panels, so it needs no item and no directory to transfer to.
+            ["swap", true, true]
+        ])
+    );
 }
 
 #[test]

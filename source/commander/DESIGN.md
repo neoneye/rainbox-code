@@ -135,24 +135,25 @@ acts on the selected items, or on the item under the cursor when nothing is
 selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
-1. **Action** lists Delete (to the Trash), Copy, Move, Reveal and Rename,
-   each with its key, and greys out what cannot be done with a line that says
-   why. Copy and Move need a directory to transfer to, which is the one the
+1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename and
+   Swap, each with its key, and greys out what cannot be done with a line that
+   says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
    inspector, while both panels list the same directory, and in the inspector.
    Reveal shows one item and Rename names one, so they are off when several
-   are selected.
+   are selected. Swap is about the panels, so it is never off.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go.
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy and
-   Move have such a page too; Reveal and Rename are started from their second.
+   Move have such a page too; Reveal and Rename are started from their second,
+   and Swap from the list.
 
 On the first two pages of Delete, Copy and Move nothing changes the disk, so
 Enter can be pressed through them without care. The last row of each page has the way back at its
 left and the way on at its right, each button with its key: Esc goes to the
 page before, and out of the wizard from the first page; Enter goes to the next
 page, and on an action's last page starts it. On the first page ↑ ↓ or
-1 2 3 4 5 choose. Shift + Space closes the wizard from any page, and while it
+1 2 3 4 5 6 choose. Shift + Space closes the wizard from any page, and while it
 is open every key is its own. A key that is held down does not repeat Enter.
 
 Copy and Move are not built: the button on their third page is off.
@@ -229,6 +230,16 @@ inspector shows it under that name. When the Commander refuses, the page stays
 with the name still in the field and the refusal under it, in the worker's
 words, and the directory is listed again as well, since a refusal often means
 that the panel was out of date.
+
+**Swap** exchanges the two panels: what the left one showed is on the right,
+and what the right one showed is on the left. It has no page of its own. With
+Swap chosen in the list the button at the right reads Swap instead of Next, and
+Enter does it, because nothing on the disk changes and doing it again undoes
+it. Each panel keeps its cursor, its selection and how far it is scrolled. The
+inspector goes along with the side it is on, with what it shows: a sound keeps
+playing and a running page keeps running. The keyboard goes along with the
+panel that has it. The address of the page then names the two directories the
+other way round. Nothing is asked of the Commander for it.
 
 Keys with Cmd, Ctrl or Alt are left to the browser. With the mouse: click moves
 the cursor, Shift-click selects a range, Cmd/Ctrl-click selects one item, and a
