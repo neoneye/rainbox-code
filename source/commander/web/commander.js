@@ -1877,10 +1877,7 @@
       let left = back();
       if (wizard.running) left = stopIt();
       else if (wizard.finished) left = wizardButton('Esc', 'Close', closeWizard);
-      // The button that changes the disk is red, the only one in the wizard.
-      const deleteIt = wizardButton('Enter', chosen.label, wizard.running || wizard.finished ? null : wizardRun);
-      deleteIt.classList.add('danger');
-      buttons.append(left, deleteIt);
+      buttons.append(left, startButton(chosen.label));
     } else {
       // The page where a copy or a move is started, with Enter. While it runs,
       // the bar and the line under it say how far it is, and Esc stops it.
@@ -1897,7 +1894,7 @@
       let left = back();
       if (wizard.running) left = stopIt();
       else if (wizard.finished) left = wizardButton('Esc', 'Close', closeWizard);
-      buttons.append(left, wizardButton('Enter', chosen.label, wizard.running || wizard.finished ? null : wizardRun));
+      buttons.append(left, startButton(chosen.label));
     }
     // Putting the field on the page again takes the keyboard from it, and in
     // some browsers the caret too, so both are given back.
@@ -1910,6 +1907,15 @@
       wizard.field.focus();
       wizard.field.setSelectionRange(caret[0], caret[1]);
     }
+  }
+
+  // The button of a Confirm page that starts a delete, a copy or a move, with
+  // Enter. It is red, because what it starts changes the disk; it is off
+  // while the action runs and once it is over.
+  function startButton(label) {
+    const button = wizardButton('Enter', label, wizard.running || wizard.finished ? null : wizardRun);
+    button.classList.add('danger');
+    return button;
   }
 
   // The two actions whose page is the field for a name. Rename asks for the

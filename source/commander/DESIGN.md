@@ -151,10 +151,11 @@ three pages, and its title says where in them the reader is:
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
    for Copy and Move it looks at everything that would.
-3. **Action → Delete → Confirm** is the page where Delete is started; its
-   Delete button is red, the one button in the wizard that is. Copy and
-   Move have such a page too; Reveal, Rename, Duplicate and Sort are started
-   from their second, and Swap, Copy path and Reload from the list.
+3. **Action → Delete → Confirm** is the page where Delete is started. Copy
+   and Move have such a page too. The button that starts the action is red
+   on all three, because it changes the disk; no other button in the wizard
+   is. Reveal, Rename, Duplicate and Sort are started from their second
+   page, and Swap, Copy path and Reload from the list.
 
 On the first two pages of Delete, Copy and Move nothing changes the disk, so
 Enter can be pressed through them without care. The last row of each page has the way back at its
