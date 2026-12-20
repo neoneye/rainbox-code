@@ -144,7 +144,8 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload and Open, each with its key, and greys out
+   Copy path, Duplicate, Sort, Reload and Open, the first ten each with a
+   digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
    inspector, while both panels list the same directory, and in the inspector.
@@ -167,7 +168,16 @@ Enter can be pressed through them without care. The last row of each page has th
 left and the way on at its right, each button with its key: Esc goes to the
 page before, and out of the wizard from the first page; Enter goes to the next
 page, and on an action's last page starts it. On the first page ↑ ↓ or
-1 2 3 4 5 6 7 8 9 0 o choose, 0 being the tenth and o Open. Shift + Space closes the wizard from any page, and while it
+1 2 3 4 5 6 7 8 9 0 choose, 0 being the tenth. Only a digit is such a key.
+Letters narrow the list instead: it shows the actions whose name has the typed
+letters in their order, with whatever else between them, in either case. So
+`eee` leaves Delete alone, as the pattern `e.*e.*e` would, and `op` leaves
+Copy, Copy path and Open. A row keeps its digit while the list is narrowed, and
+the choice goes to the first row that is left and can be chosen, unless the
+chosen one is still there. Under the list a line shows the letters; Backspace
+takes the last one back, and Esc all of them, before the next Esc closes the
+wizard. When no name has the letters the page says so, and Enter does nothing.
+Shift + Space closes the wizard from any page, and while it
 is open every key is its own. A key that is held down does not repeat Enter.
 
 **Copy** and **Move** take the items to the directory the other panel lists.
@@ -250,8 +260,9 @@ page names the file manager by the browser's own platform, which is then that
 machine's.
 
 **Open** opens one item with an app, as a double click in the file manager
-does. It is the last choice of the list, and its key is the letter **o**,
-since the ten digits are taken. **Action → Open** has two rows, chosen with ↑
+does. It is the last choice of the list and has no key of its own, since the
+ten digits are taken: ↑ and ↓ reach it, and so does typing letters of its
+name. **Action → Open** has two rows, chosen with ↑
 and ↓ or 1 and 2:
 
 - **Open**, with the name of the app the desktop has for the item. Enter

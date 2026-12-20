@@ -184,6 +184,7 @@
 .cmd-wizard-outcome .cmd-scan button{flex:none}
 .cmd-wizard-keys{padding:6px 6px 0;color:#6b7280;font-size:0.78rem}
 .cmd-wizard-keys kbd{font-family:inherit;font-weight:600;color:#374151}
+.cmd-wizard-keys kbd.typed{padding:0 4px;border-radius:3px;background:#dbeafe;color:#1e3a8a}
 .cmd-wizard-buttons{display:flex;justify-content:space-between;gap:6px;padding:8px 12px;border-top:1px solid #e5e7eb;
   background:#f9fafb;border-radius:0 0 6px 6px}
 .cmd-wizard-buttons button{font:inherit;font-size:0.78rem;min-width:64px;padding:2px 10px;border:1px solid #cbd5e1;

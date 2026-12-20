@@ -178,15 +178,33 @@
     ];
   }
 
-  // The keys that choose the wizard's choices, in the order of its list: 1 to
-  // 9 for the first nine and 0 for the tenth, as the keys lie on the
-  // keyboard, and the letter o for the eleventh, which is Open.
-  const CHOICE_KEYS = '1234567890o';
-
-  // The key that chooses the wizard's choice number `index`, counted from 0;
-  // '' for one beyond those that have a key.
+  // The key that chooses the wizard's choice number `index`, counted from 0:
+  // 1 to 9 for the first nine, and 0 for the tenth, as the keys lie on the
+  // keyboard. '' for one beyond those: only a digit is such a key, and a
+  // choice without one is reached with the arrows or by typing letters of
+  // its name.
   function keyOfChoice(index) {
-    return CHOICE_KEYS[index] || '';
+    return index < 10 ? String((index + 1) % 10) : '';
+  }
+
+  // Whether `name` has the letters of `typed` in their order, with whatever
+  // else between them, in either case: "eee" is in "Delete", as the pattern
+  // e.*e.*e would find it, and not in "Reveal". Nothing typed is in every
+  // name.
+  function hasLettersInOrder(name, typed) {
+    const letters = name.toLowerCase();
+    let from = 0;
+    for (const letter of typed.toLowerCase()) {
+      const at = letters.indexOf(letter, from);
+      if (at < 0) return false;
+      from = at + letter.length;
+    }
+    return true;
+  }
+
+  // Whether a key types a letter, of any alphabet.
+  function isLetterKey(key) {
+    return /^\p{L}$/u.test(key);
   }
 
   // The two rows of Open's page: the item opened with the app the system has
@@ -215,7 +233,7 @@
 
   // Which choice a key chooses, counted from 0; -1 for a key that chooses none.
   function choiceOfKey(key) {
-    return key.length === 1 ? CHOICE_KEYS.indexOf(key.toLowerCase()) : -1;
+    return /^[0-9]$/.test(key) ? (Number(key) + 9) % 10 : -1;
   }
 
   // What an assessment counted, in words: "2 directories, 40 files, 1 other
@@ -431,7 +449,7 @@
       actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
-      keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows,
+      keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
     };
     return;
   }
@@ -1556,6 +1574,8 @@
   //   listing     the panel whose list Sort orders and Reload lists again:
   //               the one with the keyboard, or the one beside the inspector
   //   sortChosen  which of SORT_ORDERS is chosen on the page of Sort
+  //   typed       the letters typed on the first page: its list shows only
+  //               the actions whose name has them, in that order
   //   asking      while the Commander is asked which apps open the item
   //   openers     what it answered: the app the system has for the item, and
   //               every app there is for it; `openersFailure` when the asking
@@ -1632,7 +1652,7 @@
       request: null, waiting: false, asked: 0,
       assessing: false, assessment: null, running: false, failure: null, result: null, finished: false,
       surveying: false, survey: null, total: null, progress: { items: 0, bytes: 0 }, samples: [],
-      asking: false, openers: null, openersFailure: null, openChosen: 0, appChosen: 0,
+      typed: '', asking: false, openers: null, openersFailure: null, openChosen: 0, appChosen: 0,
       place: { inFoot: false, put: waitingBox => outcome.replaceChildren(waitingBox) },
     };
     renderWizard();
@@ -1690,8 +1710,45 @@
     return path.join(' \u2192 ');
   }
 
-  // The first page: the actions, one to a row.
+  // Whether the first page's list shows the choice at `index`: every choice
+  // when no letters are typed, and else those whose name has the letters.
+  function choiceIsShown(index) {
+    return hasLettersInOrder(wizard.choices[index].label, wizard.typed);
+  }
+
+  // After the typed letters changed: the choice stays where it is while its
+  // row is still shown, and else goes to the first row that is shown and can
+  // be chosen. There is none chosen when no such row is left.
+  function typedChanged() {
+    const canBeChosen = index => index >= 0 && choiceIsShown(index) && wizard.choices[index].available;
+    if (!canBeChosen(wizard.chosen)) {
+      chooseAction(wizard.choices.findIndex((choice, index) => canBeChosen(index)));
+    }
+  }
+
+  // Under the first page's list: the letters that are typed and how to take
+  // them back, or that letters can be typed.
+  function typedLine() {
+    const line = wizardPart('div', 'cmd-wizard-keys');
+    if (wizard.typed === '') {
+      line.append('Type letters of a name to narrow the list');
+      return line;
+    }
+    line.append('Narrowed to names with ', wizardPart('kbd', 'typed', wizard.typed),
+      ' — ', wizardPart('kbd', '', 'Backspace'), ' takes a letter back, ', wizardPart('kbd', '', 'Esc'), ' all');
+    return line;
+  }
+
+  // The first page: the actions that are shown, one to a row. A row keeps its
+  // key while the list is narrowed.
   function choicesOfWizard() {
+    const rows = rowsOfChoices().filter((row, index) => choiceIsShown(index));
+    if (rows.length > 0) return rows;
+    return [wizardPart('div', 'cmd-wizard-what', 'No action has the letters “' + wizard.typed + '” in its name, in that order.')];
+  }
+
+  // A row for each of the wizard's actions.
+  function rowsOfChoices() {
     return wizard.choices.map((choice, index) => {
       const row = wizardPart('div', 'cmd-wizard-choice');
       row.setAttribute('role', 'radio');
@@ -1910,10 +1967,10 @@
     const stopIt = () => wizardButton('Esc', 'Stop', () => stop(wizard));
     if (wizard.step === 'choose') {
       const keys = wizardPart('div', 'cmd-wizard-keys');
-      const numbers = wizard.choices.map((choice, index) => keyOfChoice(index)).join(' ');
+      const numbers = wizard.choices.map((choice, index) => keyOfChoice(index)).join(' ').trim();
       keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', numbers), ' choose');
       // Under the list: what went wrong with an action that is done from it.
-      body.append(...choicesOfWizard(), keys, outcomeOfWizard());
+      body.append(...choicesOfWizard(), keys, typedLine(), outcomeOfWizard());
       // Enter goes to the chosen action's page, or does the action when it
       // has none.
       buttons.append(
@@ -2500,11 +2557,11 @@
     inspectCurrent(true);
   }
 
-  // Moves the choice to the next available one in a direction (1 or -1);
-  // it stays where it is when there is none that way.
+  // Moves the choice to the next one in a direction (1 or -1) that is shown
+  // and available; it stays where it is when there is none that way.
   function chooseTowards(direction) {
     for (let index = wizard.chosen + direction; wizard.choices[index]; index += direction) {
-      if (wizard.choices[index].available) return chooseAction(index);
+      if (wizard.choices[index].available && choiceIsShown(index)) return chooseAction(index);
     }
   }
 
@@ -2530,6 +2587,11 @@
     const numbered = wizard.choices[choiceOfKey(event.key)];
     if (inField && event.key === 'Tab') return true;
     if (event.key === ' ' && event.shiftKey) { if (!event.repeat) closeWizard(); }
+    else if (event.key === 'Escape' && wizard.step === 'choose' && wizard.typed !== '') {
+      // The first Esc takes the typed letters back; the next one closes.
+      wizard.typed = '';
+      typedChanged();
+    }
     else if (event.key === 'Escape') wizardBack();
     else if (event.key === 'Enter') { if (!event.repeat) wizardNext(); }
     else if (onSortPage()) {
@@ -2556,7 +2618,17 @@
     else if (wizard.step !== 'choose') return true;
     else if (event.key === 'ArrowDown') chooseTowards(1);
     else if (event.key === 'ArrowUp') chooseTowards(-1);
-    else if (numbered && numbered.available) chooseAction(choiceOfKey(event.key));
+    else if (numbered && numbered.available && choiceIsShown(choiceOfKey(event.key))) chooseAction(choiceOfKey(event.key));
+    else if (isLetterKey(event.key)) {
+      // A letter narrows the list to the names that have it after the
+      // letters typed before.
+      wizard.typed += event.key.toLowerCase();
+      typedChanged();
+    }
+    else if (event.key === 'Backspace') {
+      wizard.typed = wizard.typed.slice(0, -1);
+      typedChanged();
+    }
     if (wizard) renderWizard();
     return true;
   }

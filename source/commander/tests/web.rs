@@ -1034,7 +1034,7 @@ fn a_line_that_says_how_much_there_is_in_all_is_no_answer() {
 }
 
 #[test]
-fn the_tenth_choice_of_the_wizard_has_the_key_0_and_open_the_letter_o() {
+fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
     let Some(keys) = node_value(
         "commander.js",
         "[[0, 1, 8, 9, 10, 11].map(m.keyOfChoice), \
@@ -1045,11 +1045,11 @@ fn the_tenth_choice_of_the_wizard_has_the_key_0_and_open_the_letter_o() {
     assert_eq!(
         keys,
         json!([
-            ["1", "2", "9", "0", "o", ""],
-            [0, 1, 8, 9, 10, 10, -1, -1, -1, -1, -1]
+            ["1", "2", "9", "0", "", ""],
+            [0, 1, 8, 9, -1, -1, -1, -1, -1, -1, -1]
         ])
     );
-    // Every choice the wizard lists has a key, and the key leads back to it.
+    // The first ten choices have a key that leads back to them; Open, the eleventh, has none.
     let round_trip = node_value(
         "commander.js",
         "m.actionChoices({where:'files',count:1,destination:'/a',sameDirectory:false})\
@@ -1058,7 +1058,71 @@ fn the_tenth_choice_of_the_wizard_has_the_key_0_and_open_the_letter_o() {
     .unwrap();
     assert_eq!(
         round_trip,
-        json!([true, true, true, true, true, true, true, true, true, true, true])
+        json!([true, true, true, true, true, true, true, true, true, true, false])
+    );
+}
+
+/// The names of the wizard's actions, for one item, that have the letters of `typed` in
+/// their order.
+fn actions_with_letters(typed: &str) -> Option<Value> {
+    node_value(
+        "commander.js",
+        &format!(
+            "m.actionChoices({{where:'files',count:1,destination:'/a',sameDirectory:false}})\
+             .map(choice => choice.label).filter(label => m.hasLettersInOrder(label, '{typed}'))"
+        ),
+    )
+}
+
+#[test]
+fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() {
+    // Three letters e, with whatever between them: only Delete has them.
+    let Some(with_three) = actions_with_letters("eee") else {
+        return;
+    };
+    assert_eq!(with_three, json!(["Delete"]));
+    // Each letter narrows further.
+    assert_eq!(
+        actions_with_letters("e"),
+        Some(json!([
+            "Delete",
+            "Move",
+            "Reveal",
+            "Rename",
+            "Duplicate",
+            "Reload",
+            "Open"
+        ]))
+    );
+    assert_eq!(
+        actions_with_letters("ee"),
+        Some(json!(["Delete", "Reveal", "Rename"]))
+    );
+    // The order counts, the case does not, and a space in a name is passed over.
+    assert_eq!(
+        actions_with_letters("op"),
+        Some(json!(["Copy", "Copy path", "Open"]))
+    );
+    assert_eq!(actions_with_letters("po"), Some(json!([])));
+    assert_eq!(actions_with_letters("OPEN"), Some(json!(["Open"])));
+    assert_eq!(actions_with_letters("cpth"), Some(json!(["Copy path"])));
+    assert_eq!(actions_with_letters("x"), Some(json!([])));
+    // Nothing typed leaves every action.
+    let all = actions_with_letters("").unwrap();
+    assert_eq!(all.as_array().map(Vec::len), Some(11));
+}
+
+#[test]
+fn a_letter_of_any_alphabet_is_typed_and_no_other_key() {
+    let Some(letters) = node_value(
+        "commander.js",
+        "['e', 'E', 'æ', 'я', '1', ' ', '.', 'Enter', 'Backspace', ''].map(m.isLetterKey)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        letters,
+        json!([true, true, true, true, false, false, false, false, false, false])
     );
 }
 
