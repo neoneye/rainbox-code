@@ -103,8 +103,11 @@
 .cmd-body pre.raw{white-space:pre-wrap;overflow-wrap:anywhere}
 .cmd-body pre.hex{white-space:pre}
 .cmd-follow-line{display:block;color:#6b7280}
+/* The field of a file that is edited lays its text out as raw does (the same font, the same
+   padding, lines broken at the same places), so a line stands as far down in the one as in
+   the other and the place that was scrolled to goes along between them. */
 .cmd-edit{display:block;box-sizing:border-box;width:100%;height:100%;margin:0;padding:10px;border:0;outline:0;
-  resize:none;background:#fff;color:inherit;font-family:ui-monospace,monospace;font-size:0.8rem;line-height:1.45}
+  white-space:pre-wrap;overflow-wrap:anywhere;resize:none;background:#fff;color:inherit;font-family:ui-monospace,monospace;font-size:0.8rem;line-height:1.45}
 .cmd-foot button:disabled{opacity:0.5;cursor:default}
 .cmd-note{color:#6b7280}
 /* The labels have one width whatever they are, wide enough for the longest ("Symlink

@@ -1063,6 +1063,15 @@ searching are the browser's. It takes the keyboard when the file is opened.
 The foot says where the text stands (unchanged, changed, being saved, saved
 when and how) and has a Save button.
 
+The field lays its text out as `raw` does: the same font and padding, and
+lines broken at the same places. So a line stands as far down in the one as
+in the other, and the place that was scrolled to goes along. Opened from
+`raw`, the field shows what `raw` showed, with the caret in the first line
+that is seen. Left for `raw`, by its key or button or by Esc when the file
+opens as `raw`, the text is scrolled to where the field was; `raw` shows a
+long file a part at a time, and reads on until the place is there. Any other
+mode is laid out in another way and starts at its top.
+
 **What is edited.** A regular file of at most 2 MiB (`MAX_EDITED`) that is
 UTF-8 text with no zero byte in it, and that may be written to: the worker
 opens it for writing before it answers, so a file that cannot be saved is

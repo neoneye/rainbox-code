@@ -1020,6 +1020,16 @@
     return ending === 'crlf' ? value.replace(/\n/g, '\r\n') : value;
   }
 
+  // Where in the text field of an edit view the character stands that is at
+  // `shownOffset` in the text as raw shows it. `text` is the file's text. Raw
+  // shows it without the byte order mark a file may begin with, and the field
+  // holds it with one character for every line break (textForEditing).
+  function offsetForEditing(text, shownOffset) {
+    const mark = text.charCodeAt(0) === 0xFEFF ? 1 : 0;
+    const before = text.slice(0, Math.max(0, Math.min(text.length, shownOffset + mark)));
+    return textForEditing(before).length;
+  }
+
   // What the key that saves is called where a browser with this user agent
   // runs.
   function saveKeyName(userAgent) {
@@ -1080,7 +1090,7 @@
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
-      lineEndingOf, textForEditing, textToSave, saveKeyName, isSaveKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
+      lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
       kindInWords, whyNoContent, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
@@ -1246,6 +1256,9 @@
   let itemTimer = null;
   let wantedKey = null;     // a mode key pressed before the item it was for was ready
   let wantedRow = null;     // the row under the cursor when that key was pressed
+  // After an edit view was left: { path, top }, the file whose raw text is to
+  // be scrolled as far down as the field was, once it is shown. Null otherwise.
+  let scrollToCarry = null;
 
   // The inspector holds one request too, and waits in its body.
   const inspector = {
@@ -1821,6 +1834,7 @@
       if (row.path === item.row.path) item.row = row;
       return;
     }
+    if (scrollToCarry && scrollToCarry.path !== row.path) scrollToCarry = null;
     stop(inspector);
     const it = item = {
       row, el, mode: null, ready: false, size: 0, parts: [], loaded: 0, loading: false, decoder: null,
@@ -2246,7 +2260,48 @@
       (it.mode === 'markdown' && !window.hljs ? ' — code is not coloured: its library could not be loaded' : '') +
       (paged && it.loaded < it.size ? ' — the first ' + formatSize(it.loaded) + ' is shown; scroll to the end for more' : '') +
       (it.row.mtime ? ' — modified ' + formatTime(it.row.mtime) : '');
+    carryScroll(it);
     loadMoreIfNeeded();
+  }
+
+  // Scrolls raw text that is shown after its edit view was left as far down as
+  // the field was. Raw shows a long file a part at a time, so the place may
+  // not be there yet: the text is then scrolled to its end, which asks for
+  // the next part (loadMoreIfNeeded), and this is tried again when it is
+  // shown. Any other mode is laid out in another way and starts at its top.
+  function carryScroll(it) {
+    const carry = scrollToCarry;
+    if (!carry) return;
+    if (it.mode !== 'raw' || it.row.path !== carry.path) { scrollToCarry = null; return; }
+    const body = it.el.body;
+    body.scrollTop = carry.top;
+    if (body.scrollTop >= carry.top - 1 || it.loaded >= it.size) scrollToCarry = null;
+  }
+
+  // Where raw text is scrolled to, for the edit view that takes its place:
+  // { top, offset }, how far down in pixels, and which character of the
+  // shown text is the first at the top of what is seen (null when the
+  // browser cannot say). Null when `it` does not show raw text.
+  function placeInRaw(it) {
+    const body = it.el.body, pre = body.firstChild;
+    if (it.mode !== 'raw' || !pre || !pre.classList || !pre.classList.contains('raw')) return null;
+    const top = body.scrollTop;
+    if (top === 0) return { top, offset: 0 };
+    // Half a line below the top edge, at the left edge of the text.
+    const box = body.getBoundingClientRect(), x = pre.getBoundingClientRect().left + 1, y = box.top + 8;
+    let node = null, within = 0;
+    if (document.caretPositionFromPoint) {
+      const position = document.caretPositionFromPoint(x, y);
+      if (position) { node = position.offsetNode; within = position.offset; }
+    } else if (document.caretRangeFromPoint) {
+      const range = document.caretRangeFromPoint(x, y);
+      if (range) { node = range.startContainer; within = range.startOffset; }
+    }
+    // The text of raw is the text nodes of its element, one for each part.
+    if (!node || node.parentNode !== pre) return { top, offset: null };
+    let offset = within;
+    for (let earlier = node.previousSibling; earlier; earlier = earlier.previousSibling) offset += earlier.textContent.length;
+    return { top, offset };
   }
 
   // Read the next part of the file when the end of what is shown is near.
@@ -2433,6 +2488,8 @@
     // A text that is being edited is not read again over what was typed.
     if (it.mode === 'edit' && it.edit) return;
     const body = it.el.body;
+    // Where raw is scrolled to, if raw is what the field takes the place of.
+    const place = placeInRaw(it);
     stop(inspector);
     it.mode = 'edit';
     it.edit = null;
@@ -2491,8 +2548,11 @@
     body.replaceChildren(field);
     setActive(inspectorSide);
     field.focus();
-    field.setSelectionRange(0, 0);
-    field.scrollTop = 0;
+    // The field opens where raw was scrolled to, with the caret in the first
+    // line that is seen, so that typing does not jump to the top of the file.
+    const caret = place && place.offset !== null ? offsetForEditing(answer.text, place.offset) : 0;
+    field.setSelectionRange(caret, caret);
+    field.scrollTop = place ? place.top : 0;
     showEditFoot(it);
   }
 
@@ -2581,6 +2641,7 @@
     const view = it.edit;
     it.edit = null;
     it.el.itemFoot.classList.remove('err');
+    scrollToCarry = { path: it.row.path, top: view.field.scrollTop };
     view.field.blur();
     setActive(other(inspectorSide));
     loadItem();
@@ -2595,6 +2656,7 @@
     const view = it.edit;
     it.edit = null;
     it.el.itemFoot.classList.remove('err');
+    scrollToCarry = { path: it.row.path, top: view.field.scrollTop };
     view.field.blur();
     setActive(other(inspectorSide));
     wantedKey = key || null;

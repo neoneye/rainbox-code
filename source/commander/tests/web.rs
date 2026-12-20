@@ -2310,3 +2310,22 @@ fn an_edit_view_says_where_its_text_stands() {
         ])
     );
 }
+
+#[test]
+fn an_edit_view_finds_the_place_that_raw_was_scrolled_to() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.offsetForEditing('one\\ntwo\\nthree', 4), \
+          m.offsetForEditing('one\\r\\ntwo\\r\\nthree', 5), \
+          m.offsetForEditing('one\\r\\ntwo\\r\\nthree', 10), \
+          m.offsetForEditing('\\uFEFFone\\ntwo', 4), \
+          m.offsetForEditing('one\\ntwo', 0), \
+          m.offsetForEditing('one\\ntwo', 99), \
+          m.offsetForEditing('', 3)]",
+    ) else {
+        return;
+    };
+    // A line break of two characters is one in the field, and a byte order mark, which raw
+    // does not show, is a character of the field; a place past the end is the end.
+    assert_eq!(value, json!([4, 4, 8, 5, 0, 7, 0]));
+}
