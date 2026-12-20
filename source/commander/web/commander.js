@@ -1645,7 +1645,10 @@
       let left = back();
       if (wizard.running) left = stopIt();
       else if (wizard.finished) left = wizardButton('Esc', 'Close', closeWizard);
-      buttons.append(left, wizardButton('Enter', chosen.label, wizard.running || wizard.finished ? null : wizardRun));
+      // The button that changes the disk is red, the only one in the wizard.
+      const deleteIt = wizardButton('Enter', chosen.label, wizard.running || wizard.finished ? null : wizardRun);
+      deleteIt.classList.add('danger');
+      buttons.append(left, deleteIt);
     } else {
       body.append(whatWouldBeDone(), wizardPart('div', 'cmd-wizard-note',
         'The wizard ends here for now: ' + chosen.label + ' is not built yet.'));

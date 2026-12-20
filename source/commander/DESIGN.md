@@ -147,7 +147,8 @@ three pages, and its title says where in them the reader is:
    a panel's list, so they are never off.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go.
-3. **Action → Delete → Confirm** is the page where Delete is started. Copy and
+3. **Action → Delete → Confirm** is the page where Delete is started; its
+   Delete button is red, the one button in the wizard that is. Copy and
    Move have such a page too; Reveal, Rename, Duplicate and Sort are started
    from their second, and Swap and Copy path from the list.
 

@@ -177,5 +177,9 @@
 .cmd-wizard-buttons button{font:inherit;font-size:0.78rem;min-width:64px;padding:2px 10px;border:1px solid #cbd5e1;
   border-radius:5px;background:#fff;color:#374151;cursor:pointer}
 .cmd-wizard-buttons button:disabled{color:#9ca3af;cursor:default}
+/* The button that deletes. Pale while it cannot be pressed: the delete runs, or is over. */
+.cmd-wizard-buttons button.danger{background:#dc2626;border-color:#b91c1c;color:#fff}
+.cmd-wizard-buttons button.danger:hover{background:#b91c1c}
+.cmd-wizard-buttons button.danger:disabled{background:#fca5a5;border-color:#fca5a5;color:#fff}
 /* The key that does what the button does, before its label. */
 .cmd-wizard-buttons button kbd{font-family:inherit;font-weight:600;margin-right:6px}
