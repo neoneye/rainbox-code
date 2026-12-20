@@ -1046,9 +1046,9 @@
 
   // ---- the Action wizard --------------------------------------------------
 
-  // Shift+Space opens a small box over the panel with the keyboard: choose
-  // what to do with the selected items, then see what would be done. It ends
-  // there: the Commander does not change the disk, so its last button is off.
+  // Shift+Space opens a small box in the middle of the page: choose what to
+  // do with the selected items, then see what would be done. It ends there:
+  // the Commander does not change the disk, so its last button is off.
 
   // The open wizard, or null: what it was opened on, its choices, the one
   // chosen, the step it shows ('choose' or 'confirm') and its two elements.
@@ -1082,7 +1082,7 @@
       sameDirectory: destination !== null && destination === origin,
     });
     // The blocker lies over both panels and takes the mouse, so the panels
-    // stay as they were when the wizard opened; the box lies over one panel.
+    // stay as they were when the wizard opened; the box lies in its middle.
     const blocker = document.createElement('div');
     blocker.className = 'cmd-wizard-blocker';
     const box = document.createElement('div');
@@ -1091,8 +1091,8 @@
     box.setAttribute('aria-label', 'Action');
     // A click must not take the keyboard: the wizard's keys are read by onKey.
     [blocker, box].forEach(element => element.addEventListener('mousedown', event => event.preventDefault()));
+    blocker.append(box);
     root.append(blocker);
-    panels[active].root.append(box);
     wizard = {
       fromInspector, subject, destination, choices, blocker, box,
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
@@ -1102,8 +1102,7 @@
   }
 
   function closeWizard() {
-    wizard.box.remove();
-    wizard.blocker.remove();
+    wizard.blocker.remove();   // the box is inside it
     wizard = null;
   }
 
@@ -1180,8 +1179,7 @@
       keys.append(hint);
     };
     if (choosing) { key('\u2191 \u2193', 'or'); key('1 2 3', 'choose'); key('Enter', 'next'); }
-    else key('Backspace', 'back');
-    key('Esc', 'cancel');
+    key('Esc', choosing ? 'cancel' : 'back');
     const buttons = wizardPart('div', 'cmd-wizard-buttons');
     buttons.append(
       wizardButton('Back', choosing ? null : wizardBack),
@@ -1209,12 +1207,14 @@
     }
   }
 
-  // While the wizard is open every key is its own.
+  // While the wizard is open every key is its own. Esc goes one step up: from
+  // what an action would do back to the list of actions, and from that list
+  // out of the wizard. Shift+Space closes it from either step.
   function wizardKey(event) {
     const numbered = wizard.choices[Number(event.key) - 1];
-    if (event.key === 'Escape') closeWizard();
-    else if (event.key === ' ' && event.shiftKey) { if (!event.repeat) closeWizard(); }
-    else if (wizard.step === 'confirm') { if (event.key === 'Backspace') wizardBack(); }
+    if (event.key === ' ' && event.shiftKey) { if (!event.repeat) closeWizard(); }
+    else if (wizard.step === 'confirm') { if (event.key === 'Escape') wizardBack(); }
+    else if (event.key === 'Escape') closeWizard();
     else if (event.key === 'ArrowDown') chooseTowards(1);
     else if (event.key === 'ArrowUp') chooseTowards(-1);
     else if (numbered && numbered.available) wizard.chosen = Number(event.key) - 1;

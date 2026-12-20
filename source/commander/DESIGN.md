@@ -121,8 +121,8 @@ The page tells each key where it acts: the panels' keys on a line under the
 panels, a mode's key on its button in the inspector's head, and P under a
 player.
 
-**The Action wizard.** Shift + Space opens a box over the panel with the
-keyboard, in two steps: choose an action, then see what it would do. It acts
+**The Action wizard.** Shift + Space opens a box in the middle of the page,
+in two steps: choose an action, then see what it would do. It acts
 on the selected items, or on the item under the cursor when nothing is
 selected; opened in the inspector it acts on the inspected item. It lists
 Delete (to the Trash), Copy and Move, each with its key, and greys out what
@@ -130,7 +130,9 @@ cannot be done with a line that says why: Copy and Move need a directory to
 transfer to, which is the one the other panel lists, so they are off while the
 other panel shows the inspector, while both panels list the same directory,
 and in the inspector. While it is open every key is its own: ↑ ↓ or 1 2 3
-choose, Enter goes on, Backspace goes back, Esc or Shift + Space closes it.
+choose, Enter goes on, and Esc goes one step up: from what an action would do
+back to the list of actions, and from that list out of the wizard. Shift +
+Space closes it from either step.
 The wizard is the choosing only. Its second step ends with a button that is
 off, because the Commander is read-only and has nothing that changes the
 disk.
