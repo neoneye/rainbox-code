@@ -37,6 +37,10 @@ WAITING_TEMPLATE = """
   body{font-family:system-ui,sans-serif;margin:0;padding:24px;color:#111827}
   pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:0.8rem;background:#f6f8fa;
     border:1px solid #e5e7eb;border-radius:8px;padding:12px}
+  /* The one line that says the Commander is being built stands in the middle
+     of the page; the 48px are the body's padding above and below. */
+  .building{min-height:calc(100vh - 48px);margin:0;display:flex;align-items:center;
+    justify-content:center;text-align:center}
 </style>
 {% include "_nav.html" %}
 {% if failed %}
@@ -44,7 +48,7 @@ WAITING_TEMPLATE = """
 <pre>{{ detail }}</pre>
 {% if again %}<p>It is tried again in a moment.</p>{% endif %}
 {% else %}
-<p>Building the Commander. This happens once, and again when its source changes.</p>
+<p class="building">Building the Commander. This happens once, and again when its source changes.</p>
 {% endif %}
 """
 
