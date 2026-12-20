@@ -116,6 +116,16 @@ pub fn numbers_in(written: &str) -> Option<Vec<u32>> {
         .collect()
 }
 
+/// The entries of the access control list and the names of the extended attributes of the
+/// item at `path`, which `metadata` is of; each is `None` when the system could not be asked.
+pub fn list_and_attributes(
+    metadata: &Metadata,
+    path: &AbsolutePath,
+) -> (Option<Vec<String>>, Option<Vec<String>>) {
+    let beside = beside_the_bits(Desktop::of_this_build(), metadata, path, false);
+    (beside.access_control, beside.extended_attributes)
+}
+
 /// What a system keeps about an item beside its permission bits; each part is `None` when
 /// the system has no such thing or could not be asked.
 #[derive(Default)]

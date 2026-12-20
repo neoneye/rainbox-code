@@ -20,6 +20,10 @@ pub enum Route {
     ApiSearch,
     /// `/api/follow`: the end of a file, and what is added to it.
     ApiFollow,
+    /// `/api/text`: a whole file as text, to be edited.
+    ApiText,
+    /// `/api/save`: a text written as the content of a file.
+    ApiSave,
     /// `/api/permissions`: who may do what with an item, and who owns it.
     ApiPermissions,
     /// `/api/run`: a page started to run.
@@ -50,7 +54,7 @@ pub enum Route {
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 20] = [
+    pub const ALL: [Route; 22] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
@@ -58,6 +62,8 @@ impl Route {
         Route::ApiTreemap,
         Route::ApiSearch,
         Route::ApiFollow,
+        Route::ApiText,
+        Route::ApiSave,
         Route::ApiPermissions,
         Route::ApiRun,
         Route::ApiReveal,
@@ -74,12 +80,14 @@ impl Route {
     ];
 
     /// Whether the route takes a POST: those that start something on this machine, and those
-    /// about the items of a directory. Of all the routes only `ApiTrash`, `ApiRename`,
-    /// `ApiDuplicate`, `ApiCreate` and `ApiTransfer` change the disk.
+    /// about the items of a directory, and the one that carries the text of a file. Of all
+    /// the routes only `ApiSave`, `ApiTrash`, `ApiRename`, `ApiDuplicate`, `ApiCreate` and
+    /// `ApiTransfer` change the disk.
     pub fn takes_post(&self) -> bool {
         matches!(
             self,
-            Route::ApiRun
+            Route::ApiSave
+                | Route::ApiRun
                 | Route::ApiReveal
                 | Route::ApiOpeners
                 | Route::ApiOpen
@@ -119,6 +127,8 @@ impl Route {
             ["api", "treemap"] => Some(Route::ApiTreemap),
             ["api", "search"] => Some(Route::ApiSearch),
             ["api", "follow"] => Some(Route::ApiFollow),
+            ["api", "text"] => Some(Route::ApiText),
+            ["api", "save"] => Some(Route::ApiSave),
             ["api", "permissions"] => Some(Route::ApiPermissions),
             ["api", "run"] => Some(Route::ApiRun),
             ["api", "reveal"] => Some(Route::ApiReveal),
@@ -147,7 +157,7 @@ mod tests {
     }
 
     #[test]
-    fn eleven_routes_take_a_post_and_the_rest_only_read_with_get() {
+    fn twelve_routes_take_a_post_and_the_rest_only_read_with_get() {
         let posted: Vec<Route> = Route::ALL
             .into_iter()
             .filter(|route| route.method() == Method::Post)
@@ -155,6 +165,7 @@ mod tests {
         assert_eq!(
             posted,
             [
+                Route::ApiSave,
                 Route::ApiRun,
                 Route::ApiReveal,
                 Route::ApiOpeners,
@@ -197,6 +208,8 @@ mod tests {
             Route::find(&names(&["api", "follow"])),
             Some(Route::ApiFollow)
         );
+        assert_eq!(Route::find(&names(&["api", "text"])), Some(Route::ApiText));
+        assert_eq!(Route::find(&names(&["api", "save"])), Some(Route::ApiSave));
         assert_eq!(
             Route::find(&names(&["api", "permissions"])),
             Some(Route::ApiPermissions)

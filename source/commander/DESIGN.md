@@ -2,12 +2,13 @@
 
 The Commander is a file manager with two panels, driven by the keyboard. It
 lists directories, shows files, searches them and measures what takes up
-space, and it changes the disk in seven ways: **Delete** moves
+space, and it changes the disk in eight ways: **Delete** moves
 items to the Trash, where they can be taken back from, **Rename** gives
 one item another name where it is, **Duplicate** makes a copy of one item
 beside it, **New directory** and **New file** make an empty item in the
-directory a panel lists, and **Copy** and **Move** take items to the
-directory of the other panel. Nothing else it offers writes to the disk. Three actions start another
+directory a panel lists, **Copy** and **Move** take items to the
+directory of the other panel, and **Edit**, a mode of the inspector, saves
+the text of a file that was changed there. Nothing else it offers writes to the disk. Three actions start another
 program: Reveal the desktop's file manager, Open an app that opens an
 item, and Search the program that does its matching, ripgrep or grep. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
@@ -39,11 +40,12 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/openers` and `/api/open`: the apps that open an item, and the item opened with one | `src/server/open.rs` |
 | `/api/assess` and `/api/trash`: the two requests of Delete | `src/server/delete.rs` |
 | `/api/rename`: an item given another name | `src/server/rename.rs` |
+| `/api/save`: a text written as the content of a file | `src/server/save.rs` |
 | `/api/duplicate`: a copy of an item, made beside it | `src/server/duplicate.rs` |
 | `/api/create`: a new, empty directory or file | `src/server/create.rs` |
 | `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -57,14 +59,14 @@ The server never touches the disk it shows. Whatever is done there, a read or
 a change, is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are nineteen operations: list a directory, read part of a
-file, follow what is added to a file, measure a directory, search below a directory for a text, tell an item's permissions and who owns it, check whether a file is a page that may run, send a
+worker writes. There are twenty-one operations: list a directory, read part of a
+file, read a file whole as text to be edited, follow what is added to a file, measure a directory, search below a directory for a text, tell an item's permissions and who owns it, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
 manager, ask which apps open an item, open an item with one, assess what a
 delete would take, survey what a copy or a move would
 meet, move items to the Trash, rename an item, duplicate an item, make a new
-directory or file, and copy or move items. Only the last five change the disk. The worker answers in lines of JSON
-(a listing, an error, progress, a find, a step of a following, a tree), or with a header line followed by raw
+directory or file, copy or move items, and save a text as the content of a file. Only the last six change the disk. The worker answers in lines of JSON
+(a listing, an error, progress, a find, a step of a following, a text, a tree), or with a header line followed by raw
 bytes.
 
 The reason is that work on a disk can hang for good: a network volume that has
@@ -137,6 +139,8 @@ of a long read until that worker's next write.
 | 1 2 3 4 5 6 | info, raw, hex, markdown, html, run (while inspecting a file) | the same |
 | 7 | image, audio or video, for a file that is one | the same |
 | 8 | follow: the end of a file, and what is added to it as it is written | the same |
+| 9 | edit: the text of a file in a field, where it can be changed and saved | the same |
+| Cmd + S or Ctrl + S | save the text, while a file is edited | the same |
 | 1 2 | info, treemap (while inspecting a directory) | the same |
 | P | play or pause a sound or a video that is inspected | the same |
 | Esc | stop a wait, else clear the selection | stop a wait, else hide the inspector |
@@ -951,8 +955,8 @@ move down a listing looking at the same thing in every item.
   a file opens in anyway; `raw` and `hex` are kept as themselves when they are
   chosen for a file that would open as something else. `run` is never the
   mode a file opens in, so no script of a page runs without being asked for.
-  Choosing `follow` keeps nothing: it is chosen for one file, and the files
-  after it open as they did before.
+  Choosing `follow` or `edit` keeps nothing: each is chosen for one file, and
+  the files after it open as they did before.
 - A choice the item does not have keeps nothing, and a kept mode the item
   does not have (`hex` for a file that cannot be read) opens it as it would
   open by itself.
@@ -1042,6 +1046,79 @@ read any more or the name has become something that is no regular file; the
 view then shows the error as its last line, and the foot has a button that
 follows again.
 
+## Edit
+
+`edit`, key 9, shows the text of a file in a text field that fills the
+inspector, where it can be changed, and saves it. The field is the browser's
+own, in a fixed-width font, so selecting, copying, pasting, undoing and
+searching are the browser's. It takes the keyboard when the file is opened.
+
+| Key in the field | What it does |
+|---|---|
+| Cmd + S or Ctrl + S | save; the Commander takes this one key from the browser, and it saves from the file panel too |
+| Tab | types a tab, which the field's undo takes back |
+| Esc | leaves the view; with changes that are not saved the first Esc only says so, and the second discards them |
+| every other key | the field's |
+
+The foot says where the text stands (unchanged, changed, being saved, saved
+when and how) and has a Save button.
+
+**What is edited.** A regular file of at most 2 MiB (`MAX_EDITED`) that is
+UTF-8 text with no zero byte in it, and that may be written to: the worker
+opens it for writing before it answers, so a file that cannot be saved is
+refused when it is opened and not when the work is done. Anything else is
+refused in a sentence, which the view shows in place of the field. The text
+is read whole in one answer (`GET /api/text?path=P`, the operation
+`ReadText`), with the *version* the file is: its size and when it was last
+modified, to the nanosecond.
+
+**Line endings.** The field holds lines that end in a line feed. A file
+whose lines all end in CRLF gets them back at the save, and the foot says
+so; a file with mixed endings is saved with line feeds, and the foot says
+that before anything is changed.
+
+**Saving** is one operation (`POST /api/save`, `Save`) that carries the
+whole text, and the version the file was opened as. The worker writes the
+text in one of two ways and says which:
+
+- *A new file in its place.* The old file is copied to a new one beside it
+  (`.NAME.saving-…`), which the copy gives the old one's permissions and, on
+  macOS, its extended attributes and flags; the text is written to it and
+  forced to the disk, and the new file is renamed over the old one. The file
+  is never half written: until the rename the name has the old text, and
+  after it the new one. The new file must have the old one's owner, group,
+  permissions and date of creation, or it is not used.
+- *Into the file itself*, from its start, cut to the text's length and forced
+  to the disk. This keeps the file the same file. It is what happens when a
+  new file would not be the same thing: the path is a link (the link stays,
+  and what it points at gets the text), the file has a second name (the
+  other name would keep the old text), the file has an access control list
+  or, off macOS, extended attributes, which a copy does not carry, or
+  whether it has them cannot be told; and when a new file cannot be made or
+  put in place, as in a directory that may not be changed.
+
+**A file that changed meanwhile.** A save is refused, with the kind
+`changed_meanwhile`, when the file is not the version that was opened:
+another program wrote it, or it is gone. The foot then has two buttons.
+*Load from the disk* reads the file again, over what was typed. *Save
+anyway* saves without a version, which writes over whatever is there and
+makes a file that is gone. The version is a size and a time, so a file that
+was changed to the same length within the same tick of the disk's clock is
+not told from the one that was opened. The check and the write are not one
+step either: a program that writes between them is written over.
+
+**Text that is not saved is not dropped.** While a file is edited the
+inspector keeps it: moving the cursor in the file panel does not show
+another item, and the list of the directory is read again after a save
+without taking the view away. The view is left by Esc, by another mode, or
+by hiding the inspector, and then the inspector shows what is under the
+cursor. With changes that are not saved, another mode and hiding the
+inspector are refused, the foot saying why, and closing or reloading the
+page asks first. The request of a save is not one of the inspector's own,
+so nothing the inspector asks for closes it, and it has no Stop button: a
+save that is cut off in the middle of a write into the file itself would
+leave half a text.
+
 ## Treemap
 
 The `info` of a directory is a few facts: what it is, when it was made and
@@ -1121,7 +1198,8 @@ is kept in the browser's storage too, and is not in the URL. So are the mode
 the inspector last showed a file in, the one it last showed a directory in,
 and whether a sound or a video plays by itself. The rest is kept on the page
 only, and a reload forgets it: a panel's filter, where its lists were
-scrolled, and the text and the choices of the last search.
+scrolled, the text and the choices of the last search, and the text of a
+file that is edited, which is why a reload asks first while it is not saved.
 
 ## Who may use it
 
@@ -1145,7 +1223,7 @@ the host allows. Three checks, for every request:
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
 
-Eleven requests are POSTs, and each must carry a body of type
+Twelve requests are POSTs, and each must carry a body of type
 `application/json`, which no page elsewhere can send without asking first, a
 question this server never answers. Four of them, `/api/run`, `/api/reveal`,
 `/api/openers` and `/api/open`, start something on the machine the Commander
@@ -1153,11 +1231,12 @@ runs on, or tell what is installed there, so they pass one check more: the `Host
 `127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. Two are Delete's:
 `/api/assess` only reads, and `/api/trash` moves to the Trash. Two are Copy's
 and Move's: `/api/survey` only reads, and `/api/transfer` copies or moves. The
-other three are `/api/rename`, `/api/duplicate` and `/api/create`. Five of the
-eleven change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
-`/api/create` and `/api/transfer`.
-Whoever is answered may read, delete, rename, duplicate, make new items, copy
-and move through the Commander, wherever the user it runs as may.
+other four are `/api/rename`, `/api/duplicate`, `/api/create` and `/api/save`,
+which carries the text of a file. Six of the
+twelve change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
+`/api/create`, `/api/transfer` and `/api/save`.
+Whoever is answered may read, delete, rename, duplicate, make new items, copy,
+move and edit through the Commander, wherever the user it runs as may.
 
 A refusal is `403`, in one line saying that the Commander answers only a browser
 that its host allows. A name ending in `.localhost` is judged by run

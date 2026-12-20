@@ -4,15 +4,15 @@
 mod common;
 
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
 use commander::path::AbsolutePath;
 use commander::protocol::{
-    ByteRange, Entry, EntryKind, FailureKind, Finding, FollowChange, Kept, Line, Operation,
-    RequestedRange, SearchAs, SearchIn, TreeNode,
+    ByteRange, Entry, EntryKind, FailureKind, FileVersion, Finding, FollowChange, Kept, Line,
+    Operation, RequestedRange, SearchAs, SearchIn, TreeNode, Written, MAX_EDITED,
 };
 use common::{
     fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_environment,
@@ -3808,4 +3808,315 @@ fn a_following_ends_when_nobody_reads() {
         .stop_reading()
         .expect("the worker went on following with nobody reading");
     assert!(!status.success());
+}
+
+/// Reads `file` to be edited: its text and the version it is; fails the test on anything else.
+fn text_to_edit(file: &Path) -> (String, FileVersion) {
+    let lines = run_worker(&Operation::ReadText {
+        file: absolute(file),
+    });
+    assert_eq!(lines.len(), 1);
+    match lines.into_iter().next().unwrap() {
+        Line::Text { text, version, .. } => (text, version),
+        other => panic!("expected a text, got {other:?}"),
+    }
+}
+
+/// Saves `text` to `file`, which must be the version `expected` when there is one: the one
+/// line the worker answers with.
+fn save_line(file: &Path, text: &str, expected: Option<FileVersion>) -> Line {
+    let lines = run_worker(&Operation::Save {
+        file: absolute(file),
+        text: text.to_string(),
+        expected,
+    });
+    assert_eq!(lines.len(), 1);
+    lines.into_iter().next().unwrap()
+}
+
+/// Saves `text` to `file`: the version the file is then and how it was written; fails the
+/// test when it was not saved.
+fn saved(file: &Path, text: &str, expected: Option<FileVersion>) -> (FileVersion, Written) {
+    match save_line(file, text, expected) {
+        Line::Saved {
+            path,
+            version,
+            written,
+        } => {
+            assert_eq!(path.as_path(), file);
+            (version, written)
+        }
+        other => panic!("expected a save, got {other:?}"),
+    }
+}
+
+/// The error a save of `text` to `file` is refused with; fails the test when it was saved.
+fn save_failure(file: &Path, text: &str, expected: Option<FileVersion>) -> (FailureKind, String) {
+    match save_line(file, text, expected) {
+        Line::Error { kind, error } => (kind, error),
+        other => panic!("expected an error, got {other:?}"),
+    }
+}
+
+/// The names of the items in `directory`, in name order.
+fn names_in(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_file_is_read_to_be_edited_with_the_version_it_is() {
+    let directory = fresh_directory("edit-read");
+    let file = directory.join("notes.txt");
+    fs::write(&file, "one\r\ntwo \u{e9}\n").unwrap();
+
+    // The text is the file's, byte for byte, line endings included.
+    let (text, version) = text_to_edit(&file);
+    assert_eq!(text, "one\r\ntwo \u{e9}\n");
+    let metadata = fs::metadata(&file).unwrap();
+    assert_eq!(version.size, 12);
+    assert_eq!(version.modified_seconds, metadata.mtime());
+    assert_eq!(version.modified_nanoseconds, metadata.mtime_nsec());
+
+    // An empty file is a text too.
+    let empty = directory.join("empty.txt");
+    fs::write(&empty, "").unwrap();
+    assert_eq!(text_to_edit(&empty).0, "");
+
+    // A file of exactly the most bytes is read.
+    let largest = directory.join("largest.txt");
+    fs::write(&largest, vec![b'a'; MAX_EDITED as usize]).unwrap();
+    assert_eq!(text_to_edit(&largest).0.len() as u64, MAX_EDITED);
+}
+
+#[test]
+fn what_cannot_be_edited_is_not_read_to_be_edited() {
+    let directory = fresh_directory("edit-refused");
+    let read = |file: &Path| {
+        failure_of(&Operation::ReadText {
+            file: absolute(file),
+        })
+    };
+
+    // Bytes that are no UTF-8, and a text with a zero byte in it.
+    for (name, bytes) in [
+        ("latin.txt", &b"caf\xe9\n"[..]),
+        ("zero.txt", &b"a\0b\n"[..]),
+    ] {
+        let file = directory.join(name);
+        fs::write(&file, bytes).unwrap();
+        let (kind, error) = read(&file);
+        assert_eq!(kind, FailureKind::Other);
+        assert!(
+            error.ends_with("is not text in UTF-8, so it is not edited here; hex shows its bytes"),
+            "{error}"
+        );
+    }
+
+    // One byte more than is edited.
+    let large = directory.join("large.txt");
+    fs::write(&large, vec![b'a'; MAX_EDITED as usize + 1]).unwrap();
+    let (kind, error) = read(&large);
+    assert_eq!(kind, FailureKind::Other);
+    assert!(error.contains("2097153"), "{error}");
+
+    // A directory, and a file that is not there.
+    assert_eq!(read(&directory).0, FailureKind::NotARegularFile);
+    assert_eq!(
+        read(&directory.join("missing.txt")).0,
+        FailureKind::NotFound
+    );
+
+    // A file that may be read but not written is not offered for editing.
+    let locked = directory.join("locked.txt");
+    fs::write(&locked, "no changes\n").unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o444)).unwrap();
+    let (kind, error) = read(&locked);
+    assert_eq!(kind, FailureKind::PermissionDenied);
+    assert!(error.starts_with("cannot write "), "{error}");
+}
+
+#[test]
+fn a_save_puts_a_new_file_in_the_place_of_the_old_one() {
+    let directory = fresh_directory("edit-save");
+    let file = directory.join("settings.conf");
+    fs::write(&file, "port = 8080\n").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+    let before = fs::metadata(&file).unwrap();
+    let (_, opened_as) = text_to_edit(&file);
+
+    let (version, written) = saved(
+        &file,
+        "port = 9090\nhost = files.example\n",
+        Some(opened_as),
+    );
+    assert_eq!(written, Written::SwappedIn);
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "port = 9090\nhost = files.example\n"
+    );
+    // It is another file under the same name, with the permissions of the old one, and
+    // nothing is left beside it.
+    let after = fs::metadata(&file).unwrap();
+    assert_ne!(after.ino(), before.ino());
+    assert_eq!(after.mode(), before.mode());
+    assert_eq!(names_in(&directory), ["settings.conf"]);
+    // The version that is answered is the file's, so the next save goes through with it.
+    assert_eq!(version.size, after.len());
+    assert_eq!(version.modified_seconds, after.mtime());
+    assert_eq!(version.modified_nanoseconds, after.mtime_nsec());
+    let (_, written) = saved(&file, "", Some(version));
+    assert_eq!(written, Written::SwappedIn);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "");
+}
+
+#[test]
+fn a_save_is_refused_when_the_file_is_another_version_than_expected() {
+    let directory = fresh_directory("edit-changed");
+    let file = directory.join("notes.txt");
+    fs::write(&file, "as it was opened\n").unwrap();
+    let (_, opened_as) = text_to_edit(&file);
+
+    // Another program writes the file: it is longer now.
+    fs::write(&file, "written by another program\n").unwrap();
+    let (kind, error) = save_failure(&file, "mine\n", Some(opened_as));
+    assert_eq!(kind, FailureKind::ChangedMeanwhile);
+    assert!(
+        error.ends_with("notes.txt is not saved: it was changed on the disk after it was opened"),
+        "{error}"
+    );
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "written by another program\n"
+    );
+    assert_eq!(names_in(&directory), ["notes.txt"]);
+
+    // Without a version, whatever is there is written over.
+    saved(&file, "mine\n", None);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "mine\n");
+
+    // A file that is gone is not made again for a save that expects a version of it.
+    fs::remove_file(&file).unwrap();
+    let (kind, error) = save_failure(&file, "mine\n", Some(opened_as));
+    assert_eq!(kind, FailureKind::ChangedMeanwhile);
+    assert!(
+        error.ends_with("notes.txt is not saved: it is not there any more"),
+        "{error}"
+    );
+    assert!(!file.exists());
+
+    // Without a version it is made.
+    let (_, written) = saved(&file, "mine again\n", None);
+    assert_eq!(written, Written::InPlace);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "mine again\n");
+}
+
+#[test]
+fn a_file_with_a_second_name_or_behind_a_link_is_written_into() {
+    let directory = fresh_directory("edit-in-place");
+    let file = directory.join("first-name.txt");
+    fs::write(&file, "a long text that is there before\n").unwrap();
+    let inode = fs::metadata(&file).unwrap().ino();
+
+    // A second name for the same file: a swap would leave it with the old text.
+    let second = directory.join("second-name.txt");
+    fs::hard_link(&file, &second).unwrap();
+    let (version, written) = saved(&file, "short\n", None);
+    assert_eq!(written, Written::InPlace);
+    assert_eq!(fs::read_to_string(&second).unwrap(), "short\n");
+    assert_eq!(fs::metadata(&file).unwrap().ino(), inode);
+    assert_eq!(version.size, 6);
+
+    // A link to the file: the link stays a link, and the file it points at has the text.
+    let link = directory.join("link.txt");
+    symlink(&file, &link).unwrap();
+    let (_, written) = saved(&link, "through the link\n", None);
+    assert_eq!(written, Written::InPlace);
+    assert!(fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "through the link\n");
+    assert_eq!(fs::metadata(&file).unwrap().ino(), inode);
+}
+
+#[test]
+fn a_file_in_a_directory_that_may_not_be_changed_is_written_into() {
+    let directory = fresh_directory("edit-locked-directory");
+    let folder = directory.join("folder");
+    fs::create_dir(&folder).unwrap();
+    let file = folder.join("notes.txt");
+    fs::write(&file, "before\n").unwrap();
+    let inode = fs::metadata(&file).unwrap().ino();
+    // No new file can be made beside it, but the file itself may be written to.
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+
+    let line = save_line(&file, "after\n", None);
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    match line {
+        Line::Saved { written, .. } => assert_eq!(written, Written::InPlace),
+        other => panic!("expected a save, got {other:?}"),
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), "after\n");
+    assert_eq!(fs::metadata(&file).unwrap().ino(), inode);
+    assert_eq!(names_in(&folder), ["notes.txt"]);
+}
+
+#[test]
+fn what_could_not_be_opened_for_editing_again_is_not_saved() {
+    let directory = fresh_directory("edit-save-refused");
+    let file = directory.join("notes.txt");
+    fs::write(&file, "before\n").unwrap();
+
+    // A text with a zero byte, and one byte more than is edited.
+    let (kind, error) = save_failure(&file, "a\0b", None);
+    assert_eq!(kind, FailureKind::Other);
+    assert!(
+        error.ends_with("has a zero byte in it, and is not saved"),
+        "{error}"
+    );
+    let too_long = "a".repeat(MAX_EDITED as usize + 1);
+    let (kind, error) = save_failure(&file, &too_long, None);
+    assert_eq!(kind, FailureKind::Other);
+    assert!(error.contains("2097153"), "{error}");
+
+    // A directory is no file to save to, and a file that may not be written to stays.
+    assert_eq!(
+        save_failure(&directory, "text", None).0,
+        FailureKind::NotARegularFile
+    );
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap();
+    assert_eq!(
+        save_failure(&file, "text", None).0,
+        FailureKind::PermissionDenied
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), "before\n");
+    assert_eq!(names_in(&directory), ["notes.txt"]);
+}
+
+/// A file with an access control list is written into: a new file in its place would not
+/// have the list.
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_writes_into_a_file_that_has_an_access_control_list() {
+    let directory = fresh_directory("edit-acl");
+    let file = directory.join("shared.txt");
+    fs::write(&file, "before\n").unwrap();
+    let file_text = file.to_str().unwrap();
+    assert!(ran("/bin/chmod", &["+a", "everyone allow read", file_text]));
+    let inode = fs::metadata(&file).unwrap().ino();
+
+    let (_, written) = saved(&file, "after\n", None);
+    assert_eq!(written, Written::InPlace);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "after\n");
+    assert_eq!(fs::metadata(&file).unwrap().ino(), inode);
+    let listed = Command::new("/bin/ls")
+        .args(["-le", file_text])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("everyone allow read"));
 }

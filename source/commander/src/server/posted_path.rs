@@ -5,7 +5,7 @@
 //! machine and no other.
 
 use crate::path::AbsolutePath;
-use crate::protocol::{FailureKind, NewItem, OpenWith};
+use crate::protocol::{FailureKind, FileVersion, NewItem, OpenWith, MAX_EDITED};
 use crate::server::http::IncomingRequest;
 
 /// The longest body that names one path.
@@ -14,6 +14,10 @@ const MAX_BODY_OF_A_PATH: usize = 64 * 1024;
 /// The longest body that names the items of a directory: room for every item of a directory
 /// with tens of thousands of them.
 const MAX_BODY_OF_ITEMS: usize = 8 * 1024 * 1024;
+
+/// The longest body that carries the text of a file: in JSON a character can take six
+/// times its bytes, and the path comes on top.
+const MAX_BODY_OF_A_TEXT: usize = 6 * MAX_EDITED as usize + MAX_BODY_OF_A_PATH;
 
 /// The host names of a browser on this machine.
 const LOOPBACK_NAMES: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
@@ -245,6 +249,34 @@ pub fn posted_new_item(
         ));
     }
     Ok((directory, name, kind))
+}
+
+/// The file, the text it is to hold and the version it must still be, which a POST of
+/// `{"path": P, "text": T, "expected": V}` carries. The text may be empty; `expected` may be
+/// left out or null, and is then no version at all.
+pub fn posted_save(
+    request: &mut IncomingRequest,
+    home: &AbsolutePath,
+) -> Result<(AbsolutePath, String, Option<FileVersion>), Refusal> {
+    let required = || Refusal::new(FailureKind::Other, "a path and a text are required");
+    let mut posted = posted_json(request, MAX_BODY_OF_A_TEXT).ok_or_else(required)?;
+    let path = text_field(&posted, "path").ok_or_else(required)?;
+    let file = AbsolutePath::from_request(&path, home)
+        .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))?;
+    let expected = match posted.get_mut("expected").map(serde_json::Value::take) {
+        None | Some(serde_json::Value::Null) => None,
+        Some(version) => Some(serde_json::from_value(version).map_err(|_| {
+            Refusal::new(
+                FailureKind::Other,
+                "expected must be a version: a size, and the seconds and nanoseconds of a time",
+            )
+        })?),
+    };
+    let text = match posted.get_mut("text").map(serde_json::Value::take) {
+        Some(serde_json::Value::String(text)) => text,
+        _ => return Err(required()),
+    };
+    Ok((file, text, expected))
 }
 
 /// The directory, the name of an item in it and a new name there (the one the item is to

@@ -10,6 +10,10 @@ use crate::path::AbsolutePath;
 /// The most bytes one `ReadPart` answers with (a multiple of 16, so a part begins a hex row).
 pub const MAX_PART: u64 = 256 * 1024;
 
+/// The most bytes a file may hold to be edited: `ReadText` gives no larger file, and `Save`
+/// writes no longer text.
+pub const MAX_EDITED: u64 = 2 * 1024 * 1024;
+
 /// One thing asked of the disk. Each runs as a process of its own.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case")]
@@ -112,6 +116,17 @@ pub enum Operation {
         looks_in: SearchIn,
         /// How `text` is read.
         reads_as: SearchAs,
+    },
+    /// The whole of the regular file `file` as text, to be edited. It only reads.
+    ReadText { file: AbsolutePath },
+    /// `text` written as the whole content of `file`. It changes the disk.
+    Save {
+        file: AbsolutePath,
+        text: String,
+        /// The version the file must still be, as `ReadText` gave it; `None` writes over
+        /// whatever is there.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected: Option<FileVersion>,
     },
     /// The end of the regular file `file`, and then what is added to it, for as long as
     /// somebody reads. It only reads, and it never has a result: it ends with an error, or
@@ -583,6 +598,20 @@ pub enum Line {
         /// there may be more.
         cut_short: bool,
     },
+    /// The answer of `ReadText`: the file's content, and which version of the file it is.
+    Text {
+        path: AbsolutePath,
+        text: String,
+        version: FileVersion,
+    },
+    /// The answer of `Save`: the file has the text.
+    Saved {
+        path: AbsolutePath,
+        /// The version the file is now.
+        version: FileVersion,
+        /// How the text got into the file.
+        written: Written,
+    },
     /// A step of `Follow`. There is at least one for every look at the file, so they keep
     /// coming while the disk answers: with the bytes that were added to the file, or with
     /// none when nothing was.
@@ -600,6 +629,30 @@ pub enum Line {
     },
     /// Why an operation failed.
     Error { kind: FailureKind, error: String },
+}
+
+/// Which version of a file a text is: the file's size and when it was last modified. A file
+/// that is written to gets another one, so a save can tell that the file is not the one that
+/// was opened any more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileVersion {
+    /// How many bytes the file holds.
+    pub size: u64,
+    /// When the file was last modified, in whole seconds since 1970.
+    pub modified_seconds: i64,
+    /// The part of a second that follows, in nanoseconds.
+    pub modified_nanoseconds: i64,
+}
+
+/// How a save got its text into the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Written {
+    /// It was written to a new file, which then took the name: the file was never half
+    /// written, and is another file than before.
+    SwappedIn,
+    /// It was written into the file itself, which is the same file as before.
+    InPlace,
 }
 
 /// What happened to a file that is followed, other than that it grew.
@@ -631,6 +684,9 @@ pub enum FailureKind {
     NotADirectory,
     /// A regular file was expected.
     NotARegularFile,
+    /// The file is another version than the save expected: it was changed after it was
+    /// opened, or is gone.
+    ChangedMeanwhile,
     /// The file is not a page that may be run.
     NotRunnable,
     /// The file does not have the requested range.
@@ -653,6 +709,8 @@ impl Operation {
             Operation::ReadPart { file, .. }
             | Operation::ResolvePage { file, .. }
             | Operation::SendFile { file, .. }
+            | Operation::ReadText { file }
+            | Operation::Save { file, .. }
             | Operation::Follow { file } => file.parent().unwrap_or_else(|| file.clone()),
             Operation::Reveal { path }
             | Operation::Permissions { path }
@@ -877,6 +935,23 @@ mod tests {
             Operation::Follow {
                 file: path("/a/app.log"),
             },
+            Operation::ReadText {
+                file: path("/a/b.txt"),
+            },
+            Operation::Save {
+                file: path("/a/b.txt"),
+                text: "one\ntwo\n".into(),
+                expected: Some(FileVersion {
+                    size: 4,
+                    modified_seconds: 945_672_300,
+                    modified_nanoseconds: 123_456_789,
+                }),
+            },
+            Operation::Save {
+                file: path("/a/b.txt"),
+                text: String::new(),
+                expected: None,
+            },
         ];
         for operation in operations {
             survives_json(operation);
@@ -1054,6 +1129,24 @@ mod tests {
                     reason: "it is not there any more".into(),
                 }],
             },
+            Line::Text {
+                path: path("/a/b.txt"),
+                text: "one\n".into(),
+                version: FileVersion {
+                    size: 4,
+                    modified_seconds: 945_672_300,
+                    modified_nanoseconds: 123_456_789,
+                },
+            },
+            Line::Saved {
+                path: path("/a/b.txt"),
+                version: FileVersion {
+                    size: 8,
+                    modified_seconds: 945_672_301,
+                    modified_nanoseconds: 0,
+                },
+                written: Written::SwappedIn,
+            },
             Line::Followed {
                 change: None,
                 offset: 120,
@@ -1102,6 +1195,7 @@ mod tests {
             FailureKind::PermissionDenied,
             FailureKind::NotADirectory,
             FailureKind::NotARegularFile,
+            FailureKind::ChangedMeanwhile,
             FailureKind::NotRunnable,
             FailureKind::RangeNotSatisfiable,
             FailureKind::Stuck,

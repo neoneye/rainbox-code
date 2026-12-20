@@ -14,9 +14,11 @@ pub mod open;
 pub mod permissions;
 mod progress;
 mod read_part;
+pub mod read_text;
 mod rename;
 mod resolve_page;
 pub mod reveal;
+pub mod save;
 pub mod search;
 mod send_file;
 pub mod survey;
@@ -51,6 +53,12 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
     let line = match operation {
         Operation::List { directory } => list::list(&directory),
         Operation::ReadPart { file, offset } => read_part::read_part(&file, offset),
+        Operation::ReadText { file } => read_text::read_text(&file),
+        Operation::Save {
+            file,
+            text,
+            expected,
+        } => save::save(&file, &text, expected),
         Operation::ResolvePage { file, home } => resolve_page::resolve_page(&file, &home),
         Operation::Reveal { path } => reveal::reveal(&path),
         Operation::Permissions { path } => permissions::permissions(&path),

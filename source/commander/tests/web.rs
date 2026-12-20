@@ -2202,3 +2202,111 @@ fn an_answer_that_ends_in_a_step_of_a_following_has_no_result() {
     // A following never has a result: it ends in an error, or it was cut off.
     assert_eq!(value, json!(["other", "not_a_regular_file"]));
 }
+
+#[test]
+fn an_edit_view_keeps_the_line_endings_of_its_file() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.lineEndingOf(''), \
+          m.lineEndingOf('one line'), \
+          m.lineEndingOf('one\\ntwo\\n'), \
+          m.lineEndingOf('one\\r\\ntwo\\r\\n'), \
+          m.lineEndingOf('one\\r\\ntwo'), \
+          m.lineEndingOf('one\\r\\ntwo\\n'), \
+          m.lineEndingOf('one\\rtwo\\r'), \
+          m.textForEditing('one\\r\\ntwo\\rthree\\nfour'), \
+          m.textToSave('one\\ntwo\\n', 'crlf'), \
+          m.textToSave('one\\ntwo\\n', 'lf'), \
+          m.textToSave('one\\ntwo\\n', 'mixed'), \
+          m.textToSave(m.textForEditing('a\\r\\n\\r\\nb\\r\\n'), 'crlf')]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            "lf",
+            "lf",
+            "lf",
+            "crlf",
+            "crlf",
+            "mixed",
+            "mixed",
+            "one\ntwo\nthree\nfour",
+            "one\r\ntwo\r\n",
+            "one\ntwo\n",
+            "one\ntwo\n",
+            "a\r\n\r\nb\r\n"
+        ])
+    );
+}
+
+#[test]
+fn an_edit_view_knows_the_key_that_saves() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.isSaveKey({ key: 's', metaKey: true }), \
+          m.isSaveKey({ key: 'S', ctrlKey: true }), \
+          m.isSaveKey({ key: 's' }), \
+          m.isSaveKey({ key: 's', metaKey: true, shiftKey: true }), \
+          m.isSaveKey({ key: 's', ctrlKey: true, altKey: true }), \
+          m.isSaveKey({ key: 'a', metaKey: true }), \
+          m.saveKeyName('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), \
+          m.saveKeyName('Mozilla/5.0 (X11; Linux x86_64)')]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+            "\u{2318}S",
+            "Ctrl+S"
+        ])
+    );
+}
+
+#[test]
+fn an_edit_view_says_where_its_text_stands() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.editFoot({ size: 62, ending: 'lf', changed: false, saving: false, saved: null, saveKey: 'Ctrl+S' }), \
+          m.editFoot({ size: 62, ending: 'crlf', changed: false, saving: false, saved: null, saveKey: 'Ctrl+S' }), \
+          m.editFoot({ size: 62, ending: 'mixed', changed: false, saving: false, saved: null, saveKey: 'Ctrl+S' }), \
+          m.editFoot({ size: 62, ending: 'lf', changed: true, saving: false, saved: null, saveKey: 'Ctrl+S' }), \
+          m.editFoot({ size: 62, ending: 'lf', changed: true, saving: true, saved: null, saveKey: 'Ctrl+S' }), \
+          m.editFoot({ size: 88, ending: 'lf', changed: false, saving: false, saved: { at: '23:59:07', written: 'swapped_in' }, saveKey: 'Ctrl+S' }), \
+          m.editFoot({ size: 88, ending: 'lf', changed: false, saving: false, saved: { at: '23:59:07', written: 'in_place' }, saveKey: 'Ctrl+S' }), \
+          m.editFoot({ size: 88, ending: 'lf', changed: true, saving: false, saved: { at: '23:59:07', written: 'in_place' }, saveKey: 'Ctrl+S' }), \
+          m.unsavedInWords('Ctrl+S'), \
+          m.withNameForPath('/a/b.txt is not saved: it is not there any more', '/a/b.txt', 'b.txt'), \
+          m.timeOfDay(new Date(1999, 11, 31, 23, 59, 7)), \
+          m.timeOfDay(new Date(1999, 11, 31, 0, 5, 0)), \
+          m.fileModeToKeep('edit', 'raw')]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            "62 B \u{2014} Ctrl+S saves, Esc leaves",
+            "62 B \u{2014} Ctrl+S saves, Esc leaves; its CRLF line endings are kept",
+            "62 B \u{2014} Ctrl+S saves, Esc leaves; its line endings are mixed, and a save makes them all LF",
+            "Changed \u{2014} Ctrl+S saves, Esc leaves",
+            "Saving \u{2026}",
+            "Saved 23:59:07 \u{2014} 88 B, written as a new file in its place",
+            "Saved 23:59:07 \u{2014} 88 B, written into the file itself",
+            "Changed \u{2014} Ctrl+S saves, Esc leaves",
+            "Not saved. Ctrl+S saves; Esc twice in the text discards the changes.",
+            "b.txt is not saved: it is not there any more",
+            "23:59:07",
+            "00:05:00",
+            null
+        ])
+    );
+}

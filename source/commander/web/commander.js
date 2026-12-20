@@ -95,11 +95,12 @@
   // nothing but the file as what it is, so it keeps preview, as markdown,
   // html, run and the image, sound and video do. Raw and hex are kept as
   // themselves when they are chosen for a file that would open as something
-  // else: that is asking for the bytes. Follow keeps nothing, and null says
-  // so: it is chosen for one file, a log that is watched, and the files
-  // after it are not followed because of it.
+  // else: that is asking for the bytes. Follow and edit keep nothing, and null
+  // says so: each is chosen for one file, a log that is watched or a file that
+  // is changed, and the files after it are not followed or opened for editing
+  // because of it.
   function fileModeToKeep(mode, usual) {
-    if (mode === 'follow') return null;
+    if (mode === 'follow' || mode === 'edit') return null;
     if (mode === 'info') return 'info';
     if ((mode === 'raw' || mode === 'hex') && mode !== usual) return mode;
     return 'preview';
@@ -996,6 +997,79 @@
     return size + '; ' + state.below + (state.below === 1 ? ' new line' : ' new lines') + ' below, End shows them';
   }
 
+  // ---- editing a file ----
+
+  // How the lines of `text` end: 'lf' when none ends in a carriage return,
+  // 'crlf' when every one ends in a carriage return and a line feed, and
+  // 'mixed' for anything else.
+  function lineEndingOf(text) {
+    if (!text.includes('\r')) return 'lf';
+    const withoutPairs = text.replace(/\r\n/g, '');
+    return withoutPairs.includes('\r') || withoutPairs.includes('\n') ? 'mixed' : 'crlf';
+  }
+
+  // `text` as a text field holds it: every line ends in a line feed alone.
+  function textForEditing(text) {
+    return text.replace(/\r\n?/g, '\n');
+  }
+
+  // What is written to the file for `value`, the content of the text field,
+  // when the lines of the file ended as `ending` says: a file of CRLF lines
+  // gets them back, and every other file gets line feeds.
+  function textToSave(value, ending) {
+    return ending === 'crlf' ? value.replace(/\n/g, '\r\n') : value;
+  }
+
+  // What the key that saves is called where a browser with this user agent
+  // runs.
+  function saveKeyName(userAgent) {
+    return /Mac/.test(userAgent) ? '\u2318S' : 'Ctrl+S';
+  }
+
+  // Whether a key event is the key that saves: S with Cmd or with Ctrl, and
+  // with nothing else.
+  function isSaveKey(event) {
+    return !!(event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey &&
+      typeof event.key === 'string' && event.key.toLowerCase() === 's';
+  }
+
+  // The time of day of `date`, to the second: 23:59:07.
+  function timeOfDay(date) {
+    const two = n => String(n).padStart(2, '0');
+    return two(date.getHours()) + ':' + two(date.getMinutes()) + ':' + two(date.getSeconds());
+  }
+
+  // The line that says there are unsaved changes, and what to do about them.
+  function unsavedInWords(saveKey) {
+    return 'Not saved. ' + saveKey + ' saves; Esc twice in the text discards the changes.';
+  }
+
+  // What the Commander said about the file at `path`, for a foot, which is
+  // short: the file is called by its name alone.
+  function withNameForPath(said, path, name) {
+    return said.split(path).join(name);
+  }
+
+  // The foot of an edit view.
+  //   size      how many bytes the file holds on the disk
+  //   ending    how its lines end (lineEndingOf)
+  //   changed   whether the text differs from what is on the disk
+  //   saving    whether a save is on its way
+  //   saved     after a save: { at: the time of day, written: how (Written
+  //             in src/protocol.rs) }; null before the first
+  //   saveKey   what the key that saves is called
+  function editFoot(state) {
+    if (state.saving) return 'Saving \u2026';
+    const keys = state.saveKey + ' saves, Esc leaves';
+    if (state.changed) return 'Changed \u2014 ' + keys;
+    if (state.saved) {
+      const how = state.saved.written === 'in_place' ? 'written into the file itself' : 'written as a new file in its place';
+      return 'Saved ' + state.saved.at + ' \u2014 ' + formatSize(state.size) + ', ' + how;
+    }
+    const ending = { lf: '', crlf: '; its CRLF line endings are kept', mixed: '; its line endings are mixed, and a save makes them all LF' };
+    return formatSize(state.size) + ' \u2014 ' + keys + (ending[state.ending] || '');
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
@@ -1006,6 +1080,7 @@
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
+      lineEndingOf, textForEditing, textToSave, saveKeyName, isSaveKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
       kindInWords, whyNoContent, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
@@ -1067,6 +1142,7 @@
               <button type="button" data-mode="html" title="Show as a web page, with its scripts off (5)"><kbd>5</kbd>html</button>
               <button type="button" data-mode="run" title="Show as a web page and run its scripts (6). They can use the web, and read the files in the page's folder."><kbd>6</kbd>run</button>
               <button type="button" data-mode="follow" title="Show the end of the file, and what is added to it as it is written (8)"><kbd>8</kbd>follow</button>
+              <button type="button" data-mode="edit" title="Change the text of the file, and save it (9)"><kbd>9</kbd>edit</button>
             </span>
           </div>
           <div class="cmd-body" data-el="body"></div>
@@ -1218,8 +1294,9 @@
   //   options.onLine   is given each line as it comes
   // What is asked for with a POST: what starts something on the machine the
   // Commander runs on, and what is about the items of a directory. Only
-  // `trash`, `rename`, `duplicate`, `create` and `transfer` change the disk.
-  const POSTED = ['run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'create', 'survey', 'transfer'];
+  // `save`, `trash`, `rename`, `duplicate`, `create` and `transfer` change the
+  // disk. `save` carries the text of a file.
+  const POSTED = ['save', 'run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'create', 'survey', 'transfer'];
 
   async function ask(name, params, holder, options) {
     options = options || {};
@@ -1645,6 +1722,7 @@
   function enterDirInOther(p) {
     const row = p.rows[p.cursor];
     if (!row || (row.kind !== 'dir' && row.kind !== 'up')) return;
+    if (keptByUnsavedEdit()) return;
     if (inspecting()) toggleInspector();
     openDir(panels[other(panels.indexOf(p))], row.path);
   }
@@ -1699,6 +1777,7 @@
 
   function toggleInspector() {
     if (inspecting()) {
+      if (keptByUnsavedEdit()) return;
       stop(inspector);
       const files = other(inspectorSide);
       panels[inspectorSide].inspectorView.hidden = true;
@@ -1735,6 +1814,13 @@
     // A key remembered for another row, or for none, is not used.
     if (!row || row !== wantedRow) wantedKey = wantedRow = null;
     if (!row) return;
+    // A file that is edited stays until its edit view is left: the inspector
+    // does not go with the cursor meanwhile, and a list that is read again,
+    // as it is after a save, does not take the text away.
+    if (item && item.edit && !again) {
+      if (row.path === item.row.path) item.row = row;
+      return;
+    }
     stop(inspector);
     const it = item = {
       row, el, mode: null, ready: false, size: 0, parts: [], loaded: 0, loading: false, decoder: null,
@@ -1746,6 +1832,8 @@
       // The mode a file opens in by itself, known when its first part is read.
       usual: null,
     };
+    // The foot may still be marked as an error's, from a save that failed.
+    el.itemFoot.classList.remove('err');
     // The sound of the item before this one ends now, not when this one shows.
     el.body.querySelectorAll('audio, video').forEach(m => m.pause());
     el.itemPath.textContent = row.path;
@@ -1817,8 +1905,11 @@
   // items after this one, one for files and one for directories. Returns
   // whether the item has such a mode; a choice it does not have keeps nothing.
   function chooseMode(mode) {
+    if (item && item.mode === 'edit' && mode !== 'edit' && keptByUnsavedEdit()) return false;
     setMode(mode);
     const it = item;
+    // Another mode has left the edit view.
+    if (it && it.edit && it.mode !== 'edit') it.edit = null;
     if (!it || it.mode !== mode) return false;
     if (!isDir(it.row)) {
       const toKeep = fileModeToKeep(mode, it.usual);
@@ -2064,6 +2155,7 @@
     if (!it || !it.parts.length || (mode === 'run' && !isPage(it.row))) return;
     if (MEDIA.includes(mode) && mediaKind(it.row.name) !== mode) return;
     if (mode === 'follow') return followFile(it);
+    if (mode === 'edit') return editFile(it);
     // A page asked to run is not wanted any more; the next part of the file is.
     if (!it.loading) stop(inspector);
     it.mode = mode;
@@ -2159,7 +2251,7 @@
   // Read the next part of the file when the end of what is shown is near.
   async function loadMoreIfNeeded() {
     const it = item;
-    if (!it || !it.mode || it.mode === 'info' || it.mode === 'follow' || isDir(it.row) || readByBrowser(it.mode) || it.loading || it.loaded >= it.size) return;
+    if (!it || !it.mode || it.mode === 'info' || it.mode === 'follow' || it.mode === 'edit' || isDir(it.row) || readByBrowser(it.mode) || it.loading || it.loaded >= it.size) return;
     const b = it.el.body;
     if (b.scrollTop + b.clientHeight < b.scrollHeight - 400) return;
     it.loading = true;
@@ -2248,8 +2340,8 @@
     view.ended = true;
     addFollowLine(it, answer.error);
     it.el.itemFoot.replaceChildren(
-      document.createTextNode('The following has ended.'),
-      againButton('Follow again', () => { if (item === it && it.mode === 'follow') followFile(it); }));
+      againButton('Follow again', () => { if (item === it && it.mode === 'follow') followFile(it); }),
+      document.createTextNode('The following has ended.'));
   }
 
   // A step of the following (Line::Followed in src/protocol.rs): what was
@@ -2313,6 +2405,223 @@
     if (view.atEnd) view.below = 0;
     if (view.begun && !view.ended) it.el.itemFoot.textContent = followFoot(it.row.name, view);
   }
+
+  // ---- the edit view ----
+
+  const SAVE_KEY = saveKeyName(navigator.userAgent);
+
+  // The request of a save is held apart from the inspector's own, so that
+  // nothing the inspector asks for closes it: a save that is cut off may
+  // leave the file half written.
+  const saver = { request: null, waiting: false, place: { inFoot: true, put: () => {} } };
+
+  // Shows the file as text that can be changed, in a text field that fills
+  // the inspector and takes the keyboard (src/worker/read_text.rs). Saving
+  // writes the whole text back (src/worker/save.rs).
+  //
+  // The keys of the field: the save key saves, Tab types a tab, and Esc
+  // leaves. With changes that are not saved, the first Esc only says so, and
+  // the second discards them.
+  //
+  // The view is left by Esc, by another mode, or by hiding the inspector;
+  // moving the cursor in the file panel does not leave it. While there are
+  // changes that are not saved, another mode and hiding the inspector are
+  // refused, and closing the page asks first.
+  async function editFile(it) {
+    // A text that is being edited is not read again over what was typed.
+    if (it.mode === 'edit' && it.edit) return;
+    const body = it.el.body;
+    stop(inspector);
+    it.mode = 'edit';
+    it.edit = null;
+    it.el.modes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === 'edit'));
+    body.classList.remove('framed');
+    body.replaceChildren();
+    it.el.itemFoot.textContent = '';
+    it.el.itemFoot.classList.remove('err');
+    const ticket = ++inspector.asked;
+    const answer = await ask('text', { path: it.row.path }, inspector, { what: it.row.name });
+    if (ticket !== inspector.asked || item !== it || it.mode !== 'edit') return;
+    if (answer.type === 'error') {
+      const again = () => { it.mode = null; setMode('edit'); };
+      if (canAskAgain(answer)) return startAgain(it, answer.error, again);
+      const box = document.createElement('div');
+      box.className = 'cmd-unread';
+      const heading = note('This file is not edited here.');
+      heading.classList.add('heading');
+      box.append(heading, note(answer.error));
+      body.replaceChildren(box);
+      return;
+    }
+    const field = document.createElement('textarea');
+    field.className = 'cmd-edit';
+    field.spellcheck = false;
+    field.setAttribute('autocapitalize', 'off');
+    field.setAttribute('autocomplete', 'off');
+    field.setAttribute('autocorrect', 'off');
+    field.setAttribute('aria-label', 'The text of ' + it.row.name);
+    const clean = textForEditing(answer.text);
+    field.value = clean;
+    it.edit = {
+      field,
+      // The text as it is on the disk, as the field holds it; the text is
+      // changed when the field holds something else.
+      clean,
+      // Which version of the file that is: a save says so, and is refused
+      // when the file is another one by then.
+      version: answer.version,
+      ending: lineEndingOf(answer.text),
+      saving: false,
+      saved: null,
+      // What the last save was refused with, when the file had been changed
+      // on the disk; null otherwise.
+      conflict: null,
+      // Whether Esc was pressed once with changes that are not saved.
+      warned: false,
+    };
+    it.size = answer.version.size;
+    field.addEventListener('input', () => {
+      it.edit.warned = false;
+      it.edit.conflict = null;
+      showEditFoot(it);
+    });
+    body.classList.add('framed');
+    body.replaceChildren(field);
+    setActive(inspectorSide);
+    field.focus();
+    field.setSelectionRange(0, 0);
+    field.scrollTop = 0;
+    showEditFoot(it);
+  }
+
+  // Whether the edit view of `it` holds text that is not on the disk.
+  const editIsChanged = it => !!it.edit && it.edit.field.value !== it.edit.clean;
+
+  // The foot of the edit view: where the text stands, and a button that
+  // saves. `failure` is what a save that failed said.
+  function showEditFoot(it, failure) {
+    const view = it.edit, foot = it.el.itemFoot;
+    const save = againButton('Save', () => saveEdit(it, false));
+    save.disabled = view.saving || !editIsChanged(it);
+    foot.classList.toggle('err', !!failure);
+    // A button of a foot stands at its right, and before its words in the
+    // page, so that long words are cut off and the button is not pushed out.
+    foot.replaceChildren(save, document.createTextNode(failure || editFoot({
+      size: it.size,
+      ending: view.ending,
+      changed: editIsChanged(it),
+      saving: view.saving,
+      saved: view.saved,
+      saveKey: SAVE_KEY,
+    })));
+  }
+
+  // Whether the inspector holds text that is not saved, or a save on its
+  // way. It then keeps what it shows, and says why in its foot.
+  function keptByUnsavedEdit() {
+    const it = item;
+    if (!it || !it.edit || !(it.edit.saving || editIsChanged(it))) return false;
+    if (!it.edit.saving) showEditFoot(it, unsavedInWords(SAVE_KEY));
+    return true;
+  }
+
+  // Saves the text of the edit view. With `anyway` the file is written
+  // whatever version it is by now.
+  async function saveEdit(it, anyway) {
+    const view = it.edit;
+    if (!view || view.saving || !(anyway || editIsChanged(it))) return;
+    const value = view.field.value;
+    view.saving = true;
+    view.warned = false;
+    view.field.readOnly = true;
+    showEditFoot(it);
+    const params = { path: it.row.path, text: textToSave(value, view.ending) };
+    if (!anyway) params.expected = view.version;
+    // No waiting line with a Stop button: a save is not cut off.
+    const answer = await ask('save', params, saver, { what: it.row.name, after: Infinity });
+    view.saving = false;
+    view.field.readOnly = false;
+    if (item !== it || it.edit !== view) return;
+    if (answer.type === 'saved') {
+      view.clean = value;
+      view.version = answer.version;
+      view.conflict = null;
+      view.saved = { at: timeOfDay(new Date()), written: answer.written };
+      it.size = answer.version.size;
+      showEditFoot(it);
+      // The list that shows the file shows its new size and date.
+      const directory = it.row.path.replace(/\/[^/]*$/, '') || '/';
+      panels.forEach((p, side) => { if (side !== inspectorSide && p.path === directory) reloadPanel(p); });
+    } else if (answer.kind === 'changed_meanwhile') {
+      view.conflict = answer.error;
+      const foot = it.el.itemFoot;
+      foot.classList.add('err');
+      foot.replaceChildren(
+        againButton('Save anyway', () => saveEdit(it, true)),
+        againButton('Load from the disk', () => { if (item === it && it.edit === view) reopenEdit(it); }),
+        document.createTextNode(withNameForPath(answer.error, it.row.path, it.row.name)));
+    } else {
+      showEditFoot(it, withNameForPath(answer.error, it.row.path, it.row.name));
+    }
+  }
+
+  // Reads the file again into the edit view, over what was typed.
+  function reopenEdit(it) {
+    it.edit = null;
+    editFile(it);
+  }
+
+  // Leaves the edit view: the keyboard goes back to the file panel, and the
+  // inspector shows what is under the cursor there, as it is on the disk now
+  // and in the mode files open in. That is the file that was edited, unless
+  // the cursor was moved meanwhile.
+  function leaveEdit(it) {
+    const view = it.edit;
+    it.edit = null;
+    it.el.itemFoot.classList.remove('err');
+    view.field.blur();
+    setActive(other(inspectorSide));
+    loadItem();
+  }
+
+  // A key pressed in the field of the edit view. Returns whether it was
+  // used; every other key is the field's.
+  function editKey(e) {
+    const it = item, view = it.edit;
+    if (e.isComposing) return false;
+    if (isSaveKey(e)) {
+      saveEdit(it, false);
+      return true;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    if (e.key === 'Tab' && !e.shiftKey) {
+      // Typed as a character would be, so that the field's undo takes it back.
+      if (!view.field.readOnly && !document.execCommand('insertText', false, '\t')) {
+        view.field.setRangeText('\t', view.field.selectionStart, view.field.selectionEnd, 'end');
+        view.field.dispatchEvent(new Event('input'));
+      }
+      return true;
+    }
+    if (e.key === 'Escape') {
+      if (view.saving) return true;
+      if (editIsChanged(it) && !view.warned) {
+        view.warned = true;
+        showEditFoot(it, unsavedInWords(SAVE_KEY));
+      } else {
+        leaveEdit(it);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // Closing the page, or loading it again, asks first while text is not saved.
+  window.addEventListener('beforeunload', event => {
+    if (item && item.edit && (item.edit.saving || editIsChanged(item))) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
 
   // The settings at the top of some files, between two lines of '---', are no
   // markdown: they are shown as the code they are.
@@ -4068,7 +4377,7 @@
 
   // The keys of a file's views. Info has the key it has for a directory. Key
   // 7 is the one of image, audio or video, whichever the file is.
-  const MODES = { 1: 'info', 2: 'raw', 3: 'hex', 4: 'markdown', 5: 'html', 6: 'run', 8: 'follow' };
+  const MODES = { 1: 'info', 2: 'raw', 3: 'hex', 4: 'markdown', 5: 'html', 6: 'run', 8: 'follow', 9: 'edit' };
   const MEDIA_KEY = '7';
   const DIR_MODES = { 1: 'info', 2: 'treemap' };
 
@@ -4115,6 +4424,18 @@
   }
 
   function onKey(e) {
+    // The field of a file that is edited takes what is typed, and a few keys
+    // are read from it; one of them, the key that saves, has a modifier.
+    if (item && item.edit && e.target === item.edit.field) {
+      if (editKey(e)) e.preventDefault();
+      return;
+    }
+    // The key that saves also saves when the field does not have the keyboard.
+    if (item && item.edit && !wizard && isSaveKey(e) && !keyIsTheHosts(e)) {
+      saveEdit(item, false);
+      e.preventDefault();
+      return;
+    }
     // Keys with a modifier are the browser's.
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || keyIsTheHosts(e)) return;
     if (wizard) { if (wizardKey(e)) e.preventDefault(); return; }

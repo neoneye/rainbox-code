@@ -17,6 +17,7 @@ pub mod rename;
 pub mod reveal;
 pub mod route;
 pub mod run_host;
+pub mod save;
 pub mod static_files;
 pub mod stuck;
 pub mod transfer;
@@ -43,6 +44,7 @@ use crate::server::rename::answer_rename;
 use crate::server::reveal::answer_reveal;
 use crate::server::route::Route;
 use crate::server::run_host::{answer_run, answer_run_host, RunFolders};
+use crate::server::save::answer_save;
 use crate::server::static_files::StaticFiles;
 use crate::server::transfer::{answer_survey, answer_transfer};
 
@@ -245,6 +247,8 @@ fn route(request: IncomingRequest, shared: &Shared) {
         Route::ApiTreemap => api_treemap(request, shared),
         Route::ApiSearch => api_search(request, shared),
         Route::ApiFollow => api_follow(request, shared),
+        Route::ApiText => api_text(request, shared),
+        Route::ApiSave => answer_save(&shared.operations, request, &shared.home),
         Route::ApiPermissions => api_permissions(request, shared),
         Route::ApiRun => answer_run(
             &shared.operations,
@@ -359,6 +363,18 @@ fn api_follow(request: IncomingRequest, shared: &Shared) {
     };
     match AbsolutePath::from_request(&text, &shared.home) {
         Ok(file) => run(request, shared, Operation::Follow { file }),
+        Err(refusal) => bad_request(request, &refusal.to_string()),
+    }
+}
+
+/// `/api/text?path=P`: the whole file as text, to be edited, with the version it is; the path
+/// is required, and an empty path is no path.
+fn api_text(request: IncomingRequest, shared: &Shared) {
+    let Some(text) = request.query_value("path").filter(|text| !text.is_empty()) else {
+        return bad_request(request, "a path is required");
+    };
+    match AbsolutePath::from_request(&text, &shared.home) {
+        Ok(file) => run(request, shared, Operation::ReadText { file }),
         Err(refusal) => bad_request(request, &refusal.to_string()),
     }
 }

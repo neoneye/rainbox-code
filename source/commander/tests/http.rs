@@ -2720,3 +2720,137 @@ fn a_file_is_followed_over_http_until_the_request_is_closed() {
         "the worker outlived its request"
     );
 }
+
+#[test]
+fn a_file_is_read_as_text_and_saved_over_http() {
+    let directory = common::fresh_directory("edit-http").real();
+    let file = directory.join("notes.txt");
+    std::fs::write(&file, "as it was\n").expect("write a file");
+    let server = TestServer::start();
+
+    let answer = server.get(&format!("/api/text?path={}", text_of(&file)));
+    assert_eq!(answer.status, 200);
+    let version = match answer.last_line() {
+        Line::Text { text, version, .. } => {
+            assert_eq!(text, "as it was\n");
+            version
+        }
+        other => panic!("not a text: {other:?}"),
+    };
+
+    // The version goes back as it came, and the save answers with the next one.
+    let body = serde_json::json!({
+        "path": text_of(&file), "text": "as it is now \u{e9}\n", "expected": version
+    });
+    let answer = post_json(&server, "/api/save", body.clone(), &[]);
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Saved {
+            path,
+            version: next,
+            ..
+        } => {
+            assert_eq!(path.as_path(), file);
+            assert_ne!(next, version);
+        }
+        other => panic!("not saved: {other:?}"),
+    }
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("read it"),
+        "as it is now \u{e9}\n"
+    );
+
+    // The same request again expects a version that the file is not any more.
+    let answer = post_json(&server, "/api/save", body, &[]);
+    assert_eq!(answer.status, 200);
+    let error = error_text_of(&answer.last_line(), FailureKind::ChangedMeanwhile);
+    assert!(
+        error.ends_with("it was changed on the disk after it was opened"),
+        "{error}"
+    );
+
+    // Without a version, and with null for one, the text is written whatever is there; an
+    // empty text empties the file.
+    let body = serde_json::json!({ "path": text_of(&file), "text": "anyway\n" });
+    assert!(matches!(
+        post_json(&server, "/api/save", body, &[]).last_line(),
+        Line::Saved { .. }
+    ));
+    assert_eq!(std::fs::read_to_string(&file).expect("read it"), "anyway\n");
+    let body = serde_json::json!({ "path": text_of(&file), "text": "", "expected": null });
+    assert!(matches!(
+        post_json(&server, "/api/save", body, &[]).last_line(),
+        Line::Saved { .. }
+    ));
+    assert_eq!(std::fs::read_to_string(&file).expect("read it"), "");
+}
+
+#[test]
+fn a_save_needs_a_path_and_a_text_and_is_the_commanders_own_request() {
+    let directory = common::fresh_directory("edit-http-refused").real();
+    let file = directory.join("notes.txt");
+    std::fs::write(&file, "as it was\n").expect("write a file");
+    let server = TestServer::start();
+    let refused = |answer: &common::TestAnswer, with: &str| {
+        assert_eq!(answer.status, 400);
+        assert_eq!(error_text_of(&answer.last_line(), FailureKind::Other), with);
+    };
+
+    // What is missing, or is not what it must be.
+    let required = "a path and a text are required";
+    for body in [
+        serde_json::json!({ "text": "x" }),
+        serde_json::json!({ "path": text_of(&file) }),
+        serde_json::json!({ "path": text_of(&file), "text": 7 }),
+        serde_json::json!({ "path": "", "text": "x" }),
+    ] {
+        refused(&post_json(&server, "/api/save", body, &[]), required);
+    }
+    let body = serde_json::json!({ "path": text_of(&file), "text": "x", "expected": "yesterday" });
+    refused(
+        &post_json(&server, "/api/save", body, &[]),
+        "expected must be a version: a size, and the seconds and nanoseconds of a time",
+    );
+
+    // A form's POST, which a page of another site could send, is not read, and a GET changes
+    // nothing.
+    let body = serde_json::json!({ "path": text_of(&file), "text": "x" }).to_string();
+    let headers = [("Content-Type", "text/plain")];
+    let answer = server.request("POST", "/api/save", &headers, body.as_bytes());
+    assert_eq!(answer.status, 400);
+    assert_eq!(server.get("/api/save").status, 405);
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("read it"),
+        "as it was\n"
+    );
+
+    // Reading a text needs a path, and takes no POST.
+    refused(&server.get("/api/text"), "a path is required");
+    refused(&server.get("/api/text?path="), "a path is required");
+    assert_eq!(
+        post_json(&server, "/api/text", serde_json::json!({}), &[]).status,
+        405
+    );
+}
+
+#[test]
+fn a_text_as_long_as_is_edited_is_saved_over_http() {
+    let directory = common::fresh_directory("edit-http-large").real();
+    let file = directory.join("large.txt");
+    std::fs::write(&file, "").expect("write a file");
+    let server = TestServer::start();
+    // Quotation marks take two bytes each in JSON, so the body is twice the text.
+    let text = "\"".repeat(commander::protocol::MAX_EDITED as usize);
+    let body = serde_json::json!({ "path": text_of(&file), "text": text });
+    let answer = post_json(&server, "/api/save", body, &[]);
+    assert_eq!(answer.status, 200);
+    assert!(
+        matches!(answer.last_line(), Line::Saved { .. }),
+        "{:?}",
+        answer.last_line()
+    );
+    assert_eq!(
+        std::fs::metadata(&file).expect("the file").len(),
+        commander::protocol::MAX_EDITED
+    );
+}
