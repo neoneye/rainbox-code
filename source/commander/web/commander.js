@@ -147,6 +147,8 @@
     else if (!situation.onThisMachine) notOne = 'Reveal opens a window on the machine the Commander runs on, and this browser is on another.';
     const notOneName = situation.count > 1
       ? 'Rename gives one item another name, and ' + situation.count + ' are selected.' : null;
+    const notOneCopy = situation.count > 1
+      ? 'Duplicate copies one item, and ' + situation.count + ' are selected.' : null;
     const choice = (id, label, detail, why, asksFirst, atOnce) =>
       ({ id, label, detail, available: !why, why: why || null, asksFirst, atOnce: !!atOnce });
     const there = 'to ' + (situation.destination || 'the other panel');
@@ -159,6 +161,7 @@
       choice('swap', 'Swap', 'left panel \u2194 right panel', null, false, true),
       choice('paths', situation.count > 1 ? 'Copy paths' : 'Copy path',
         situation.count > 1 ? 'to the clipboard, one to a line' : 'to the clipboard', nothing, false, true),
+      choice('duplicate', 'Duplicate', 'makes a copy beside it', nothing || notOneCopy, false),
     ];
   }
 
@@ -191,6 +194,7 @@
   // Whether `typed` can be the new name of the item called `current`, in a
   // directory whose items are called `taken`. When it cannot, `why` says so,
   // and is null where nothing needs saying: no name yet, or the one it has.
+  // For the name of a copy `current` is '', since the item keeps its own.
   // The Commander has the last word; it also knows names that differ only in
   // their capitals, on a disk that does not tell those apart.
   function renameCheck(current, typed, taken) {
@@ -200,6 +204,18 @@
     if (typed === '.' || typed === '..') return no(typed + ' is not a name an item can have.');
     if (taken.includes(typed)) return no('There is already an item called ' + typed + ' here.');
     return { ok: true, why: null };
+  }
+
+  // The name a copy of the item called `name` is offered: "notes copy.txt",
+  // and "notes copy 2.txt" and so on while an item in `taken` has that name,
+  // or an unfinished copy (the name with ".partial" added) is in its way.
+  function duplicateName(name, isDirectory, taken) {
+    const cut = stemLength(name, isDirectory);
+    const stem = name.slice(0, cut), ending = name.slice(cut);
+    for (let number = 1; ; number++) {
+      const offered = stem + ' copy' + (number > 1 ? ' ' + number : '') + ending;
+      if (!taken.includes(offered) && !taken.includes(offered + '.partial')) return offered;
+    }
   }
 
   // How much of a name is selected when the field for a new name opens: a
@@ -216,6 +232,7 @@
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
       actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
+      duplicateName,
     };
     return;
   }
@@ -399,8 +416,8 @@
   //   options.onLine   is given each line as it comes
   // What is asked for with a POST: what starts something on the machine the
   // Commander runs on, and what is about the items of a directory. Only
-  // `trash` and `rename` change the disk.
-  const POSTED = ['run', 'reveal', 'assess', 'trash', 'rename'];
+  // `trash`, `rename` and `duplicate` change the disk.
+  const POSTED = ['run', 'reveal', 'assess', 'trash', 'rename', 'duplicate'];
 
   async function ask(name, params, holder, options) {
     options = options || {};
@@ -1204,7 +1221,8 @@
   // counts what would go and says what stands in the way, and only when that
   // is done and nothing does, Next leads to the third, where Enter deletes.
   // Rename has a field for the new name on its second page, and Enter there
-  // renames: the name that was typed is what is confirmed. Swap exchanges the
+  // renames: the name that was typed is what is confirmed. Duplicate has the
+  // same page, with a name for the copy in the field already. Swap exchanges the
   // panels, which is undone by doing it again, so it is started from the list.
   // So is Copy path, which changes only the clipboard; when the browser does
   // not let it, the list says so. Copy and Move end
@@ -1231,11 +1249,12 @@
   // holds its own, and `asked` counts them so that a late answer is dropped.
   //   assessing   while the items of a delete are counted
   //   assessment  what the counting found
-  //   running     while an action is done: Reveal, Rename, or the move to
-  //               the Trash
-  //   field, hint the field for the new name of Rename, which has the
-  //               keyboard while its page shows, and the line under it that
-  //               says why a name cannot be used
+  //   running     while an action is done: Reveal, Rename, Duplicate, or the
+  //               move to the Trash
+  //   field, hint the field for the new name of Rename or the name of
+  //               Duplicate's copy, which has the keyboard while its page
+  //               shows, and the line under it that says why a name cannot
+  //               be used
   //   siblings    the names of the items in `origin`, which a new name must
   //               not be one of
   //   failure     what went wrong with the counting or the action
@@ -1295,7 +1314,7 @@
     field.spellcheck = false;
     field.autocomplete = 'off';
     field.setAttribute('autocapitalize', 'off');
-    field.addEventListener('input', renameTyped);
+    field.addEventListener('input', nameTyped);
     const hint = wizardPart('div', 'cmd-wizard-hint');
     const siblings = panels[fromInspector ? other(active) : active].rows
       .filter(row => row.kind !== 'up').map(row => row.name);
@@ -1469,15 +1488,15 @@
       buttons.append(back(), wizard.failure
         ? wizardButton('Enter', 'Count again', wizardAssess)
         : wizardButton('Enter', 'Next', mayDelete(wizard.assessment) ? wizardNext : null));
-    } else if (wizard.step === 'review' && chosen.id === 'rename') {
-      // The field has the keyboard, and Enter renames once the name in it
-      // can be the item's. While the renaming runs, Esc stops it.
+    } else if (wizard.step === 'review' && NAME_ACTIONS[chosen.id]) {
+      // The field has the keyboard, and Enter renames or duplicates once the
+      // name in it can be used. While that runs, Esc stops it.
       const label = wizardPart('label', 'cmd-wizard-field');
-      label.append(wizardPart('span', '', 'New name for ' + subjectInShort() + ':'), wizard.field);
+      label.append(wizardPart('span', '', NAME_ACTIONS[chosen.id].asks + ' ' + subjectInShort() + ':'), wizard.field);
       body.append(label, wizard.hint, outcomeOfWizard());
-      wizard.renameButton = wizardButton('Enter', chosen.label, wizardRun);
-      buttons.append(wizard.running ? stopIt() : back(), wizard.renameButton);
-      renameTyped();
+      wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
+      buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
+      nameTyped();
     } else if (wizard.step === 'review' && chosen.asksFirst) {
       body.append(whatWouldBeDone());
       if (wizard.subject.length > 1) body.append(namesOfSubject());
@@ -1521,26 +1540,72 @@
     }
   }
 
-  // After the name in the field changed: says why it cannot be the item's,
-  // and has the Rename button follow. What the last try said goes when the
-  // name is another; while it stands, it is the one thing said.
-  function renameTyped() {
-    const check = renameCheck(wizard.subject[0].name, wizard.field.value, wizard.siblings);
+  // The two actions whose page is the field for a name. Rename asks for the
+  // item's new name; Duplicate for the name of the copy, and offers one.
+  //   asks      what the field is for, before the item's name
+  //   request   what is asked of the Commander, and `answer`, the type of the
+  //             line that says it was done
+  //   offered   the name the field opens with
+  //   own       the name that needs no saying that it is taken: the item's
+  //             own for Rename, none for Duplicate
+  //   waiting   what the page says while the Commander works on it
+  //   stopped   what it says after that was stopped
+  const NAME_ACTIONS = {
+    rename: {
+      asks: 'New name for',
+      request: 'rename', answer: 'renamed',
+      offered: row => row.name,
+      own: row => row.name,
+      waiting: row => ({ what: 'the new name of ' + row.name }),
+      stopped: () => 'Stopped.',
+    },
+    duplicate: {
+      asks: 'Name of the copy of',
+      request: 'duplicate', answer: 'duplicated',
+      offered: (row, taken) => duplicateName(row.name, row.kind === 'dir', taken),
+      own: () => '',
+      // How much is copied, once the Commander says; how long it takes, until then.
+      waiting: row => {
+        let copied = { items: 0, bytes: 0 };
+        return {
+          onLine: line => { if (line.type === 'progress') copied = line; },
+          text: seconds => copied.items
+            ? 'Copying \u2026 ' + plural(copied.items, 'item', 'items') + ', ' + formatSize(copied.bytes)
+            : 'Copying ' + row.name + ' \u2026 ' + seconds + ' s',
+        };
+      },
+      stopped: to => 'Stopped. What was copied by then may be left as ' + to + '.partial.',
+    },
+  };
+
+  // The name action that is chosen, and whether the name in the field can be
+  // used for it (renameCheck).
+  function nameAction() { return NAME_ACTIONS[wizard.choices[wizard.chosen].id]; }
+  function nameCheck() {
+    return renameCheck(nameAction().own(wizard.subject[0]), wizard.field.value, wizard.siblings);
+  }
+
+  // After the name in the field changed: says why it cannot be used, and has
+  // the button that starts the action follow. What the last try said goes
+  // when the name is another; while it stands, it is the one thing said.
+  function nameTyped() {
+    const check = nameCheck();
     if (wizard.failure && !wizard.running && wizard.field.value !== wizard.triedName) {
       wizard.failure = null;
       outcomeOfWizard();
     }
     wizard.hint.textContent = wizard.failure ? '' : (check.why || '');
-    if (wizard.renameButton) wizard.renameButton.disabled = !check.ok || wizard.running;
+    if (wizard.nameButton) wizard.nameButton.disabled = !check.ok || wizard.running;
   }
 
-  // Puts the item's name in the field, with the part before its ending
-  // selected, as the page of Rename opens.
-  function renameOpens() {
+  // Puts a name in the field as its page opens: the item's own for Rename,
+  // one for the copy for Duplicate, with the part before the ending selected.
+  function nameFieldOpens() {
     const row = wizard.subject[0];
-    wizard.field.value = row.name;
+    const offered = nameAction().offered(row, wizard.siblings);
+    wizard.field.value = offered;
     wizard.field.readOnly = false;
-    wizard.field.setSelectionRange(0, stemLength(row.name, row.kind === 'dir'));
+    wizard.field.setSelectionRange(0, stemLength(offered, row.kind === 'dir'));
     wizard.triedName = null;
   }
 
@@ -1562,7 +1627,7 @@
     wizard.failure = null;
     wizard.step = steps[at + 1];
     if (chosen.id === 'delete' && wizard.step === 'review') wizardAssess();
-    if (chosen.id === 'rename' && wizard.step === 'review') renameOpens();
+    if (NAME_ACTIONS[chosen.id] && wizard.step === 'review') nameFieldOpens();
   }
 
   // What Esc does: to the page before, and out of the wizard from its first
@@ -1612,8 +1677,8 @@
     renderWizard();
   }
 
-  // Starts the chosen action on its last page: Reveal, Rename, Delete, or
-  // Swap and Copy path, whose last page is the list. The others are not
+  // Starts the chosen action on its last page: Reveal, Rename, Duplicate,
+  // Delete, or Swap and Copy path, whose last page is the list. The others are not
   // built, and nothing is started for them.
   function wizardRun() {
     const chosen = wizard.choices[wizard.chosen];
@@ -1621,20 +1686,22 @@
     if (chosen.id === 'swap') { closeWizard(); swapPanels(); }
     else if (chosen.id === 'paths') wizardCopyPaths();
     else if (chosen.id === 'reveal') wizardReveal();
-    else if (chosen.id === 'rename') wizardRename();
+    else if (NAME_ACTIONS[chosen.id]) wizardWithName();
     else if (chosen.id === 'delete' && mayDelete(wizard.assessment)) wizardDelete();
   }
 
-  // Gives the item the name in the field. The wizard closes when that is
-  // done, and the panels that list the directory list it again with the
-  // cursor on the item under its new name. A refusal stays on the page, in
-  // the Commander's words, with the name still in the field. The directory
-  // is listed again then too: a renaming that was stopped may have been done.
-  async function wizardRename() {
+  // Renames the item to the name in the field, or makes a copy of it under
+  // that name. The wizard closes when that is done, and the panels that list
+  // the directory list it again, with the cursor on the item under its new
+  // name, or on the copy. A refusal stays on the page, in the Commander's
+  // words, with the name still in the field. The directory is listed again
+  // then too: what was stopped may have been done, or have left something.
+  async function wizardWithName() {
     const mine = wizard;
+    const action = nameAction();
     const row = mine.subject[0];
     const to = mine.field.value;
-    if (!renameCheck(row.name, to, mine.siblings).ok) return;
+    if (!nameCheck().ok) return;
     const ticket = ++mine.asked;
     mine.running = true;
     mine.failure = null;
@@ -1642,16 +1709,15 @@
     mine.field.readOnly = true;
     mine.outcome.replaceChildren();   // what the request before left there
     renderWizard();
-    const answer = await ask('rename', { directory: mine.origin, name: row.name, to }, mine,
-      { what: 'the new name of ' + row.name });
-    const renamed = answer.type === 'renamed';
+    const answer = await ask(action.request, { directory: mine.origin, name: row.name, to }, mine, action.waiting(row));
+    const done = answer.type === action.answer;
     const stillOpen = wizard === mine && ticket === mine.asked;
-    if (stillOpen && renamed) closeWizard();
-    await listAgain(mine.origin, renamed ? { from: row.name, to } : null);
-    if (!stillOpen || renamed || wizard !== mine || ticket !== mine.asked) return;   // done, closed, or left
+    if (stillOpen && done) closeWizard();
+    await listAgain(mine.origin, done ? { from: row.name, to } : null);
+    if (!stillOpen || done || wizard !== mine || ticket !== mine.asked) return;   // done, closed, or left
     mine.running = false;
     mine.field.readOnly = false;
-    mine.failure = answer.error;
+    mine.failure = answer.kind === 'stopped' ? action.stopped(to) : answer.error;
     const listing = panels.find(panel => panel.path === mine.origin);
     if (listing) mine.siblings = listing.rows.filter(one => one.kind !== 'up').map(one => one.name);
     renderWizard();
@@ -1731,14 +1797,15 @@
 
   // Lists again every panel that shows `directory`, and has the inspector
   // show what is under the cursor then. The cursor stays on the item it was
-  // on, under its new name when that item is the one `renamed` ({from, to}),
-  // and on the row where it was when the item is gone.
-  async function listAgain(directory, renamed) {
+  // on, and on the row where it was when that item is gone. With `cursorGoes`
+  // ({from, to}) a cursor on the item called `from` goes to the one called
+  // `to`: an item under its new name, or the copy that was made of it.
+  async function listAgain(directory, cursorGoes) {
     await Promise.all(panels.filter(panel => panel.path === directory).map(async panel => {
       const cursor = panel.cursor;
       const under = panel.rows[cursor];
       let name = under ? under.name : null;
-      if (renamed && name === renamed.from) name = renamed.to;
+      if (cursorGoes && name === cursorGoes.from) name = cursorGoes.to;
       const answer = await openDir(panel, panel.path, name);
       if (!answer || answer.type === 'error') return;
       if (!panel.rows.some(row => row.name === name)) {

@@ -6,7 +6,7 @@ use crate::path::AbsolutePath;
 use crate::protocol::Operation;
 use crate::server::http::{answer_with_error, IncomingRequest};
 use crate::server::operation::{answer_in_lines, Operations};
-use crate::server::posted_path::posted_rename;
+use crate::server::posted_path::posted_item_and_new_name;
 
 /// `POST /api/rename` with `{"directory": D, "name": N, "to": M}` as `application/json`: the
 /// worker's `Rename`, in lines. It changes the disk, and never replaces an item.
@@ -15,7 +15,7 @@ pub fn answer_rename(
     mut request: IncomingRequest,
     home: &AbsolutePath,
 ) {
-    match posted_rename(&mut request, home) {
+    match posted_item_and_new_name(&mut request, home) {
         Ok((directory, name, new_name)) => {
             let operation = Operation::Rename {
                 directory,

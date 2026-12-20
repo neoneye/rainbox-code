@@ -1417,3 +1417,250 @@ fn a_rename_in_a_directory_that_may_not_be_changed_says_so() {
     }
     assert_eq!(listed_names(&closed), ["notes.txt"]);
 }
+
+/// What `Duplicate` answers last for the item called `name` in `directory`.
+fn duplicated(directory: &Path, name: &str, new_name: &str) -> Line {
+    let lines = run_worker(&Operation::Duplicate {
+        directory: absolute(directory),
+        name: name.to_string(),
+        new_name: new_name.to_string(),
+    });
+    lines.into_iter().last().expect("a last line")
+}
+
+/// The permission bits of the item at `path` itself.
+fn mode_of(path: &Path) -> u32 {
+    fs::symlink_metadata(path).unwrap().permissions().mode() & 0o7777
+}
+
+#[test]
+fn a_file_is_duplicated_beside_it() {
+    let directory = fresh_directory("duplicate-file").real();
+    fs::write(directory.join("notes.txt"), "the notes").unwrap();
+    fs::set_permissions(
+        directory.join("notes.txt"),
+        fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+
+    match duplicated(&directory, "notes.txt", "notes copy.txt") {
+        Line::Duplicated { path } => assert_eq!(path.as_path(), directory.join("notes copy.txt")),
+        other => panic!("not duplicated: {other:?}"),
+    }
+    assert_eq!(listed_names(&directory), ["notes copy.txt", "notes.txt"]);
+    for name in ["notes.txt", "notes copy.txt"] {
+        assert_eq!(
+            fs::read_to_string(directory.join(name)).unwrap(),
+            "the notes"
+        );
+        assert_eq!(mode_of(&directory.join(name)), 0o640, "{name}");
+    }
+    // The copy is a file of its own: changing it leaves the original as it was.
+    fs::write(directory.join("notes copy.txt"), "changed").unwrap();
+    assert_eq!(
+        fs::read_to_string(directory.join("notes.txt")).unwrap(),
+        "the notes"
+    );
+}
+
+#[test]
+fn a_directory_is_duplicated_with_everything_under_it() {
+    let directory = fresh_directory("duplicate-tree").real();
+    let original = directory.join("project");
+    fs::create_dir_all(original.join("src/deep")).unwrap();
+    fs::create_dir(original.join("empty")).unwrap();
+    fs::write(original.join("readme.txt"), "read me").unwrap();
+    fs::write(original.join("src/deep/code.txt"), "the code").unwrap();
+    // A link is copied as a link to wherever it led, whether that is there or not.
+    symlink("src/deep/code.txt", original.join("shortcut")).unwrap();
+    symlink("nowhere", original.join("dangling")).unwrap();
+    // A directory that may not be changed is copied with what is in it, and its mode.
+    fs::set_permissions(original.join("src/deep"), fs::Permissions::from_mode(0o555)).unwrap();
+    fs::set_permissions(original.join("empty"), fs::Permissions::from_mode(0o700)).unwrap();
+
+    let answer = duplicated(&directory, "project", "project copy");
+    let copy = directory.join("project copy");
+    let modes = (
+        mode_of(&copy.join("src/deep")),
+        mode_of(&copy.join("empty")),
+        mode_of(&copy),
+    );
+    for tree in [&original, &copy] {
+        let _ = fs::set_permissions(tree.join("src/deep"), fs::Permissions::from_mode(0o755));
+    }
+    match answer {
+        Line::Duplicated { path } => assert_eq!(path.as_path(), copy),
+        other => panic!("not duplicated: {other:?}"),
+    }
+    assert_eq!(listed_names(&directory), ["project", "project copy"]);
+    assert_eq!(
+        listed_names(&copy),
+        ["dangling", "empty", "readme.txt", "shortcut", "src"]
+    );
+    assert_eq!(
+        fs::read_to_string(copy.join("src/deep/code.txt")).unwrap(),
+        "the code"
+    );
+    assert_eq!(
+        fs::read_link(copy.join("shortcut")).unwrap(),
+        Path::new("src/deep/code.txt")
+    );
+    assert_eq!(
+        fs::read_link(copy.join("dangling")).unwrap(),
+        Path::new("nowhere")
+    );
+    assert_eq!(modes, (0o555, 0o700, mode_of(&original)));
+}
+
+#[test]
+fn a_link_is_duplicated_as_a_link() {
+    let directory = fresh_directory("duplicate-link").real();
+    fs::write(directory.join("target.txt"), "the target").unwrap();
+    symlink("target.txt", directory.join("link")).unwrap();
+    assert!(matches!(
+        duplicated(&directory, "link", "link copy"),
+        Line::Duplicated { .. }
+    ));
+    assert_eq!(
+        listed_names(&directory),
+        ["link", "link copy", "target.txt"]
+    );
+    assert_eq!(
+        fs::read_link(directory.join("link copy")).unwrap(),
+        Path::new("target.txt")
+    );
+}
+
+#[test]
+fn a_duplicate_never_takes_the_place_of_another_item() {
+    let directory = fresh_directory("duplicate-taken").real();
+    fs::write(directory.join("mine.txt"), "mine").unwrap();
+    fs::write(directory.join("other.txt"), "the other").unwrap();
+    fs::create_dir(directory.join("folder")).unwrap();
+    symlink(directory.join("nowhere"), directory.join("dangling")).unwrap();
+    for taken in ["other.txt", "folder", "dangling"] {
+        match duplicated(&directory, "mine.txt", taken) {
+            Line::Error { kind, error } => {
+                assert_eq!(kind, FailureKind::Other, "{taken}");
+                assert_eq!(
+                    error,
+                    format!(
+                        "there is already an item called {taken} in {}",
+                        directory.display()
+                    )
+                );
+            }
+            other => panic!("{taken} was replaced: {other:?}"),
+        }
+    }
+    // An unfinished copy of that name is in the way too, and is left as it is.
+    fs::write(directory.join("free.txt.partial"), "half").unwrap();
+    match duplicated(&directory, "mine.txt", "free.txt") {
+        Line::Error { error, .. } => {
+            assert!(
+                error.starts_with("an unfinished copy is in the way"),
+                "{error}"
+            )
+        }
+        other => panic!("copied over an unfinished copy: {other:?}"),
+    }
+    assert_eq!(
+        listed_names(&directory),
+        [
+            "dangling",
+            "folder",
+            "free.txt.partial",
+            "mine.txt",
+            "other.txt"
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(directory.join("other.txt")).unwrap(),
+        "the other"
+    );
+    assert_eq!(
+        fs::read_to_string(directory.join("free.txt.partial")).unwrap(),
+        "half"
+    );
+}
+
+#[test]
+fn a_duplicate_is_whole_or_it_is_not_there() {
+    let directory = fresh_directory("duplicate-whole").real();
+    let original = directory.join("project");
+    fs::create_dir_all(original.join("a/b")).unwrap();
+    fs::write(original.join("a/first.txt"), "x").unwrap();
+    fs::write(original.join("a/b/second.txt"), "x").unwrap();
+    // A pipe is neither a file, a directory nor a link.
+    let made = Command::new("mkfifo")
+        .arg(original.join("a/b/pipe"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    match duplicated(&directory, "project", "project copy") {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::Other);
+            assert_eq!(
+                error,
+                format!(
+                    "cannot copy {}: it is neither a file, a directory nor a link",
+                    original.join("a/b/pipe").display()
+                )
+            );
+        }
+        other => panic!("a pipe was copied: {other:?}"),
+    }
+    assert_eq!(listed_names(&directory), ["project"]);
+
+    // A file that may not be read: what was copied before it is removed again.
+    fs::remove_file(original.join("a/b/pipe")).unwrap();
+    if runs_as_root() {
+        return;
+    }
+    fs::set_permissions(
+        original.join("a/b/second.txt"),
+        fs::Permissions::from_mode(0o000),
+    )
+    .unwrap();
+    match duplicated(&directory, "project", "project copy") {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::PermissionDenied);
+            assert!(error.starts_with("cannot copy "), "{error}");
+            assert!(error.contains("second.txt"), "{error}");
+        }
+        other => panic!("a file that may not be read was copied: {other:?}"),
+    }
+    assert_eq!(listed_names(&directory), ["project"]);
+}
+
+#[test]
+fn a_duplicate_is_refused_for_what_is_not_a_name_and_for_what_is_not_there() {
+    let outer = fresh_directory("duplicate-names").real();
+    let directory = outer.join("work");
+    fs::create_dir_all(directory.join("sub")).unwrap();
+    fs::write(directory.join("good.txt"), "x").unwrap();
+    for bad in ["../copy.txt", "sub/copy.txt", "/copy.txt", "..", ".", ""] {
+        for (name, new_name) in [("good.txt", bad), (bad, "copy.txt")] {
+            match duplicated(&directory, name, new_name) {
+                Line::Error { kind, error } => {
+                    assert_eq!(kind, FailureKind::Other, "{name:?} to {new_name:?}");
+                    assert!(
+                        error.starts_with("not a name an item can have: "),
+                        "{error}"
+                    );
+                }
+                other => panic!("{name:?} to {new_name:?}: {other:?}"),
+            }
+        }
+    }
+    match duplicated(&directory, "good.txt", "good.txt") {
+        Line::Error { error, .. } => assert_eq!(error, "good.txt is the name of the item itself"),
+        other => panic!("copied onto itself: {other:?}"),
+    }
+    match duplicated(&directory, "gone.txt", "here.txt") {
+        Line::Error { kind, .. } => assert_eq!(kind, FailureKind::NotFound),
+        other => panic!("copied what is not there: {other:?}"),
+    }
+    assert_eq!(listed_names(&directory), ["good.txt", "sub"]);
+    assert_eq!(listed_names(&outer), ["work"]);
+}

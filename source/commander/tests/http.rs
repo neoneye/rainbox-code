@@ -321,6 +321,7 @@ fn a_wrong_method_is_refused() {
         "/api/assess",
         "/api/trash",
         "/api/rename",
+        "/api/duplicate",
     ] {
         let answer = server.get(address);
         assert_eq!(answer.status, 405, "{address}");
@@ -1955,6 +1956,124 @@ fn nothing_is_renamed_for_a_request_that_is_not_the_commanders_own() {
     let other_site = server.request(
         "POST",
         "/api/rename",
+        &[
+            ("Content-Type", "application/json"),
+            ("Host", "files.example"),
+        ],
+        valid.to_string().as_bytes(),
+    );
+    assert_eq!(other_site.status, 403);
+    let mut names: Vec<_> = std::fs::read_dir(&directory)
+        .expect("read the directory")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["notes.txt", "sub"]);
+    assert_eq!(
+        std::fs::read_dir(&outer).expect("read it").count(),
+        1,
+        "something appeared outside the directory"
+    );
+}
+
+/// POST `/api/duplicate` with `body` as `application/json`.
+fn duplicate_request(server: &TestServer, body: &serde_json::Value) -> common::TestAnswer {
+    let headers = [("Content-Type", "application/json")];
+    server.request(
+        "POST",
+        "/api/duplicate",
+        &headers,
+        body.to_string().as_bytes(),
+    )
+}
+
+#[test]
+fn an_item_is_duplicated_over_http() {
+    let directory = common::fresh_directory("duplicate-http").real();
+    std::fs::create_dir_all(directory.join("folder/sub")).expect("make a directory");
+    std::fs::write(directory.join("folder/sub/inside.txt"), "inside").expect("write a file");
+    let server = TestServer::start();
+
+    let body = serde_json::json!({
+        "directory": text_of(&directory), "name": "folder", "to": "folder copy"
+    });
+    let answer = duplicate_request(&server, &body);
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Duplicated { path } => assert_eq!(path.as_path(), directory.join("folder copy")),
+        other => panic!("not duplicated: {other:?}"),
+    }
+    for folder in ["folder", "folder copy"] {
+        assert_eq!(
+            std::fs::read_to_string(directory.join(folder).join("sub/inside.txt"))
+                .expect("read it"),
+            "inside",
+            "{folder}"
+        );
+    }
+
+    // The same again: the name is taken, and the refusal comes in the worker's words.
+    let answer = duplicate_request(&server, &body);
+    assert_eq!(answer.status, 200);
+    let error = error_text_of(&answer.last_line(), FailureKind::Other);
+    assert!(
+        error.starts_with("there is already an item called folder copy in "),
+        "{error}"
+    );
+}
+
+#[test]
+fn nothing_is_duplicated_for_a_request_that_is_not_the_commanders_own() {
+    let outer = common::fresh_directory("duplicate-http-refused").real();
+    let directory = outer.join("work");
+    std::fs::create_dir_all(directory.join("sub")).expect("make a directory");
+    std::fs::write(directory.join("notes.txt"), "x").expect("write a file");
+    let server = TestServer::start();
+    let valid = serde_json::json!({
+        "directory": text_of(&directory), "name": "notes.txt", "to": "notes copy.txt"
+    });
+    // Only a body of type application/json is a request; another site can send the others.
+    for headers in [
+        vec![("Content-Type", "text/plain")],
+        vec![("Content-Type", "application/x-www-form-urlencoded")],
+        vec![],
+    ] {
+        let body = valid.to_string();
+        let answer = server.request("POST", "/api/duplicate", &headers, body.as_bytes());
+        assert_eq!(answer.status, 400, "{headers:?}");
+    }
+    // A body that lacks one of the three.
+    for body in [
+        serde_json::json!({ "name": "notes.txt", "to": "notes copy.txt" }),
+        serde_json::json!({ "directory": text_of(&directory), "to": "notes copy.txt" }),
+        serde_json::json!({ "directory": text_of(&directory), "name": "notes.txt" }),
+    ] {
+        let answer = duplicate_request(&server, &body);
+        assert_eq!(answer.status, 400, "{body}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "a directory, a name and a new name are required",
+            "{body}"
+        );
+    }
+    // A name that would put the copy outside the directory, or take the item from outside.
+    for bad in ["../copy.txt", "sub/copy.txt", "..", "."] {
+        for (name, to) in [("notes.txt", bad), (bad, "copy.txt")] {
+            let body =
+                serde_json::json!({ "directory": text_of(&directory), "name": name, "to": to });
+            let answer = duplicate_request(&server, &body);
+            assert_eq!(answer.status, 400, "{name:?} to {to:?}");
+            let error = error_text_of(&answer.last_line(), FailureKind::Other);
+            assert!(
+                error.starts_with("not a name an item can have: "),
+                "{error}"
+            );
+        }
+    }
+    // A host that the server does not allow is refused at the gate.
+    let other_site = server.request(
+        "POST",
+        "/api/duplicate",
         &[
             ("Content-Type", "application/json"),
             ("Host", "files.example"),

@@ -26,13 +26,15 @@ pub enum Route {
     ApiTrash,
     /// `/api/rename`: an item given another name.
     ApiRename,
+    /// `/api/duplicate`: a copy of an item, made beside it.
+    ApiDuplicate,
     /// `/files/...`: a file's bytes.
     File,
 }
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 11] = [
+    pub const ALL: [Route; 12] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
@@ -43,12 +45,13 @@ impl Route {
         Route::ApiAssess,
         Route::ApiTrash,
         Route::ApiRename,
+        Route::ApiDuplicate,
         Route::File,
     ];
 
     /// Whether the route takes a POST: those that start something on this machine, and those
-    /// about the items of a directory. Of all the routes only `ApiTrash` and `ApiRename`
-    /// change the disk.
+    /// about the items of a directory. Of all the routes only `ApiTrash`, `ApiRename` and
+    /// `ApiDuplicate` change the disk.
     pub fn takes_post(&self) -> bool {
         matches!(
             self,
@@ -57,6 +60,7 @@ impl Route {
                 | Route::ApiAssess
                 | Route::ApiTrash
                 | Route::ApiRename
+                | Route::ApiDuplicate
         )
     }
 
@@ -89,6 +93,7 @@ impl Route {
             ["api", "assess"] => Some(Route::ApiAssess),
             ["api", "trash"] => Some(Route::ApiTrash),
             ["api", "rename"] => Some(Route::ApiRename),
+            ["api", "duplicate"] => Some(Route::ApiDuplicate),
             ["files", _, ..] => Some(Route::File),
             _ => None,
         }
@@ -105,7 +110,7 @@ mod tests {
     }
 
     #[test]
-    fn five_routes_take_a_post_and_the_rest_only_read_with_get() {
+    fn six_routes_take_a_post_and_the_rest_only_read_with_get() {
         let posted: Vec<Route> = Route::ALL
             .into_iter()
             .filter(|route| route.method() == Method::Post)
@@ -117,7 +122,8 @@ mod tests {
                 Route::ApiReveal,
                 Route::ApiAssess,
                 Route::ApiTrash,
-                Route::ApiRename
+                Route::ApiRename,
+                Route::ApiDuplicate
             ]
         );
         for route in Route::ALL {
@@ -157,6 +163,10 @@ mod tests {
         assert_eq!(
             Route::find(&names(&["api", "rename"])),
             Some(Route::ApiRename)
+        );
+        assert_eq!(
+            Route::find(&names(&["api", "duplicate"])),
+            Some(Route::ApiDuplicate)
         );
         assert_eq!(Route::find(&names(&["files", "a", "b"])), Some(Route::File));
         assert_eq!(Route::find(&names(&["api", "nope"])), None);

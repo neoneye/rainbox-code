@@ -63,10 +63,11 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reveal", true],
             ["rename", true],
             ["swap", true],
-            ["paths", true]
+            ["paths", true],
+            ["duplicate", true]
         ])
     );
-    // Several items: Reveal shows one, and Rename names one.
+    // Several items: Reveal shows one, Rename names one, and Duplicate copies one.
     assert_eq!(
         offered("where:'files',count:3,destination:'/Users/you/other',sameDirectory:false"),
         Some(json!([
@@ -76,7 +77,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reveal", false],
             ["rename", false],
             ["swap", true],
-            ["paths", true]
+            ["paths", true],
+            ["duplicate", false]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -89,7 +91,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reveal", true],
             ["rename", true],
             ["swap", true],
-            ["paths", true]
+            ["paths", true],
+            ["duplicate", true]
         ]))
     );
     // Both panels list the same directory.
@@ -102,7 +105,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reveal", true],
             ["rename", true],
             ["swap", true],
-            ["paths", true]
+            ["paths", true],
+            ["duplicate", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -115,7 +119,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reveal", true],
             ["rename", true],
             ["swap", true],
-            ["paths", true]
+            ["paths", true],
+            ["duplicate", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -129,7 +134,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["reveal", false],
             ["rename", false],
             ["swap", true],
-            ["paths", false]
+            ["paths", false],
+            ["duplicate", false]
         ]))
     );
 }
@@ -154,6 +160,10 @@ fn an_action_that_is_not_offered_says_why() {
     assert_eq!(
         choices[4]["why"],
         json!("Rename gives one item another name, and 2 are selected.")
+    );
+    assert_eq!(
+        choices[7]["why"],
+        json!("Duplicate copies one item, and 2 are selected.")
     );
 
     let with_destination = node_value(
@@ -191,6 +201,7 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(true),
             &json!(true),
             &json!(true),
+            &json!(false),
             &json!(false),
             &json!(false),
             &json!(false),
@@ -266,7 +277,8 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["rename", false, false],
             // It is about the panels, so it needs no item and no directory to transfer to.
             ["swap", true, true],
-            ["paths", false, true]
+            ["paths", false, true],
+            ["duplicate", false, false]
         ])
     );
 }
@@ -328,6 +340,43 @@ fn a_new_name_is_checked_before_it_is_asked_for() {
             [true, null],
             [true, null]
         ])
+    );
+}
+
+#[test]
+fn a_copy_is_offered_a_name_that_no_item_has() {
+    let Some(names) = node_value(
+        "commander.js",
+        "[['notes.txt', false, []], ['notes.txt', false, ['notes copy.txt']], \
+          ['notes.txt', false, ['notes copy.txt', 'notes copy 2.txt']], ['folder', true, []], \
+          ['my.folder', true, ['my.folder copy']], ['.gitignore', false, []], ['README', false, []], \
+          ['big', true, ['big copy.partial']]]\
+         .map(([name, isDirectory, taken]) => m.duplicateName(name, isDirectory, taken))",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        names,
+        json!([
+            "notes copy.txt",
+            "notes copy 2.txt",
+            "notes copy 3.txt",
+            "folder copy",
+            "my.folder copy 2",
+            ".gitignore copy",
+            "README copy",
+            "big copy 2"
+        ])
+    );
+    // For the name of a copy the item's own name is taken like any other.
+    let own = node_value(
+        "commander.js",
+        "m.renameCheck('', 'notes.txt', ['notes.txt']).why",
+    )
+    .expect("node ran a moment ago");
+    assert_eq!(
+        own,
+        json!("There is already an item called notes.txt here.")
     );
 }
 

@@ -113,10 +113,11 @@ pub fn posted_items(
     Ok((directory, names))
 }
 
-/// The directory, the name of an item in it and the name it is to have, which a POST of
+/// The directory, the name of an item in it and a new name there (the one the item is to
+/// have, or the one a copy of it is to have), which a POST of
 /// `{"directory": D, "name": N, "to": M}` carries. Both names must be one name of an item, so
 /// that neither reaches outside the directory.
-pub fn posted_rename(
+pub fn posted_item_and_new_name(
     request: &mut IncomingRequest,
     home: &AbsolutePath,
 ) -> Result<(AbsolutePath, String, String), Refusal> {

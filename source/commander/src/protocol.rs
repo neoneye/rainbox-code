@@ -47,8 +47,8 @@ pub enum Operation {
         names: Vec<String>,
         home: AbsolutePath,
     },
-    /// The items called `names` in `directory` moved to the Trash. This and `Rename` are the
-    /// operations that change the disk.
+    /// The items called `names` in `directory` moved to the Trash. This, `Rename` and
+    /// `Duplicate` are the operations that change the disk.
     Trash {
         directory: AbsolutePath,
         names: Vec<String>,
@@ -61,6 +61,13 @@ pub enum Operation {
         name: String,
         new_name: String,
         home: AbsolutePath,
+    },
+    /// A copy of the item called `name` in `directory`, made there under the name `new_name`,
+    /// unless another item has it.
+    Duplicate {
+        directory: AbsolutePath,
+        name: String,
+        new_name: String,
     },
 }
 
@@ -169,7 +176,8 @@ pub enum Line {
     /// From the server, while the worker has said nothing.
     Waiting { seconds: f64 },
     /// From `Measure` and `Assess`, several times a second: what was counted so far. From
-    /// `Trash`, after each item: how many items were dealt with, and no bytes.
+    /// `Duplicate`, as often: what was copied so far. From `Trash`, after each item: how many
+    /// items were dealt with, and no bytes.
     Progress { items: u64, bytes: u64 },
     /// The answer of `List`.
     Listing {
@@ -227,6 +235,8 @@ pub enum Line {
     Trashed { moved: u64, kept: Vec<Kept> },
     /// The answer of `Rename`: where the item is, under its new name.
     Renamed { path: AbsolutePath },
+    /// The answer of `Duplicate`: where the copy is.
+    Duplicated { path: AbsolutePath },
     /// Why an operation failed.
     Error { kind: FailureKind, error: String },
 }
@@ -268,7 +278,8 @@ impl Operation {
             Operation::Reveal { path } => path.parent().unwrap_or_else(|| path.clone()),
             Operation::Assess { directory, .. }
             | Operation::Trash { directory, .. }
-            | Operation::Rename { directory, .. } => directory.clone(),
+            | Operation::Rename { directory, .. }
+            | Operation::Duplicate { directory, .. } => directory.clone(),
             Operation::SendRunFile { folder, .. } => folder.clone(),
         }
     }
@@ -397,6 +408,11 @@ mod tests {
                 new_name: "c.txt".into(),
                 home: path("/Users/you"),
             },
+            Operation::Duplicate {
+                directory: path("/a"),
+                name: "b.txt".into(),
+                new_name: "b copy.txt".into(),
+            },
         ];
         for operation in operations {
             survives_json(operation);
@@ -484,6 +500,9 @@ mod tests {
             },
             Line::Renamed {
                 path: path("/a/c.txt"),
+            },
+            Line::Duplicated {
+                path: path("/a/b copy.txt"),
             },
             Line::error(FailureKind::Other, "cannot open /a: gone"),
         ];

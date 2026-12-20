@@ -2,6 +2,7 @@
 
 mod assess;
 pub mod desktop;
+pub mod duplicate;
 mod items;
 mod list;
 mod measure;
@@ -64,6 +65,11 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             names,
             home,
         } => return trash::trash(&directory, &names, &home, output),
+        Operation::Duplicate {
+            directory,
+            name,
+            new_name,
+        } => return duplicate::duplicate(&directory, &name, &new_name, output),
     };
     finish(output, &line)
 }

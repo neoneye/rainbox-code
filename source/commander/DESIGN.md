@@ -1,9 +1,10 @@
 # Commander — design
 
 The Commander is a file browser with two panels, driven by the keyboard. It is
-made for reading, and it changes the disk in two ways only: **Delete** moves
-items to the Trash, where they can be taken back from, and **Rename** gives
-one item another name where it is. Nothing else it offers writes to the disk. One action, Reveal, starts another program: the desktop's
+made for reading, and it changes the disk in three ways only: **Delete** moves
+items to the Trash, where they can be taken back from, **Rename** gives
+one item another name where it is, and **Duplicate** makes a copy of one item
+beside it. Nothing else it offers writes to the disk. One action, Reveal, starts another program: the desktop's
 file manager. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
 HTTP on a loopback port or a Unix socket. A web application hosts it by passing
@@ -33,8 +34,9 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/reveal`: an item shown in the file manager | `src/server/reveal.rs` |
 | `/api/assess` and `/api/trash`: the two requests of Delete | `src/server/delete.rs` |
 | `/api/rename`: an item given another name | `src/server/rename.rs` |
+| `/api/duplicate`: a copy of an item, made beside it | `src/server/duplicate.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `assess.rs`, `trash.rs`, `rename.rs`; `items.rs` for what is never moved to the Trash or renamed, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`; `items.rs` for what is never moved to the Trash or renamed, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -47,11 +49,11 @@ The page learns its prefix from its own script's address (everything before
 The server never reads the browsed disk. Every read is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are ten operations: list a directory, read part of a
+worker writes. There are eleven operations: list a directory, read part of a
 file, measure a directory, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
-manager, assess what a delete would take, move items to the Trash, and rename
-an item. Only the last two change the disk. The worker answers in lines of JSON
+manager, assess what a delete would take, move items to the Trash, rename an
+item, and duplicate an item. Only the last three change the disk. The worker answers in lines of JSON
 (a listing, an error, progress, a tree), or with a header line followed by raw
 bytes.
 
@@ -135,25 +137,25 @@ acts on the selected items, or on the item under the cursor when nothing is
 selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
-1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap
-   and Copy path, each with its key, and greys out what cannot be done with a line that
+1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
+   Copy path and Duplicate, each with its key, and greys out what cannot be done with a line that
    says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
    inspector, while both panels list the same directory, and in the inspector.
-   Reveal shows one item and Rename names one, so they are off when several
-   are selected. Swap is about the panels, so it is never off.
+   Reveal shows one item, Rename names one and Duplicate copies one, so they
+   are off when several are selected. Swap is about the panels, so it is never off.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go.
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy and
-   Move have such a page too; Reveal and Rename are started from their second,
-   and Swap and Copy path from the list.
+   Move have such a page too; Reveal, Rename and Duplicate are started from
+   their second, and Swap and Copy path from the list.
 
 On the first two pages of Delete, Copy and Move nothing changes the disk, so
 Enter can be pressed through them without care. The last row of each page has the way back at its
 left and the way on at its right, each button with its key: Esc goes to the
 page before, and out of the wizard from the first page; Enter goes to the next
 page, and on an action's last page starts it. On the first page ↑ ↓ or
-1 2 3 4 5 6 7 choose. Shift + Space closes the wizard from any page, and while it
+1 2 3 4 5 6 7 8 choose. Shift + Space closes the wizard from any page, and while it
 is open every key is its own. A key that is held down does not repeat Enter.
 
 Copy and Move are not built: the button on their third page is off.
@@ -230,6 +232,21 @@ inspector shows it under that name. When the Commander refuses, the page stays
 with the name still in the field and the refusal under it, in the worker's
 words, and the directory is listed again as well, since a refusal often means
 that the panel was out of date.
+
+**Duplicate** makes a copy of the one item in the directory it is in. Its
+second page, **Action → Duplicate**, is the page of Rename with another
+question: the field asks for the name of the copy, and opens with one that is
+free: `notes copy.txt` for `notes.txt`, then `notes copy 2.txt`, and
+`project copy` for a directory. The part before the ending is selected, so
+typing gives the copy a name of the reader's own. The button is off for the
+same names as Rename's, and for the name of the item itself.
+
+Enter copies, with no page after it: a copy never replaces anything, and it
+is undone by deleting it. A large directory takes a while, and the page then
+says how many items and how much were copied so far, with Stop beside it; Esc
+stops as well. When the copy is made the wizard closes and the cursor is on
+the copy. A copy that was stopped is not finished, and the page says under
+which name what was copied by then may be found.
 
 **Swap** exchanges the two panels: what the left one showed is on the right,
 and what the right one showed is on the left. It has no page of its own. With
@@ -346,6 +363,42 @@ its refusal is the answer.
 A renaming that is stopped has either happened or not, never half; the page
 lists the directory again to show which.
 
+## Duplicate
+
+Duplicate is one operation, a worker of its own (`POST /api/duplicate`), on
+one item of **one directory**, asked for the way a renaming is: the directory,
+the item's name and the name of the copy, never paths, with the same refusal
+of what is not one name.
+
+**A copy is whole or it is not there.** It is made under the name it is to
+have with `.partial` added, and gets its name when everything is copied. When
+something cannot be copied (a file that may not be read, a disk that is full)
+the worker removes what it made and answers with what it was, so a copy that
+is there has everything the original had. Only a worker that is killed, which
+is what Stop and a closed page do, leaves the unfinished copy behind, under
+the name that says so. It is an item like any other and goes to the Trash
+through Delete. A name whose unfinished copy is there is refused until then,
+and the page does not offer it.
+
+**What is copied.** A file, with its content and its permissions, by the
+system's own call for it; on a disk that can (APFS), the copy shares its bytes
+with the original until one of them changes, so it takes no time and no room.
+A directory, with everything under it and each directory's permissions, which
+are given last, so that a directory nobody may write to can still be filled.
+A link, as a link to wherever it led: it is not followed, so a copy never
+grows by what a link points at. Dates are those of the copying.
+
+**What is not.** A socket, a device and a pipe are none of these, and a
+directory with one in it is not copied at all, since the copy would look whole
+and not be. The same holds for a directory on another disk (something mounted
+inside the tree) and for one whose content is still in the cloud, which
+reading would have fetched.
+
+**It never replaces.** The worker looks for the name before it copies and
+again before the copy gets it. As for Rename those are two steps, and an item
+that appears under the name in the moment after the second look would be
+replaced.
+
 ## Inspector
 
 It covers the opposite panel and follows the cursor. An image is shown, and
@@ -445,15 +498,16 @@ the host allows. Three checks, for every request:
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
 
-Five requests are POSTs, and each must carry a body of type
+Six requests are POSTs, and each must carry a body of type
 `application/json`, which no page elsewhere can send without asking first, a
 question this server never answers. Two of them, `/api/run` and `/api/reveal`,
 start something on the machine the Commander runs on, so they pass one check
 more: the `Host` name must be one of that machine's own (`localhost`,
 `127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. Two are Delete's:
-`/api/assess` only reads, and `/api/trash` moves to the Trash. The fifth is
-`/api/rename`. The last two are the requests that change the disk. Whoever may
-read through the Commander may also delete and rename through it.
+`/api/assess` only reads, and `/api/trash` moves to the Trash. The other two
+are `/api/rename` and `/api/duplicate`. The last three are the requests that
+change the disk. Whoever may read through the Commander may also delete,
+rename and duplicate through it.
 
 A refusal is `403`, in one line saying that files are shown only to a browser
 the Commander's host allows. A name ending in `.localhost` is judged by run
