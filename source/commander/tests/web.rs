@@ -1519,7 +1519,25 @@ fn the_inspector_tells_who_holds_an_item_and_for_a_symlink_also_its_target() {
         json!([
             ["Flags", "hidden, restricted"],
             ["ACL", "none"],
-            ["Extended attributes", "com.example.note\ncom.example.other"]
+            ["XAttr", "com.example.note\ncom.example.other"]
+        ])
+    );
+    // A label that is written short is written out for the pointer that rests on it.
+    let in_full = node_value(
+        "commander.js",
+        "['XAttr','ACL','Symlink XAttr','Target ACL','Flags','Symlink permissions','Kind'].map(m.labelInFull)",
+    )
+    .unwrap();
+    assert_eq!(
+        in_full,
+        json!([
+            "Extended attributes",
+            "Access control list",
+            "Symlink extended attributes",
+            "Target access control list",
+            null,
+            null,
+            null
         ])
     );
     let of_link = node_value(

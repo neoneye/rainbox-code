@@ -371,6 +371,21 @@
   // one the system could not be asked about is left out. The entries and the
   // attributes are one to a line. A symlink has all of it of its own, and
   // beside that those of what it points at, when it points at something.
+  // The labels of the info that are written short, with the words they stand for.
+  const SHORT_LABELS = { XAttr: 'extended attributes', ACL: 'access control list' };
+
+  // A label of the info written out, for the text that shows when the pointer
+  // rests on it: 'XAttr' is 'Extended attributes', 'Symlink ACL' is 'Symlink
+  // access control list'. null for a label that is not written short.
+  function labelInFull(label) {
+    const words = label.split(' ');
+    const lastWord = words[words.length - 1];
+    if (!Object.hasOwn(SHORT_LABELS, lastWord)) return null;
+    words[words.length - 1] = SHORT_LABELS[lastWord];
+    const written = words.join(' ');
+    return written[0].toUpperCase() + written.slice(1);
+  }
+
   function permissionFacts(row, answer) {
     const linesOf = (before, permissions) => {
       const what = word => before ? before + ' ' + word : word[0].toUpperCase() + word.slice(1);
@@ -384,7 +399,7 @@
       };
       addList('flags', permissions.flags, ', ');
       addList('ACL', permissions.access_control, '\n');
-      addList('extended attributes', permissions.extended_attributes, '\n');
+      addList('XAttr', permissions.extended_attributes, '\n');
       return lines;
     };
     if (!row.link) return linesOf('', answer.item);
@@ -651,7 +666,7 @@
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
-      kindInWords, timeFacts, permissionLetters, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
+      kindInWords, timeFacts, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
   }
@@ -1433,9 +1448,11 @@
     // under each other from line to line and from item to item. In the
     // permission letters a - is drawn faint: it says that something is not
     // allowed, and the letters that say what is allowed should stand out.
-    facts.forEach(([k, v, drawnAs]) => {
+    facts.forEach(([label, v, drawnAs]) => {
       const dt = document.createElement('dt'), dd = document.createElement('dd');
-      dt.textContent = k;
+      dt.textContent = label;
+      const inFull = labelInFull(label);
+      if (inFull) dt.title = inFull;
       if (drawnAs) dd.className = 'even';
       if (drawnAs === 'permissions') {
         v.split(/(-+)/).filter(part => part !== '').forEach(part => {

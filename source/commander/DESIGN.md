@@ -848,11 +848,15 @@ decides what may be done with an item: its flags (`hidden`, `uchg`,
 `restricted`), the entries of its access control list
 (`group:everyone deny delete`), and the names of its extended attributes
 (`com.apple.quarantine`). On macOS the flags are read from the item and named
-as `ls -lO` and `chflags` name them, and one run of `ls -lde@q` writes the list
+as `ls -lO` and `chflags` name them, and one run of `ls -ldei@q` writes the list
 and the attributes; elsewhere `lsattr`, `getfacl` and `getfattr` are asked,
 and a flag is told as its letter with what it stands for (`i (immutable)`).
 One of the three that has nothing in it says `none`; one whose tool is not
-there, or fails, is left out. For a symlink the kind says what it
+there, or fails, is left out. The list and the attributes have the short
+labels `ACL` and `XAttr`, and the pointer resting on one shows what it stands
+for. The labels have one width whatever they are, wide enough for the longest,
+so that the values begin at the same place in every item and the eye does not
+have to find them again from one item to the next. For a symlink the kind says what it
 points at (`symlink to directory`), a line says where it leads, and the times
 are told apart: those of the symlink itself, which the listing carries beside
 each link, and those of what it points at. Its permissions, owner and group

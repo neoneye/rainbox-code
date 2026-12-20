@@ -88,8 +88,12 @@
 .cmd-body pre.raw{white-space:pre-wrap;overflow-wrap:anywhere}
 .cmd-body pre.hex{white-space:pre}
 .cmd-note{color:#6b7280}
-.cmd-info{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}
-.cmd-info dt{color:#6b7280}
+/* The labels have one width whatever they are, wide enough for the longest ("Symlink
+   permissions"), so that the values begin at the same place in every item. */
+.cmd-info{display:grid;grid-template-columns:10.5em 1fr;gap:4px 14px;margin:0}
+.cmd-info dt{color:#6b7280;white-space:nowrap}
+/* A label written short says what it stands for when the pointer rests on it. */
+.cmd-info dt[title]{cursor:help}
 /* Times and permission letters: every character as wide as the next. A - among the letters is faint. */
 .cmd-info dd.even{font-family:ui-monospace,monospace;font-size:0.92em}
 .cmd-info dd .dash{color:#cbd5e1}
