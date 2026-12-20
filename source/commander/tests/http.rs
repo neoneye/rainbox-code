@@ -315,9 +315,11 @@ fn a_wrong_method_is_refused() {
         answer.last_line(),
         commander::protocol::Line::Error { .. }
     ));
-    let answer = server.get("/api/run");
-    assert_eq!(answer.status, 405);
-    assert_eq!(answer.header("allow"), Some("POST"));
+    for address in ["/api/run", "/api/reveal"] {
+        let answer = server.get(address);
+        assert_eq!(answer.status, 405, "{address}");
+        assert_eq!(answer.header("allow"), Some("POST"), "{address}");
+    }
     assert_eq!(server.request("PUT", "/", &[], b"").status, 405);
     assert_eq!(server.request("HEAD", "/", &[], b"").status, 200);
     assert_eq!(server.get("/api/nope").status, 404);
@@ -1592,4 +1594,113 @@ fn a_directory_is_measured_over_http() {
         other => panic!("not a tree: {other:?}"),
     }
     assert_eq!(server.get("/api/treemap").status, 400);
+}
+
+/// POST /api/reveal for `item`, with `headers`.
+fn reveal_request(server: &TestServer, item: &str, headers: &[(&str, &str)]) -> common::TestAnswer {
+    let body = serde_json::json!({ "path": item }).to_string();
+    let mut all_headers = vec![("Content-Type", "application/json")];
+    all_headers.extend_from_slice(headers);
+    server.request("POST", "/api/reveal", &all_headers, body.as_bytes())
+}
+
+/// A server whose workers reveal with a shell script in `directory` instead of the desktop's
+/// file manager; the script writes the path it was given to the file that is returned.
+fn server_that_notes_what_it_reveals(directory: &Path) -> (TestServer, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let asked_for = directory.join("asked-for.txt");
+    let program = directory.join("reveal-program.sh");
+    let script = format!(
+        "#!/bin/sh\nprintf '%s' \"$1\" > '{}'\n",
+        asked_for.display()
+    );
+    std::fs::write(&program, script).expect("write the program");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+        .expect("make it runnable");
+    let server = TestServer::start_with(&[], &[("COMMANDER_REVEAL_PROGRAM", text_of(&program))]);
+    (server, asked_for)
+}
+
+#[test]
+fn an_item_is_revealed_over_http() {
+    let directory = common::fresh_directory("reveal-http").real();
+    let item = directory.join("my notes.txt");
+    std::fs::write(&item, "x").expect("write the item");
+    let (server, asked_for) = server_that_notes_what_it_reveals(&directory);
+    let answer = reveal_request(&server, text_of(&item), &[]);
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Revealed { path } => assert_eq!(path.as_str(), text_of(&item)),
+        other => panic!("not revealed: {other:?}"),
+    }
+    assert_eq!(
+        std::fs::read_to_string(&asked_for).expect("the program ran"),
+        text_of(&item)
+    );
+    let missing = reveal_request(&server, text_of(&directory.join("missing.txt")), &[]);
+    assert_eq!(missing.status, 200);
+    assert!(is_error_of(&missing.last_line(), FailureKind::NotFound));
+}
+
+#[test]
+fn nothing_is_revealed_for_a_request_that_is_not_the_commanders_own() {
+    let directory = common::fresh_directory("reveal-http-refused").real();
+    let item = directory.join("notes.txt");
+    std::fs::write(&item, "x").expect("write the item");
+    let (server, asked_for) = server_that_notes_what_it_reveals(&directory);
+    let valid = serde_json::json!({ "path": text_of(&item) }).to_string();
+    // Only a body of type application/json is a request; another site can send the others.
+    for headers in [
+        vec![("Content-Type", "text/plain")],
+        vec![("Content-Type", "application/x-www-form-urlencoded")],
+        vec![],
+    ] {
+        let answer = server.request("POST", "/api/reveal", &headers, valid.as_bytes());
+        assert_eq!(answer.status, 400, "{headers:?}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "a path is required",
+            "{headers:?}"
+        );
+    }
+    let no_path = server.request(
+        "POST",
+        "/api/reveal",
+        &[("Content-Type", "application/json")],
+        b"{}",
+    );
+    assert_eq!(no_path.status, 400);
+    // A host that is not this machine's own name is refused at the gate.
+    let other_site = reveal_request(&server, text_of(&item), &[("Host", "evil.example")]);
+    assert_eq!(other_site.status, 403);
+    assert!(!asked_for.exists(), "the program ran for a refused request");
+}
+
+#[test]
+fn an_item_is_revealed_only_for_a_browser_on_this_machine() {
+    let directory = common::fresh_directory("reveal-http-elsewhere").real();
+    let item = directory.join("notes.txt");
+    std::fs::write(&item, "x").expect("write the item");
+    use std::os::unix::fs::PermissionsExt;
+    let asked_for = directory.join("asked-for.txt");
+    let program = directory.join("reveal-program.sh");
+    let script = format!("#!/bin/sh\ntouch '{}'\n", asked_for.display());
+    std::fs::write(&program, script).expect("write the program");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+        .expect("make it runnable");
+    // The host is one the server allows, but it is not a name of this machine.
+    let server = TestServer::start_with(
+        &["--allowed-host", "router.example"],
+        &[("COMMANDER_REVEAL_PROGRAM", text_of(&program))],
+    );
+    let answer = reveal_request(&server, text_of(&item), &[("Host", "router.example")]);
+    assert_eq!(answer.status, 400);
+    assert_eq!(
+        error_text_of(&answer.last_line(), FailureKind::Other),
+        "an item is revealed only for a browser on the machine the Commander runs on"
+    );
+    assert!(
+        !asked_for.exists(),
+        "the program ran for a browser elsewhere"
+    );
 }

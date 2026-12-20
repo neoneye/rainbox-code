@@ -37,6 +37,9 @@ pub enum Operation {
         url_path: String,
         range: Option<RequestedRange>,
     },
+    /// The item at `path` shown in the desktop's file manager. It starts that program and
+    /// changes nothing on the disk.
+    Reveal { path: AbsolutePath },
 }
 
 /// The part of a file a browser asked for, before the file's size is known.
@@ -168,6 +171,8 @@ pub enum Line {
         range: Option<ByteRange>,
         file_name: String,
     },
+    /// The answer of `Reveal`: the file manager was asked to show the item.
+    Revealed { path: AbsolutePath },
     /// Why an operation failed.
     Error { kind: FailureKind, error: String },
 }
@@ -206,6 +211,7 @@ impl Operation {
             Operation::ReadPart { file, .. }
             | Operation::ResolvePage { file, .. }
             | Operation::SendFile { file, .. } => file.parent().unwrap_or_else(|| file.clone()),
+            Operation::Reveal { path } => path.parent().unwrap_or_else(|| path.clone()),
             Operation::SendRunFile { folder, .. } => folder.clone(),
         }
     }
@@ -315,6 +321,9 @@ mod tests {
                 url_path: "/".into(),
                 range: Some(RequestedRange::Last { count: 100 }),
             },
+            Operation::Reveal {
+                path: path("/a/b.txt"),
+            },
         ];
         for operation in operations {
             survives_json(operation);
@@ -380,6 +389,9 @@ mod tests {
                 size: 10,
                 range: None,
                 file_name: "b.mp3".into(),
+            },
+            Line::Revealed {
+                path: path("/a/b.txt"),
             },
             Line::error(FailureKind::Other, "cannot open /a: gone"),
         ];
@@ -462,6 +474,10 @@ mod tests {
             directory: path("/a"),
         };
         assert_eq!(list.place(), path("/a"));
+        let reveal = Operation::Reveal {
+            path: path("/a/b.txt"),
+        };
+        assert_eq!(reveal.place(), path("/a"));
     }
 
     #[test]
@@ -477,6 +493,7 @@ mod tests {
             (header, false),
             (Line::error(FailureKind::Other, "x"), true),
             (Line::RunAddress { url: "u".into() }, true),
+            (Line::Revealed { path: path("/a/b") }, true),
         ];
         for (line, is_last) in lines {
             let value = serde_json::to_value(&line).unwrap();

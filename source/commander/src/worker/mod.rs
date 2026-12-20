@@ -4,6 +4,7 @@ mod list;
 mod measure;
 mod read_part;
 mod resolve_page;
+pub mod reveal;
 mod send_file;
 
 use std::io::{BufRead, Write};
@@ -34,6 +35,7 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
         Operation::List { directory } => list::list(&directory),
         Operation::ReadPart { file, offset } => read_part::read_part(&file, offset),
         Operation::ResolvePage { file, home } => resolve_page::resolve_page(&file, &home),
+        Operation::Reveal { path } => reveal::reveal(&path),
         Operation::SendFile { file, range } => return send_file::send_file(&file, range, output),
         Operation::SendRunFile {
             folder,
@@ -57,7 +59,7 @@ fn finish(output: &mut dyn Write, line: &Line) -> ExitCode {
 }
 
 /// The disk's own words for an error, without the standard library's ` (os error N)` suffix.
-fn reason_of(error: &std::io::Error) -> String {
+pub(crate) fn reason_of(error: &std::io::Error) -> String {
     let text = error.to_string();
     match text.rfind(" (os error ") {
         Some(cut) if text.ends_with(')') => text[..cut].to_string(),

@@ -152,6 +152,11 @@
 .cmd-wizard-names{margin:2px 0 4px;padding:0 6px 0 26px;max-height:180px;overflow:auto}
 .cmd-wizard-names .more{list-style:none;color:#6b7280}
 .cmd-wizard-note{margin:6px;padding:6px 8px;border-radius:4px;background:#f3f4f6;color:#4b5563}
+/* Under what an action does: that it waits, with a Stop button, or what went wrong. */
+.cmd-wizard-outcome{padding:0 6px;overflow-wrap:anywhere}
+.cmd-wizard-outcome:empty{display:none}
+.cmd-wizard-outcome.failed{margin:6px;padding:6px 8px;border-radius:4px;background:#fef2f2;color:#b91c1c}
+.cmd-wizard-outcome .cmd-scan{flex-direction:row;justify-content:flex-start;height:auto;padding:6px 0}
 .cmd-wizard-keys{padding:6px 6px 0;color:#6b7280;font-size:0.78rem}
 .cmd-wizard-keys kbd{font-family:inherit;font-weight:600;color:#374151}
 .cmd-wizard-buttons{display:flex;justify-content:space-between;gap:6px;padding:8px 12px;border-top:1px solid #e5e7eb;

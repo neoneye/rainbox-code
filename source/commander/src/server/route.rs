@@ -18,26 +18,30 @@ pub enum Route {
     ApiTreemap,
     /// `/api/run`: a page started to run.
     ApiRun,
+    /// `/api/reveal`: an item shown in the file manager.
+    ApiReveal,
     /// `/files/...`: a file's bytes.
     File,
 }
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 7] = [
+    pub const ALL: [Route; 8] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
         Route::ApiFile,
         Route::ApiTreemap,
         Route::ApiRun,
+        Route::ApiReveal,
         Route::File,
     ];
 
-    /// The method the route takes; HEAD is answered wherever GET is.
+    /// The method the route takes; HEAD is answered wherever GET is. The two that start
+    /// something on this machine take POST, and neither writes to the disk.
     pub fn method(&self) -> Method {
         match self {
-            Route::ApiRun => Method::Post,
+            Route::ApiRun | Route::ApiReveal => Method::Post,
             _ => Method::Get,
         }
     }
@@ -59,6 +63,7 @@ impl Route {
             ["api", "file"] => Some(Route::ApiFile),
             ["api", "treemap"] => Some(Route::ApiTreemap),
             ["api", "run"] => Some(Route::ApiRun),
+            ["api", "reveal"] => Some(Route::ApiReveal),
             ["files", _, ..] => Some(Route::File),
             _ => None,
         }
@@ -75,13 +80,16 @@ mod tests {
     }
 
     #[test]
-    fn the_api_takes_no_writes() {
+    fn only_what_starts_something_takes_a_post() {
         for route in Route::ALL {
-            if !matches!(route, Route::ApiRun) {
-                assert!(matches!(route.method(), Method::Get));
-            }
+            let starts_something = matches!(route, Route::ApiRun | Route::ApiReveal);
+            let expected = if starts_something {
+                Method::Post
+            } else {
+                Method::Get
+            };
+            assert_eq!(route.method(), expected, "{route:?}");
         }
-        assert!(matches!(Route::ApiRun.method(), Method::Post));
     }
 
     #[test]
@@ -99,6 +107,10 @@ mod tests {
             Some(Route::ApiTreemap)
         );
         assert_eq!(Route::find(&names(&["api", "run"])), Some(Route::ApiRun));
+        assert_eq!(
+            Route::find(&names(&["api", "reveal"])),
+            Some(Route::ApiReveal)
+        );
         assert_eq!(Route::find(&names(&["files", "a", "b"])), Some(Route::File));
         assert_eq!(Route::find(&names(&["api", "nope"])), None);
         assert_eq!(Route::find(&names(&["static"])), None);

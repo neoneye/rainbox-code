@@ -1,4 +1,4 @@
-//! The worker process, run for real: list, read, send, and decide whether a page runs.
+//! The worker process, run for real: list, read, send, decide whether a page runs, and reveal.
 
 mod common;
 
@@ -13,7 +13,8 @@ use commander::protocol::{
     ByteRange, Entry, EntryKind, FailureKind, Line, Operation, RequestedRange, TreeNode,
 };
 use common::{
-    fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_input, TestDirectory,
+    fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_environment,
+    run_worker_with_input, TestDirectory,
 };
 
 /// A path that must be absolute already.
@@ -704,5 +705,127 @@ fn a_directory_that_cannot_be_measured_is_an_error() {
     match lines.last() {
         Some(Line::Error { error, .. }) => assert!(error.contains("/nowhere"), "{error}"),
         other => panic!("expected an error, got {other:?}"),
+    }
+}
+
+/// A program for the worker to reveal with, in place of the desktop's file manager: a shell
+/// script with `body`, made in `directory`.
+fn reveal_program(directory: &Path, body: &str) -> std::path::PathBuf {
+    let program = directory.join("reveal-program.sh");
+    fs::write(&program, format!("#!/bin/sh\n{body}\n")).expect("write the program");
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("make it runnable");
+    program
+}
+
+/// What `Reveal` answers for `item` when `program` stands in for the file manager.
+fn revealed_with(program: &Path, item: &Path) -> Line {
+    let operation = Operation::Reveal {
+        path: absolute(item),
+    };
+    let environment = [("COMMANDER_REVEAL_PROGRAM", program.to_str().unwrap())];
+    let lines = run_worker_with_environment(&operation, &environment);
+    assert_eq!(lines.len(), 1);
+    lines.into_iter().next().unwrap()
+}
+
+#[test]
+fn an_item_is_revealed_by_the_program_that_shows_it() {
+    let directory = fresh_directory("reveal").real();
+    let asked_for = directory.join("asked-for.txt");
+    let program = reveal_program(
+        &directory,
+        &format!("printf '%s' \"$1\" > '{}'", asked_for.display()),
+    );
+    let item = directory.join("my notes.txt");
+    fs::write(&item, "x").expect("write the item");
+    assert_eq!(
+        revealed_with(&program, &item),
+        Line::Revealed {
+            path: absolute(&item)
+        }
+    );
+    assert_eq!(
+        fs::read_to_string(&asked_for).expect("the program ran"),
+        item.to_str().unwrap()
+    );
+    // A directory is revealed like a file.
+    let folder = directory.join("folder");
+    fs::create_dir(&folder).expect("make a directory");
+    assert_eq!(
+        revealed_with(&program, &folder),
+        Line::Revealed {
+            path: absolute(&folder)
+        }
+    );
+}
+
+#[test]
+fn a_link_is_revealed_itself_also_when_it_leads_nowhere() {
+    let directory = fresh_directory("reveal-link").real();
+    let program = reveal_program(&directory, "exit 0");
+    let link = directory.join("link");
+    symlink(directory.join("gone"), &link).expect("make a link");
+    assert_eq!(
+        revealed_with(&program, &link),
+        Line::Revealed {
+            path: absolute(&link)
+        }
+    );
+}
+
+#[test]
+fn an_item_that_is_not_there_is_not_revealed() {
+    let directory = fresh_directory("reveal-missing").real();
+    let ran = directory.join("ran.txt");
+    let program = reveal_program(&directory, &format!("touch '{}'", ran.display()));
+    let missing = directory.join("missing.txt");
+    match revealed_with(&program, &missing) {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::NotFound);
+            assert!(error.starts_with("cannot reveal "), "{error}");
+        }
+        other => panic!("not an error: {other:?}"),
+    }
+    assert!(
+        !ran.exists(),
+        "the program ran for an item that is not there"
+    );
+}
+
+#[test]
+fn a_program_that_fails_is_an_error_with_what_it_said() {
+    let directory = fresh_directory("reveal-fails").real();
+    let item = directory.join("notes.txt");
+    fs::write(&item, "x").expect("write the item");
+    let says_why = reveal_program(&directory, "echo 'there is no desktop' >&2\nexit 3");
+    assert_eq!(
+        revealed_with(&says_why, &item),
+        Line::error(
+            FailureKind::Other,
+            format!("cannot reveal {}: there is no desktop", item.display())
+        )
+    );
+    // What the program writes to its output never reaches the worker's lines.
+    let says_nothing = reveal_program(&directory, "echo '{\"type\":\"revealed\"}'\nexit 3");
+    match revealed_with(&says_nothing, &item) {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::Other);
+            assert!(error.contains("ended with"), "{error}");
+        }
+        other => panic!("not an error: {other:?}"),
+    }
+}
+
+#[test]
+fn a_program_that_cannot_be_started_is_an_error() {
+    let directory = fresh_directory("reveal-no-program").real();
+    let item = directory.join("notes.txt");
+    fs::write(&item, "x").expect("write the item");
+    match revealed_with(&directory.join("no-such-program"), &item) {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::Other);
+            assert!(error.starts_with("cannot start "), "{error}");
+        }
+        other => panic!("not an error: {other:?}"),
     }
 }

@@ -1,7 +1,8 @@
 # Commander — design
 
 The Commander is a file browser with two panels, driven by the keyboard. It is
-**read-only**: nothing it offers writes to the disk. It is a component of its
+**read-only**: nothing it offers writes to the disk. One action, Reveal, starts
+another program: the desktop's file manager. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
 HTTP on a loopback port or a Unix socket. A web application hosts it by passing
 a path prefix on to that socket (see `README.md`). Rainbox hosts it at
@@ -26,8 +27,10 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | A worker's bytes as an HTTP answer, with ranges | `src/server/byte_stream.rs` |
 | `/files/<path>`: a file for the inspector | `src/server/files_route.rs` |
 | Run mode, at `run-<token>.localhost` | `src/server/run_host.rs` |
+| What a POST carries, and from whom it is taken | `src/server/posted_path.rs` |
+| `/api/reveal`: an item shown in the file manager | `src/server/reveal.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs` |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs` |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -40,9 +43,10 @@ The page learns its prefix from its own script's address (everything before
 The server never reads the browsed disk. Every read is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are six operations: list a directory, read part of a file,
-measure a directory, check whether a file is a page that may run, send a file's
-bytes, and send a file for a running page. The worker answers in lines of JSON
+worker writes. There are seven operations: list a directory, read part of a
+file, measure a directory, check whether a file is a page that may run, send a
+file's bytes, send a file for a running page, and reveal an item in the file
+manager. The worker answers in lines of JSON
 (a listing, an error, progress, a tree), or with a header line followed by raw
 bytes.
 
@@ -123,28 +127,57 @@ player.
 
 **The Action wizard.** Shift + Space opens a box in the middle of the page. It
 acts on the selected items, or on the item under the cursor when nothing is
-selected; opened in the inspector it acts on the inspected item. It has three
-pages, and its title says where in them the reader is:
+selected; opened in the inspector it acts on the inspected item. It has up to
+three pages, and its title says where in them the reader is:
 
-1. **Action** lists Delete (to the Trash), Copy and Move, each with its key,
-   and greys out what cannot be done with a line that says why. Copy and Move
-   need a directory to transfer to, which is the one the other panel lists, so
-   they are off while the other panel shows the inspector, while both panels
-   list the same directory, and in the inspector.
+1. **Action** lists Delete (to the Trash), Copy, Move and Reveal, each with
+   its key, and greys out what cannot be done with a line that says why. Copy
+   and Move need a directory to transfer to, which is the one the other panel
+   lists, so they are off while the other panel shows the inspector, while
+   both panels list the same directory, and in the inspector. Reveal shows one
+   item, so it is off when several are selected.
 2. **Action → Copy** says what the chosen action would do, and names the
    items when there are several.
-3. **Action → Copy → Confirm** is the page where the action is started.
+3. **Action → Copy → Confirm** is the page where an action that changes the
+   disk is started.
 
-Nothing on the first two pages changes anything, so Enter can be pressed
-through them without care; the button that starts an action is on the third
-page only, and it has no key. The last row of each page has the way back at
-its left and the way on at its right, each button with its key: Esc goes to
-the page before, and out of the wizard from the first page; Enter goes to the
-next page. On the first page ↑ ↓ or 1 2 3 choose. Shift + Space closes the
-wizard from any page, and while it is open every key is its own.
+Nothing on the first two pages changes the disk, so Enter can be pressed
+through them without care; the button that starts Delete, Copy or Move is on
+the third page only, and it has no key. The last row of each page has the way
+back at its left and the way on at its right, each button with its key: Esc
+goes to the page before, and out of the wizard from the first page; Enter goes
+to the next page. On the first page ↑ ↓ or 1 2 3 4 choose. Shift + Space closes
+the wizard from any page, and while it is open every key is its own.
 
-The wizard is the choosing only: the button on its third page is off, because
-the Commander is read-only and has nothing that changes the disk.
+For Delete, Copy and Move the wizard is the choosing only: the button on their
+third page is off, because the Commander has nothing that changes the disk.
+
+**Reveal** is the action that runs. It changes nothing on the disk, so it has
+no third page: Enter on **Action → Reveal** starts it, and the wizard closes
+when the file manager has been asked, because the window that opens is the
+answer. A failure stays on the page, in the worker's words, and Enter tries
+again. While the file manager takes its time the page says that it waits, and
+Esc stops the waiting instead of going back.
+
+What Reveal does depends on the desktop the Commander runs on:
+
+| Desktop | Command | What opens |
+|---------|---------|------------|
+| macOS | `/usr/bin/open -R PATH` | Finder, at the item's folder, with the item selected |
+| Windows | `explorer.exe /select,PATH` | File Explorer, the same way |
+| any other | `xdg-open FOLDER` | the item's folder; nothing is selected, because no command selects an item in every file manager |
+
+It is an operation like the others: the page POSTs `{"path": P}` to
+`/api/reveal`, and a worker checks that the item is there (a link is shown
+itself, not what it leads to) and runs the command. The program's output goes
+nowhere; what it writes about a failure becomes the error line. File Explorer
+ends with code 1 also after it opened its window, so its exit code is not
+read. A reveal that is stopped kills the worker and leaves the program it
+started to end by itself. The window opens on the machine the Commander runs
+on, so the page offers Reveal, and the server takes the POST, only when the
+browser addresses the Commander as `localhost`, `127.0.0.1` or `[::1]`. The
+page names the file manager by the browser's own platform, which is then that
+machine's.
 
 Keys with Cmd, Ctrl or Alt are left to the browser. With the mouse: click moves
 the cursor, Shift-click selects a range, Cmd/Ctrl-click selects one item, and a
@@ -253,6 +286,13 @@ the host allows. Three checks, for every request:
    only to HTTPS addresses and to loopback names, so a host reached by any
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
+
+The two POSTs, `/api/run` and `/api/reveal`, start something on the machine
+the Commander runs on, so they pass two checks more: the `Host` name must be
+one of that machine's own (`localhost`, `127.0.0.1`, `[::1]`), whatever
+`--allowed-host` adds, and the body must be `application/json`, which no page
+elsewhere can send without asking first, a question this server never answers.
+Neither writes to the disk.
 
 A refusal is `403`, in one line saying that files are shown only to a browser
 the Commander's host allows. A name ending in `.localhost` is judged by run

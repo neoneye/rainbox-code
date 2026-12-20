@@ -8,6 +8,8 @@ pub mod http;
 pub mod http_date;
 pub mod operation;
 pub mod options;
+pub mod posted_path;
+pub mod reveal;
 pub mod route;
 pub mod run_host;
 pub mod static_files;
@@ -27,6 +29,7 @@ use crate::server::http::{
 };
 use crate::server::operation::{answer_in_lines, no_thread, Operations};
 use crate::server::options::{ListenOn, ServeOptions};
+use crate::server::reveal::answer_reveal;
 use crate::server::route::Route;
 use crate::server::run_host::{answer_run, answer_run_host, RunFolders};
 use crate::server::static_files::StaticFiles;
@@ -234,6 +237,7 @@ fn route(request: IncomingRequest, shared: &Shared) {
             request,
             &shared.home,
         ),
+        Route::ApiReveal => answer_reveal(&shared.operations, request, &shared.home),
         Route::File => answer_file(
             &shared.operations,
             request,

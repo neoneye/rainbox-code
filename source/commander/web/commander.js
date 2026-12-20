@@ -112,31 +112,50 @@
     return resultOf(text);
   }
 
+  // What the file manager is called where a browser with this user agent
+  // runs: the words after "Reveal in".
+  function fileManagerName(userAgent) {
+    if (/Mac/.test(userAgent)) return 'Finder';
+    if (/Win/.test(userAgent)) return 'File Explorer';
+    return 'the file manager';
+  }
+
   // What the Action wizard offers, in the order it lists them, for a
-  // `situation`: `where` it was opened ('files' or 'inspector'), the `count`
-  // of items it would act on, the `destination` (the directory the other
-  // panel lists; null when it lists none, as when it shows the inspector) and
-  // whether that is the `sameDirectory` the items are in. A choice that is not
-  // `available` says `why`.
+  // `situation`:
+  //   where          where it was opened: 'files' or 'inspector'
+  //   count          how many items it would act on
+  //   destination    the directory the other panel lists; null when it lists
+  //                  none, as when it shows the inspector
+  //   sameDirectory  whether that is the directory the items are in
+  //   fileManager    what Reveal shows an item in (fileManagerName)
+  //   onThisMachine  whether the browser is on the machine the Commander runs on
+  // A choice that is not `available` says `why`. One that `asksFirst` changes
+  // the disk, so the wizard has a page of its own for the button that starts
+  // it; one that does not is started from the page that says what it does.
   function actionChoices(situation) {
     const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
     let nowhere = null;
     if (situation.where === 'inspector') nowhere = 'The other panel lists the directory this item is in.';
     else if (situation.destination === null) nowhere = 'The other panel lists no directory, so there is nowhere to transfer to.';
     else if (situation.sameDirectory) nowhere = 'Both panels list the same directory.';
-    const choice = (id, label, detail, why) => ({ id, label, detail, available: !why, why: why || null });
+    let notOne = null;
+    if (situation.count > 1) notOne = 'Reveal shows one item, and ' + situation.count + ' are selected.';
+    else if (!situation.onThisMachine) notOne = 'Reveal opens a window on the machine the Commander runs on, and this browser is on another.';
+    const choice = (id, label, detail, why, asksFirst) =>
+      ({ id, label, detail, available: !why, why: why || null, asksFirst });
     const there = 'to ' + (situation.destination || 'the other panel');
     return [
-      choice('delete', 'Delete', 'moves to Trash', nothing),
-      choice('copy', 'Copy', there, nothing || nowhere),
-      choice('move', 'Move', there, nothing || nowhere),
+      choice('delete', 'Delete', 'moves to Trash', nothing, true),
+      choice('copy', 'Copy', there, nothing || nowhere, true),
+      choice('move', 'Move', there, nothing || nowhere, true),
+      choice('reveal', 'Reveal', 'in ' + (situation.fileManager || 'the file manager'), nothing || notOne, false),
     ];
   }
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
-      actionChoices,
+      actionChoices, fileManagerName,
     };
     return;
   }
@@ -304,7 +323,7 @@
     return { box, says };
   }
 
-  // Asks the server for `name` (`run` is a POST, the others GETs) on behalf
+  // Asks the server for `name` (those in POSTED are POSTs, the others GETs) on behalf
   // of `holder`, a panel or the inspector, which holds one request: asking
   // again closes the one before. Returns what the answer says (answerOf); a request
   // that fails or is stopped returns an error line of kind 'other' or
@@ -315,6 +334,10 @@
   //   options.text     seconds -> the waiting line, instead of the usual one
   //   options.after    milliseconds before the waiting line shows
   //   options.onLine   is given each line as it comes
+  // What starts something on the machine the Commander runs on is asked for
+  // with a POST; nothing the page asks for writes to the disk.
+  const POSTED = ['run', 'reveal'];
+
   async function ask(name, params, holder, options) {
     options = options || {};
     if (holder.request) holder.request.abort();
@@ -337,10 +360,11 @@
     const timer = setInterval(tick, 100);
     tick();
     try {
-      const init = name === 'run'
+      const posted = POSTED.includes(name);
+      const init = posted
         ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) }
         : { method: 'GET' };
-      const address = BASE + '/api/' + name + (name === 'run' ? '' : '?' + new URLSearchParams(params));
+      const address = BASE + '/api/' + name + (posted ? '' : '?' + new URLSearchParams(params));
       const response = await fetch(address, Object.assign(init, { signal: request.signal }));
       const reader = response.body.getReader(), decoder = new TextDecoder();
       let answer = '', handed = 0;
@@ -1046,20 +1070,32 @@
 
   // ---- the Action wizard --------------------------------------------------
 
-  // Shift+Space opens a small box in the middle of the page, with three pages:
-  // choose what to do with the selected items, read what that would do, and
-  // the page where it is started. Its title says where in that path the
-  // reader is: "Action", "Action → Copy", "Action → Copy → Confirm".
-  // The wizard ends on the last page: the Commander does not change the disk,
-  // so the button that would start the action is off.
+  // Shift+Space opens a small box in the middle of the page, with up to three
+  // pages: choose what to do with the selected items, read what that would
+  // do, and the page where it is started. Its title says where in that path
+  // the reader is: "Action", "Action → Copy", "Action → Copy → Confirm".
+  // Reveal changes nothing on the disk, so it has no third page: it is started
+  // from the second. Delete, Copy and Move end on the third with a button that
+  // is off, because the Commander does not change the disk.
 
   // The wizard's pages, in the order Enter goes through them and Esc goes
-  // back. Nothing on the first two changes anything, so they can be stepped
-  // through without care; only the last has the button that starts an action.
+  // back. Nothing on the first two changes the disk, so they can be stepped
+  // through without care; only the last has the button that starts an action
+  // that does.
   const WIZARD_STEPS = ['choose', 'review', 'confirm'];
 
+  // The pages the wizard has for a choice.
+  function stepsOf(choice) {
+    return choice.asksFirst ? WIZARD_STEPS : WIZARD_STEPS.slice(0, 2);
+  }
+
+  // The names a browser on the Commander's own machine addresses it by.
+  const THIS_MACHINE = ['localhost', '127.0.0.1', '[::1]'];
+
   // The open wizard, or null: what it was opened on, its choices, the one
-  // chosen, the step it shows (one of WIZARD_STEPS) and its two elements.
+  // chosen, the step it shows (one of WIZARD_STEPS) and its elements. It
+  // holds the request of an action that runs, as a panel holds its own:
+  // `running` while it is open, and `failure` with what went wrong after.
   let wizard = null;
   // How many names the review page lists before it says "and N more".
   const WIZARD_NAMES_SHOWN = 8;
@@ -1088,6 +1124,8 @@
       count: subject.length,
       destination,
       sameDirectory: destination !== null && destination === origin,
+      fileManager: fileManagerName(navigator.userAgent),
+      onThisMachine: THIS_MACHINE.includes(location.hostname),
     });
     // The blocker lies over both panels and takes the mouse, so the panels
     // stay as they were when the wizard opened; the box lies in its middle.
@@ -1101,15 +1139,20 @@
     [blocker, box].forEach(element => element.addEventListener('mousedown', event => event.preventDefault()));
     blocker.append(box);
     root.append(blocker);
+    // Where a running action says that it waits, and what went wrong with it.
+    const outcome = wizardPart('div', 'cmd-wizard-outcome');
     wizard = {
-      fromInspector, subject, destination, choices, blocker, box,
+      fromInspector, subject, destination, choices, blocker, box, outcome,
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
       step: 'choose',
+      request: null, waiting: false, running: false, failure: null,
+      place: { inFoot: false, put: waitingBox => outcome.replaceChildren(waitingBox) },
     };
     renderWizard();
   }
 
   function closeWizard() {
+    stop(wizard);              // an action that is still asked for
     wizard.blocker.remove();   // the box is inside it
     wizard = null;
   }
@@ -1201,15 +1244,25 @@
     const buttons = wizardPart('div', 'cmd-wizard-buttons');
     if (wizard.step === 'choose') {
       const keys = wizardPart('div', 'cmd-wizard-keys');
-      keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', '1 2 3'), ' choose');
+      const numbers = wizard.choices.map((choice, index) => index + 1).join(' ');
+      keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', numbers), ' choose');
       body.append(...choicesOfWizard(), keys);
       buttons.append(
         wizardButton('Esc', 'Cancel', closeWizard),
         wizardButton('Enter', 'Next', chosen ? wizardNext : null));
-    } else if (wizard.step === 'review') {
+    } else if (wizard.step === 'review' && chosen.asksFirst) {
       body.append(whatWouldBeDone());
       if (wizard.subject.length > 1) body.append(namesOfSubject());
       buttons.append(wizardButton('Esc', 'Back', wizardBack), wizardButton('Enter', 'Next', wizardNext));
+    } else if (wizard.step === 'review') {
+      // An action that changes nothing on the disk is started here, with Enter.
+      // While it runs, the waiting line is in `outcome` and Esc stops it.
+      if (!wizard.running) wizard.outcome.textContent = wizard.failure || '';
+      wizard.outcome.classList.toggle('failed', !wizard.running && !!wizard.failure);
+      body.append(whatWouldBeDone(), wizard.outcome);
+      buttons.append(
+        wizard.running ? wizardButton('Esc', 'Stop', () => stop(wizard)) : wizardButton('Esc', 'Back', wizardBack),
+        wizardButton('Enter', chosen.label, wizard.running ? null : wizardRun));
     } else {
       body.append(whatWouldBeDone(), wizardPart('div', 'cmd-wizard-note',
         'The wizard ends here for now: the Commander does not change the disk.'));
@@ -1222,18 +1275,46 @@
       body, buttons);
   }
 
-  // To the next page; from the list of actions only when one is chosen.
+  // To the next page, from the list of actions only when one is chosen. On
+  // the last page of an action that changes nothing on the disk, it starts
+  // that action; on the last page of one that does, it does nothing.
   function wizardNext() {
-    const at = WIZARD_STEPS.indexOf(wizard.step);
-    if (at === WIZARD_STEPS.length - 1 || !wizard.choices[wizard.chosen]) return;
-    wizard.step = WIZARD_STEPS[at + 1];
+    const chosen = wizard.choices[wizard.chosen];
+    if (!chosen) return;
+    const steps = stepsOf(chosen);
+    const at = steps.indexOf(wizard.step);
+    if (at < steps.length - 1) wizard.step = steps[at + 1];
+    else if (!chosen.asksFirst) wizardRun();
   }
 
-  // To the page before; out of the wizard from its first page.
+  // To the page before; out of the wizard from its first page. An action that
+  // runs is stopped instead, and the page stays.
   function wizardBack() {
+    if (wizard.running) return stop(wizard);
     const at = WIZARD_STEPS.indexOf(wizard.step);
-    if (at === 0) closeWizard();
-    else wizard.step = WIZARD_STEPS[at - 1];
+    if (at === 0) return closeWizard();
+    wizard.step = WIZARD_STEPS[at - 1];
+    wizard.failure = null;
+  }
+
+  // Starts the chosen action, which is Reveal: the only one that runs. The
+  // wizard closes when it is done, because the file manager's window is the
+  // answer; when it fails, the page says why and the action can be started
+  // again.
+  async function wizardRun() {
+    const mine = wizard;
+    const chosen = mine.choices[mine.chosen];
+    if (mine.running || chosen.id !== 'reveal') return;
+    const revealed = mine.subject[0];
+    mine.running = true;
+    mine.failure = null;
+    renderWizard();
+    const answer = await ask('reveal', { path: revealed.path }, mine, { what: 'the window with ' + revealed.name });
+    mine.running = false;
+    if (wizard !== mine) return;   // closed while it ran
+    if (answer.type === 'revealed') return closeWizard();
+    mine.failure = answer.error;
+    renderWizard();
   }
 
   // Moves the choice to the next available one in a direction (1 or -1);
@@ -1246,7 +1327,8 @@
 
   // While the wizard is open every key is its own. Enter goes to the next
   // page and Esc to the one before, out of the wizard from its first page.
-  // Shift+Space closes it from any page.
+  // Shift+Space closes it from any page. What they do on the last page of an
+  // action, and while one runs, is in wizardNext and wizardBack.
   function wizardKey(event) {
     const numbered = wizard.choices[Number(event.key) - 1];
     if (event.key === ' ' && event.shiftKey) { if (!event.repeat) closeWizard(); }

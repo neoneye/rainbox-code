@@ -73,8 +73,17 @@ pub fn fresh_directory(test_name: &str) -> TestDirectory {
 
 /// Runs the worker with `input` as its standard input; gives its lines and exit code.
 pub fn run_worker_with_input(input: &[u8]) -> (Vec<Line>, Option<i32>) {
+    run_worker_with_input_and_environment(input, &[])
+}
+
+/// The same, with `environment` added to the worker's own.
+pub fn run_worker_with_input_and_environment(
+    input: &[u8],
+    environment: &[(&str, &str)],
+) -> (Vec<Line>, Option<i32>) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_commander"))
         .arg("worker")
+        .envs(environment.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
@@ -100,6 +109,17 @@ pub fn run_worker(operation: &Operation) -> Vec<Line> {
     let mut input = serde_json::to_vec(operation).expect("serialize the operation");
     input.push(b'\n');
     run_worker_with_input(&input).0
+}
+
+/// Runs the worker on one operation with `environment` added to its own, and gives the lines
+/// it wrote.
+pub fn run_worker_with_environment(
+    operation: &Operation,
+    environment: &[(&str, &str)],
+) -> Vec<Line> {
+    let mut input = serde_json::to_vec(operation).expect("serialize the operation");
+    input.push(b'\n');
+    run_worker_with_input_and_environment(&input, environment).0
 }
 
 /// Runs the worker on one operation and gives its first line and every byte after it.

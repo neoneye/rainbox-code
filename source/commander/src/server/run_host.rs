@@ -17,12 +17,7 @@ use crate::server::http::{
 };
 use crate::server::operation::{answer_in_lines, LineChange, Operations};
 use crate::server::options::Limits;
-
-/// The longest body `/api/run` reads.
-const MAX_RUN_BODY: usize = 64 * 1024;
-
-/// The host names of a browser on this machine, the only one a page runs for.
-const LOOPBACK_NAMES: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
+use crate::server::posted_path::{posted_path, Refusal};
 
 /// The folders that pages run from, each with its token, until the server ends.
 pub struct RunFolders {
@@ -86,49 +81,21 @@ fn random_token() -> std::io::Result<String> {
 }
 
 /// `POST /api/run` with `{"path": P}` as `application/json`: the address where the page at P
-/// runs. The page runs only for a browser on this machine; the worker's `ResolvePage` decides whether it may run,
-/// and only a folder it gives back gets a token.
+/// runs. The page runs only for a browser on this machine; the worker's `ResolvePage` decides
+/// whether it may run, and only a folder it gives back gets a token.
 pub fn answer_run(
     operations: &Arc<Operations>,
     folders: &Arc<RunFolders>,
     mut request: IncomingRequest,
     home: &AbsolutePath,
 ) {
-    let on_this_machine = request
-        .host_name()
-        .is_some_and(|name| LOOPBACK_NAMES.contains(&name.as_str()));
-    if !on_this_machine {
-        return answer_with_error(
-            request,
-            400,
-            FailureKind::NotRunnable,
-            "a page runs only in a browser on the machine the Commander runs on",
-        );
-    }
-    // A body of type `application/json` cannot be sent from another site without a preflight,
-    // which this server never answers; any other type could, so it is no request at all.
-    let is_json = request.header("content-type").is_some_and(|value| {
-        let media_type = value.split(';').next().unwrap_or_default().trim();
-        media_type.eq_ignore_ascii_case("application/json")
-    });
-    let text = if is_json {
-        request
-            .read_body(MAX_RUN_BODY)
-            .ok()
-            .and_then(|body| serde_json::from_slice::<serde_json::Value>(&body).ok())
-            .and_then(|value| value.get("path")?.as_str().map(str::to_string))
-            .filter(|text| !text.is_empty() && !text.contains('\0'))
-    } else {
-        None
-    };
-    let Some(text) = text else {
-        return answer_with_error(request, 400, FailureKind::Other, "a path is required");
-    };
-    let file = match AbsolutePath::from_request(&text, home) {
+    let elsewhere = Refusal::new(
+        FailureKind::NotRunnable,
+        "a page runs only in a browser on the machine the Commander runs on",
+    );
+    let file = match posted_path(&mut request, home, elsewhere) {
         Ok(file) => file,
-        Err(refusal) => {
-            return answer_with_error(request, 400, FailureKind::Other, &refusal.to_string())
-        }
+        Err(refusal) => return answer_with_error(request, 400, refusal.kind, &refusal.message),
     };
     let port = request
         .host_port()

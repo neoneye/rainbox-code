@@ -35,46 +35,83 @@ fn node_value(file: &str, expression: &str) -> Option<Value> {
     Some(serde_json::from_slice(&output.stdout).expect("JSON from node"))
 }
 
-/// Which of the wizard's actions `actionChoices` offers in `situation` (a JavaScript object),
-/// as `[id, available]` pairs.
+/// Which of the wizard's actions `actionChoices` offers in `situation` (the fields of a
+/// JavaScript object) to a browser on the Commander's own machine, as `[id, available]` pairs.
 fn offered(situation: &str) -> Option<Value> {
     node_value(
         "commander.js",
-        &format!("m.actionChoices({situation}).map(choice => [choice.id, choice.available])"),
+        &format!(
+            "m.actionChoices({{{situation},onThisMachine:true}}).map(choice => [choice.id, choice.available])"
+        ),
     )
 }
 
 #[test]
 fn the_action_wizard_offers_what_the_panels_allow() {
-    // Two listings of different directories: everything.
-    let Some(both_listings) =
-        offered("{where:'files',count:3,destination:'/Users/you/other',sameDirectory:false}")
+    // Two listings of different directories and one item: everything.
+    let Some(one_item) =
+        offered("where:'files',count:1,destination:'/Users/you/other',sameDirectory:false")
     else {
         return;
     };
     assert_eq!(
-        both_listings,
-        json!([["delete", true], ["copy", true], ["move", true]])
+        one_item,
+        json!([
+            ["delete", true],
+            ["copy", true],
+            ["move", true],
+            ["reveal", true]
+        ])
+    );
+    // Several items: Reveal shows one.
+    assert_eq!(
+        offered("where:'files',count:3,destination:'/Users/you/other',sameDirectory:false"),
+        Some(json!([
+            ["delete", true],
+            ["copy", true],
+            ["move", true],
+            ["reveal", false]
+        ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
     assert_eq!(
-        offered("{where:'files',count:1,destination:null,sameDirectory:false}"),
-        Some(json!([["delete", true], ["copy", false], ["move", false]]))
+        offered("where:'files',count:1,destination:null,sameDirectory:false"),
+        Some(json!([
+            ["delete", true],
+            ["copy", false],
+            ["move", false],
+            ["reveal", true]
+        ]))
     );
     // Both panels list the same directory.
     assert_eq!(
-        offered("{where:'files',count:1,destination:'/Users/you',sameDirectory:true}"),
-        Some(json!([["delete", true], ["copy", false], ["move", false]]))
+        offered("where:'files',count:1,destination:'/Users/you',sameDirectory:true"),
+        Some(json!([
+            ["delete", true],
+            ["copy", false],
+            ["move", false],
+            ["reveal", true]
+        ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
     assert_eq!(
-        offered("{where:'inspector',count:1,destination:'/Users/you',sameDirectory:true}"),
-        Some(json!([["delete", true], ["copy", false], ["move", false]]))
+        offered("where:'inspector',count:1,destination:'/Users/you',sameDirectory:true"),
+        Some(json!([
+            ["delete", true],
+            ["copy", false],
+            ["move", false],
+            ["reveal", true]
+        ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected).
     assert_eq!(
-        offered("{where:'files',count:0,destination:'/Users/you/other',sameDirectory:false}"),
-        Some(json!([["delete", false], ["copy", false], ["move", false]]))
+        offered("where:'files',count:0,destination:'/Users/you/other',sameDirectory:false"),
+        Some(json!([
+            ["delete", false],
+            ["copy", false],
+            ["move", false],
+            ["reveal", false]
+        ]))
     );
 }
 
@@ -82,7 +119,7 @@ fn the_action_wizard_offers_what_the_panels_allow() {
 fn an_action_that_is_not_offered_says_why() {
     let Some(choices) = node_value(
         "commander.js",
-        "m.actionChoices({where:'files',count:2,destination:null,sameDirectory:false})",
+        "m.actionChoices({where:'files',count:2,destination:null,sameDirectory:false,onThisMachine:true})",
     ) else {
         return;
     };
@@ -91,6 +128,10 @@ fn an_action_that_is_not_offered_says_why() {
     let why = choices[1]["why"].as_str().expect("a reason");
     assert!(why.contains("nowhere to transfer to"), "{why}");
     assert_eq!(choices[1]["why"], choices[2]["why"]);
+    assert_eq!(
+        choices[3]["why"],
+        json!("Reveal shows one item, and 2 are selected.")
+    );
 
     let with_destination = node_value(
         "commander.js",
@@ -98,6 +139,47 @@ fn an_action_that_is_not_offered_says_why() {
     )
     .expect("node ran a moment ago");
     assert_eq!(with_destination[1]["detail"], json!("to /Users/you/other"));
+}
+
+#[test]
+fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_page_of_its_own() {
+    let Some(elsewhere) = node_value(
+        "commander.js",
+        "m.actionChoices({where:'files',count:1,destination:null,sameDirectory:false,\
+         fileManager:'Finder',onThisMachine:false})",
+    ) else {
+        return;
+    };
+    assert_eq!(elsewhere[3]["available"], json!(false));
+    let why = elsewhere[3]["why"].as_str().expect("a reason");
+    assert!(why.contains("this browser is on another"), "{why}");
+    assert_eq!(elsewhere[3]["detail"], json!("in Finder"));
+    // Only what changes the disk gets a page of its own for the button that starts it.
+    let asks_first: Vec<&Value> = elsewhere
+        .as_array()
+        .expect("the choices")
+        .iter()
+        .map(|choice| &choice["asksFirst"])
+        .collect();
+    assert_eq!(
+        asks_first,
+        [&json!(true), &json!(true), &json!(true), &json!(false)]
+    );
+}
+
+#[test]
+fn the_file_manager_is_named_by_where_the_browser_runs() {
+    let Some(names) = node_value(
+        "commander.js",
+        "['Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15)', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', \
+         'Mozilla/5.0 (X11; Linux x86_64)'].map(m.fileManagerName)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        names,
+        json!(["Finder", "File Explorer", "the file manager"])
+    );
 }
 
 /// The selection `selectRange` gives over the rows `..`, a, b, c and d, sorted.

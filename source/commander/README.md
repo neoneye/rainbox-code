@@ -1,6 +1,6 @@
 # Commander
 
-The Commander is a file manager for the browser, with two panels and the keyboard to drive them. It is read-only: it lists directories, shows files (text, hex, markdown, images, sound, video, web pages) and measures what takes up space on a disk, and it never writes. It is one program, `commander serve`, with its own page inside it. A web application can host it by forwarding one path prefix to the program's Unix socket, and the program can also run alone on a loopback port. How it works, and why, is in [DESIGN.md](DESIGN.md).
+The Commander is a file manager for the browser, with two panels and the keyboard to drive them. It is read-only: it lists directories, shows files (text, hex, markdown, images, sound, video, web pages) and measures what takes up space on a disk, and it never writes. One of its actions starts another program: Reveal shows an item in the file manager of the machine it runs on (Finder on macOS, File Explorer on Windows, and whatever `xdg-open` opens a directory with elsewhere). It is one program, `commander serve`, with its own page inside it. A web application can host it by forwarding one path prefix to the program's Unix socket, and the program can also run alone on a loopback port. How it works, and why, is in [DESIGN.md](DESIGN.md).
 
 It runs on macOS and Linux.
 
@@ -50,7 +50,7 @@ Exactly one of `--listen` and `--socket` is needed. An unknown option, or a valu
 
 ### For tests
 
-Three environment variables exist so that the tests can stand in a slow or silent disk. A real setup does not set them. `COMMANDER_WORKER` is the program the server starts as a worker, instead of itself. `COMMANDER_HEADER_LIMIT_MS` (default 10000) is how long a worker may take to begin answering a file request, and `COMMANDER_BYTES_LIMIT_MS` (default 30000) is how long it may then go without sending anything; both are in milliseconds.
+Four environment variables exist so that the tests can stand in a slow or silent disk, and a program for the file manager. A real setup does not set them. `COMMANDER_WORKER` is the program the server starts as a worker, instead of itself. `COMMANDER_HEADER_LIMIT_MS` (default 10000) is how long a worker may take to begin answering a file request, and `COMMANDER_BYTES_LIMIT_MS` (default 30000) is how long it may then go without sending anything; both are in milliseconds. `COMMANDER_REVEAL_PROGRAM` is a program a worker runs to reveal an item, with the item's path as its one argument, instead of the desktop's own; with it no window opens while the tests run.
 
 ### Stopping the server
 
