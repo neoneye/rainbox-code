@@ -1,11 +1,11 @@
 //! What a POST to this server carries: JSON, sent as `application/json`. The POSTs are the
 //! requests that do more than read a place: they start something on the machine the Commander
-//! runs on (a page to run, the file manager), or are about several items at once (what a
+//! runs on (a page to run, the file manager, an application that opens an item), or are about several items at once (what a
 //! delete would take, and the delete; what a copy or a move would meet, and the copy or move). Those that start something are for a browser on that
 //! machine and no other.
 
 use crate::path::AbsolutePath;
-use crate::protocol::FailureKind;
+use crate::protocol::{FailureKind, OpenWith};
 use crate::server::http::IncomingRequest;
 
 /// The longest body that names one path.
@@ -69,17 +69,67 @@ pub fn posted_path(
     home: &AbsolutePath,
     not_on_this_machine: Refusal,
 ) -> Result<AbsolutePath, Refusal> {
+    path_and_the_rest(request, home, not_on_this_machine).map(|(path, _)| path)
+}
+
+/// The path that a POST from a browser on this machine names as `path`, made absolute against
+/// `home`, and everything the POST carries.
+fn path_and_the_rest(
+    request: &mut IncomingRequest,
+    home: &AbsolutePath,
+    not_on_this_machine: Refusal,
+) -> Result<(AbsolutePath, serde_json::Value), Refusal> {
     let on_this_machine = request
         .host_name()
         .is_some_and(|name| LOOPBACK_NAMES.contains(&name.as_str()));
     if !on_this_machine {
         return Err(not_on_this_machine);
     }
-    let text = posted_json(request, MAX_BODY_OF_A_PATH)
-        .and_then(|posted| text_field(&posted, "path"))
-        .ok_or_else(|| Refusal::new(FailureKind::Other, "a path is required"))?;
-    AbsolutePath::from_request(&text, home)
-        .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))
+    let required = || Refusal::new(FailureKind::Other, "a path is required");
+    let posted = posted_json(request, MAX_BODY_OF_A_PATH).ok_or_else(required)?;
+    let text = text_field(&posted, "path").ok_or_else(required)?;
+    let path = AbsolutePath::from_request(&text, home)
+        .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))?;
+    Ok((path, posted))
+}
+
+/// The path and what to open it with, which a POST carries: `{"path": P}` for the
+/// application the desktop has for it, `{"path": P, "app": ID}` for the application with
+/// that id, and `{"path": P, "chooser": true}` for the desktop's own window to choose in.
+/// `not_on_this_machine` is the refusal for a browser on another machine.
+pub fn posted_open(
+    request: &mut IncomingRequest,
+    home: &AbsolutePath,
+    not_on_this_machine: Refusal,
+) -> Result<(AbsolutePath, OpenWith), Refusal> {
+    let (path, posted) = path_and_the_rest(request, home, not_on_this_machine)?;
+    let with = open_with_of(&posted).ok_or_else(|| {
+        Refusal::new(
+            FailureKind::Other,
+            "an item is opened with the id of an application as \"app\", or with \"chooser\": \
+             true, and not with both",
+        )
+    })?;
+    Ok((path, with))
+}
+
+/// What `posted` says an item is opened with; `None` when it names both an application and
+/// the chooser, or when either is not what it must be: an id that is text, a true or false.
+fn open_with_of(posted: &serde_json::Value) -> Option<OpenWith> {
+    let application = match posted.get("app") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(_) => Some(text_field(posted, "app")?),
+    };
+    let chooser = match posted.get("chooser") {
+        None | Some(serde_json::Value::Null) => false,
+        Some(chooser) => chooser.as_bool()?,
+    };
+    match (application, chooser) {
+        (None, false) => Some(OpenWith::Default),
+        (Some(id), false) => Some(OpenWith::Application { id }),
+        (None, true) => Some(OpenWith::Chooser),
+        (Some(_), true) => None,
+    }
 }
 
 /// The directory and the names of items in it that a POST of `{"directory": D, "names": [N]}`

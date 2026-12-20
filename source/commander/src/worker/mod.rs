@@ -8,6 +8,7 @@ pub mod duplicate;
 mod items;
 mod list;
 mod measure;
+pub mod open;
 mod progress;
 mod read_part;
 mod rename;
@@ -48,6 +49,8 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
         Operation::ReadPart { file, offset } => read_part::read_part(&file, offset),
         Operation::ResolvePage { file, home } => resolve_page::resolve_page(&file, &home),
         Operation::Reveal { path } => reveal::reveal(&path),
+        Operation::Openers { path } => open::openers(&path),
+        Operation::Open { path, with } => open::open(&path, &with),
         Operation::Rename {
             directory,
             name,

@@ -146,6 +146,10 @@
 .cmd-wizard-choice .label{font-weight:600}
 .cmd-wizard-choice .detail{color:#6b7280;overflow-wrap:anywhere}
 .cmd-wizard-choice .detail.one-line{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.cmd-wizard-choice.wide{grid-template-columns:14px 92px minmax(0,1fr)}
+.cmd-wizard-choice.app{grid-template-columns:minmax(0,auto) minmax(0,1fr)}
+.cmd-wizard-choice.app .label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmd-wizard-apps{max-height:262px;overflow:auto}
 .cmd-wizard-choice.chosen{background:#dbeafe;border-color:#2563eb}
 .cmd-wizard-choice.off{color:#9ca3af}
 .cmd-wizard-choice.off kbd,.cmd-wizard-choice.off .detail{color:#9ca3af}

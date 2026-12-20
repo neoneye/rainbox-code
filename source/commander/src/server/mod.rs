@@ -8,6 +8,7 @@ pub mod duplicate;
 pub mod files_route;
 pub mod http;
 pub mod http_date;
+pub mod open;
 pub mod operation;
 pub mod options;
 pub mod posted_path;
@@ -33,6 +34,7 @@ use crate::server::http::{
     answer_with_error, answer_with_error_and_headers, answer_with_line_and_headers,
     answer_with_text, IncomingRequest, Listener, Method,
 };
+use crate::server::open::{answer_open, answer_openers};
 use crate::server::operation::{answer_in_lines, no_thread, Operations};
 use crate::server::options::{ListenOn, ServeOptions};
 use crate::server::rename::answer_rename;
@@ -246,6 +248,8 @@ fn route(request: IncomingRequest, shared: &Shared) {
             &shared.home,
         ),
         Route::ApiReveal => answer_reveal(&shared.operations, request, &shared.home),
+        Route::ApiOpeners => answer_openers(&shared.operations, request, &shared.home),
+        Route::ApiOpen => answer_open(&shared.operations, request, &shared.home),
         Route::ApiAssess => answer_assess(&shared.operations, request, &shared.home),
         Route::ApiTrash => answer_trash(&shared.operations, request, &shared.home),
         Route::ApiRename => answer_rename(&shared.operations, request, &shared.home),

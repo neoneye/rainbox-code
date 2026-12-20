@@ -318,6 +318,8 @@ fn a_wrong_method_is_refused() {
     for address in [
         "/api/run",
         "/api/reveal",
+        "/api/openers",
+        "/api/open",
         "/api/assess",
         "/api/trash",
         "/api/rename",
@@ -1628,6 +1630,173 @@ fn server_that_notes_what_it_reveals(directory: &Path) -> (TestServer, std::path
         .expect("make it runnable");
     let server = TestServer::start_with(&[], &[("COMMANDER_REVEAL_PROGRAM", text_of(&program))]);
     (server, asked_for)
+}
+
+/// POST `body` as application/json to `address`, with `headers` beside.
+fn post_json(
+    server: &TestServer,
+    address: &str,
+    body: serde_json::Value,
+    headers: &[(&str, &str)],
+) -> common::TestAnswer {
+    let mut all_headers = vec![("Content-Type", "application/json")];
+    all_headers.extend_from_slice(headers);
+    server.request("POST", address, &all_headers, body.to_string().as_bytes())
+}
+
+/// A server whose workers ask one shell script in `directory` which applications open an
+/// item, and open with another, instead of the desktop's programs. The first names the
+/// Editor as the usual application and the Viewer beside it; the second writes what it was
+/// given, one argument to a line, to the file that is returned. `arguments` are the server's.
+fn server_that_notes_what_it_opens(
+    directory: &Path,
+    arguments: &[&str],
+) -> (TestServer, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let asked_for = directory.join("asked-for.txt");
+    let openers = directory.join("openers-program.sh");
+    let opener = directory.join("open-program.sh");
+    let named = r#"{"default":{"id":"/Applications/Editor.app","name":"Editor.app"},"others":[{"id":"/Applications/Viewer.app","name":"Viewer.app"}]}"#;
+    std::fs::write(&openers, format!("#!/bin/sh\necho '{named}'\n")).expect("write the program");
+    let script = format!(
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n",
+        asked_for.display()
+    );
+    std::fs::write(&opener, script).expect("write the program");
+    for program in [&openers, &opener] {
+        std::fs::set_permissions(program, std::fs::Permissions::from_mode(0o755))
+            .expect("make it runnable");
+    }
+    let server = TestServer::start_with(
+        arguments,
+        &[
+            ("COMMANDER_OPENERS_PROGRAM", text_of(&openers)),
+            ("COMMANDER_OPEN_PROGRAM", text_of(&opener)),
+        ],
+    );
+    (server, asked_for)
+}
+
+#[test]
+fn an_item_is_opened_over_http_with_an_application_the_desktop_names() {
+    let directory = common::fresh_directory("open-http").real();
+    let item = directory.join("my notes.txt");
+    std::fs::write(&item, "x").expect("write the item");
+    let (server, asked_for) = server_that_notes_what_it_opens(&directory, &[]);
+    let path = text_of(&item);
+
+    // The applications: the usual one first, each named without its ending.
+    let openers = post_json(
+        &server,
+        "/api/openers",
+        serde_json::json!({ "path": path }),
+        &[],
+    );
+    assert_eq!(openers.status, 200);
+    match openers.last_line() {
+        Line::Openers {
+            default_app,
+            apps,
+            system_chooser,
+        } => {
+            assert_eq!(default_app.expect("a usual application").name, "Editor");
+            let names: Vec<&str> = apps.iter().map(|app| app.name.as_str()).collect();
+            assert_eq!(names, ["Editor", "Viewer"]);
+            assert!(!system_chooser);
+        }
+        other => panic!("not the applications: {other:?}"),
+    }
+    assert!(!asked_for.exists(), "asking which applications opened one");
+
+    // Opened with the usual one, and with one that was named.
+    let usual = post_json(
+        &server,
+        "/api/open",
+        serde_json::json!({ "path": path }),
+        &[],
+    );
+    assert_eq!(usual.status, 200);
+    match usual.last_line() {
+        Line::Opened { path: opened } => assert_eq!(opened.as_str(), path),
+        other => panic!("not opened: {other:?}"),
+    }
+    assert_eq!(
+        std::fs::read_to_string(&asked_for).expect("the program ran"),
+        format!("{path}\n")
+    );
+    let chosen = serde_json::json!({ "path": path, "app": "/Applications/Viewer.app" });
+    let with_viewer = post_json(&server, "/api/open", chosen, &[]);
+    assert!(matches!(with_viewer.last_line(), Line::Opened { .. }));
+    assert_eq!(
+        std::fs::read_to_string(&asked_for).expect("the program ran"),
+        format!("{path}\n/Applications/Viewer.app\n")
+    );
+    std::fs::remove_file(&asked_for).expect("forget what ran");
+
+    // A program the desktop does not name for the item is not started.
+    let not_named = serde_json::json!({ "path": path, "app": "/bin/sh" });
+    let refused = post_json(&server, "/api/open", not_named, &[]);
+    assert_eq!(refused.status, 200);
+    let said = error_text_of(&refused.last_line(), FailureKind::Other);
+    assert!(said.starts_with("/bin/sh is not an application"), "{said}");
+    assert!(!asked_for.exists(), "a program that was not named ran");
+
+    let missing = serde_json::json!({ "path": text_of(&directory.join("missing.txt")) });
+    let answer = post_json(&server, "/api/open", missing, &[]);
+    assert!(is_error_of(&answer.last_line(), FailureKind::NotFound));
+}
+
+#[test]
+fn nothing_is_opened_for_a_request_that_is_not_the_commanders_own() {
+    let directory = common::fresh_directory("open-http-refused").real();
+    let item = directory.join("notes.txt");
+    std::fs::write(&item, "x").expect("write the item");
+    let (server, asked_for) = server_that_notes_what_it_opens(&directory, &[]);
+    // A server that allows a host which is not a name of this machine.
+    let (reached_by_name, _) =
+        server_that_notes_what_it_opens(&directory, &["--allowed-host", "router.example"]);
+    let path = text_of(&item);
+    let valid = serde_json::json!({ "path": path });
+
+    for address in ["/api/openers", "/api/open"] {
+        // Only a body of type application/json is a request; another site can send the others.
+        let plain = [("Content-Type", "text/plain")];
+        let as_text = server.request("POST", address, &plain, valid.to_string().as_bytes());
+        assert_eq!(as_text.status, 400, "{address}");
+        assert_eq!(
+            error_text_of(&as_text.last_line(), FailureKind::Other),
+            "a path is required",
+            "{address}"
+        );
+        let no_path = post_json(&server, address, serde_json::json!({}), &[]);
+        assert_eq!(no_path.status, 400, "{address}");
+        // A host that is not this machine's own name is refused at the gate.
+        let other_site = post_json(&server, address, valid.clone(), &[("Host", "evil.example")]);
+        assert_eq!(other_site.status, 403, "{address}");
+        // A host the server allows, which is not a name of this machine: the application
+        // would start where the reader of the page does not see it.
+        let from_elsewhere = [("Host", "router.example")];
+        let elsewhere = post_json(&reached_by_name, address, valid.clone(), &from_elsewhere);
+        assert_eq!(elsewhere.status, 400, "{address}");
+        assert_eq!(
+            error_text_of(&elsewhere.last_line(), FailureKind::Other),
+            "an item is opened only for a browser on the machine the Commander runs on",
+            "{address}"
+        );
+    }
+
+    // What to open with must be one thing, of the kind it is.
+    for body in [
+        serde_json::json!({ "path": path, "app": "/Applications/Viewer.app", "chooser": true }),
+        serde_json::json!({ "path": path, "app": 7 }),
+        serde_json::json!({ "path": path, "chooser": "yes" }),
+    ] {
+        let answer = post_json(&server, "/api/open", body.clone(), &[]);
+        assert_eq!(answer.status, 400, "{body}");
+        let said = error_text_of(&answer.last_line(), FailureKind::Other);
+        assert!(said.starts_with("an item is opened with the id"), "{said}");
+    }
+    assert!(!asked_for.exists(), "the program ran for a refused request");
 }
 
 #[test]

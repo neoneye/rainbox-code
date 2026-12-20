@@ -66,10 +66,12 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["paths", true],
             ["duplicate", true],
             ["sort", true],
-            ["reload", true]
+            ["reload", true],
+            ["open", true]
         ])
     );
-    // Several items: Reveal shows one, Rename names one, and Duplicate copies one.
+    // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
+    // opens one.
     assert_eq!(
         offered("where:'files',count:3,destination:'/Users/you/other',sameDirectory:false"),
         Some(json!([
@@ -82,7 +84,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["paths", true],
             ["duplicate", false],
             ["sort", true],
-            ["reload", true]
+            ["reload", true],
+            ["open", false]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -98,7 +101,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["paths", true],
             ["duplicate", true],
             ["sort", true],
-            ["reload", true]
+            ["reload", true],
+            ["open", true]
         ]))
     );
     // Both panels list the same directory.
@@ -114,7 +118,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["paths", true],
             ["duplicate", true],
             ["sort", true],
-            ["reload", true]
+            ["reload", true],
+            ["open", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -130,7 +135,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["paths", true],
             ["duplicate", true],
             ["sort", true],
-            ["reload", true]
+            ["reload", true],
+            ["open", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -147,7 +153,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["paths", false],
             ["duplicate", false],
             ["sort", true],
-            ["reload", true]
+            ["reload", true],
+            ["open", false]
         ]))
     );
 }
@@ -177,6 +184,10 @@ fn an_action_that_is_not_offered_says_why() {
         choices[7]["why"],
         json!("Duplicate copies one item, and 2 are selected.")
     );
+    assert_eq!(
+        choices[10]["why"],
+        json!("Open opens one item, and 2 are selected.")
+    );
 
     let with_destination = node_value(
         "commander.js",
@@ -199,8 +210,14 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
     let why = elsewhere[3]["why"].as_str().expect("a reason");
     assert!(why.contains("this browser is on another"), "{why}");
     assert_eq!(elsewhere[3]["detail"], json!("in Finder"));
-    // Delete, Copy and Move get a page of their own for the button that starts them. Reveal
-    // and Rename are started from the page that says what they do.
+    // Open starts an app on that machine, so it is kept to it as Reveal is.
+    assert_eq!(elsewhere[10]["id"], json!("open"));
+    assert_eq!(elsewhere[10]["available"], json!(false));
+    let why = elsewhere[10]["why"].as_str().expect("a reason");
+    assert!(why.contains("this browser is on another"), "{why}");
+    // Delete, Copy and Move get a page of their own for the button that starts them, and
+    // Open one for the apps to choose among. Reveal and Rename are started from the page
+    // that says what they do.
     let asks_first: Vec<&Value> = elsewhere
         .as_array()
         .expect("the choices")
@@ -219,7 +236,8 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(false),
-            &json!(false)
+            &json!(false),
+            &json!(true)
         ]
     );
     // Rename is not kept to the Commander's own machine, as Delete is not.
@@ -361,7 +379,8 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["duplicate", false, false],
             ["sort", true, false],
             // It is about a panel, and lists it again at once.
-            ["reload", true, true]
+            ["reload", true, true],
+            ["open", false, false]
         ])
     );
 }
@@ -1015,16 +1034,20 @@ fn a_line_that_says_how_much_there_is_in_all_is_no_answer() {
 }
 
 #[test]
-fn the_tenth_choice_of_the_wizard_has_the_key_0() {
+fn the_tenth_choice_of_the_wizard_has_the_key_0_and_open_the_letter_o() {
     let Some(keys) = node_value(
         "commander.js",
-        "[[0, 1, 8, 9, 10].map(m.keyOfChoice), ['1', '2', '9', '0', 'a', ' ', '10', 'Enter'].map(m.choiceOfKey)]",
+        "[[0, 1, 8, 9, 10, 11].map(m.keyOfChoice), \
+          ['1', '2', '9', '0', 'o', 'O', 'a', ' ', '', '10', 'Enter'].map(m.choiceOfKey)]",
     ) else {
         return;
     };
     assert_eq!(
         keys,
-        json!([["1", "2", "9", "0", ""], [0, 1, 8, 9, -1, -1, -1, -1]])
+        json!([
+            ["1", "2", "9", "0", "o", ""],
+            [0, 1, 8, 9, 10, 10, -1, -1, -1, -1, -1]
+        ])
     );
     // Every choice the wizard lists has a key, and the key leads back to it.
     let round_trip = node_value(
@@ -1035,6 +1058,92 @@ fn the_tenth_choice_of_the_wizard_has_the_key_0() {
     .unwrap();
     assert_eq!(
         round_trip,
-        json!([true, true, true, true, true, true, true, true, true, true])
+        json!([true, true, true, true, true, true, true, true, true, true, true])
+    );
+}
+
+/// The two rows of Open's page for `openers` (a JavaScript value) and `failure`, as
+/// `[id, available, detail, why]`.
+fn open_rows(openers: &str, failure: &str) -> Option<Value> {
+    node_value(
+        "commander.js",
+        &format!(
+            "m.openRows({openers}, {failure}).map(row => [row.id, row.available, row.detail, row.why])"
+        ),
+    )
+}
+
+#[test]
+fn opens_page_names_the_app_and_says_how_many_there_are_to_choose_among() {
+    let editor = "{id:'/Applications/Editor.app',name:'Editor'}";
+    let viewer = "{id:'/Applications/Viewer.app',name:'Viewer'}";
+    let Some(rows) = open_rows(
+        &format!("{{default_app:{editor},apps:[{editor},{viewer}],system_chooser:false}}"),
+        "null",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        rows,
+        json!([
+            ["default", true, "Editor", null],
+            ["with", true, "choose among 2 apps", null]
+        ])
+    );
+
+    // An item that no app is set for can still be opened with one that is chosen.
+    assert_eq!(
+        open_rows(
+            &format!("{{default_app:null,apps:[{viewer}],system_chooser:false}}"),
+            "null"
+        ),
+        Some(json!([
+            [
+                "default",
+                false,
+                "with the app the system has for it",
+                "No app is set to open it."
+            ],
+            ["with", true, "choose among 1 app", null]
+        ]))
+    );
+
+    // One that there is no app for at all cannot be opened.
+    let none = open_rows("{default_app:null,apps:[],system_chooser:false}", "null").unwrap();
+    assert_eq!(none[0][1], json!(false));
+    assert_eq!(none[1][1], json!(false));
+    assert_eq!(none[1][3], json!("No app is offered for it."));
+}
+
+#[test]
+fn opens_page_waits_for_the_apps_and_still_opens_when_they_cannot_be_asked_for() {
+    // While the apps are asked for, neither row can be chosen.
+    let Some(asking) = open_rows("null", "null") else {
+        return;
+    };
+    assert_eq!(asking[0][1], json!(false));
+    assert_eq!(asking[1][1], json!(false));
+    assert_eq!(asking[0][3], asking[1][3]);
+    let why = asking[0][3].as_str().expect("a reason");
+    assert!(why.starts_with("Asking which apps there are"), "{why}");
+
+    // When the asking failed, the item is still opened with the app the system has for it,
+    // unnamed, and the second row says what went wrong.
+    assert_eq!(
+        open_rows("null", "'there is no desktop'"),
+        Some(json!([
+            ["default", true, "with the app the system has for it", null],
+            ["with", false, "choose among 0 apps", "there is no desktop"]
+        ]))
+    );
+
+    // Where the system has its own window to choose an app in, it names no apps: both rows
+    // are there, and the second one opens that window.
+    assert_eq!(
+        open_rows("{default_app:null,apps:[],system_chooser:true}", "null"),
+        Some(json!([
+            ["default", true, "with the app the system has for it", null],
+            ["with", true, "the system asks which app", null]
+        ]))
     );
 }

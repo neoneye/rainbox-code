@@ -141,7 +141,8 @@
   // panels, not the items, so it is always there,
   // and so is Sort, which is about the order of a panel's list.
   // Copy path puts the paths of the items on the clipboard, and is named by
-  // how many there are.
+  // how many there are. Open starts an app with one item, on the machine the
+  // Commander runs on, as Reveal opens its window there.
   function actionChoices(situation) {
     const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
     let nowhere = null;
@@ -155,6 +156,9 @@
       ? 'Rename gives one item another name, and ' + situation.count + ' are selected.' : null;
     const notOneCopy = situation.count > 1
       ? 'Duplicate copies one item, and ' + situation.count + ' are selected.' : null;
+    let notOneOpen = null;
+    if (situation.count > 1) notOneOpen = 'Open opens one item, and ' + situation.count + ' are selected.';
+    else if (!situation.onThisMachine) notOneOpen = 'Open starts an app on the machine the Commander runs on, and this browser is on another.';
     const choice = (id, label, detail, why, asksFirst, atOnce) =>
       ({ id, label, detail, available: !why, why: why || null, asksFirst, atOnce: !!atOnce });
     const there = 'to ' + (situation.destination || 'the other panel');
@@ -170,19 +174,48 @@
       choice('duplicate', 'Duplicate', 'makes a copy beside it', nothing || notOneCopy, false),
       choice('sort', 'Sort', 'by name, date, size or extension', null, false),
       choice('reload', 'Reload', 'lists the panel again', null, false, true),
+      choice('open', 'Open', 'with its app, or with one you choose', nothing || notOneOpen, true),
     ];
   }
 
-  // The key that chooses the wizard's choice number `index`, counted from 0:
-  // 1 to 9 for the first nine, and 0 for the tenth, as the keys lie on the
-  // keyboard. '' for one beyond those.
+  // The keys that choose the wizard's choices, in the order of its list: 1 to
+  // 9 for the first nine and 0 for the tenth, as the keys lie on the
+  // keyboard, and the letter o for the eleventh, which is Open.
+  const CHOICE_KEYS = '1234567890o';
+
+  // The key that chooses the wizard's choice number `index`, counted from 0;
+  // '' for one beyond those that have a key.
   function keyOfChoice(index) {
-    return index < 10 ? String((index + 1) % 10) : '';
+    return CHOICE_KEYS[index] || '';
+  }
+
+  // The two rows of Open's page: the item opened with the app the system has
+  // for it, and the way on to the apps there are to choose among. `openers`
+  // is what the Commander answered about the item's apps; it is null while
+  // that is asked, and when the asking failed, which `failure` then says.
+  // A row that is not `available` says `why`.
+  //   Open         names the app. When the asking failed, or the system keeps
+  //                its apps to itself, the row is there without a name.
+  //   Open With…   says how many apps there are; where the system has a
+  //                window of its own to choose in, that window is opened.
+  function openRows(openers, failure) {
+    const row = (id, label, detail, why) => ({ id, label, detail, available: !why, why: why || null });
+    const asking = !openers && !failure ? 'Asking which apps there are …' : null;
+    const usual = openers ? openers.default_app : null;
+    const own = !!openers && openers.system_chooser;
+    const count = openers ? openers.apps.length : 0;
+    const noApp = openers && !usual && !own ? 'No app is set to open it.' : null;
+    const noChoice = openers && !own && count === 0 ? 'No app is offered for it.' : null;
+    return [
+      row('default', 'Open', usual ? usual.name : 'with the app the system has for it', asking || noApp),
+      row('with', 'Open With…', own ? 'the system asks which app' : 'choose among ' + plural(count, 'app', 'apps'),
+        asking || failure || noChoice),
+    ];
   }
 
   // Which choice a key chooses, counted from 0; -1 for a key that chooses none.
   function choiceOfKey(key) {
-    return /^[0-9]$/.test(key) ? (Number(key) + 9) % 10 : -1;
+    return key.length === 1 ? CHOICE_KEYS.indexOf(key.toLowerCase()) : -1;
   }
 
   // What an assessment counted, in words: "2 directories, 40 files, 1 other
@@ -398,7 +431,7 @@
       actionChoices, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
-      keyOfChoice, choiceOfKey, cloudInWords, measuredInWords,
+      keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows,
     };
     return;
   }
@@ -594,7 +627,7 @@
   // What is asked for with a POST: what starts something on the machine the
   // Commander runs on, and what is about the items of a directory. Only
   // `trash`, `rename`, `duplicate` and `transfer` change the disk.
-  const POSTED = ['run', 'reveal', 'assess', 'trash', 'rename', 'duplicate', 'survey', 'transfer'];
+  const POSTED = ['run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'survey', 'transfer'];
 
   async function ask(name, params, holder, options) {
     options = options || {};
@@ -1523,6 +1556,12 @@
   //   listing     the panel whose list Sort orders and Reload lists again:
   //               the one with the keyboard, or the one beside the inspector
   //   sortChosen  which of SORT_ORDERS is chosen on the page of Sort
+  //   asking      while the Commander is asked which apps open the item
+  //   openers     what it answered: the app the system has for the item, and
+  //               every app there is for it; `openersFailure` when the asking
+  //               failed
+  //   openChosen  which of the two rows of Open's page is chosen
+  //   appChosen   which app is chosen on the page of Open With…
   let wizard = null;
   // How many names the review page lists before it says "and N more".
   const WIZARD_NAMES_SHOWN = 8;
@@ -1593,6 +1632,7 @@
       request: null, waiting: false, asked: 0,
       assessing: false, assessment: null, running: false, failure: null, result: null, finished: false,
       surveying: false, survey: null, total: null, progress: { items: 0, bytes: 0 }, samples: [],
+      asking: false, openers: null, openersFailure: null, openChosen: 0, appChosen: 0,
       place: { inFoot: false, put: waitingBox => outcome.replaceChildren(waitingBox) },
     };
     renderWizard();
@@ -1644,7 +1684,9 @@
     const chosen = wizard.choices[wizard.chosen];
     const path = ['Action'];
     if (wizard.step !== 'choose') path.push(chosen.label);
-    if (wizard.step === 'confirm') path.push('Confirm');
+    // The last page of Open is not asked to confirm anything: it is the list
+    // of apps.
+    if (wizard.step === 'confirm') path.push(chosen.id === 'open' ? 'Open With…' : 'Confirm');
     return path.join(' \u2192 ');
   }
 
@@ -1686,6 +1728,61 @@
       detail.append(wizardPart('bdi', '', order.detail));
       row.append(wizardPart('kbd', '', String(index + 1)), wizardPart('span', 'label', order.label), detail);
       row.addEventListener('click', () => { wizard.sortChosen = index; renderWizard(); });
+      return row;
+    });
+  }
+
+  // Whether the page that is shown is Open's own, with its two ways to open
+  // the item.
+  function onOpenPage() {
+    const chosen = wizard.choices[wizard.chosen];
+    return wizard.step === 'review' && !!chosen && chosen.id === 'open';
+  }
+
+  // Whether the page that is shown is the one of Open With…, with the apps.
+  function onAppsPage() {
+    const chosen = wizard.choices[wizard.chosen];
+    return wizard.step === 'confirm' && !!chosen && chosen.id === 'open';
+  }
+
+  // The two rows of Open's page, as they stand now.
+  function rowsOfOpen() {
+    return openRows(wizard.openers, wizard.openersFailure);
+  }
+
+  // Open's page: the two ways to open the item, one to a row.
+  function waysOfWizard() {
+    return rowsOfOpen().map((way, index) => {
+      const row = wizardPart('div', 'cmd-wizard-choice wide');
+      row.setAttribute('role', 'radio');
+      row.setAttribute('aria-checked', String(index === wizard.openChosen));
+      row.setAttribute('aria-disabled', String(!way.available));
+      row.classList.toggle('chosen', index === wizard.openChosen);
+      row.classList.toggle('off', !way.available);
+      const detail = wizardPart('span', 'detail');
+      detail.append(wizardPart('bdi', '', way.available ? way.detail : way.why));
+      row.append(wizardPart('kbd', '', String(index + 1)), wizardPart('span', 'label', way.label), detail);
+      if (way.available && !wizard.running) row.addEventListener('click', () => { wizard.openChosen = index; renderWizard(); });
+      return row;
+    });
+  }
+
+  // The page of Open With…: the apps, one to a row, each with where it is,
+  // which tells apart two apps of one name. The one the system has for the
+  // item says so.
+  function appsOfWizard() {
+    const usual = wizard.openers.default_app;
+    return wizard.openers.apps.map((app, index) => {
+      const row = wizardPart('div', 'cmd-wizard-choice app');
+      row.setAttribute('role', 'radio');
+      row.setAttribute('aria-checked', String(index === wizard.appChosen));
+      row.classList.toggle('chosen', index === wizard.appChosen);
+      const detail = wizardPart('span', 'detail one-line');
+      detail.append(wizardPart('bdi', '', app.id));
+      detail.title = app.id;
+      const isUsual = !!usual && usual.id === app.id;
+      row.append(wizardPart('span', 'label', app.name + (isUsual ? ' (default)' : '')), detail);
+      if (!wizard.running) row.addEventListener('click', () => { wizard.appChosen = index; renderWizard(); });
       return row;
     });
   }
@@ -1798,7 +1895,7 @@
   // What a request that is open says while it waits (put there by `ask`), or
   // what went wrong with the last one.
   function outcomeOfWizard() {
-    const waits = wizard.assessing || wizard.surveying || wizard.running;
+    const waits = wizard.assessing || wizard.surveying || wizard.asking || wizard.running;
     if (!waits) wizard.outcome.textContent = wizard.failure || '';
     wizard.outcome.classList.toggle('failed', !waits && !!wizard.failure);
     return wizard.outcome;
@@ -1848,6 +1945,18 @@
       keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', numbers), ' choose');
       body.append(...ordersOfWizard(), keys);
       buttons.append(back(), wizardButton('Enter', chosen.label, wizardRun));
+    } else if (wizard.step === 'review' && chosen.id === 'open') {
+      // The two ways to open the item. Enter opens it with the app the system
+      // has for it, or goes on to the apps there are to choose among; where
+      // the system has a window of its own for that, Enter opens that window.
+      const way = rowsOfOpen()[wizard.openChosen];
+      const goesOn = way.id === 'with' && !(wizard.openers && wizard.openers.system_chooser);
+      const keys = wizardPart('div', 'cmd-wizard-keys');
+      keys.append(wizardPart('kbd', '', '↑ ↓'), ' or ', wizardPart('kbd', '', '1 2'), ' choose');
+      body.append(...waysOfWizard(), keys, outcomeOfWizard());
+      buttons.append(
+        wizard.running ? stopIt() : back(),
+        wizardButton('Enter', goesOn ? 'Next' : 'Open', way.available && !wizard.running ? wizardNext : null));
     } else if (wizard.step === 'review' && isTransfer(chosen)) {
       // Everything that would go is looked at here. Next is off until the
       // looking is done and nothing stands in the way; after a looking that
@@ -1865,6 +1974,16 @@
       buttons.append(
         wizard.running ? stopIt() : back(),
         wizardButton('Enter', chosen.label, wizard.running ? null : wizardRun));
+    } else if (chosen.id === 'open') {
+      // The apps there are for the item. Enter opens it with the chosen one.
+      const apps = wizardPart('div', 'cmd-wizard-apps');
+      apps.append(...appsOfWizard());
+      const keys = wizardPart('div', 'cmd-wizard-keys');
+      keys.append(wizardPart('kbd', '', '↑ ↓'), ' choose');
+      body.append(apps, keys, outcomeOfWizard());
+      buttons.append(
+        wizard.running ? stopIt() : back(),
+        wizardButton('Enter', 'Open', wizard.running ? null : wizardRun));
     } else if (chosen.id === 'delete') {
       // The page where the delete is started, with Enter. Once it has run and
       // items stayed, the page says which, and can only be closed.
@@ -1899,10 +2018,20 @@
     // Putting the field on the page again takes the keyboard from it, and in
     // some browsers the caret too, so both are given back.
     const caret = [wizard.field.selectionStart, wizard.field.selectionEnd];
+    // The list of apps is made again like everything else, so it is put back
+    // to where it was scrolled, and then far enough to show the chosen app.
+    const appsBefore = wizard.box.querySelector('.cmd-wizard-apps');
+    const scrolled = appsBefore ? appsBefore.scrollTop : 0;
     wizard.box.replaceChildren(
       wizardPart('div', 'cmd-wizard-title', wizardTitle()),
       wizardPart('div', 'cmd-wizard-about', onSortPage() ? wizard.listing.path : subjectLine()),
       body, buttons);
+    const apps = wizard.box.querySelector('.cmd-wizard-apps');
+    if (apps) {
+      apps.scrollTop = scrolled;
+      const chosenApp = apps.querySelector('.chosen');
+      if (chosenApp) chosenApp.scrollIntoView({ block: 'nearest' });
+    }
     if (wizard.field.isConnected) {
       wizard.field.focus();
       wizard.field.setSelectionRange(caret[0], caret[1]);
@@ -2006,8 +2135,18 @@
       if (wizard.failure) return wizardSurvey();
       if (!mayTransfer(wizard.survey)) return;
     }
+    if (chosen.id === 'open' && wizard.step === 'review') {
+      // Open's page starts the app itself, unless the chosen row is the way
+      // on to the apps.
+      const way = rowsOfOpen()[wizard.openChosen];
+      if (!way.available) return;
+      if (way.id === 'default') return wizardOpen({});
+      if (wizard.openers.system_chooser) return wizardOpen({ chooser: true });
+      wizard.appChosen = 0;
+    }
     wizard.failure = null;
     wizard.step = steps[at + 1];
+    if (chosen.id === 'open' && wizard.step === 'review') wizardOpeners();
     if (chosen.id === 'delete' && wizard.step === 'review') wizardAssess();
     if (isTransfer(chosen) && wizard.step === 'review') wizardSurvey();
     if (NAME_ACTIONS[chosen.id] && wizard.step === 'review') nameFieldOpens();
@@ -2031,6 +2170,9 @@
       wizard.assessment = null;
       wizard.surveying = false;
       wizard.survey = null;
+      wizard.asking = false;
+      wizard.openers = null;
+      wizard.openersFailure = null;
     }
   }
 
@@ -2063,8 +2205,8 @@
   }
 
   // Starts the chosen action on its last page: Reveal, Rename, Duplicate,
-  // Sort, Delete, Copy, Move, or Swap, Copy path and Reload, whose last page
-  // is the list.
+  // Sort, Delete, Copy, Move, Open with a chosen app, or Swap, Copy path and
+  // Reload, whose last page is the list.
   function wizardRun() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.running || wizard.finished) return;
@@ -2081,6 +2223,7 @@
     }
     else if (chosen.id === 'paths') wizardCopyPaths();
     else if (chosen.id === 'reveal') wizardReveal();
+    else if (chosen.id === 'open') wizardOpen({ app: wizard.openers.apps[wizard.appChosen].id });
     else if (NAME_ACTIONS[chosen.id]) wizardWithName();
     else if (chosen.id === 'delete' && mayDelete(wizard.assessment)) wizardDelete();
     else if (isTransfer(chosen) && mayTransfer(wizard.survey)) wizardTransfer();
@@ -2154,6 +2297,51 @@
     if (wizard !== mine || ticket !== mine.asked) return;   // closed while it ran
     mine.running = false;
     if (answer.type === 'revealed') return closeWizard();
+    mine.failure = answer.error;
+    renderWizard();
+  }
+
+  // Asks which apps open the item, for Open's page. While that is asked both
+  // rows of the page are off. When the asking fails, the item can still be
+  // opened with the app the system has for it, whichever that is.
+  async function wizardOpeners() {
+    const mine = wizard;
+    const ticket = ++mine.asked;
+    const opened = mine.subject[0];
+    mine.asking = true;
+    mine.openers = null;
+    mine.openersFailure = null;
+    mine.failure = null;
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    const answer = await ask('openers', { path: opened.path }, mine, { what: 'the apps that open ' + opened.name });
+    if (wizard !== mine || ticket !== mine.asked) return;   // closed, or left
+    mine.asking = false;
+    if (answer.type === 'openers') mine.openers = answer;
+    else mine.openersFailure = answer.type === 'error' ? answer.error : 'The asking ended early.';
+    // The row that is chosen may be one that is off now.
+    const ways = rowsOfOpen();
+    if (!ways[mine.openChosen].available) mine.openChosen = Math.max(0, ways.findIndex(way => way.available));
+    renderWizard();
+  }
+
+  // Opens the item: with the app the system has for it when `how` is empty,
+  // with the app whose id is `how.app`, or with the one picked in the
+  // system's own window when `how.chooser`. The wizard closes once the app
+  // was asked to open the item; a refusal stays on the page.
+  async function wizardOpen(how) {
+    const mine = wizard;
+    const ticket = ++mine.asked;
+    const opened = mine.subject[0];
+    mine.running = true;
+    mine.failure = null;
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    const answer = await ask('open', Object.assign({ path: opened.path }, how), mine,
+      { what: 'the app that opens ' + opened.name });
+    if (wizard !== mine || ticket !== mine.asked) return;   // closed while it ran
+    mine.running = false;
+    if (answer.type === 'opened') return closeWizard();
     mine.failure = answer.error;
     renderWizard();
   }
@@ -2350,6 +2538,20 @@
       if (event.key === 'ArrowDown') wizard.sortChosen = Math.min(last, wizard.sortChosen + 1);
       else if (event.key === 'ArrowUp') wizard.sortChosen = Math.max(0, wizard.sortChosen - 1);
       else if (SORT_ORDERS[Number(event.key) - 1]) wizard.sortChosen = Number(event.key) - 1;
+    }
+    else if (onOpenPage()) {
+      // Open's page has a list of its own: the two ways to open. A way that
+      // is off is not chosen, and nothing is while the app is started.
+      const towards = { ArrowUp: 0, 1: 0, ArrowDown: 1, 2: 1 }[event.key];
+      if (towards !== undefined && !wizard.running && rowsOfOpen()[towards].available) wizard.openChosen = towards;
+    }
+    else if (onAppsPage()) {
+      // So has the page of Open With…: the apps.
+      const last = wizard.openers.apps.length - 1;
+      const steps = { ArrowUp: -1, ArrowDown: 1, PageUp: -8, PageDown: 8, Home: -last, End: last }[event.key];
+      if (steps !== undefined && !wizard.running) {
+        wizard.appChosen = Math.min(last, Math.max(0, wizard.appChosen + steps));
+      }
     }
     else if (wizard.step !== 'choose') return true;
     else if (event.key === 'ArrowDown') chooseTowards(1);

@@ -40,6 +40,12 @@ pub enum Operation {
     /// The item at `path` shown in the desktop's file manager. It starts that program and
     /// changes nothing on the disk.
     Reveal { path: AbsolutePath },
+    /// Which applications the desktop has for the item at `path`. It asks the desktop and
+    /// changes nothing.
+    Openers { path: AbsolutePath },
+    /// The item at `path` opened with an application of the desktop. It starts that
+    /// application and changes nothing on the disk itself.
+    Open { path: AbsolutePath, with: OpenWith },
     /// What moving the items called `names` in `directory` to the Trash would take with it,
     /// and what stands in the way. It only reads.
     Assess {
@@ -88,6 +94,28 @@ pub enum Operation {
         moving: bool,
         home: AbsolutePath,
     },
+}
+
+/// An application of the desktop that opens an item.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Opener {
+    /// What the desktop knows it by: the application's path on macOS, and the path of its
+    /// desktop file on a desktop of the freedesktop.org conventions.
+    pub id: String,
+    /// Its name, as the desktop shows it.
+    pub name: String,
+}
+
+/// What an item is opened with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum OpenWith {
+    /// The application the desktop has for the item.
+    Default,
+    /// The application with this `id`, which must be one that `Openers` named for the item.
+    Application { id: String },
+    /// Whatever the user picks in the desktop's own window for choosing an application.
+    Chooser,
 }
 
 /// Something a `Survey` found: what the user should know before a copy or a move, or what
@@ -276,6 +304,19 @@ pub enum Line {
     },
     /// The answer of `Reveal`: the file manager was asked to show the item.
     Revealed { path: AbsolutePath },
+    /// The answer of `Openers`: the applications the desktop has for the item.
+    Openers {
+        /// The application the item opens with when none is chosen; `None` when the
+        /// desktop has none for it, or does not tell.
+        default_app: Option<Opener>,
+        /// Every application the desktop offers for the item, the usual one first.
+        apps: Vec<Opener>,
+        /// Whether the desktop has a window of its own to choose an application in, and
+        /// names no applications here.
+        system_chooser: bool,
+    },
+    /// The answer of `Open`: the desktop was asked to open the item.
+    Opened { path: AbsolutePath },
     /// The answer of `Assess`. The counts take in the items themselves and everything under
     /// them.
     Assessment {
@@ -372,7 +413,9 @@ impl Operation {
             Operation::ReadPart { file, .. }
             | Operation::ResolvePage { file, .. }
             | Operation::SendFile { file, .. } => file.parent().unwrap_or_else(|| file.clone()),
-            Operation::Reveal { path } => path.parent().unwrap_or_else(|| path.clone()),
+            Operation::Reveal { path }
+            | Operation::Openers { path }
+            | Operation::Open { path, .. } => path.parent().unwrap_or_else(|| path.clone()),
             Operation::Assess { directory, .. }
             | Operation::Trash { directory, .. }
             | Operation::Rename { directory, .. }
@@ -491,6 +534,23 @@ mod tests {
             Operation::Reveal {
                 path: path("/a/b.txt"),
             },
+            Operation::Openers {
+                path: path("/a/b.txt"),
+            },
+            Operation::Open {
+                path: path("/a/b.txt"),
+                with: OpenWith::Default,
+            },
+            Operation::Open {
+                path: path("/a/b.txt"),
+                with: OpenWith::Application {
+                    id: "/Applications/Editor.app".into(),
+                },
+            },
+            Operation::Open {
+                path: path("/a/b.txt"),
+                with: OpenWith::Chooser,
+            },
             Operation::Assess {
                 directory: path("/a"),
                 names: vec!["b.txt".into(), "c".into()],
@@ -608,6 +668,25 @@ mod tests {
                 file_name: "b.mp3".into(),
             },
             Line::Revealed {
+                path: path("/a/b.txt"),
+            },
+            Line::Openers {
+                default_app: Some(Opener {
+                    id: "/Applications/Editor.app".into(),
+                    name: "Editor".into(),
+                }),
+                apps: vec![Opener {
+                    id: "/Applications/Editor.app".into(),
+                    name: "Editor".into(),
+                }],
+                system_chooser: false,
+            },
+            Line::Openers {
+                default_app: None,
+                apps: Vec::new(),
+                system_chooser: true,
+            },
+            Line::Opened {
                 path: path("/a/b.txt"),
             },
             Line::Assessment {
@@ -754,6 +833,11 @@ mod tests {
             path: path("/a/b.txt"),
         };
         assert_eq!(reveal.place(), path("/a"));
+        let open = Operation::Open {
+            path: path("/a/b.txt"),
+            with: OpenWith::Default,
+        };
+        assert_eq!(open.place(), path("/a"));
         let trash = Operation::Trash {
             directory: path("/a"),
             names: vec!["b.txt".into()],

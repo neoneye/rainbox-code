@@ -735,6 +735,227 @@ fn revealed_with(program: &Path, item: &Path) -> Line {
     lines.into_iter().next().unwrap()
 }
 
+/// A shell script with `body`, made runnable as `name` in `directory`.
+fn script(directory: &Path, name: &str, body: &str) -> std::path::PathBuf {
+    let program = directory.join(name);
+    fs::write(&program, format!("#!/bin/sh\n{body}\n")).expect("write the program");
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("make it runnable");
+    program
+}
+
+/// A program for the worker to ask in place of the desktop which applications open an item.
+/// It names the Editor as the usual one, and the Viewer beside it.
+fn openers_program(directory: &Path) -> std::path::PathBuf {
+    script(
+        directory,
+        "openers-program.sh",
+        r#"echo '{"default":{"id":"/Applications/Editor.app","name":"Editor.app"},"others":[{"id":"/Applications/Editor.app","name":"Editor.app"},{"id":"/Applications/Viewer.app","name":"Viewer.app"}]}'"#,
+    )
+}
+
+/// A program for the worker to open with, in place of the desktop's: it writes everything it
+/// was given, one argument to a line, to the file that is returned with it.
+fn open_program(directory: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let asked_for = directory.join("asked-for.txt");
+    let body = format!("printf '%s\\n' \"$@\" > '{}'", asked_for.display());
+    (script(directory, "open-program.sh", &body), asked_for)
+}
+
+/// What the worker answers to `operation` with `openers` asked for the applications and
+/// `opener` run to open.
+fn answer_with_stand_ins(operation: &Operation, openers: &Path, opener: &Path) -> Line {
+    let environment = [
+        ("COMMANDER_OPENERS_PROGRAM", openers.to_str().unwrap()),
+        ("COMMANDER_OPEN_PROGRAM", opener.to_str().unwrap()),
+    ];
+    let lines = run_worker_with_environment(operation, &environment);
+    assert_eq!(lines.len(), 1);
+    lines.into_iter().next().unwrap()
+}
+
+#[test]
+fn the_applications_that_open_an_item_are_those_the_desktop_names() {
+    let directory = fresh_directory("openers").real();
+    let (opener, asked_for) = open_program(&directory);
+    let item = directory.join("my notes.txt");
+    fs::write(&item, "x").expect("write the item");
+    let editor = commander::protocol::Opener {
+        id: "/Applications/Editor.app".into(),
+        name: "Editor".into(),
+    };
+    let viewer = commander::protocol::Opener {
+        id: "/Applications/Viewer.app".into(),
+        name: "Viewer".into(),
+    };
+    let operation = Operation::Openers {
+        path: absolute(&item),
+    };
+    assert_eq!(
+        answer_with_stand_ins(&operation, &openers_program(&directory), &opener),
+        Line::Openers {
+            default_app: Some(editor.clone()),
+            apps: vec![editor, viewer],
+            system_chooser: false,
+        }
+    );
+    assert!(!asked_for.exists(), "asking which applications opened one");
+
+    // An item that is not there has no applications.
+    let missing = Operation::Openers {
+        path: absolute(&directory.join("missing.txt")),
+    };
+    match answer_with_stand_ins(&missing, &openers_program(&directory), &opener) {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::NotFound);
+            assert!(error.starts_with("cannot open "), "{error}");
+        }
+        other => panic!("expected an error, got {other:?}"),
+    }
+
+    // A desktop that cannot be asked says so in its own words.
+    let fails = script(
+        &directory,
+        "fails.sh",
+        "echo 'there is no desktop' >&2\nexit 3",
+    );
+    match answer_with_stand_ins(&operation, &fails, &opener) {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::Other);
+            assert_eq!(
+                error,
+                format!(
+                    "cannot ask which applications open {}: there is no desktop",
+                    item.display()
+                )
+            );
+        }
+        other => panic!("expected an error, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_item_is_opened_with_the_usual_application_or_with_one_the_desktop_names() {
+    use commander::protocol::OpenWith;
+    let directory = fresh_directory("open").real();
+    let openers = openers_program(&directory);
+    let (opener, asked_for) = open_program(&directory);
+    let item = directory.join("my notes.txt");
+    fs::write(&item, "x").expect("write the item");
+    let opened = Line::Opened {
+        path: absolute(&item),
+    };
+    let open_with = |with: OpenWith| Operation::Open {
+        path: absolute(&item),
+        with,
+    };
+
+    // With the usual application: the program gets the item alone.
+    assert_eq!(
+        answer_with_stand_ins(&open_with(OpenWith::Default), &openers, &opener),
+        opened
+    );
+    assert_eq!(
+        fs::read_to_string(&asked_for).expect("the program ran"),
+        format!("{}\n", item.display())
+    );
+
+    // With a chosen application: the program gets the item and the application's id.
+    let viewer = OpenWith::Application {
+        id: "/Applications/Viewer.app".into(),
+    };
+    assert_eq!(
+        answer_with_stand_ins(&open_with(viewer), &openers, &opener),
+        opened
+    );
+    assert_eq!(
+        fs::read_to_string(&asked_for).expect("the program ran"),
+        format!("{}\n/Applications/Viewer.app\n", item.display())
+    );
+
+    // With the desktop's own window to choose in: the program is told so.
+    assert_eq!(
+        answer_with_stand_ins(&open_with(OpenWith::Chooser), &openers, &opener),
+        opened
+    );
+    assert_eq!(
+        fs::read_to_string(&asked_for).expect("the program ran"),
+        format!("{}\nchooser\n", item.display())
+    );
+}
+
+#[test]
+fn an_item_is_not_opened_with_a_program_the_desktop_does_not_name_for_it() {
+    use commander::protocol::OpenWith;
+    let directory = fresh_directory("open-refused").real();
+    let openers = openers_program(&directory);
+    let (opener, asked_for) = open_program(&directory);
+    let item = directory.join("notes.txt");
+    fs::write(&item, "x").expect("write the item");
+    let operation = Operation::Open {
+        path: absolute(&item),
+        with: OpenWith::Application {
+            id: "/bin/sh".into(),
+        },
+    };
+    match answer_with_stand_ins(&operation, &openers, &opener) {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::Other);
+            assert_eq!(
+                error,
+                format!(
+                    "/bin/sh is not an application the desktop offers for {}",
+                    item.display()
+                )
+            );
+        }
+        other => panic!("expected an error, got {other:?}"),
+    }
+    assert!(!asked_for.exists(), "a program that was not offered ran");
+
+    // An item that is not there is not opened either.
+    let missing = Operation::Open {
+        path: absolute(&directory.join("missing.txt")),
+        with: OpenWith::Default,
+    };
+    match answer_with_stand_ins(&missing, &openers, &opener) {
+        Line::Error { kind, .. } => assert_eq!(kind, FailureKind::NotFound),
+        other => panic!("expected an error, got {other:?}"),
+    }
+    assert!(!asked_for.exists(), "the program ran for a missing item");
+}
+
+#[test]
+fn a_program_that_fails_to_open_says_why() {
+    use commander::protocol::OpenWith;
+    let directory = fresh_directory("open-fails").real();
+    let openers = openers_program(&directory);
+    let item = directory.join("notes.txt");
+    fs::write(&item, "x").expect("write the item");
+    let operation = Operation::Open {
+        path: absolute(&item),
+        with: OpenWith::Default,
+    };
+    let fails = script(
+        &directory,
+        "fails.sh",
+        "echo 'no application knows it' >&2\nexit 1",
+    );
+    assert_eq!(
+        answer_with_stand_ins(&operation, &openers, &fails),
+        Line::error(
+            FailureKind::Other,
+            format!("cannot open {}: no application knows it", item.display())
+        )
+    );
+    match answer_with_stand_ins(&operation, &openers, &directory.join("no-such-program")) {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::Other);
+            assert!(error.contains("no-such-program"), "{error}");
+        }
+        other => panic!("expected an error, got {other:?}"),
+    }
+}
+
 #[test]
 fn an_item_is_revealed_by_the_program_that_shows_it() {
     let directory = fresh_directory("reveal").real();

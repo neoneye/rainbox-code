@@ -20,6 +20,10 @@ pub enum Route {
     ApiRun,
     /// `/api/reveal`: an item shown in the file manager.
     ApiReveal,
+    /// `/api/openers`: the applications that open an item.
+    ApiOpeners,
+    /// `/api/open`: an item opened with an application.
+    ApiOpen,
     /// `/api/assess`: what moving some items to the Trash would take.
     ApiAssess,
     /// `/api/trash`: items moved to the Trash.
@@ -38,7 +42,7 @@ pub enum Route {
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 14] = [
+    pub const ALL: [Route; 16] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
@@ -46,6 +50,8 @@ impl Route {
         Route::ApiTreemap,
         Route::ApiRun,
         Route::ApiReveal,
+        Route::ApiOpeners,
+        Route::ApiOpen,
         Route::ApiAssess,
         Route::ApiTrash,
         Route::ApiRename,
@@ -63,6 +69,8 @@ impl Route {
             self,
             Route::ApiRun
                 | Route::ApiReveal
+                | Route::ApiOpeners
+                | Route::ApiOpen
                 | Route::ApiAssess
                 | Route::ApiTrash
                 | Route::ApiRename
@@ -98,6 +106,8 @@ impl Route {
             ["api", "treemap"] => Some(Route::ApiTreemap),
             ["api", "run"] => Some(Route::ApiRun),
             ["api", "reveal"] => Some(Route::ApiReveal),
+            ["api", "openers"] => Some(Route::ApiOpeners),
+            ["api", "open"] => Some(Route::ApiOpen),
             ["api", "assess"] => Some(Route::ApiAssess),
             ["api", "trash"] => Some(Route::ApiTrash),
             ["api", "rename"] => Some(Route::ApiRename),
@@ -120,7 +130,7 @@ mod tests {
     }
 
     #[test]
-    fn eight_routes_take_a_post_and_the_rest_only_read_with_get() {
+    fn ten_routes_take_a_post_and_the_rest_only_read_with_get() {
         let posted: Vec<Route> = Route::ALL
             .into_iter()
             .filter(|route| route.method() == Method::Post)
@@ -130,6 +140,8 @@ mod tests {
             [
                 Route::ApiRun,
                 Route::ApiReveal,
+                Route::ApiOpeners,
+                Route::ApiOpen,
                 Route::ApiAssess,
                 Route::ApiTrash,
                 Route::ApiRename,
@@ -164,6 +176,11 @@ mod tests {
             Route::find(&names(&["api", "reveal"])),
             Some(Route::ApiReveal)
         );
+        assert_eq!(
+            Route::find(&names(&["api", "openers"])),
+            Some(Route::ApiOpeners)
+        );
+        assert_eq!(Route::find(&names(&["api", "open"])), Some(Route::ApiOpen));
         assert_eq!(
             Route::find(&names(&["api", "assess"])),
             Some(Route::ApiAssess)

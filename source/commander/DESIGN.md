@@ -5,8 +5,9 @@ made for reading, and it changes the disk in five ways only: **Delete** moves
 items to the Trash, where they can be taken back from, **Rename** gives
 one item another name where it is, **Duplicate** makes a copy of one item
 beside it, and **Copy** and **Move** take items to the directory of the other
-panel. Nothing else it offers writes to the disk. One action, Reveal, starts another program: the desktop's
-file manager. It is a component of its
+panel. Nothing else it offers writes to the disk. Two actions start another
+program: Reveal the desktop's file manager, and Open an app that opens an
+item. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
 HTTP on a loopback port or a Unix socket. A web application hosts it by passing
 a path prefix on to that socket (see `README.md`). Rainbox hosts it at
@@ -33,12 +34,13 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | Run mode, at `run-<token>.localhost` | `src/server/run_host.rs` |
 | What a POST carries, and from whom it is taken | `src/server/posted_path.rs` |
 | `/api/reveal`: an item shown in the file manager | `src/server/reveal.rs` |
+| `/api/openers` and `/api/open`: the apps that open an item, and the item opened with one | `src/server/open.rs` |
 | `/api/assess` and `/api/trash`: the two requests of Delete | `src/server/delete.rs` |
 | `/api/rename`: an item given another name | `src/server/rename.rs` |
 | `/api/duplicate`: a copy of an item, made beside it | `src/server/duplicate.rs` |
 | `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `survey.rs`, `transfer.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `survey.rs`, `transfer.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -51,10 +53,11 @@ The page learns its prefix from its own script's address (everything before
 The server never reads the browsed disk. Every read is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are thirteen operations: list a directory, read part of a
+worker writes. There are fifteen operations: list a directory, read part of a
 file, measure a directory, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
-manager, assess what a delete would take, survey what a copy or a move would
+manager, ask which apps open an item, open an item with one, assess what a
+delete would take, survey what a copy or a move would
 meet, move items to the Trash, rename an item, duplicate an item, and copy or
 move items. Only the last four change the disk. The worker answers in lines of JSON
 (a listing, an error, progress, a tree), or with a header line followed by raw
@@ -141,12 +144,12 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort and Reload, each with its key, and greys out
+   Copy path, Duplicate, Sort, Reload and Open, each with its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
    inspector, while both panels list the same directory, and in the inspector.
-   Reveal shows one item, Rename names one and Duplicate copies one, so they
-   are off when several are selected. Swap is about the panels, and Sort and
+   Reveal shows one item, Rename names one, Duplicate copies one and Open
+   opens one, so they are off when several are selected. Swap is about the panels, and Sort and
    Reload about a panel's list, so they are never off.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
@@ -155,14 +158,16 @@ three pages, and its title says where in them the reader is:
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
    is. Reveal, Rename, Duplicate and Sort are started from their second
-   page, and Swap, Copy path and Reload from the list.
+   page, and Swap, Copy path and Reload from the list. Open's third page is
+   not a Confirm page: it is **Action → Open → Open With…**, the list of
+   apps.
 
 On the first two pages of Delete, Copy and Move nothing changes the disk, so
 Enter can be pressed through them without care. The last row of each page has the way back at its
 left and the way on at its right, each button with its key: Esc goes to the
 page before, and out of the wizard from the first page; Enter goes to the next
 page, and on an action's last page starts it. On the first page ↑ ↓ or
-1 2 3 4 5 6 7 8 9 0 choose, 0 being the tenth. Shift + Space closes the wizard from any page, and while it
+1 2 3 4 5 6 7 8 9 0 o choose, 0 being the tenth and o Open. Shift + Space closes the wizard from any page, and while it
 is open every key is its own. A key that is held down does not repeat Enter.
 
 **Copy** and **Move** take the items to the directory the other panel lists.
@@ -243,6 +248,52 @@ on, so the page offers Reveal, and the server takes the POST, only when the
 browser addresses the Commander as `localhost`, `127.0.0.1` or `[::1]`. The
 page names the file manager by the browser's own platform, which is then that
 machine's.
+
+**Open** opens one item with an app, as a double click in the file manager
+does. It is the last choice of the list, and its key is the letter **o**,
+since the ten digits are taken. **Action → Open** has two rows, chosen with ↑
+and ↓ or 1 and 2:
+
+- **Open**, with the name of the app the desktop has for the item. Enter
+  opens the item with it and closes the wizard.
+- **Open With…**, with how many apps there are to choose among. Enter goes on
+  to **Action → Open → Open With…**, which lists every app the desktop offers
+  for the item, the usual one first and marked, each with where it is,
+  because two apps can have one name. ↑ and ↓ choose, Page Up, Page Down,
+  Home and End move faster, and Enter opens the item with the chosen app.
+
+The page asks for the apps when it opens, and both rows are off until the
+answer is there. An item that no app is set for has only the second row; one
+that no app is offered for has neither. When the asking fails, the first row
+stays, without a name, and the second says what went wrong: the item can
+still be opened, since that needs no list. Nothing here is red, because
+nothing on the disk changes. What the item does then is the app's business: an
+item that is itself a program is started.
+
+What is asked of the desktop depends on which it is:
+
+| Desktop | Which apps | Open | Open with a chosen app |
+|---------|-----------|------|------------------------|
+| macOS | `osascript` runs a script of a few lines that asks the workspace which apps open the item, and which one is usual | `/usr/bin/open PATH` | `/usr/bin/open -a APP PATH` |
+| Windows | not asked: Windows has a window of its own to choose an app in | `explorer.exe PATH` | `rundll32.exe shell32.dll,OpenAs_RunDLL PATH`, which shows that window |
+| any other | `gio info` tells the item's type, `gio mime` the apps of that type, and each app's desktop file its name | `xdg-open PATH` | `gio launch DESKTOP_FILE PATH` |
+
+So on Windows the first row names no app, the second says that the system
+asks which app, and Enter on it opens Windows's window instead of a third
+page. An app is known by an id: its path on macOS, the path of its desktop
+file elsewhere. Desktop files are looked for in `applications` under the
+user's data directory and then the system's (`XDG_DATA_HOME`,
+`XDG_DATA_DIRS`), and an app whose file is not found is left out, because it
+could not be started.
+
+These are two operations: the page POSTs `{"path": P}` to `/api/openers`,
+and `{"path": P}`, `{"path": P, "app": ID}` or `{"path": P, "chooser": true}`
+to `/api/open`. The worker that opens with a chosen app asks the desktop for
+the item's apps again and starts the app only when it is one of them, so a
+request cannot make the Commander start a program of its own choosing. Like
+Reveal, both are for a browser on the machine the Commander runs on, the
+program's output goes nowhere, and what it writes about a failure becomes the
+error line.
 
 **Rename** gives the one item another name in the directory it is in. Its
 second page, **Action → Rename**, is a field with the item's name in it and the
@@ -713,15 +764,15 @@ the host allows. Three checks, for every request:
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
 
-Eight requests are POSTs, and each must carry a body of type
+Ten requests are POSTs, and each must carry a body of type
 `application/json`, which no page elsewhere can send without asking first, a
-question this server never answers. Two of them, `/api/run` and `/api/reveal`,
-start something on the machine the Commander runs on, so they pass one check
-more: the `Host` name must be one of that machine's own (`localhost`,
+question this server never answers. Four of them, `/api/run`, `/api/reveal`,
+`/api/openers` and `/api/open`, start something on the machine the Commander
+runs on, or tell what is installed there, so they pass one check more: the `Host` name must be one of that machine's own (`localhost`,
 `127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. Two are Delete's:
 `/api/assess` only reads, and `/api/trash` moves to the Trash. Two are Copy's
 and Move's: `/api/survey` only reads, and `/api/transfer` copies or moves. The
-other two are `/api/rename` and `/api/duplicate`. Four of the eight change the
+other two are `/api/rename` and `/api/duplicate`. Four of the ten change the
 disk: `/api/trash`, `/api/rename`, `/api/duplicate` and `/api/transfer`.
 Whoever may read through the Commander may also delete, rename, duplicate,
 copy and move through it, to any directory the user it runs as may write to.
