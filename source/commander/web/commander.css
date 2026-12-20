@@ -86,7 +86,7 @@
 .cmd-note{color:#6b7280}
 .cmd-info{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}
 .cmd-info dt{color:#6b7280}
-.cmd-info dd{margin:0;overflow-wrap:anywhere}
+.cmd-info dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 /* Markdown: one column, centred, at a width that reads well. */
 .cmd-md{max-width:46rem;margin:0 auto;padding:22px 26px 56px;font-size:15px;line-height:1.65;color:#1f2937;
   overflow-wrap:anywhere}

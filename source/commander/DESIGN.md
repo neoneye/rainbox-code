@@ -754,8 +754,19 @@ are an operation of their own, `GET /api/permissions?path=P`, asked when the
 info is shown, because the names are the system's to tell: the worker reads
 the bits and the numbers from the item and runs `stat` once for the two names,
 which costs too much to do for every row of a listing. A number the system
-has no name for is shown alone, and when the asking fails the three lines are
-left out. For a symlink the kind says what it
+has no name for is shown alone, and when the asking fails the lines are left
+out.
+
+Under them is what the system keeps beside the permission bits and that also
+decides what may be done with an item: its flags (`hidden`, `uchg`,
+`restricted`), the entries of its access control list
+(`group:everyone deny delete`), and the names of its extended attributes
+(`com.apple.quarantine`). On macOS the flags are read from the item and named
+as `ls -lO` and `chflags` name them, and one run of `ls -lde@q` writes the list
+and the attributes; elsewhere `lsattr`, `getfacl` and `getfattr` are asked,
+and a flag is told as its letter with what it stands for (`i (immutable)`).
+One of the three that has nothing in it says `none`; one whose tool is not
+there, or fails, is left out. For a symlink the kind says what it
 points at (`symlink to directory`), a line says where it leads, and the times
 are told apart: those of the symlink itself, which the listing carries beside
 each link, and those of what it points at. Its permissions, owner and group

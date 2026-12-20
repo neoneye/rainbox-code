@@ -114,6 +114,16 @@ pub struct ItemPermissions {
     pub owner: Holder,
     /// The group the item belongs to.
     pub group: Holder,
+    /// The flags the system keeps on the item beside the permission bits, by the names its
+    /// own tools have for them: `hidden` or `uchg` on macOS, `i (immutable)` elsewhere.
+    /// `None` when the system has no such flags, or they could not be read.
+    pub flags: Option<Vec<String>>,
+    /// The entries of the item's access control list, as the system writes them; empty for
+    /// an item that has no list. `None` when the system could not be asked.
+    pub access_control: Option<Vec<String>>,
+    /// The names of the item's extended attributes. `None` when the system could not be
+    /// asked.
+    pub extended_attributes: Option<Vec<String>>,
 }
 
 /// A user or a group that holds an item.
@@ -363,10 +373,10 @@ pub enum Line {
     Revealed { path: AbsolutePath },
     /// The answer of `Permissions`.
     Permissions {
-        /// Those of the item itself: of the link, for a link.
-        item: ItemPermissions,
-        /// For a link that leads somewhere: those of what it points at. It is kept apart
-        /// from the line, so that a line stays small to hand around.
+        /// Those of the item itself: of the link, for a link. They are kept apart from the
+        /// line, so that a line stays small to hand around.
+        item: Box<ItemPermissions>,
+        /// For a link that leads somewhere: those of what it points at.
         target: Option<Box<ItemPermissions>>,
     },
     /// The answer of `Openers`: the applications the desktop has for the item.
@@ -787,14 +797,17 @@ mod tests {
                 path: path("/a/b.txt"),
             },
             Line::Permissions {
-                item: ItemPermissions {
+                item: Box::new(ItemPermissions {
                     mode: 0o755,
                     owner: Holder {
                         id: 501,
                         name: Some("you".into()),
                     },
                     group: Holder { id: 20, name: None },
-                },
+                    flags: Some(vec!["hidden".into()]),
+                    access_control: Some(vec!["group:everyone deny delete".into()]),
+                    extended_attributes: None,
+                }),
                 target: None,
             },
             Line::Assessment {

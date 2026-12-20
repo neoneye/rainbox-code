@@ -144,7 +144,7 @@ fn permissions_of(
     });
     assert_eq!(lines.len(), 1);
     match lines.into_iter().next().unwrap() {
-        Line::Permissions { item, target } => (item, target.map(|target| *target)),
+        Line::Permissions { item, target } => (*item, target.map(|target| *target)),
         other => panic!("not permissions: {other:?}"),
     }
 }
@@ -177,6 +177,67 @@ fn the_permissions_of_an_item_are_its_bits_and_who_holds_it() {
     let (of_folder, _) = permissions_of(&folder);
     assert_eq!(of_folder.mode, 0o1775);
     assert_eq!(of_folder.owner, of_file.owner);
+}
+
+/// Whether `program` ran with `arguments` and said that it succeeded.
+#[cfg(target_os = "macos")]
+fn ran(program: &str, arguments: &[&str]) -> bool {
+    std::process::Command::new(program)
+        .args(arguments)
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_tells_the_flags_the_access_control_list_and_the_extended_attributes() {
+    let directory = fresh_directory("permissions-beside").real();
+    let plain = directory.join("plain.txt");
+    let marked = directory.join("marked.txt");
+    fs::write(&plain, "x").unwrap();
+    fs::write(&marked, "x").unwrap();
+    let marked_text = marked.to_str().unwrap();
+    assert!(ran("/usr/bin/chflags", &["hidden", marked_text]));
+    assert!(ran(
+        "/bin/chmod",
+        &["+a", "everyone deny delete", marked_text]
+    ));
+    assert!(ran(
+        "/usr/bin/xattr",
+        &["-w", "com.example.note", "hello", marked_text]
+    ));
+    symlink("marked.txt", directory.join("to_marked")).unwrap();
+
+    // A file nothing was done to: no flag and no list. The system may put an attribute of
+    // its own on a new file, so only the one of this test is looked for.
+    let (of_plain, _) = permissions_of(&plain);
+    assert_eq!(of_plain.flags, Some(vec![]));
+    assert_eq!(of_plain.access_control, Some(vec![]));
+    let attributes = of_plain.extended_attributes.expect("the attributes");
+    assert!(!attributes.contains(&"com.example.note".to_string()));
+
+    let (of_marked, _) = permissions_of(&marked);
+    assert_eq!(of_marked.flags, Some(vec!["hidden".to_string()]));
+    assert_eq!(
+        of_marked.access_control,
+        Some(vec!["group:everyone deny delete".to_string()])
+    );
+    let attributes = of_marked
+        .extended_attributes
+        .clone()
+        .expect("the attributes");
+    assert!(
+        attributes.contains(&"com.example.note".to_string()),
+        "{attributes:?}"
+    );
+
+    // The link has none of it; what it points at has all of it.
+    let (of_link, target) = permissions_of(&directory.join("to_marked"));
+    assert_eq!(of_link.flags, Some(vec![]));
+    assert_eq!(of_link.access_control, Some(vec![]));
+    let attributes = of_link.extended_attributes.expect("the attributes");
+    assert!(!attributes.contains(&"com.example.note".to_string()));
+    assert_eq!(target, Some(of_marked));
 }
 
 #[test]

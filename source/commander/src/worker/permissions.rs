@@ -4,6 +4,13 @@
 //! Their names are the system's to tell, and it is asked through `stat`, which knows the
 //! accounts wherever they are kept: one run names both. When it cannot be asked, or has no
 //! name for a number, the answer has the number alone.
+//!
+//! Beside the bits a system keeps more that decides what may be done with an item: flags
+//! (macOS hides an item or locks it with one), an access control list, and extended
+//! attributes (macOS marks a downloaded file with one). They are asked of the system's own
+//! tools too: `ls` on macOS, which writes the list and the attributes in one run, and
+//! `lsattr`, `getfacl` and `getfattr` elsewhere. A tool that is not there, or that fails,
+//! leaves its part of the answer out.
 
 use std::fs::{self, Metadata};
 use std::os::unix::fs::MetadataExt;
@@ -33,7 +40,7 @@ pub fn permissions(path: &AbsolutePath) -> Line {
         None
     };
     Line::Permissions {
-        item: described(&of_item, path, false),
+        item: Box::new(described(&of_item, path, false)),
         target,
     }
 }
@@ -42,10 +49,12 @@ pub fn permissions(path: &AbsolutePath) -> Line {
 /// holders. `metadata` is that of the item at `path`, or with `of_target` that of what the
 /// link at `path` points at.
 fn described(metadata: &Metadata, path: &AbsolutePath, of_target: bool) -> ItemPermissions {
-    let (owner_name, group_name) = names_command(Desktop::of_this_build(), path, of_target)
+    let desktop = Desktop::of_this_build();
+    let (owner_name, group_name) = names_command(desktop, path, of_target)
         .and_then(|(program, arguments)| output_of(&program, &arguments))
         .map(|written| names_in(&written, metadata.uid(), metadata.gid()))
         .unwrap_or((None, None));
+    let beside = beside_the_bits(desktop, metadata, path, of_target);
     ItemPermissions {
         mode: metadata.mode() & PERMISSION_BITS,
         owner: Holder {
@@ -56,7 +65,214 @@ fn described(metadata: &Metadata, path: &AbsolutePath, of_target: bool) -> ItemP
             id: metadata.gid(),
             name: group_name,
         },
+        flags: beside.flags,
+        access_control: beside.access_control,
+        extended_attributes: beside.extended_attributes,
     }
+}
+
+/// What a system keeps about an item beside its permission bits; each part is `None` when
+/// the system has no such thing or could not be asked.
+#[derive(Default)]
+struct BesideTheBits {
+    flags: Option<Vec<String>>,
+    access_control: Option<Vec<String>>,
+    extended_attributes: Option<Vec<String>>,
+}
+
+/// The flags, the access control list and the extended attributes of the item `metadata` is
+/// of: the item at `path`, or with `of_target` what the link at `path` points at.
+///
+/// The tools are asked about a link when they are given the path of one, so what a link
+/// points at is asked about by its own path, with every link on the way resolved.
+fn beside_the_bits(
+    desktop: Desktop,
+    metadata: &Metadata,
+    path: &AbsolutePath,
+    of_target: bool,
+) -> BesideTheBits {
+    let asked_about: Option<String> = if of_target {
+        fs::canonicalize(path.as_path())
+            .ok()
+            .and_then(|resolved| resolved.to_str().map(str::to_string))
+    } else {
+        Some(path.as_str().to_string())
+    };
+    let Some(asked_about) = asked_about else {
+        return BesideTheBits::default();
+    };
+    match desktop {
+        Desktop::MacOs => {
+            let (program, arguments) = macos_list_command(&asked_about);
+            let listed = output_of(program, &arguments).map(|written| macos_listed_in(&written));
+            let (access_control, extended_attributes) = match listed {
+                Some((entries, names)) => (Some(entries), Some(names)),
+                None => (None, None),
+            };
+            BesideTheBits {
+                flags: macos_flag_bits(metadata).map(macos_flag_names),
+                access_control,
+                extended_attributes,
+            }
+        }
+        // A link has none of the three of its own there; `lsattr` refuses one.
+        Desktop::Other if metadata.file_type().is_symlink() => BesideTheBits::default(),
+        Desktop::Other => {
+            let ask = |program: &str, options: &[&str]| {
+                let mut arguments: Vec<String> = options.iter().map(|o| o.to_string()).collect();
+                arguments.push("--".to_string());
+                arguments.push(asked_about.clone());
+                output_of(program, &arguments)
+            };
+            BesideTheBits {
+                flags: ask("lsattr", &["-d"]).map(|written| lsattr_flags_in(&written)),
+                // Without the header, with the path as it is given, and nothing at all for
+                // an item whose list says no more than its permission bits do.
+                access_control: ask("getfacl", &["-c", "-s", "-p"])
+                    .map(|written| lines_that_are_no_comment(&written)),
+                // The names in every namespace, and not the values.
+                extended_attributes: ask("getfattr", &["--absolute-names", "-m", "-"])
+                    .map(|written| lines_that_are_no_comment(&written)),
+            }
+        }
+        Desktop::Windows => BesideTheBits::default(),
+    }
+}
+
+/// The flags of macOS, by the names `ls -lO` writes and `chflags` takes. The ones below
+/// `0x10000` are the owner's to set, the others the system's.
+const MACOS_FLAGS: [(u32, &str); 15] = [
+    (0x0000_0001, "nodump"),
+    (0x0000_0002, "uchg"),
+    (0x0000_0004, "uappnd"),
+    (0x0000_0008, "opaque"),
+    (0x0000_0020, "compressed"),
+    (0x0000_0040, "tracked"),
+    (0x0000_0080, "datavault"),
+    (0x0000_8000, "hidden"),
+    (0x0001_0000, "arch"),
+    (0x0002_0000, "schg"),
+    (0x0004_0000, "sappnd"),
+    (0x0008_0000, "restricted"),
+    (0x0010_0000, "sunlnk"),
+    (0x0080_0000, "firmlink"),
+    (0x4000_0000, "dataless"),
+];
+
+/// The names of the flags set in `bits`, and for bits that have no name here their number
+/// in hexadecimal, so that nothing that is set goes untold.
+pub fn macos_flag_names(bits: u32) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    let mut unnamed = bits;
+    for (bit, name) in MACOS_FLAGS {
+        if bits & bit != 0 {
+            names.push(name.to_string());
+            unnamed &= !bit;
+        }
+    }
+    if unnamed != 0 {
+        names.push(format!("{unnamed:#x}"));
+    }
+    names
+}
+
+/// The flags macOS keeps on the item.
+#[cfg(target_os = "macos")]
+fn macos_flag_bits(metadata: &Metadata) -> Option<u32> {
+    use std::os::macos::fs::MetadataExt as _;
+    Some(metadata.st_flags())
+}
+
+/// Only macOS has those flags.
+#[cfg(not(target_os = "macos"))]
+fn macos_flag_bits(_metadata: &Metadata) -> Option<u32> {
+    None
+}
+
+/// `ls` for the one item at `path` itself, in the long form with its access control list
+/// (`e`) and its extended attributes (`@`). `d` keeps it from listing a directory, and `q`
+/// has it write `?` for a character of the name that is no letter to print, so that the
+/// name stays on the first line whatever it holds.
+pub fn macos_list_command(path: &str) -> (&'static str, Vec<String>) {
+    ("/bin/ls", vec!["-lde@q".to_string(), path.to_string()])
+}
+
+/// The entries of the access control list and the names of the extended attributes in what
+/// that `ls` wrote. Under the line of the item itself, an attribute is a line that begins
+/// with a tab, with its size after another tab; an entry is a line with its number and a
+/// colon before it, ` 0: group:everyone deny delete`.
+pub fn macos_listed_in(written: &str) -> (Vec<String>, Vec<String>) {
+    let mut entries: Vec<String> = Vec::new();
+    let mut attributes: Vec<String> = Vec::new();
+    for line in written.lines().skip(1) {
+        if let Some(attribute) = line.strip_prefix('\t') {
+            let name = attribute.split('\t').next().unwrap_or(attribute);
+            attributes.push(name.to_string());
+            continue;
+        }
+        if let Some((number, entry)) = line.trim_start().split_once(": ") {
+            let is_a_number = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
+            if is_a_number {
+                entries.push(entry.to_string());
+            }
+        }
+    }
+    (entries, attributes)
+}
+
+/// The letters `lsattr` and `chattr` have for the flags of a file system, with what the
+/// letter stands for.
+const LSATTR_FLAGS: [(char, &str); 22] = [
+    ('a', "append only"),
+    ('A', "no access time updates"),
+    ('c', "compressed"),
+    ('C', "no copy on write"),
+    ('d', "no dump"),
+    ('D', "synchronous directory updates"),
+    ('e', "extent format"),
+    ('E', "encrypted"),
+    ('F', "case-insensitive lookups"),
+    ('i', "immutable"),
+    ('I', "indexed directory"),
+    ('j', "data journaling"),
+    ('m', "not compressed"),
+    ('N', "inline data"),
+    ('P', "project hierarchy"),
+    ('s', "secure deletion"),
+    ('S', "synchronous updates"),
+    ('t', "no tail merging"),
+    ('T', "top of directory hierarchy"),
+    ('u', "undeletable"),
+    ('V', "verity"),
+    ('x', "direct access"),
+];
+
+/// The flags in what `lsattr -d` wrote: one line, with a letter for each flag that is set
+/// and `-` for one that is not, and then the path. A flag is told as its letter with what
+/// it stands for, `i (immutable)`, and a letter that has no words here alone.
+pub fn lsattr_flags_in(written: &str) -> Vec<String> {
+    let letters = written.split_whitespace().next().unwrap_or("");
+    letters
+        .chars()
+        .filter(|letter| *letter != '-')
+        .map(
+            |letter| match LSATTR_FLAGS.iter().find(|(known, _)| *known == letter) {
+                Some((_, words)) => format!("{letter} ({words})"),
+                None => letter.to_string(),
+            },
+        )
+        .collect()
+}
+
+/// The lines of what `getfacl` or `getfattr` wrote that say something: not the empty ones,
+/// and not those that begin with `#`, which name the file.
+pub fn lines_that_are_no_comment(written: &str) -> Vec<String> {
+    written
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_string)
+        .collect()
 }
 
 /// The program, with its arguments, that writes the name of the owner of the item at `path`
@@ -153,6 +369,90 @@ mod tests {
             ))
         );
         assert_eq!(names_command(Desktop::Windows, &item, false), None);
+    }
+
+    #[test]
+    fn the_flags_of_macos_have_the_names_its_tools_write() {
+        assert_eq!(macos_flag_names(0), Vec::<String>::new());
+        assert_eq!(macos_flag_names(0x8000), texts(&["hidden"]));
+        // In the order of the bits: the owner's flags, then the system's.
+        assert_eq!(
+            macos_flag_names(0x0008_8002),
+            texts(&["uchg", "hidden", "restricted"])
+        );
+        assert_eq!(macos_flag_names(0x0010_0000), texts(&["sunlnk"]));
+        // Bits without a name are told as their number.
+        assert_eq!(
+            macos_flag_names(0x8000 | 0x10 | 0x200),
+            texts(&["hidden", "0x210"])
+        );
+    }
+
+    #[test]
+    fn the_list_and_the_attributes_are_the_lines_under_the_item() {
+        assert_eq!(
+            macos_list_command("/Users/you/notes.txt"),
+            ("/bin/ls", texts(&["-lde@q", "/Users/you/notes.txt"]))
+        );
+        let written = "-rw-r--r--@ 1 you  staff  0 Jan  1  1999 /Users/you/notes.txt\n\
+                       \tcom.apple.provenance\t11 \n\
+                       \tcom.example.note\t5 \n \
+                       0: group:everyone deny delete\n \
+                       1: user:you inherited allow read,write\n";
+        assert_eq!(
+            macos_listed_in(written),
+            (
+                texts(&[
+                    "group:everyone deny delete",
+                    "user:you inherited allow read,write"
+                ]),
+                texts(&["com.apple.provenance", "com.example.note"])
+            )
+        );
+        // An item that has neither, and a name that looks like an entry: it is on the
+        // first line, which is the item's.
+        let plain =
+            "-rw-r--r--  1 you  staff  0 Jan  1  1999 /Users/you/odd? 0: user:x allow write\n";
+        assert_eq!(macos_listed_in(plain), (vec![], vec![]));
+        assert_eq!(macos_listed_in(""), (vec![], vec![]));
+    }
+
+    #[test]
+    fn the_flags_of_lsattr_are_its_letters_with_their_words() {
+        assert_eq!(
+            lsattr_flags_in("----ia--------e------- /home/you/notes.txt\n"),
+            texts(&["i (immutable)", "a (append only)", "e (extent format)"])
+        );
+        assert_eq!(
+            lsattr_flags_in("---------------------- /home/you/notes.txt\n"),
+            Vec::<String>::new()
+        );
+        // A letter that has no words here is told alone.
+        assert_eq!(lsattr_flags_in("-Z- /home/you/notes.txt\n"), texts(&["Z"]));
+        assert_eq!(lsattr_flags_in(""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn what_getfacl_and_getfattr_write_is_read_without_the_lines_that_name_the_file() {
+        assert_eq!(
+            lines_that_are_no_comment(
+                "user::rw-\nuser:you:r--\ngroup::r--\nmask::r--\nother::---\n\n"
+            ),
+            texts(&[
+                "user::rw-",
+                "user:you:r--",
+                "group::r--",
+                "mask::r--",
+                "other::---"
+            ])
+        );
+        assert_eq!(
+            lines_that_are_no_comment(
+                "# file: /home/you/notes.txt\nuser.note\nsecurity.selinux\n\n"
+            ),
+            texts(&["user.note", "security.selinux"])
+        );
+        assert_eq!(lines_that_are_no_comment(""), Vec::<String>::new());
     }
 
     #[test]

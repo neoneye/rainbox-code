@@ -304,19 +304,30 @@
   // What the inspector's info tells about who may do what with the item of a
   // row, as pairs of what a line is and its text. `answer` is what the
   // Commander said about its permissions. An item has its permissions, its
-  // owner and its group. A symlink has those of its own, and beside them
-  // those of what it points at, when it points at something.
+  // owner and its group, and what the system keeps beside those: its flags,
+  // the entries of its access control list, and the names of its extended
+  // attributes. One of these three that has nothing in it says "none", and
+  // one the system could not be asked about is left out. The entries and the
+  // attributes are one to a line. A symlink has all of it of its own, and
+  // beside that those of what it points at, when it points at something.
   function permissionFacts(row, answer) {
-    const three = (before, permissions) => {
+    const linesOf = (before, permissions) => {
       const what = word => before ? before + ' ' + word : word[0].toUpperCase() + word.slice(1);
-      return [
+      const lines = [
         [what('permissions'), permissionsInWords(permissions.mode)],
         [what('owner'), holderInWords(permissions.owner)],
         [what('group'), holderInWords(permissions.group)],
       ];
+      const addList = (word, list, between) => {
+        if (list) lines.push([what(word), list.length ? list.join(between) : 'none']);
+      };
+      addList('flags', permissions.flags, ', ');
+      addList('ACL', permissions.access_control, '\n');
+      addList('extended attributes', permissions.extended_attributes, '\n');
+      return lines;
     };
-    if (!row.link) return three('', answer.item);
-    return three('Symlink', answer.item).concat(answer.target ? three('Target', answer.target) : []);
+    if (!row.link) return linesOf('', answer.item);
+    return linesOf('Symlink', answer.item).concat(answer.target ? linesOf('Target', answer.target) : []);
   }
 
   // What an assessment counted, in words: "2 directories, 40 files, 1 other

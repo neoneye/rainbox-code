@@ -1313,6 +1313,47 @@ fn the_inspector_tells_who_holds_an_item_and_for_a_symlink_also_its_target() {
             ["Target group", "0"]
         ])
     );
+    // What the system keeps beside the bits: a list with nothing in it says so, entries
+    // and attributes are one to a line, and a list the system did not give is left out.
+    let beside = node_value(
+        "commander.js",
+        &format!(
+            "m.permissionFacts({{link:null}}, {{item:Object.assign({own}, {{flags:['hidden','restricted'],\
+             access_control:[],extended_attributes:['com.example.note','com.example.other']}}),target:null}}).slice(3)"
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        beside,
+        json!([
+            ["Flags", "hidden, restricted"],
+            ["ACL", "none"],
+            ["Extended attributes", "com.example.note\ncom.example.other"]
+        ])
+    );
+    let of_link = node_value(
+        "commander.js",
+        &format!(
+            "m.permissionFacts({{link:'docs'}}, {{item:Object.assign({own}, {{flags:[],access_control:null}}),\
+             target:Object.assign({of_target}, {{access_control:['group:everyone deny delete']}})}})\
+             .map(line => line[0])"
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        of_link,
+        json!([
+            "Symlink permissions",
+            "Symlink owner",
+            "Symlink group",
+            "Symlink flags",
+            "Target permissions",
+            "Target owner",
+            "Target group",
+            "Target ACL"
+        ])
+    );
+
     // A symlink that points at nothing has only its own.
     let broken = node_value(
         "commander.js",
