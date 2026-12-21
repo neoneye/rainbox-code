@@ -1068,9 +1068,10 @@ ends when it next writes to it or reads from it:
 | | How the program is joined | What the page is told |
 |---|---|---|
 | Unpack `.tar`, `.tgz`, `.gz` | the worker reads the archive and writes it to `tar -x -f -` or `gzip -d -c` | the bytes of the archive read, of its size: a bar, and about how long is left |
-| Unpack `.zip` | `unzip` opens the file itself, since a zip file is read from its end, and prints a line for each item to the worker | the items unpacked, of those the archive lists: a bar |
-| Pack `.tar`, `.tgz`, `.gz` | `tar -c -f -` or `gzip -c` writes the archive to the worker, which writes the file; for a `.tgz`, `tar` writes into `gzip` | the bytes of the archive written |
-| Pack `.zip` | `zip` writes its file itself, in a directory named `NAME.partial`, and prints a line for each item and a dot for each megabyte read to the worker | the items packed and the bytes written |
+| Unpack `.zip` | `unzip` opens the file itself, since a zip file is read from its end, and prints a line for each item to the worker | the bytes unpacked, of those the archive lists for its items: a bar, and about how long is left |
+| Pack `.tar`, `.tgz` | `tar -c -f -` writes the items as one stream to the worker, which writes the file; for a `.tgz` the worker writes the stream to `gzip -c` and writes the file from what `gzip` gives back | the bytes of the files read, of those counted first: a bar, and about how long is left |
+| Pack `.gz` | the worker reads the file and writes it to `gzip -c`, and writes the new file from what `gzip` gives back | the same |
+| Pack `.zip` | `zip` writes its file itself, in a directory named `NAME.partial`, and prints a dot for each megabyte read to the worker | the same, a megabyte at a time |
 
 `unzip` ends at its next item, so one very large file in a zip archive is
 unpacked to its end after a stop; the others end within a megabyte. `zip`
@@ -1079,13 +1080,41 @@ temporary file is in the same `NAME.partial` directory, so what a stop leaves
 is under that one name. A `.tgz` is made by two programs because a `tar` that
 makes the archive smaller itself fills what it writes to a pipe up with
 zeros, to a length that tapes want, and `gzip -t` calls such a file damaged.
-How much there is to pack is not counted first, so a packing has no bar: the
-page says how much is written.
+
+**Every page has a bar.** A worker says first how much there is (`total`) and
+then, five times a second, how far it is (`progress`), in the same bytes, and
+the page draws the bar and judges the time left from them as it does for a
+copy.
+
+- *Packing.* The worker counts the items with everything under them and the
+  bytes of the files among them before it starts a program, which for a large
+  tree takes a moment; the page says that it counts. `tar` says nothing about
+  how far it is, but its stream has a known length: a block of 512 bytes for
+  each item and each file's bytes filled up to whole blocks. So the share of
+  the stream that has gone through the worker is the share of the files that
+  is read. `gzip` is fed by the worker, which knows what it has taken. `zip`
+  is asked for a dot per megabyte read and nothing else (`-q -dg -ds 1m`).
+- *Unpacking a tar, tgz or gz file.* The worker feeds the archive to the
+  program, so the bar is the share of the archive that has been read.
+- *Unpacking a zip file.* `unzip` reads the file itself. Its list of the
+  archive (`unzip -lqq`) says how many bytes each item has, and while it
+  unpacks it writes a line for each item: the name when it starts on the
+  item, the end of the line when the item is whole. The worker adds up the
+  items that are whole, and for the item `unzip` is at it looks at how many
+  bytes of it are on the disk, so the bar also moves inside one large file.
+  `unzip` runs in a locale in which it writes a name as it is (`C.UTF-8`);
+  without that locale a name with letters beyond ASCII cannot be found on the
+  disk, and such an item is counted when it is whole. When the list cannot be
+  read, the items are counted and not their bytes.
+
+A `.gz` file made here does not hold the name and the date of the file in it,
+since `gzip` is given the bytes and not the file; unpacking takes the name
+from the archive's own.
 
 **Two requests.** `POST /api/extract` with `{"directory": D, "name": N,
 "to": M}` and `POST /api/compress` with `{"directory": D, "names": [N],
-"to": M}`, both as `application/json` and answered in lines: `total` and
-`progress`, then `extracted` with the path of what was unpacked, or
+"to": M}`, both as `application/json` and answered in lines: one `total`,
+then `progress` lines, then `extracted` with the path of what was unpacked, or
 `compressed` with the path of the archive and its size. Every name must be
 one name of an item, so that none reaches outside the directory.
 

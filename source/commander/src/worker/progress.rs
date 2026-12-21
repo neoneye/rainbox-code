@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use crate::protocol::{write_line, Line};
 
 /// How often a `Progress` line goes out.
-const PROGRESS_EVERY: Duration = Duration::from_millis(200);
+pub const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 
 /// Writes `Progress` lines, not more often than `PROGRESS_EVERY`.
 pub struct Reporter<'output> {

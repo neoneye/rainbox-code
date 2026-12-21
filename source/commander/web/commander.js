@@ -435,27 +435,30 @@
   }
 
   // How far an unpacking is, in words. `done` and `total` each count items
-  // and bytes; `seconds` is what secondsLeft gave. A tar, tgz or gz file is
-  // counted in the bytes of the archive that were read: "Unpacking … 12.0 MB
-  // of 52.4 MB read · about 20 s left". A zip file is counted in its items:
+  // and bytes; `seconds` is what secondsLeft gave. The bytes are those of the
+  // archive that were read, for a tar, tgz or gz file, and those that are
+  // unpacked, for a zip file: "Unpacking … 12.0 MB of 52.4 MB · about 20 s
+  // left". A zip file whose list could not be read is counted in its items:
   // "Unpacking … 3 of 6 items".
   function unpackingInWords(done, total, seconds) {
     if (!total.bytes) {
       return 'Unpacking \u2026 ' + Math.min(done.items, total.items).toLocaleString('en-US') + ' of ' + plural(total.items, 'item', 'items');
     }
-    const read = 'Unpacking \u2026 ' + formatSize(Math.min(done.bytes, total.bytes)) + ' of ' + formatSize(total.bytes) + ' read';
-    return seconds === null ? read : read + ' \u00b7 ' + timeLeftInWords(seconds);
+    const unpacked = 'Unpacking \u2026 ' + formatSize(Math.min(done.bytes, total.bytes)) + ' of ' + formatSize(total.bytes);
+    return seconds === null ? unpacked : unpacked + ' \u00b7 ' + timeLeftInWords(seconds);
   }
 
-  // How far a packing is, in words: the bytes of the archive written so far,
-  // and for a zip file the items packed. How much there is to pack is not
-  // known, so nothing says how much is left. "Packing … 12 items, 30.1 MB
-  // written", and for the first `seconds`, before anything is told:
-  // "Packing … 2 s".
-  function packingInWords(done, seconds) {
-    if (!done.bytes && !done.items) return 'Packing \u2026 ' + seconds + ' s';
-    const items = done.items ? plural(done.items, 'item', 'items') + ', ' : '';
-    return 'Packing \u2026 ' + items + formatSize(done.bytes) + ' written';
+  // How far a packing is, in words. `total` is what was counted before the
+  // packing started, the items with everything under them and the bytes of
+  // the files among them; `done` has how many of those bytes have been read;
+  // `seconds` is what secondsLeft gave. "Packing 6 items … 12.0 MB of 52.4 MB
+  // · about 20 s left", and with nothing but empty files and directories:
+  // "Packing 3 items …".
+  function packingInWords(done, total, seconds) {
+    const packing = 'Packing ' + plural(total.items, 'item', 'items') + ' \u2026';
+    if (!total.bytes) return packing;
+    const read = packing + ' ' + formatSize(Math.min(done.bytes, total.bytes)) + ' of ' + formatSize(total.bytes);
+    return seconds === null ? read : read + ' \u00b7 ' + timeLeftInWords(seconds);
   }
 
   // What the page of Extract says once it is over: the archive called `name`,
@@ -5280,14 +5283,6 @@
     renderWizard();
   }
 
-  // Takes in a line of a running unpacking or packing. An unpacking says how
-  // much there is and how far it is, as a copy does, which moves the bar. A
-  // packing says only how far it is, so there is no bar to move.
-  function archiveLine(ofWizard, line) {
-    if (line.type === 'progress' && !ofWizard.total) ofWizard.progress = line;
-    else transferLine(ofWizard, line);
-  }
-
   // Unpacks the archive as the name in the field, or packs the items into an
   // archive of that name. Once that is done the page stays and can only be
   // closed: it says what was done, how long it took and how fast it was. The
@@ -5320,13 +5315,19 @@
       : { directory: mine.origin, names, to };
     const answer = await ask(action.request, asked, mine, {
       after: 0,
-      onLine: line => { if (wizard === mine && ticket === mine.asked) archiveLine(mine, line); },
+      // The lines say how much there is and how far it is, as those of a copy
+      // do, which brings the bar onto the page and moves it.
+      onLine: line => { if (wizard === mine && ticket === mine.asked) transferLine(mine, line); },
       text: seconds => {
-        if (!unpacking) return packingInWords(mine.progress, seconds);
-        // Until the Commander says how much there is, it looks at the archive.
-        return mine.total
-          ? unpackingInWords(mine.progress, mine.total, secondsLeft(mine.samples, mine.total.bytes))
-          : 'Unpacking ' + row.name + ' \u2026 ' + seconds + ' s';
+        // Until the Commander says how much there is, it looks at the archive,
+        // or counts what there is to pack.
+        if (!mine.total) {
+          return (unpacking ? 'Unpacking ' + row.name : 'Counting what there is to pack') + ' \u2026 ' + seconds + ' s';
+        }
+        const left = secondsLeft(mine.samples, mine.total.bytes);
+        return unpacking
+          ? unpackingInWords(mine.progress, mine.total, left)
+          : packingInWords(mine.progress, mine.total, left);
       },
     });
     const took = performance.now() - started;

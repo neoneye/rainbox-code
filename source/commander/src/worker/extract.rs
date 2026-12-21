@@ -3,12 +3,11 @@
 //! A zip, tar or tgz file is unpacked into a new directory, a gz file into a new file. An
 //! archive that holds one directory and nothing beside it, as one made of a directory does,
 //! is unpacked as that directory: it gets the new name itself, so that it is not found one
-//! level further down, in a directory that holds nothing else. What
-//! is unpacked is whole or it is not there: it is made under the new name with `.partial`
-//! added, and gets the new name when the program that unpacks has ended well. When the
-//! program fails, what it made is removed again and the error says what the program said. A
-//! worker that is killed while it unpacks leaves what was unpacked by then behind, under the
-//! name that says so.
+//! level further down, in a directory that holds nothing else. What is unpacked is whole or
+//! it is not there: it is made under the new name with `.partial` added, and gets the new
+//! name when the program that unpacks has ended well. When the program fails, what it made
+//! is removed again and the error says what the program said. A worker that is killed while
+//! it unpacks leaves what was unpacked by then behind, under the name that says so.
 //!
 //! Nothing is unpacked over an item, because it all goes into a directory that was made for
 //! it a moment before. And nothing lands outside that directory: `tar` and `unzip` take no
@@ -18,12 +17,20 @@
 //! A tar, tgz or gz file is read by the worker and written to the program through a pipe,
 //! so the worker knows how much of it is done, and the program ends when the worker does.
 //! `unzip` must open a zip file itself, since it reads it from its end. It writes a line for
-//! each item, which is how the worker counts, and it ends at its next line when the worker
-//! is gone.
+//! each item, which it begins with the item's name when it starts on the item and ends
+//! when the item is whole, and its list of the archive says how many bytes each item has.
+//! From those the worker counts the bytes that are unpacked, and for the item `unzip` is
+//! at, it looks at how much of it is on the disk. `unzip` ends at its next line when the
+//! worker is gone.
 
+use std::ffi::OsStr;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
 
 use crate::path::AbsolutePath;
 use crate::protocol::{write_line, FailureKind, Line};
@@ -32,7 +39,7 @@ use crate::worker::archive::{
 };
 use crate::worker::copy_tree::PARTIAL_ENDING;
 use crate::worker::failure_from;
-use crate::worker::progress::Reporter;
+use crate::worker::progress::{Reporter, PROGRESS_EVERY};
 
 /// How an unpacking ended that did not end well.
 enum Ended {
@@ -44,8 +51,8 @@ enum Ended {
 
 /// Unpacks the archive called `name` in `directory` as `new_name` there, writing a `Total`
 /// line, `Progress` lines, and then one `Extracted` line with where the unpacked items are.
-/// For a zip file the total and the progress count items; for the other kinds they count
-/// the bytes of the archive that were read. One `Error` line instead when a name is not one
+/// For a zip file the total and the progress count the items and the bytes that are
+/// unpacked; for the other kinds they count the bytes of the archive that were read. One `Error` line instead when a name is not one
 /// name of an item, the name does not say a kind of archive, the archive is not a file, the
 /// new name or the name of the unfinished unpacking is taken, or the program that unpacks
 /// is not installed or fails; then nothing of what was unpacked is left.
@@ -152,9 +159,97 @@ pub fn extract(
     }
 }
 
+/// The locale `unzip` is started in. With one that takes every character as a letter it
+/// writes the name of an item as the name is; in the plain one it writes a `?` for each
+/// byte beyond ASCII, and the item could not be found on the disk by what it wrote. On a
+/// system without this locale that is what happens, and the bytes of such an item are
+/// counted when it is whole.
+const LOCALE_OF_UNZIP: &str = "C.UTF-8";
+
+/// A command for `unzip`, as `tool` gives it, in `LOCALE_OF_UNZIP`.
+fn unzip_tool() -> Command {
+    let mut command = tool("unzip");
+    command.env("LC_ALL", LOCALE_OF_UNZIP);
+    command
+}
+
+/// How far `unzip` is, kept from what it writes: a line for each item, which it begins with
+/// the name of the item when it starts on it, and ends when the item is whole.
+#[derive(Debug, Default)]
+struct Unzipped {
+    /// How many bytes each item of the archive has when it is unpacked, in the order of the
+    /// archive, which is the order they are unpacked in. Empty when that could not be
+    /// read; then the items alone are counted.
+    sizes: Vec<u64>,
+    /// How many items are whole.
+    items: u64,
+    /// The bytes of those items.
+    bytes_whole: u64,
+    /// What `unzip` has written of the line it is at.
+    line: Vec<u8>,
+}
+
+impl Unzipped {
+    /// How many bytes the item has that is the `position`th of the archive, counted from 1.
+    fn size_of(&self, position: u64) -> u64 {
+        let index = usize::try_from(position)
+            .ok()
+            .and_then(|at| at.checked_sub(1));
+        index
+            .and_then(|index| self.sizes.get(index))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Takes in a piece of what `unzip` wrote. Each line that ends in it and names an item
+    /// says that the item is whole.
+    fn take_in(&mut self, piece: &[u8]) {
+        for part in piece.split_inclusive(|byte| *byte == b'\n') {
+            self.line.extend_from_slice(part);
+            if part.ends_with(b"\n") {
+                if item_unpacked_in(&self.line).is_some() {
+                    self.items += 1;
+                    self.bytes_whole += self.size_of(self.items);
+                }
+                self.line.clear();
+            }
+        }
+    }
+
+    /// How many bytes are unpacked: the items that are whole, and as much of the one that
+    /// `unzip` is at as is on the disk by now.
+    fn bytes(&self) -> u64 {
+        let on_the_disk = item_unpacked_in(&self.line)
+            .and_then(|path| fs::symlink_metadata(path).ok())
+            .map_or(0, |metadata| metadata.len());
+        self.bytes_whole + on_the_disk.min(self.size_of(self.items + 1))
+    }
+}
+
+/// How many bytes each of the `count` items of the zip file at `archive` has when it is
+/// unpacked, in the order of the archive. `-lqq` lists the items alone, one to a line that
+/// begins with that number. `None` when the list is not `count` such lines, as it is not
+/// when a name in the archive has a line break in it.
+fn sizes_in(archive: &AbsolutePath, count: usize) -> Option<Vec<u64>> {
+    let listed = unzip_tool()
+        .arg("-lqq")
+        .arg(archive.as_path())
+        .stdout(Stdio::piped())
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&listed.stdout);
+    let sizes: Option<Vec<u64>> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.split_whitespace().next()?.parse().ok())
+        .collect();
+    sizes.filter(|sizes| sizes.len() == count)
+}
+
 /// Unpacks the zip file at `archive`, called `name`, into a new directory at `partial`. The
-/// names in it are read first: there is the number of items to count towards, and an
-/// archive with a name that leads out of the directory is not unpacked at all.
+/// names in it are read first, and how many bytes each item has: there is the total to
+/// count towards, and an archive with a name that leads out of the directory is not
+/// unpacked at all.
 fn unzip(
     name: &str,
     archive: &AbsolutePath,
@@ -162,7 +257,7 @@ fn unzip(
     output: &mut dyn Write,
 ) -> Result<(), Ended> {
     // `-Z1` lists the names alone, one to a line.
-    let listed = tool("unzip")
+    let listed = unzip_tool()
         .arg("-Z1")
         .arg(archive.as_path())
         .stdout(Stdio::piped())
@@ -189,11 +284,15 @@ fn unzip(
         )));
     }
     let total = names.len() as u64;
+    let mut unzipped = Unzipped {
+        sizes: sizes_in(archive, names.len()).unwrap_or_default(),
+        ..Unzipped::default()
+    };
     let said_total = write_line(
         output,
         &Line::Total {
             items: total,
-            bytes: 0,
+            bytes: unzipped.sizes.iter().sum(),
         },
     );
     if said_total.is_err() {
@@ -203,7 +302,7 @@ fn unzip(
     // `-n` never writes over a file, which also keeps unzip from asking what to do when two
     // items of the archive have one name. `-P ""` is an empty password, which keeps it from
     // asking for one: an archive that needs a password then fails, and says so.
-    let mut child = tool("unzip")
+    let mut child = unzip_tool()
         .args(["-n", "-P", ""])
         .arg(archive.as_path())
         .arg("-d")
@@ -213,19 +312,51 @@ fn unzip(
         .map_err(|error| Ended::Failed(not_started("unzip", &error)))?;
     let complaints = child.stderr.take().map(Complaints::listen);
     let mut reporter = Reporter::new(output);
-    let mut items = 0u64;
-    if let Some(lines) = child.stdout.take() {
-        for line in BufReader::new(lines).split(b'\n') {
-            let Ok(line) = line else { break };
-            if says_an_item_was_unpacked(&line) {
-                items += 1;
-            }
-            if !reporter.report(items.min(total), 0) {
+    if let Some(written) = child.stdout.take() {
+        // A large item takes long, and unzip writes nothing while it unpacks it. So what
+        // unzip writes is read by a thread of its own, and in between the worker looks at
+        // how much of the item is on the disk.
+        let (to_the_worker, from_unzip) = mpsc::sync_channel::<Vec<u8>>(PIECES_AHEAD);
+        thread::scope(|scope| -> Result<(), Ended> {
+            // The scope waits for the thread that reads what unzip writes. It ends when
+            // unzip does, so unzip is ended here before the scope is left early.
+            let from_unzip = from_unzip;
+            let mut end_early = |how: Ended| {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(Ended::Stopped);
+                Err(how)
+            };
+            let reading = thread::Builder::new().spawn_scoped(scope, move || {
+                let mut written = written;
+                let mut piece = [0u8; 4096];
+                loop {
+                    let count = match written.read(&mut piece) {
+                        Ok(0) | Err(_) => break,
+                        Ok(count) => count,
+                    };
+                    if to_the_worker.send(piece[..count].to_vec()).is_err() {
+                        break;
+                    }
+                }
+            });
+            if let Err(error) = reading {
+                return end_early(Ended::Failed(format!("cannot start a thread: {error}")));
             }
-        }
+            loop {
+                match from_unzip.recv_timeout(PROGRESS_EVERY) {
+                    Ok(piece) => unzipped.take_in(&piece),
+                    Err(RecvTimeoutError::Timeout) => {}
+                    // unzip has ended, and everything it wrote is taken in.
+                    Err(RecvTimeoutError::Disconnected) => return Ok(()),
+                }
+                // The disk is asked only when a line goes out.
+                if reporter.is_due()
+                    && !reporter.report(unzipped.items.min(total), unzipped.bytes())
+                {
+                    return end_early(Ended::Stopped);
+                }
+            }
+        })?;
     }
     let status = child.wait();
     let said = complaints.map_or_else(String::new, Complaints::said);
@@ -244,14 +375,24 @@ fn leads_outside(name: &[u8]) -> bool {
     name.first() == Some(&b'/') || name.split(|byte| *byte == b'/').any(|part| part == b"..")
 }
 
-/// Whether a line unzip wrote says that it unpacked an item: it begins with what was done
-/// to the item, after blanks.
-fn says_an_item_was_unpacked(line: &[u8]) -> bool {
-    let text = String::from_utf8_lossy(line);
-    let text = text.trim_start();
-    ["inflating:", "extracting:", "creating:", "linking:"]
+/// What `unzip` writes before the name of an item it unpacks, after blanks.
+const UNPACKED_AS: [&str; 4] = ["inflating:", "extracting:", "creating:", "linking:"];
+
+/// How many pieces of what `unzip` writes may wait to be taken in before it is made to
+/// wait.
+const PIECES_AHEAD: usize = 64;
+
+/// Where the item is that a line `unzip` wrote says it unpacks, or the beginning of such
+/// a line; `None` for a line that names no item. Such a line begins, after blanks, with what is done to the item, and then
+/// says where the item goes, with blanks after it. Of a link it says where the link leads
+/// as well, so what is returned for a link is not where it is; a link has no bytes to
+/// count.
+fn item_unpacked_in(line: &[u8]) -> Option<PathBuf> {
+    let line = line.trim_ascii();
+    let place = UNPACKED_AS
         .iter()
-        .any(|done| text.starts_with(done))
+        .find_map(|done| line.strip_prefix(done.as_bytes()))?;
+    Some(PathBuf::from(OsStr::from_bytes(place.trim_ascii())))
 }
 
 /// Starts `command`, which is `program` set to read an archive from its standard input, and
@@ -376,14 +517,27 @@ mod tests {
     }
 
     #[test]
-    fn the_lines_of_unzip_that_name_an_item_are_counted() {
-        for counted in [
-            "   creating: /x/photos.partial/d",
-            " extracting: /x/photos.partial/d/a.txt  ",
-            "  inflating: /x/photos.partial/b.txt  ",
-            "    linking: /x/photos.partial/link  -> d/a.txt ",
+    fn the_lines_of_unzip_that_name_an_item_say_where_it_goes() {
+        for (line, place) in [
+            ("   creating: /x/photos.partial/d", "/x/photos.partial/d"),
+            (
+                " extracting: /x/photos.partial/d/a.txt  ",
+                "/x/photos.partial/d/a.txt",
+            ),
+            (
+                "  inflating: /x/photos.partial/two words.txt  ",
+                "/x/photos.partial/two words.txt",
+            ),
+            (
+                "    linking: /x/photos.partial/link  -> d/a.txt ",
+                "/x/photos.partial/link  -> d/a.txt",
+            ),
         ] {
-            assert!(says_an_item_was_unpacked(counted.as_bytes()), "{counted}");
+            assert_eq!(
+                item_unpacked_in(line.as_bytes()),
+                Some(PathBuf::from(place)),
+                "{line}"
+            );
         }
         for other in [
             "Archive:  /x/photos.zip",
@@ -391,7 +545,51 @@ mod tests {
             "  /x/photos.partial/link -> d/a.txt",
             "",
         ] {
-            assert!(!says_an_item_was_unpacked(other.as_bytes()), "{other}");
+            assert_eq!(item_unpacked_in(other.as_bytes()), None, "{other}");
         }
+    }
+
+    #[test]
+    fn the_bytes_of_a_zip_file_are_counted_item_by_item() {
+        let mut unzipped = Unzipped {
+            sizes: vec![0, 300, 50],
+            ..Unzipped::default()
+        };
+        assert_eq!((unzipped.items, unzipped.bytes()), (0, 0));
+        // A line that names no item changes nothing.
+        unzipped.take_in(b"Archive:  /x/photos.zip\n");
+        assert_eq!((unzipped.items, unzipped.bytes()), (0, 0));
+        // An item is whole when its line ends. The one unzip is at is not there to look
+        // at here, and counts nothing yet.
+        unzipped.take_in(b"   creating: /nowhere/photos.partial/d\n  inflating: /nowhere/");
+        assert_eq!((unzipped.items, unzipped.bytes()), (1, 0));
+        unzipped.take_in(b"photos.partial/d/a.txt  ");
+        assert_eq!((unzipped.items, unzipped.bytes()), (1, 0));
+        unzipped.take_in(b"\n extracting: /nowhere/photos.partial/d/b.txt  ");
+        assert_eq!((unzipped.items, unzipped.bytes()), (2, 300));
+        // A line more than the list had items counts no bytes.
+        unzipped.take_in(b"\n extracting: /nowhere/photos.partial/d/c.txt  \n");
+        assert_eq!((unzipped.items, unzipped.bytes()), (4, 350));
+    }
+
+    #[test]
+    fn of_the_item_unzip_is_at_the_bytes_on_the_disk_are_counted() {
+        // This file stands for an item that is being unpacked: it is on the disk with some
+        // bytes, and the archive says how many it will have.
+        let here = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        let on_the_disk = fs::metadata(here).expect("the file is there").len();
+        let mut unzipped = Unzipped {
+            sizes: vec![40, on_the_disk + 1000, 3],
+            ..Unzipped::default()
+        };
+        unzipped.take_in(b" extracting: /nowhere/a.txt  \n");
+        unzipped.take_in(format!("  inflating: {here}  ").as_bytes());
+        assert_eq!((unzipped.items, unzipped.bytes()), (1, 40 + on_the_disk));
+        // Never more than the item has, also when what is on the disk is something else.
+        unzipped.take_in(format!("\n  inflating: {here}  ").as_bytes());
+        assert_eq!(
+            (unzipped.items, unzipped.bytes()),
+            (2, 40 + on_the_disk + 1000 + 3)
+        );
     }
 }

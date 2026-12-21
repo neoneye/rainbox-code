@@ -494,11 +494,17 @@ pub enum Line {
     Waiting { seconds: f64 },
     /// From `Measure`, `Assess` and `Survey`, several times a second: what was counted so
     /// far. From `Duplicate` and `Transfer`, as often: what was copied so far. From `Trash`,
-    /// after each item: how many items were dealt with, and no bytes.
+    /// after each item: how many items were dealt with, and no bytes. From `Extract` and
+    /// `Compress`, as often as from a copy: how far the unpacking or the packing is, counted
+    /// as their `Total` line counts.
     Progress { items: u64, bytes: u64 },
     /// From `Transfer`, once, before anything is copied or moved: how many items and bytes
     /// there are in all, so that the `Progress` lines after it can be set against them. For
     /// a move on one disk, which is a renaming, the items alone are counted, and no bytes.
+    /// From `Extract`, once, before anything is unpacked: for a zip file its items and the
+    /// bytes they have when they are unpacked, for the other kinds one item and the bytes of
+    /// the archive. From `Compress`, once, before anything is packed: the items with
+    /// everything under them, and the bytes of the files among them.
     Total { items: u64, bytes: u64 },
     /// The answer of `List`. `writable` says whether the worker may change the directory:
     /// add an item to it, take one out of it, give one another name. `None` when the

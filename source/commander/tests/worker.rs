@@ -4512,16 +4512,28 @@ fn items_are_packed_into_an_archive_and_unpacked_again() {
         let directory = fresh_directory(&format!("archive-{ending}")).real();
         items_to_pack(&directory);
         let archive = format!("all.{ending}");
-        let line = compressed(&directory, &["docs", "notes.txt", "link"], &archive);
-        assert_compressed(&line, &directory.join(&archive));
+        let packing = run_worker(&compress_of(
+            &directory,
+            &["docs", "notes.txt", "link"],
+            &archive,
+        ));
+        // It counts first: the items with everything under them, and the bytes of the
+        // three files among them.
+        match &packing[0] {
+            Line::Total { items, bytes } => assert_eq!((*items, *bytes), (6, 21), "{ending}"),
+            other => panic!("{ending}: no total first: {other:?}"),
+        }
+        assert_compressed(packing.last().unwrap(), &directory.join(&archive));
 
         let lines = extract_lines(&directory, &archive, "out");
         assert_extracted(&lines, &directory.join("out"));
-        // It says first how much there is: the items of a zip file, the bytes of the others.
+        // It says first how much there is. For a zip file that is its items and the bytes
+        // they have when they are unpacked, where a link has as many as the path it holds;
+        // for the others it is the bytes of the archive.
         let archive_bytes = fs::metadata(directory.join(&archive)).unwrap().len();
         match &lines[0] {
             Line::Total { items, bytes } if ending == "zip" => {
-                assert_eq!((*items, *bytes), (6, 0));
+                assert_eq!((*items, *bytes), (6, 31));
             }
             Line::Total { items, bytes } => assert_eq!((*items, *bytes), (1, archive_bytes)),
             other => panic!("{ending}: no total first: {other:?}"),
@@ -4548,6 +4560,80 @@ fn items_are_packed_into_an_archive_and_unpacked_again() {
             [archive.as_str(), "docs", "link", "notes.txt", "out"],
             "{ending}"
         );
+    }
+}
+
+/// Fails the test unless `lines` begin with how much there is, and each line after it that
+/// says how far the work is says no less than the one before it and no more than there is.
+/// Returns the bytes there are.
+fn assert_progress_within_the_total(lines: &[Line], what: &str) -> u64 {
+    let Some(Line::Total { bytes: total, .. }) = lines.first() else {
+        panic!("{what}: no total first: {:?}", lines.first());
+    };
+    let mut before = 0;
+    for line in lines {
+        if let Line::Progress { bytes, .. } = line {
+            assert!(
+                before <= *bytes && bytes <= total,
+                "{what}: {bytes} after {before}, of {total}"
+            );
+            before = *bytes;
+        }
+    }
+    *total
+}
+
+#[test]
+fn a_packing_and_an_unpacking_never_say_more_than_there_is() {
+    // Bytes that cannot be made smaller, enough of them for the work to take a moment.
+    let mut state = 1u32;
+    let noise: Vec<u8> = (0..24 * 1024 * 1024)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 24) as u8
+        })
+        .collect();
+    let size = noise.len() as u64;
+    for ending in endings_to_try() {
+        let directory = fresh_directory(&format!("archive-progress-{ending}")).real();
+        fs::create_dir(directory.join("large")).unwrap();
+        fs::write(directory.join("large/noise.bin"), &noise).unwrap();
+        fs::write(directory.join("large/small.txt"), "small").unwrap();
+        let archive = format!("large.{ending}");
+
+        let packing = run_worker(&compress_of(&directory, &["large"], &archive));
+        assert_compressed(packing.last().unwrap(), &directory.join(&archive));
+        let to_pack = assert_progress_within_the_total(&packing, &format!("packing {ending}"));
+        assert_eq!(to_pack, size + 5, "{ending}");
+
+        let unpacking = extract_lines(&directory, &archive, "out");
+        assert_extracted(&unpacking, &directory.join("out"));
+        let to_unpack =
+            assert_progress_within_the_total(&unpacking, &format!("unpacking {ending}"));
+        // A zip file is counted in the bytes that come out of it, the others in their own.
+        let archive_bytes = fs::metadata(directory.join(&archive)).unwrap().len();
+        let expected = if ending == "zip" {
+            size + 5
+        } else {
+            archive_bytes
+        };
+        assert_eq!(to_unpack, expected, "{ending}");
+        assert_eq!(fs::read(directory.join("out/noise.bin")).unwrap(), noise);
+    }
+
+    // A `.gz` file holds one file, whose bytes are counted as they are read.
+    if is_installed("gzip") {
+        let directory = fresh_directory("archive-progress-gz").real();
+        fs::write(directory.join("noise.bin"), &noise).unwrap();
+        let packing = run_worker(&compress_of(&directory, &["noise.bin"], "noise.bin.gz"));
+        assert_compressed(packing.last().unwrap(), &directory.join("noise.bin.gz"));
+        assert_eq!(
+            assert_progress_within_the_total(&packing, "packing gz"),
+            size
+        );
+        let unpacking = extract_lines(&directory, "noise.bin.gz", "back.bin");
+        assert_extracted(&unpacking, &directory.join("back.bin"));
+        assert_eq!(fs::read(directory.join("back.bin")).unwrap(), noise);
     }
 }
 

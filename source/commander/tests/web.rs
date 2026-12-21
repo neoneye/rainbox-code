@@ -2842,22 +2842,24 @@ fn an_unpacking_and_a_packing_say_how_far_they_are_and_how_they_ended() {
           m.unpackingInWords({items:0,bytes:0}, {items:1,bytes:52400000}, null), \
           m.unpackingInWords({items:3,bytes:0}, {items:6,bytes:0}, null), \
           m.unpackingInWords({items:9,bytes:0}, {items:1,bytes:0}, null), \
-          m.packingInWords({items:0,bytes:0}, 2), \
-          m.packingInWords({items:12,bytes:30100000}, 5), \
-          m.packingInWords({items:0,bytes:30100000}, 5)]",
+          m.packingInWords({items:0,bytes:12000000}, {items:6,bytes:52400000}, 20), \
+          m.packingInWords({items:0,bytes:0}, {items:1,bytes:52400000}, null), \
+          m.packingInWords({items:0,bytes:99000000}, {items:5301,bytes:52400000}, null), \
+          m.packingInWords({items:0,bytes:0}, {items:3,bytes:0}, null)]",
     ) else {
         return;
     };
     assert_eq!(
         running,
         json!([
-            "Unpacking \u{2026} 12.0 MB of 52.4 MB read \u{b7} about 20 s left",
-            "Unpacking \u{2026} 0 B of 52.4 MB read",
+            "Unpacking \u{2026} 12.0 MB of 52.4 MB \u{b7} about 20 s left",
+            "Unpacking \u{2026} 0 B of 52.4 MB",
             "Unpacking \u{2026} 3 of 6 items",
             "Unpacking \u{2026} 1 of 1 item",
-            "Packing \u{2026} 2 s",
-            "Packing \u{2026} 12 items, 30.1 MB written",
-            "Packing \u{2026} 30.1 MB written"
+            "Packing 6 items \u{2026} 12.0 MB of 52.4 MB \u{b7} about 20 s left",
+            "Packing 1 item \u{2026} 0 B of 52.4 MB",
+            "Packing 5,301 items \u{2026} 52.4 MB of 52.4 MB",
+            "Packing 3 items \u{2026}"
         ])
     );
     let over = node_value(
