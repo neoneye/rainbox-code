@@ -311,6 +311,31 @@ pub fn posted_patch(
     Ok((file, changes, expected))
 }
 
+/// The directory, the names of items in it and a new name there (that of an archive of
+/// them), which a POST of `{"directory": D, "names": [N], "to": M}` carries. The names are
+/// held to what `posted_items` holds them to, and the new name must be one name of an item.
+pub fn posted_items_and_new_name(
+    request: &mut IncomingRequest,
+    home: &AbsolutePath,
+) -> Result<(AbsolutePath, Vec<String>, String), Refusal> {
+    let required = || {
+        Refusal::new(
+            FailureKind::Other,
+            "a directory, names and a new name are required",
+        )
+    };
+    let posted = posted_json(request, MAX_BODY_OF_ITEMS).ok_or_else(required)?;
+    let (directory, names) = directory_and_names(&posted, home, required)?;
+    let new_name = text_field(&posted, "to").ok_or_else(required)?;
+    if directory.child(&new_name).is_none() {
+        return Err(Refusal::new(
+            FailureKind::Other,
+            format!("not a name an item can have: {new_name:?}"),
+        ));
+    }
+    Ok((directory, names, new_name))
+}
+
 /// The directory, the name of an item in it and a new name there (the one the item is to
 /// have, or the one a copy of it is to have), which a POST of
 /// `{"directory": D, "name": N, "to": M}` carries. Both names must be one name of an item, so

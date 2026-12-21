@@ -328,6 +328,8 @@ fn a_wrong_method_is_refused() {
         "/api/survey",
         "/api/transfer",
         "/api/upload",
+        "/api/extract",
+        "/api/compress",
     ] {
         let answer = server.get(address);
         assert_eq!(answer.status, 405, "{address}");
@@ -3211,4 +3213,86 @@ fn a_download_the_browser_stops_taking_is_told_as_broken() {
                 if *sent < SIZE && error == "the browser stopped taking it"
         )
     }));
+}
+
+#[test]
+fn items_are_packed_and_unpacked_over_http() {
+    let directory = common::fresh_directory("archive-http").real();
+    std::fs::create_dir_all(directory.join("folder/sub")).expect("make a directory");
+    std::fs::write(directory.join("folder/sub/inside.txt"), "inside").expect("write a file");
+    let server = TestServer::start();
+    let here = text_of(&directory);
+
+    let body = serde_json::json!({"directory": here, "names": ["folder"], "to": "folder.tgz"});
+    let answer = posted_json(&server, "/api/compress", &body);
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Compressed { path, bytes } => {
+            assert_eq!(path.as_path(), directory.join("folder.tgz"));
+            assert!(bytes > 0);
+        }
+        other => panic!("not compressed: {other:?}"),
+    }
+
+    let body = serde_json::json!({"directory": here, "name": "folder.tgz", "to": "unpacked"});
+    let answer = posted_json(&server, "/api/extract", &body);
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Extracted { path } => assert_eq!(path.as_path(), directory.join("unpacked")),
+        other => panic!("not extracted: {other:?}"),
+    }
+    assert_eq!(
+        std::fs::read_to_string(directory.join("unpacked/sub/inside.txt")).expect("read it"),
+        "inside"
+    );
+
+    // The same again: the name is taken, and the refusal comes in the worker's words.
+    let answer = posted_json(&server, "/api/extract", &body);
+    assert_eq!(answer.status, 200);
+    let error = error_text_of(&answer.last_line(), FailureKind::Other);
+    assert!(
+        error.starts_with("there is already an item called unpacked in "),
+        "{error}"
+    );
+
+    // A body that does not say what is asked for, or names what is outside the directory.
+    for (address, body) in [
+        (
+            "/api/extract",
+            serde_json::json!({"directory": here, "name": "folder.tgz"}),
+        ),
+        (
+            "/api/extract",
+            serde_json::json!({"directory": here, "name": "../folder.tgz", "to": "x"}),
+        ),
+        (
+            "/api/extract",
+            serde_json::json!({"directory": here, "name": "folder.tgz", "to": "a/x"}),
+        ),
+        (
+            "/api/compress",
+            serde_json::json!({"directory": here, "names": ["folder"]}),
+        ),
+        (
+            "/api/compress",
+            serde_json::json!({"directory": here, "names": [], "to": "x.zip"}),
+        ),
+        (
+            "/api/compress",
+            serde_json::json!({"directory": here, "names": ["../folder"], "to": "x.zip"}),
+        ),
+        (
+            "/api/compress",
+            serde_json::json!({"directory": here, "names": ["folder"], "to": "a/x.zip"}),
+        ),
+    ] {
+        let answer = posted_json(&server, address, &body);
+        assert_eq!(answer.status, 400, "{address} {body}");
+    }
+    let mut names: Vec<_> = std::fs::read_dir(&*directory)
+        .expect("read the directory")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["folder", "folder.tgz", "unpacked"]);
 }

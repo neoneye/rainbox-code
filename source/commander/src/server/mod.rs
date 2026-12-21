@@ -2,6 +2,7 @@
 
 pub mod access;
 pub mod address;
+pub mod archive;
 pub mod byte_stream;
 pub mod create;
 pub mod delete;
@@ -31,6 +32,7 @@ use std::sync::{mpsc, Arc};
 use crate::path::AbsolutePath;
 use crate::protocol::{FailureKind, Operation, SearchAs, SearchIn};
 use crate::server::access::{judge, Asker, Verdict};
+use crate::server::archive::{answer_compress, answer_extract};
 use crate::server::create::answer_create;
 use crate::server::delete::{answer_assess, answer_trash};
 use crate::server::downloads::{answer_downloads, Downloads};
@@ -281,6 +283,8 @@ fn route(request: IncomingRequest, shared: &Shared) {
             &shared.options.limits,
         ),
         Route::ApiDownloads => answer_downloads(&shared.downloads, request),
+        Route::ApiExtract => answer_extract(&shared.operations, request, &shared.home),
+        Route::ApiCompress => answer_compress(&shared.operations, request, &shared.home),
         Route::File => answer_file(
             &shared.operations,
             &shared.downloads,

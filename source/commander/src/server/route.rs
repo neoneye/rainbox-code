@@ -54,13 +54,17 @@ pub enum Route {
     ApiUpload,
     /// `/api/downloads`: how far the downloads are that the page follows.
     ApiDownloads,
+    /// `/api/extract`: an archive unpacked beside it.
+    ApiExtract,
+    /// `/api/compress`: items packed into a new archive.
+    ApiCompress,
     /// `/files/...`: a file's bytes.
     File,
 }
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 25] = [
+    pub const ALL: [Route; 27] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
@@ -85,13 +89,15 @@ impl Route {
         Route::ApiTransfer,
         Route::ApiUpload,
         Route::ApiDownloads,
+        Route::ApiExtract,
+        Route::ApiCompress,
         Route::File,
     ];
 
     /// Whether the route takes a POST: those that start something on this machine, and those
     /// about the items of a directory, and the one that carries the text of a file. Of all
     /// the routes only `ApiSave`, `ApiPatch`, `ApiTrash`, `ApiRename`, `ApiDuplicate`,
-    /// `ApiCreate` and `ApiTransfer` change the disk.
+    /// `ApiCreate`, `ApiTransfer`, `ApiUpload`, `ApiExtract` and `ApiCompress` change the disk.
     pub fn takes_post(&self) -> bool {
         matches!(
             self,
@@ -109,6 +115,8 @@ impl Route {
                 | Route::ApiSurvey
                 | Route::ApiTransfer
                 | Route::ApiUpload
+                | Route::ApiExtract
+                | Route::ApiCompress
         )
     }
 
@@ -155,6 +163,8 @@ impl Route {
             ["api", "transfer"] => Some(Route::ApiTransfer),
             ["api", "upload"] => Some(Route::ApiUpload),
             ["api", "downloads"] => Some(Route::ApiDownloads),
+            ["api", "extract"] => Some(Route::ApiExtract),
+            ["api", "compress"] => Some(Route::ApiCompress),
             ["files", _, ..] => Some(Route::File),
             _ => None,
         }
@@ -171,7 +181,7 @@ mod tests {
     }
 
     #[test]
-    fn fourteen_routes_take_a_post_and_the_rest_only_read_with_get() {
+    fn sixteen_routes_take_a_post_and_the_rest_only_read_with_get() {
         let posted: Vec<Route> = Route::ALL
             .into_iter()
             .filter(|route| route.method() == Method::Post)
@@ -192,7 +202,9 @@ mod tests {
                 Route::ApiCreate,
                 Route::ApiSurvey,
                 Route::ApiTransfer,
-                Route::ApiUpload
+                Route::ApiUpload,
+                Route::ApiExtract,
+                Route::ApiCompress
             ]
         );
         for route in Route::ALL {

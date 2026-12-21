@@ -4429,3 +4429,335 @@ fn an_upload_takes_only_its_own_bytes_and_one_name() {
         "{line:?}"
     );
 }
+
+/// Whether `program` can be started on this machine.
+fn is_installed(program: &str) -> bool {
+    Command::new(program)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok()
+}
+
+/// The endings of the archives these tests make: those `tar` and `gzip` make, and `zip`
+/// where `zip` and `unzip` are installed.
+fn endings_to_try() -> Vec<&'static str> {
+    let mut endings = vec!["tgz", "tar.gz", "tar", "TGZ"];
+    if is_installed("zip") && is_installed("unzip") {
+        endings.push("zip");
+    }
+    endings
+}
+
+/// The lines of `Extract` for the archive called `name` in `directory`, unpacked as
+/// `new_name`.
+fn extract_lines(directory: &Path, name: &str, new_name: &str) -> Vec<Line> {
+    run_worker(&Operation::Extract {
+        directory: absolute(directory),
+        name: name.to_string(),
+        new_name: new_name.to_string(),
+    })
+}
+
+/// The operation that packs the items called `names` in `directory` into `new_name`.
+fn compress_of(directory: &Path, names: &[&str], new_name: &str) -> Operation {
+    Operation::Compress {
+        directory: absolute(directory),
+        names: names.iter().map(|name| name.to_string()).collect(),
+        new_name: new_name.to_string(),
+    }
+}
+
+/// The last line of `Compress` for those items.
+fn compressed(directory: &Path, names: &[&str], new_name: &str) -> Line {
+    let lines = run_worker(&compress_of(directory, names, new_name));
+    lines.into_iter().last().expect("a last line")
+}
+
+/// Fails the test unless `line` says that the archive at `expected` was made.
+fn assert_compressed(line: &Line, expected: &Path) {
+    match line {
+        Line::Compressed { path, bytes } => {
+            assert_eq!(path.as_path(), expected);
+            let on_disk = fs::metadata(expected).expect("the archive").len();
+            assert_eq!(*bytes, on_disk);
+        }
+        other => panic!("not compressed: {other:?}"),
+    }
+}
+
+/// Fails the test unless the last of `lines` says that the archive was unpacked as `expected`.
+fn assert_extracted(lines: &[Line], expected: &Path) {
+    match lines.last() {
+        Some(Line::Extracted { path }) => assert_eq!(path.as_path(), expected),
+        other => panic!("not extracted: {other:?}"),
+    }
+}
+
+/// Puts items to pack into `directory`: a directory with a file and a directory with a file
+/// in it, a file, and a link.
+fn items_to_pack(directory: &Path) {
+    fs::create_dir_all(directory.join("docs/deep")).expect("make directories");
+    fs::write(directory.join("docs/a.txt"), "first").expect("write a file");
+    fs::write(directory.join("docs/deep/b.txt"), "second").expect("write a file");
+    fs::write(directory.join("notes.txt"), "some notes").expect("write a file");
+    symlink("docs/a.txt", directory.join("link")).expect("make a link");
+}
+
+#[test]
+fn items_are_packed_into_an_archive_and_unpacked_again() {
+    for ending in endings_to_try() {
+        let directory = fresh_directory(&format!("archive-{ending}")).real();
+        items_to_pack(&directory);
+        let archive = format!("all.{ending}");
+        let line = compressed(&directory, &["docs", "notes.txt", "link"], &archive);
+        assert_compressed(&line, &directory.join(&archive));
+
+        let lines = extract_lines(&directory, &archive, "out");
+        assert_extracted(&lines, &directory.join("out"));
+        // It says first how much there is: the items of a zip file, the bytes of the others.
+        let archive_bytes = fs::metadata(directory.join(&archive)).unwrap().len();
+        match &lines[0] {
+            Line::Total { items, bytes } if ending == "zip" => {
+                assert_eq!((*items, *bytes), (6, 0));
+            }
+            Line::Total { items, bytes } => assert_eq!((*items, *bytes), (1, archive_bytes)),
+            other => panic!("{ending}: no total first: {other:?}"),
+        }
+        let out = directory.join("out");
+        assert_eq!(fs::read_to_string(out.join("docs/a.txt")).unwrap(), "first");
+        assert_eq!(
+            fs::read_to_string(out.join("docs/deep/b.txt")).unwrap(),
+            "second"
+        );
+        assert_eq!(
+            fs::read_to_string(out.join("notes.txt")).unwrap(),
+            "some notes"
+        );
+        // A link is packed as a link, and comes out as one.
+        assert_eq!(
+            fs::read_link(out.join("link")).expect("a link"),
+            Path::new("docs/a.txt"),
+            "{ending}"
+        );
+        // Nothing unfinished is left, and the items are where they were.
+        assert_eq!(
+            names_in(&directory),
+            [archive.as_str(), "docs", "link", "notes.txt", "out"],
+            "{ending}"
+        );
+    }
+}
+
+#[test]
+fn an_archive_that_holds_one_directory_is_unpacked_as_that_directory() {
+    for ending in endings_to_try() {
+        let directory = fresh_directory(&format!("archive-one-directory-{ending}")).real();
+        items_to_pack(&directory);
+        let of_directory = format!("docs.{ending}");
+        assert_compressed(
+            &compressed(&directory, &["docs"], &of_directory),
+            &directory.join(&of_directory),
+        );
+        let lines = extract_lines(&directory, &of_directory, "unpacked");
+        assert_extracted(&lines, &directory.join("unpacked"));
+        // What was in `docs` is in `unpacked`, not in `unpacked/docs`.
+        assert_eq!(names_in(&directory.join("unpacked")), ["a.txt", "deep"]);
+        assert!(!directory.join("unpacked.partial").exists(), "{ending}");
+
+        // An archive that holds one file is unpacked into a directory, as one that holds
+        // several items is.
+        let of_file = format!("one.{ending}");
+        assert_compressed(
+            &compressed(&directory, &["notes.txt"], &of_file),
+            &directory.join(&of_file),
+        );
+        let lines = extract_lines(&directory, &of_file, "one");
+        assert_extracted(&lines, &directory.join("one"));
+        assert_eq!(names_in(&directory.join("one")), ["notes.txt"]);
+    }
+}
+
+#[test]
+fn a_gz_file_holds_one_file() {
+    let directory = fresh_directory("archive-gz").real();
+    items_to_pack(&directory);
+    fs::write(directory.join("more.txt"), "more").expect("write a file");
+    assert_compressed(
+        &compressed(&directory, &["notes.txt"], "notes.txt.gz"),
+        &directory.join("notes.txt.gz"),
+    );
+    // What it holds is unpacked as a file.
+    let lines = extract_lines(&directory, "notes.txt.gz", "again.txt");
+    assert_extracted(&lines, &directory.join("again.txt"));
+    assert_eq!(
+        fs::read_to_string(directory.join("again.txt")).unwrap(),
+        "some notes"
+    );
+    // A directory, a link and two files are not one file.
+    for names in [&["docs"][..], &["link"], &["notes.txt", "more.txt"]] {
+        let (kind, error) = failure_of(&compress_of(&directory, names, "several.gz"));
+        assert_eq!(kind, FailureKind::Other);
+        assert!(error.starts_with("a .gz file holds one file"), "{error}");
+    }
+    assert!(!names_in(&directory)
+        .iter()
+        .any(|name| name.starts_with("several")));
+}
+
+#[test]
+fn nothing_is_unpacked_or_packed_over_an_item() {
+    let directory = fresh_directory("archive-taken").real();
+    items_to_pack(&directory);
+    assert_compressed(
+        &compressed(&directory, &["docs"], "docs.tgz"),
+        &directory.join("docs.tgz"),
+    );
+    let extract = |name: &str, new_name: &str| Operation::Extract {
+        directory: absolute(&directory),
+        name: name.to_string(),
+        new_name: new_name.to_string(),
+    };
+
+    // A name that an item has.
+    let (_, error) = failure_of(&extract("docs.tgz", "docs"));
+    assert!(
+        error.starts_with("there is already an item called docs in "),
+        "{error}"
+    );
+    let (_, error) = failure_of(&compress_of(&directory, &["notes.txt"], "docs.tgz"));
+    assert!(
+        error.starts_with("there is already an item called docs.tgz in "),
+        "{error}"
+    );
+    // Something unfinished under the name: it is not written over, and not removed.
+    fs::write(directory.join("out.partial"), "kept").expect("write a file");
+    let (_, error) = failure_of(&extract("docs.tgz", "out"));
+    assert!(
+        error.starts_with("an unfinished unpacking or copy is in the way"),
+        "{error}"
+    );
+    fs::write(directory.join("new.tar.partial"), "kept").expect("write a file");
+    let (_, error) = failure_of(&compress_of(&directory, &["notes.txt"], "new.tar"));
+    assert!(
+        error.starts_with("an unfinished archive or copy is in the way"),
+        "{error}"
+    );
+    for unfinished in ["out.partial", "new.tar.partial"] {
+        assert_eq!(
+            fs::read_to_string(directory.join(unfinished)).unwrap(),
+            "kept"
+        );
+    }
+
+    // What is no archive, no name of an archive, no name at all, or not there.
+    let (_, error) = failure_of(&extract("notes.txt", "x"));
+    assert!(
+        error.contains("is not an archive the Commander unpacks"),
+        "{error}"
+    );
+    fs::create_dir(directory.join("directory.zip")).expect("make a directory");
+    let (kind, error) = failure_of(&extract("directory.zip", "x"));
+    assert_eq!(kind, FailureKind::NotARegularFile, "{error}");
+    let (kind, _) = failure_of(&extract("gone.zip", "x"));
+    assert_eq!(kind, FailureKind::NotFound);
+    let (_, error) = failure_of(&compress_of(&directory, &["notes.txt"], "x.rar"));
+    assert!(
+        error.starts_with("the name of an archive ends in "),
+        "{error}"
+    );
+    for (names, new_name) in [
+        (&["../notes.txt"][..], "x.zip"),
+        (&["notes.txt"], "a/x.zip"),
+    ] {
+        let (_, error) = failure_of(&compress_of(&directory, names, new_name));
+        assert!(error.starts_with("not a name an item can have"), "{error}");
+    }
+    let (kind, _) = failure_of(&compress_of(&directory, &["gone.txt"], "x.tar"));
+    assert_eq!(kind, FailureKind::NotFound);
+    let (_, error) = failure_of(&compress_of(&directory, &[], "x.tar"));
+    assert_eq!(error, "there is nothing to pack");
+    assert!(!names_in(&directory)
+        .iter()
+        .any(|name| name.starts_with('x')));
+}
+
+#[test]
+fn an_archive_that_cannot_be_read_leaves_nothing_behind() {
+    let directory = fresh_directory("archive-broken").real();
+    items_to_pack(&directory);
+    assert_compressed(
+        &compressed(&directory, &["docs", "notes.txt"], "whole.tgz"),
+        &directory.join("whole.tgz"),
+    );
+    // The first half of an archive, and two files that are none.
+    let whole = fs::read(directory.join("whole.tgz")).expect("read the archive");
+    fs::write(directory.join("cut.tgz"), &whole[..whole.len() / 2]).expect("write a file");
+    fs::write(directory.join("junk.gz"), "junk").expect("write a file");
+    fs::write(directory.join("junk.tar"), "junk").expect("write a file");
+    let mut broken = vec!["cut.tgz", "junk.gz", "junk.tar"];
+    if is_installed("unzip") {
+        fs::write(directory.join("junk.zip"), "junk").expect("write a file");
+        broken.push("junk.zip");
+    }
+    for name in broken {
+        let lines = extract_lines(&directory, name, "out");
+        match lines.last() {
+            Some(Line::Error { kind, error }) => {
+                assert_eq!(*kind, FailureKind::Other, "{name}");
+                assert!(error.contains(name), "{error}");
+            }
+            other => panic!("{name}: no error: {other:?}"),
+        }
+        assert!(!directory.join("out").exists(), "{name}");
+        assert!(!directory.join("out.partial").exists(), "{name}");
+    }
+}
+
+#[test]
+fn nothing_of_an_archive_lands_outside_the_directory_it_is_unpacked_into() {
+    let outer = fresh_directory("archive-outside").real();
+    let inner = outer.join("inner");
+    fs::create_dir(&inner).expect("make a directory");
+    fs::write(outer.join("outside.txt"), "outside").expect("write a file");
+    // Archives made in `inner` of a file one level up hold it as `../outside.txt`.
+    let made_in_inner = |program: &str, arguments: &[&str]| {
+        Command::new(program)
+            .args(arguments)
+            .current_dir(&inner)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    let mut archives = Vec::new();
+    if made_in_inner("tar", &["-cf", "outside.tar", "../outside.txt"]) {
+        archives.push("outside.tar");
+    }
+    if is_installed("zip")
+        && is_installed("unzip")
+        && made_in_inner("zip", &["-q", "outside.zip", "../outside.txt"])
+    {
+        archives.push("outside.zip");
+    }
+    for archive in archives {
+        let unpacked_as = format!("from {archive}");
+        let lines = extract_lines(&inner, archive, &unpacked_as);
+        // One level above the directory it is unpacked into is `inner`.
+        assert!(!inner.join("outside.txt").exists(), "{archive}");
+        if archive == "outside.zip" {
+            // The names of a zip file are looked at before anything is unpacked.
+            match lines.last() {
+                Some(Line::Error { error, .. }) => {
+                    assert!(error.contains("would land outside"), "{error}");
+                }
+                other => panic!("no error: {other:?}"),
+            }
+            assert_eq!(lines.len(), 1);
+            assert!(!inner.join(&unpacked_as).exists());
+        }
+        assert!(!inner.join(format!("{unpacked_as}.partial")).exists());
+    }
+}

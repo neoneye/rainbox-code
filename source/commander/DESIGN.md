@@ -2,16 +2,18 @@
 
 The Commander is a file manager with two panels, driven by the keyboard. It
 lists directories, shows files, searches them and measures what takes up
-space, and it changes the disk in nine ways: **Delete** moves
+space, and it changes the disk in eleven ways: **Delete** moves
 items to the Trash, where they can be taken back from, **Rename** gives
 one item another name where it is, **Duplicate** makes a copy of one item
 beside it, **New directory** and **New file** make an empty item in the
 directory a panel lists, **Copy** and **Move** take items to the
 directory of the other panel, **Upload** writes files that are chosen in the
-browser into the directory a panel lists, and **Edit**, in the inspector, saves
-the text or the bytes of a file that were changed there. Nothing else it offers writes to the disk. **Download** goes the other way: the browser saves files of a panel where it keeps its downloads. Three actions start another
+browser into the directory a panel lists, **Extract** unpacks an archive
+beside it, **Compress** packs items into a new archive in their directory, and **Edit**, in the inspector, saves
+the text or the bytes of a file that were changed there. Nothing else it offers writes to the disk. **Download** goes the other way: the browser saves files of a panel where it keeps its downloads. Five actions start another
 program: Reveal the desktop's file manager, Open an app that opens an
-item, and Search the program that does its matching, ripgrep or grep. It is a component of its
+item, Search the program that does its matching, ripgrep or grep, and Extract
+and Compress the programs that unpack and pack, `unzip`, `zip`, `tar` and `gzip`. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
 HTTP on a loopback port or a Unix socket. A web application hosts it by passing
 a path prefix on to that socket (see `README.md`). Rainbox hosts it at
@@ -47,8 +49,9 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
 | `/api/upload`: a file the browser sends, handed to a worker piece by piece | `src/server/upload.rs` |
 | `/api/downloads`: how far the downloads are that the page follows, and the count of what was sent of each | `src/server/downloads.rs` |
+| `/api/extract` and `/api/compress`: an archive unpacked beside it, and items packed into a new archive | `src/server/archive.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`, `receive.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`, `receive.rs`, `extract.rs`, `compress.rs`; `archive.rs` for what the last two share: the kinds of archive, and how a program that unpacks or packs is started and listened to; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -62,13 +65,13 @@ The server never touches the disk it shows. Whatever is done there, a read or
 a change, is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are twenty-three operations: list a directory, read part of a
+worker writes. There are twenty-five operations: list a directory, read part of a
 file, read a file whole as text to be edited, follow what is added to a file, measure a directory, search below a directory for a text, tell an item's permissions and who owns it, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
 manager, ask which apps open an item, open an item with one, assess what a
 delete would take, survey what a copy or a move would
 meet, move items to the Trash, rename an item, duplicate an item, make a new
-directory or file, copy or move items, save a text as the content of a file, write bytes over bytes of a file, and receive a file that is uploaded, whose bytes follow the operation's line on the worker's standard input. Only the last eight change the disk. The worker answers in lines of JSON
+directory or file, copy or move items, save a text as the content of a file, write bytes over bytes of a file, receive a file that is uploaded, whose bytes follow the operation's line on the worker's standard input, unpack an archive, and pack items into an archive. Only the last ten change the disk. The worker answers in lines of JSON
 (a listing, an error, progress, a find, a step of a following, a text, a tree), or with a header line followed by raw
 bytes.
 
@@ -218,30 +221,30 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter, Search, Download and Upload, the
+   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter, Search, Download, Upload, Extract and Compress, the
    first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
    inspector, while both panels list the same directory, and in the inspector.
-   Reveal shows one item, Rename names one, Duplicate copies one and Open
-   opens one, so they are off when several are selected. A listing says
+   Reveal shows one item, Rename names one, Duplicate copies one, Open
+   opens one and Extract unpacks one, so they are off when several are selected. A listing says
    whether the Commander may change its directory (the worker asks the system
    with `test -w`, which counts the permission letters, the access control
    list and a disk that takes no writing), and in a directory that may not be
-   changed Delete, Move, Rename, Duplicate, New directory, New file and Upload are
+   changed Delete, Move, Rename, Duplicate, New directory, New file, Upload, Extract and Compress are
    off, as Copy and Move are when the other panel lists such a directory. A
    directory where only the owner of an item may remove it, as `/tmp`, counts
    as one that may be changed, and what the system refuses there is said
    when it is tried. Swap is about the panels, Sort, Reload and Filter about a
    panel's list, Go to about where a panel is, and Search about the directory a panel lists, so they are never off. New directory, New file and Upload are about
-   the directory a panel lists and need no item. Download needs a file among the items.
+   the directory a panel lists and need no item. Download needs a file among the items, and Extract a file whose name says an archive.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
    for Copy and Move it looks at everything that would.
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
-   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Filter and Search are
+   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Filter, Search, Extract and Compress are
    started from their second page, and Swap, Copy path, Reload, Download and Upload from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
@@ -999,6 +1002,93 @@ and let go, for the same reason as above.
 
 Directories are not uploaded: the browser's window gives files.
 
+## Extract and Compress
+
+**Extract** unpacks one archive beside it, and **Compress** packs the items
+into a new archive in the directory they are in. Both are actions of the
+wizard, and both know four kinds of archive by the ending of the name, in
+capitals or not: `.zip`, `.tgz` or `.tar.gz`, `.tar`, and `.gz`, which is one
+file made smaller. The Commander unpacks and packs nothing itself: a worker
+starts the programs a system has for it, `unzip` and `zip`, `tar`, and `gzip`.
+macOS has all four. Where one is not installed, the action says which, in its
+page.
+
+**A page with a field for a name.** Extract asks what the archive is to be
+unpacked as, and offers its name without the ending: `photos` for
+`photos.zip`, and `photos 2` when that is taken. Compress asks for the name of
+the archive and offers a zip file: `notes.txt.zip` for one item, `Archive.zip`
+for several. The ending that is typed picks the kind, and the field says so
+when a name has none of the endings, and when a `.gz` file is asked to hold
+more than one file. Enter starts, Esc stops. The page stays when it is done,
+as the pages of Copy and Upload do, and says how long it took and how fast it
+was: "Unpacked photos.zip, 52.4 MB. It took 12 s, 4.4 MB per second. What was
+in it is in photos." The panels that list the directory list it again, and
+the cursor is on what was made.
+
+**Nothing is replaced, and what is made is whole or not there.** The worker
+unpacks into the new name with `.partial` added, a directory made for it a
+moment before, so nothing of an archive can land on an item that is there; a
+`.gz` file is unpacked into a file of that name, made only if the name is
+free. A new archive is written under its name with `.partial` added. When the
+program has ended well, what was made gets its name, unless an item took the
+name meanwhile. When the program fails, what it made is removed and the page
+says what the program said: its first line, which most often names what went
+wrong, and its last. A worker that is killed, as Esc does, leaves what was
+made by then under the `.partial` name, to be deleted. A name that is taken,
+and an unfinished item in the way, are refused before a program is started.
+
+**One directory is unpacked as itself.** An archive made of one directory
+holds that directory and nothing beside it. Unpacked into a new directory it
+would be found one level further down. So when what was unpacked is one
+directory, that directory gets the new name, and the directory it was
+unpacked into is removed, empty. An archive that holds several items, or one
+file, is unpacked into a directory of the new name.
+
+**Nothing lands outside.** `tar` and `unzip` do not follow a path in an
+archive that begins at the root or goes up with `..`, and the worker never
+gives them the option that would let them. For a zip file it also reads the
+names first (`unzip -Z1`), and unpacks nothing when one of them leads outside.
+Items are unpacked as the user the Commander runs as (`--no-same-owner`), and
+`unzip` is told never to write over a file (`-n`) and is given an empty
+password (`-P ""`), so that it never waits for an answer: an archive that
+needs a password fails, and says so.
+
+**Links are packed as links**, never followed (`zip -y`, and `tar` as it does
+by itself), so an archive holds what is selected and nothing a link leads to.
+Items are packed under their names alone: the program is started in their
+directory. A name that begins with a dash is given after `--`, so that it is
+not read as an option. On macOS `tar` is told not to add a `._` file beside
+each item for what only macOS keeps about it (`COPYFILE_DISABLE`).
+
+**The programs end with the worker.** The server ends an operation by killing
+its worker, and a worker that is killed cannot end the program it started. So
+each program is joined to the worker by a pipe its work goes through, and it
+ends when it next writes to it or reads from it:
+
+| | How the program is joined | What the page is told |
+|---|---|---|
+| Unpack `.tar`, `.tgz`, `.gz` | the worker reads the archive and writes it to `tar -x -f -` or `gzip -d -c` | the bytes of the archive read, of its size: a bar, and about how long is left |
+| Unpack `.zip` | `unzip` opens the file itself, since a zip file is read from its end, and prints a line for each item to the worker | the items unpacked, of those the archive lists: a bar |
+| Pack `.tar`, `.tgz`, `.gz` | `tar -c -f -` or `gzip -c` writes the archive to the worker, which writes the file; for a `.tgz`, `tar` writes into `gzip` | the bytes of the archive written |
+| Pack `.zip` | `zip` writes its file itself, in a directory named `NAME.partial`, and prints a line for each item and a dot for each megabyte read to the worker | the items packed and the bytes written |
+
+`unzip` ends at its next item, so one very large file in a zip archive is
+unpacked to its end after a stop; the others end within a megabyte. `zip`
+cannot write a link to a pipe, which is why it writes its own file; its
+temporary file is in the same `NAME.partial` directory, so what a stop leaves
+is under that one name. A `.tgz` is made by two programs because a `tar` that
+makes the archive smaller itself fills what it writes to a pipe up with
+zeros, to a length that tapes want, and `gzip -t` calls such a file damaged.
+How much there is to pack is not counted first, so a packing has no bar: the
+page says how much is written.
+
+**Two requests.** `POST /api/extract` with `{"directory": D, "name": N,
+"to": M}` and `POST /api/compress` with `{"directory": D, "names": [N],
+"to": M}`, both as `application/json` and answered in lines: `total` and
+`progress`, then `extracted` with the path of what was unpacked, or
+`compressed` with the path of the archive and its size. Every name must be
+one name of an item, so that none reaches outside the directory.
+
 ## What a listing leaves out
 
 A listing shows everything in a directory, hidden files included, with one
@@ -1459,8 +1549,8 @@ the host allows. Three checks, for every request:
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
 
-Fourteen requests are POSTs. Thirteen of them must carry a body of type
-`application/json`, and the fourteenth, `/api/upload`, a file as
+Sixteen requests are POSTs. Fifteen of them must carry a body of type
+`application/json`, and the sixteenth, `/api/upload`, a file as
 `application/octet-stream`. No page elsewhere can send either type without
 asking first, a question this server never answers; the types a form can send
 are refused. Four of them, `/api/run`, `/api/reveal`,
@@ -1469,13 +1559,14 @@ runs on, or tell what is installed there, so they pass one check more: the `Host
 `127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. Two are Delete's:
 `/api/assess` only reads, and `/api/trash` moves to the Trash. Two are Copy's
 and Move's: `/api/survey` only reads, and `/api/transfer` copies or moves. The
-other five are `/api/rename`, `/api/duplicate`, `/api/create`, `/api/save`,
-which carries the text of a file, and `/api/patch`, which carries the bytes
-that were changed in one. Eight of the
-fourteen change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
-`/api/create`, `/api/transfer`, `/api/save`, `/api/patch` and `/api/upload`.
+other seven are `/api/rename`, `/api/duplicate`, `/api/create`, `/api/save`,
+which carries the text of a file, `/api/patch`, which carries the bytes
+that were changed in one, `/api/extract` and `/api/compress`. Ten of the
+sixteen change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
+`/api/create`, `/api/transfer`, `/api/save`, `/api/patch`, `/api/upload`,
+`/api/extract` and `/api/compress`.
 Whoever is answered may read, delete, rename, duplicate, make new items, copy,
-move, upload and edit through the Commander, wherever the user it runs as may.
+move, upload, unpack, pack and edit through the Commander, wherever the user it runs as may.
 
 A refusal is `403`, in one line saying that the Commander answers only a browser
 that its host allows. A name ending in `.localhost` is judged by run
@@ -1509,6 +1600,8 @@ can be replaced in one file. Only `src/worker/trash.rs` names `trash`, in one
 function. `Cargo.lock` is committed and builds use
 `--locked`. There is no crate for regular expressions: Search has its
 matching done by ripgrep when it is installed, and by the system's grep
-otherwise, so nothing needs installing for it. The page's three libraries are copied into `web/vendor/`, so the
+otherwise, so nothing needs installing for it. There is no crate for archives
+either: Extract and Compress have `unzip`, `zip`, `tar` and `gzip` do the
+work. The page's three libraries are copied into `web/vendor/`, so the
 page needs no network; `VERSIONS` records where each came from and its SHA-256,
 and a test checks them.

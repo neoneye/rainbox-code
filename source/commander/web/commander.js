@@ -289,8 +289,11 @@
   // Download has the browser save the files among the items, where the
   // browser keeps what it downloads. Upload takes files the user chooses in
   // the browser's own window for that, and writes them into the directory
-  // the panel lists, so it needs no item either. Both come last, so that the
-  // digits of the actions before them stay what they were.
+  // the panel lists, so it needs no item either. Extract unpacks one archive
+  // beside it, under a name the wizard asks for, and Compress packs the items
+  // into a new archive in their directory, whose name says its kind. An
+  // action that is added goes to the end of the list, so that the digits of
+  // the actions before it stay what they were.
   function actionChoices(situation) {
     const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
     let nowhere = null;
@@ -323,6 +326,9 @@
         ? 'Only files can be downloaded, and none of these is one.'
         : 'Only a file can be downloaded, and this is not one.';
     }
+    let noArchive = null;
+    if (situation.count > 1) noArchive = 'Extract unpacks one archive, and ' + situation.count + ' are selected.';
+    else if (!situation.archive) noArchive = 'Extract unpacks a file whose name ends in ' + ARCHIVE_ENDINGS_IN_WORDS + '.';
     const choice = (id, label, detail, why, asksFirst, atOnce) =>
       ({ id, label, detail, available: !why, why: why || null, asksFirst, atOnce: !!atOnce });
     const there = 'to ' + (situation.destination || 'the other panel');
@@ -349,7 +355,125 @@
       choice('upload', 'Upload',
         'files you choose, into ' + (situation.where === 'inspector' ? 'the directory this item is in' : 'this directory'),
         lockedHere, false, true),
+      choice('extract', 'Extract', 'unpacks the archive beside it', nothing || noArchive || lockedHere, false),
+      choice('compress', 'Compress', 'packs into a zip, tgz, tar or gz file here', nothing || lockedHere, false),
     ];
+  }
+
+  // The endings of a name that say an archive, and the kind each says. An
+  // ending that another one ends in comes before it, so that ".tar.gz" is
+  // not taken for ".gz". The Commander goes by the same list.
+  const ARCHIVE_ENDINGS = [
+    ['.tar.gz', 'tgz'],
+    ['.tgz', 'tgz'],
+    ['.tar', 'tar'],
+    ['.zip', 'zip'],
+    ['.gz', 'gz'],
+  ];
+  const ARCHIVE_ENDINGS_IN_WORDS = '.zip, .tgz, .tar.gz, .tar or .gz';
+
+  // The archive that `name` says by its ending, in capitals or not: its
+  // `kind` ('zip', 'tgz', 'tar' or 'gz') and its `stem`, the name without
+  // the ending. null for a name with another ending, and for one that is
+  // nothing but the ending.
+  function archiveOf(name) {
+    const lower = name.toLowerCase();
+    for (const [ending, kind] of ARCHIVE_ENDINGS) {
+      if (name.length > ending.length && lower.endsWith(ending)) {
+        return { kind, stem: name.slice(0, name.length - ending.length) };
+      }
+    }
+    return null;
+  }
+
+  // Whether Extract can unpack the item of `row`: anything but a directory
+  // whose name says an archive.
+  function isArchive(row) {
+    return row.kind !== 'dir' && archiveOf(row.name) !== null;
+  }
+
+  // The name offered for what the archive called `name` is unpacked as: the
+  // name without its ending, "photos" for "photos.zip", and "photos 2" and so
+  // on while an item in `taken` has that name, or something unfinished (the
+  // name with ".partial" added) is in its way. What a .gz file holds is one
+  // file, so there the number goes before the file's own ending: "notes
+  // 2.txt" for "notes.txt.gz".
+  function extractName(name, taken) {
+    const archive = archiveOf(name);
+    const cut = archive.kind === 'gz' ? stemLength(archive.stem, false) : archive.stem.length;
+    for (let number = 1; ; number++) {
+      const offered = archive.stem.slice(0, cut) + (number > 1 ? ' ' + number : '') + archive.stem.slice(cut);
+      if (!taken.includes(offered) && !taken.includes(offered + '.partial')) return offered;
+    }
+  }
+
+  // The name offered for an archive of the items called `names`: a zip file
+  // named after the one item, "notes.txt.zip", or "Archive.zip" for several;
+  // and "Archive 2.zip" and so on while an item in `taken` has that name, or
+  // something unfinished is in its way.
+  function archiveName(names, taken) {
+    const stem = names.length === 1 ? names[0] : 'Archive';
+    for (let number = 1; ; number++) {
+      const offered = stem + (number > 1 ? ' ' + number : '') + '.zip';
+      if (!taken.includes(offered) && !taken.includes(offered + '.partial')) return offered;
+    }
+  }
+
+  // Whether `typed` can be the name of a new archive of the items in `rows`,
+  // in a directory whose items are called `taken`. On top of what any new
+  // name must be (renameCheck), its ending must say a kind of archive, and a
+  // .gz file holds one file and nothing else.
+  function archiveNameCheck(typed, rows, taken) {
+    const asName = renameCheck('', typed, taken);
+    if (!asName.ok) return asName;
+    const archive = archiveOf(typed);
+    if (!archive) return { ok: false, why: 'The name of an archive ends in ' + ARCHIVE_ENDINGS_IN_WORDS + '.' };
+    if (archive.kind === 'gz' && (rows.length > 1 || rows[0].kind === 'dir')) {
+      return { ok: false, why: 'A .gz file holds one file. For several items or a directory, end the name in .zip, .tgz or .tar.' };
+    }
+    return { ok: true, why: null };
+  }
+
+  // How far an unpacking is, in words. `done` and `total` each count items
+  // and bytes; `seconds` is what secondsLeft gave. A tar, tgz or gz file is
+  // counted in the bytes of the archive that were read: "Unpacking … 12.0 MB
+  // of 52.4 MB read · about 20 s left". A zip file is counted in its items:
+  // "Unpacking … 3 of 6 items".
+  function unpackingInWords(done, total, seconds) {
+    if (!total.bytes) {
+      return 'Unpacking \u2026 ' + Math.min(done.items, total.items).toLocaleString('en-US') + ' of ' + plural(total.items, 'item', 'items');
+    }
+    const read = 'Unpacking \u2026 ' + formatSize(Math.min(done.bytes, total.bytes)) + ' of ' + formatSize(total.bytes) + ' read';
+    return seconds === null ? read : read + ' \u00b7 ' + timeLeftInWords(seconds);
+  }
+
+  // How far a packing is, in words: the bytes of the archive written so far,
+  // and for a zip file the items packed. How much there is to pack is not
+  // known, so nothing says how much is left. "Packing … 12 items, 30.1 MB
+  // written", and for the first `seconds`, before anything is told:
+  // "Packing … 2 s".
+  function packingInWords(done, seconds) {
+    if (!done.bytes && !done.items) return 'Packing \u2026 ' + seconds + ' s';
+    const items = done.items ? plural(done.items, 'item', 'items') + ', ' : '';
+    return 'Packing \u2026 ' + items + formatSize(done.bytes) + ' written';
+  }
+
+  // What the page of Extract says once it is over: the archive called `name`,
+  // of `bytes`, was unpacked as `to`, a file when the archive held one file
+  // (`oneFile`) and a directory otherwise. "Unpacked photos.zip, 52.4 MB. It
+  // took 12 s, 4.4 MB per second. What was in it is in photos."
+  function extractedInWords(name, to, oneFile, bytes, milliseconds) {
+    const where = oneFile ? ' The file in it is ' + to + '.' : ' What was in it is in ' + to + '.';
+    return overInWords('Unpacked ' + name, bytes, milliseconds) + where;
+  }
+
+  // What the page of Compress says once it is over: the items called `names`
+  // were packed into the archive `to`, which has `bytes`. One item is named.
+  // "Packed 3 items into Archive.zip, 9.0 MB. It took 0.4 s, 22.5 MB per
+  // second."
+  function compressedInWords(names, to, bytes, milliseconds) {
+    const what = names.length === 1 ? names[0] : plural(names.length, 'item', 'items');
+    return overInWords('Packed ' + what + ' into ' + to, bytes, milliseconds);
   }
 
   // Which of `rows` a browser can download: the files, a link to a file
@@ -1464,6 +1588,7 @@
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       downloadable, downloadedInWords, uploadPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
+      archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
@@ -1691,7 +1816,7 @@
   // change the disk. `save` carries the text of a file, and `patch` the bytes
   // that were changed in it. An upload is a POST too, and changes the disk; it
   // carries a file instead of JSON, so it is sent by sendFile.
-  const POSTED = ['save', 'patch', 'run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'create', 'survey', 'transfer'];
+  const POSTED = ['save', 'patch', 'run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'create', 'survey', 'transfer', 'extract', 'compress'];
 
   async function ask(name, params, holder, options) {
     options = options || {};
@@ -3954,6 +4079,7 @@
       where: fromInspector ? 'inspector' : 'files',
       count: subject.length,
       files: downloadable(subject).length,
+      archive: subject.length === 1 && isArchive(subject[0]),
       destination,
       sameDirectory: destination !== null && destination === origin,
       originLocked: !!originPanel.locked,
@@ -4425,18 +4551,30 @@
         ? wizardButton('Enter', 'Count again', wizardAssess)
         : wizardButton('Enter', 'Next', mayDelete(wizard.assessment) ? wizardNext : null));
     } else if (wizard.step === 'review' && NAME_ACTIONS[chosen.id]) {
-      // The field has the keyboard, and Enter renames, duplicates or makes
-      // the new item once the name in it can be used. While that runs, Esc
-      // stops it. What the field asks for names the item, unless the action
-      // makes one.
+      // The field has the keyboard, and Enter renames, duplicates, makes the
+      // new item, unpacks or packs once the name in it can be used. While
+      // that runs, Esc stops it. What the field asks for names the item,
+      // unless the action makes one. The page of Extract and of Compress
+      // stays when that is done: a bar shows how far an unpacking is, and
+      // once it is over the page says what was done, how long it took and how
+      // fast it was, and can only be closed.
       const action = NAME_ACTIONS[chosen.id];
       const asks = action.makes ? action.asks : action.asks + ' ' + subjectInShort();
       const label = wizardPart('label', 'cmd-wizard-field');
       label.append(wizardPart('span', '', asks + ':'), wizard.field);
-      body.append(label, wizard.hint, outcomeOfWizard());
-      wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
-      buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
-      nameTyped();
+      body.append(label, wizard.hint);
+      if (action.stays && wizard.sent) body.append(wizardPart('div', 'cmd-wizard-sent', wizard.sent));
+      if (action.stays && wizard.running && wizard.total) body.append(wizard.bar);
+      body.append(outcomeOfWizard());
+      if (wizard.finished) {
+        wizard.nameButton = null;
+        wizard.hint.textContent = '';
+        buttons.append(wizardButton('Esc', 'Close', closeWizard));
+      } else {
+        wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
+        buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
+        nameTyped();
+      }
     } else if (wizard.step === 'review' && chosen.id === 'goto') {
       // The field has the keyboard, and Enter goes to the path in it. While
       // the Commander is asked for it, Esc stops that.
@@ -4598,18 +4736,27 @@
     return button;
   }
 
-  // The four actions whose page is the field for a name. Rename asks for the
+  // The six actions whose page is the field for a name. Rename asks for the
   // item's new name; Duplicate for the name of the copy, and offers one; New
   // directory and New file for the name of what they make, and offer none.
+  // Extract asks for the name of what the archive is unpacked as, and
+  // Compress for the name of the archive, and both offer one.
   //   asks      what the field is for, before the item's name
   //   makes     for an action that makes a new item: what it is, 'directory'
   //             or 'file'. Such an action is about the panel's directory and
   //             has no item, so `row` is not given to it.
   //   request   what is asked of the Commander, and `answer`, the type of the
   //             line that says it was done
-  //   offered   the name the field opens with
+  //   offered   the name the field opens with, from the first item, the
+  //             names that are taken, and all the items
+  //   selected  how much of that name is selected, where it is not what
+  //             stemLength says
   //   own       the name that needs no saying that it is taken: the item's
   //             own for Rename, none for Duplicate
+  //   check     whether the name in the field can be used, where that is more
+  //             than renameCheck
+  //   stays     for an action whose page stays when it is done, and shows how
+  //             far it is while it runs (wizardArchive); the others close
   //   waiting   what the page says while the Commander works on it
   //   stopped   what it says after that was stopped
   const NAME_ACTIONS = {
@@ -4656,13 +4803,36 @@
       waiting: () => ({ what: 'the new file' }),
       stopped: to => 'Stopped. ' + to + ' may have been made by then.',
     },
+    extract: {
+      asks: 'Name for what is in',
+      request: 'extract', answer: 'extracted',
+      stays: true,
+      offered: (row, taken) => extractName(row.name, taken),
+      // The whole name of a directory, and a file's name up to its ending.
+      selected: (offered, row) => archiveOf(row.name).kind === 'gz' ? stemLength(offered, false) : offered.length,
+      own: () => '',
+      stopped: to => 'Stopped. What was unpacked by then may be left as ' + to + '.partial, to be deleted.',
+    },
+    compress: {
+      asks: 'Name of the archive of',
+      request: 'compress', answer: 'compressed',
+      stays: true,
+      offered: (row, taken, rows) => archiveName(rows.map(one => one.name), taken),
+      // Up to the ending that says the kind, so that typing keeps it.
+      selected: offered => archiveOf(offered).stem.length,
+      own: () => '',
+      check: (typed, rows, taken) => archiveNameCheck(typed, rows, taken),
+      stopped: to => 'Stopped. An unfinished archive may be left as ' + to + '.partial, to be deleted.',
+    },
   };
 
   // The name action that is chosen, and whether the name in the field can be
   // used for it (renameCheck).
   function nameAction() { return NAME_ACTIONS[wizard.choices[wizard.chosen].id]; }
   function nameCheck() {
-    return renameCheck(nameAction().own(wizard.subject[0]), wizard.field.value, wizard.siblings);
+    const action = nameAction();
+    if (action.check) return action.check(wizard.field.value, wizard.subject, wizard.siblings);
+    return renameCheck(action.own(wizard.subject[0]), wizard.field.value, wizard.siblings);
   }
 
   // After the name in the field changed: says why it cannot be used, and has
@@ -4922,10 +5092,13 @@
   // none for a new item.
   function nameFieldOpens() {
     const row = wizard.subject[0];
-    const offered = nameAction().offered(row, wizard.siblings);
+    const action = nameAction();
+    const offered = action.offered(row, wizard.siblings, wizard.subject);
     wizard.field.value = offered;
     wizard.field.readOnly = false;
-    wizard.field.setSelectionRange(0, stemLength(offered, !!row && row.kind === 'dir'));
+    wizard.field.setSelectionRange(0, action.selected
+      ? action.selected(offered, row)
+      : stemLength(offered, !!row && row.kind === 'dir'));
     wizard.triedName = null;
   }
 
@@ -5027,8 +5200,8 @@
   }
 
   // Starts the chosen action on its last page: Reveal, Rename, Duplicate,
-  // Sort, Delete, Copy, Move, Open with a chosen app, or Swap, Copy path,
-  // Reload, Download and Upload, whose last page is the list.
+  // Sort, Delete, Copy, Move, Extract, Compress, Open with a chosen app, or
+  // Swap, Copy path, Reload, Download and Upload, whose last page is the list.
   function wizardRun() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.running || wizard.finished) return;
@@ -5058,6 +5231,7 @@
     else if (chosen.id === 'upload') wizardUpload();
     else if (chosen.id === 'reveal') wizardReveal();
     else if (chosen.id === 'open') wizardOpen({ app: wizard.openers.apps[wizard.appChosen].id });
+    else if (NAME_ACTIONS[chosen.id] && NAME_ACTIONS[chosen.id].stays) wizardArchive();
     else if (NAME_ACTIONS[chosen.id]) wizardWithName();
     else if (chosen.id === 'delete' && mayDelete(wizard.assessment)) wizardDelete();
     else if (isTransfer(chosen) && mayTransfer(wizard.survey)) wizardTransfer();
@@ -5101,6 +5275,84 @@
     mine.running = false;
     mine.field.readOnly = false;
     mine.failure = answer.kind === 'stopped' ? action.stopped(to) : answer.error;
+    const listing = panels.find(panel => panel.path === mine.origin);
+    if (listing) mine.siblings = listing.listed.map(one => one.name);
+    renderWizard();
+  }
+
+  // Takes in a line of a running unpacking or packing. An unpacking says how
+  // much there is and how far it is, as a copy does, which moves the bar. A
+  // packing says only how far it is, so there is no bar to move.
+  function archiveLine(ofWizard, line) {
+    if (line.type === 'progress' && !ofWizard.total) ofWizard.progress = line;
+    else transferLine(ofWizard, line);
+  }
+
+  // Unpacks the archive as the name in the field, or packs the items into an
+  // archive of that name. Once that is done the page stays and can only be
+  // closed: it says what was done, how long it took and how fast it was. The
+  // panels that list the directory list it again, with the cursor on what
+  // was made. A refusal stays on the page, in the Commander's words, with the
+  // name still in the field, and the directory is listed again then too:
+  // what was stopped may have left something.
+  async function wizardArchive() {
+    const mine = wizard;
+    const action = nameAction();
+    const unpacking = mine.choices[mine.chosen].id === 'extract';
+    const row = mine.subject[0];
+    const names = mine.subject.map(one => one.name);
+    const to = mine.field.value;
+    if (!nameCheck().ok) return;
+    const ticket = ++mine.asked;
+    mine.running = true;
+    mine.failure = null;
+    mine.sent = null;
+    mine.triedName = to;
+    mine.field.readOnly = true;
+    mine.total = null;
+    mine.progress = { items: 0, bytes: 0 };
+    mine.samples = [];
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    const started = performance.now();
+    const asked = unpacking
+      ? { directory: mine.origin, name: row.name, to }
+      : { directory: mine.origin, names, to };
+    const answer = await ask(action.request, asked, mine, {
+      after: 0,
+      onLine: line => { if (wizard === mine && ticket === mine.asked) archiveLine(mine, line); },
+      text: seconds => {
+        if (!unpacking) return packingInWords(mine.progress, seconds);
+        // Until the Commander says how much there is, it looks at the archive.
+        return mine.total
+          ? unpackingInWords(mine.progress, mine.total, secondsLeft(mine.samples, mine.total.bytes))
+          : 'Unpacking ' + row.name + ' \u2026 ' + seconds + ' s';
+      },
+    });
+    const took = performance.now() - started;
+    const done = answer.type === action.answer;
+    const stillOpen = () => wizard === mine && ticket === mine.asked;
+    if (stillOpen()) {
+      mine.running = false;
+      if (done && unpacking) {
+        // How fast it was is told by the size of the archive, which its
+        // listing gave; a link to an archive has none there.
+        const bytes = row.kind === 'file' && typeof row.size === 'number' ? row.size : null;
+        mine.sent = extractedInWords(row.name, to, archiveOf(row.name).kind === 'gz', bytes, took);
+      } else if (done) {
+        mine.sent = compressedInWords(names, to, answer.bytes, took);
+      } else if (answer.kind === 'stopped') {
+        mine.failure = action.stopped(to);
+      } else {
+        mine.failure = answer.type === 'error' ? answer.error : 'It ended early.';
+      }
+      mine.finished = done;
+      mine.field.readOnly = done;
+      renderWizard();
+    }
+    // The cursor of the panel the wizard was opened on goes to what was made.
+    await listAgain(mine.origin, done ? { on: mine.listing, to } : null);
+    if (done || !stillOpen()) return;
     const listing = panels.find(panel => panel.path === mine.origin);
     if (listing) mine.siblings = listing.listed.map(one => one.name);
     renderWizard();

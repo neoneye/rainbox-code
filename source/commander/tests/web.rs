@@ -74,7 +74,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["filter", true],
             ["search", true],
             ["download", false],
-            ["upload", true]
+            ["upload", true],
+            ["extract", false],
+            ["compress", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
@@ -99,7 +101,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["filter", true],
             ["search", true],
             ["download", false],
-            ["upload", true]
+            ["upload", true],
+            ["extract", false],
+            ["compress", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -123,7 +127,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["filter", true],
             ["search", true],
             ["download", false],
-            ["upload", true]
+            ["upload", true],
+            ["extract", false],
+            ["compress", true]
         ]))
     );
     // Both panels list the same directory.
@@ -147,7 +153,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["filter", true],
             ["search", true],
             ["download", false],
-            ["upload", true]
+            ["upload", true],
+            ["extract", false],
+            ["compress", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -171,7 +179,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["filter", true],
             ["search", true],
             ["download", false],
-            ["upload", true]
+            ["upload", true],
+            ["extract", false],
+            ["compress", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -196,7 +206,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["filter", true],
             ["search", true],
             ["download", false],
-            ["upload", true]
+            ["upload", true],
+            ["extract", false],
+            ["compress", false]
         ]))
     );
 }
@@ -237,14 +249,20 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
                 false,
                 "Only a file can be downloaded, and this is not one."
             ],
-            ["upload", false, locked]
+            ["upload", false, locked],
+            [
+                "extract",
+                false,
+                "Extract unpacks a file whose name ends in .zip, .tgz, .tar.gz, .tar or .gz."
+            ],
+            ["compress", false, locked]
         ])
     );
     // The other panel lists such a directory: nothing can be transferred to it.
     let there = node_value(
         "commander.js",
-        "m.actionChoices({where:'files',count:1,files:1,destination:'/var',sameDirectory:false,onThisMachine:true,\
-           originLocked:false,destinationLocked:true})\
+        "m.actionChoices({where:'files',count:1,files:1,archive:true,destination:'/var',sameDirectory:false,\
+           onThisMachine:true,originLocked:false,destinationLocked:true})\
            .filter(choice => !choice.available).map(choice => [choice.id, choice.why])",
     )
     .unwrap();
@@ -541,6 +559,8 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(false),
+            &json!(false),
+            &json!(false),
             &json!(false)
         ]
     );
@@ -698,7 +718,10 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["download", false, true],
             // It is about the panel's directory, and opens the browser's window for
             // choosing files at once.
-            ["upload", true, true]
+            ["upload", true, true],
+            // They are about items, and ask for a name first.
+            ["extract", false, false],
+            ["compress", false, false]
         ])
     );
 }
@@ -1381,7 +1404,7 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
         round_trip,
         json!([
             true, true, true, true, true, true, true, true, true, true, false, false, false, false,
-            false, false, false, false
+            false, false, false, false, false, false
         ])
     );
 }
@@ -1419,7 +1442,9 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
             "New directory",
             "New file",
             "Filter",
-            "Search"
+            "Search",
+            "Extract",
+            "Compress"
         ]))
     );
     assert_eq!(
@@ -1440,17 +1465,18 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     // The order counts, the case does not, and a space in a name is passed over.
     assert_eq!(
         actions_with_letters("op"),
-        Some(json!(["Copy", "Copy path", "Open"]))
+        Some(json!(["Copy", "Copy path", "Open", "Compress"]))
     );
     assert_eq!(actions_with_letters("po"), Some(json!(["Upload"])));
     assert_eq!(actions_with_letters("nepo"), Some(json!([])));
     assert_eq!(actions_with_letters("dow"), Some(json!(["Download"])));
     assert_eq!(actions_with_letters("OPEN"), Some(json!(["Open"])));
     assert_eq!(actions_with_letters("cpth"), Some(json!(["Copy path"])));
-    assert_eq!(actions_with_letters("x"), Some(json!([])));
+    assert_eq!(actions_with_letters("x"), Some(json!(["Extract"])));
+    assert_eq!(actions_with_letters("q"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(18));
+    assert_eq!(all.as_array().map(Vec::len), Some(20));
 }
 
 #[test]
@@ -2568,13 +2594,14 @@ fn the_keys_that_move_a_page_are_told_from_the_browsers() {
 
 #[test]
 fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
-    // [available, why, detail] of Download and of Upload, the last two choices.
+    // [available, why, detail] of Download and of Upload, which come before the last two
+    // choices.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-2).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+                 .slice(-4, -2).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
             ),
         )
     };
@@ -2651,6 +2678,205 @@ fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
             "The browser saves a.txt in its download folder.",
             "The browser saves 2 files in its download folder. 1 item is no file, and was left out.",
             "The browser saves a.txt in its download folder. 2 items are no files, and were left out."
+        ])
+    );
+}
+
+#[test]
+fn extract_is_for_one_archive_and_compress_for_what_is_selected() {
+    // [id, available, why, detail] of Extract and of Compress, the last two choices.
+    let last_two = |situation: &str| {
+        node_value(
+            "commander.js",
+            &format!(
+                "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
+                 .slice(-2).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+            ),
+        )
+    };
+    let Some(one_archive) = last_two("where:'files',count:1,archive:true") else {
+        return;
+    };
+    assert_eq!(
+        one_archive,
+        json!([
+            ["extract", true, null, "unpacks the archive beside it"],
+            [
+                "compress",
+                true,
+                null,
+                "packs into a zip, tgz, tar or gz file here"
+            ]
+        ])
+    );
+    // An item that is no archive, several items, and nothing at all.
+    let no_archive = last_two("where:'files',count:1,archive:false").unwrap();
+    assert_eq!(
+        no_archive[0][2],
+        json!("Extract unpacks a file whose name ends in .zip, .tgz, .tar.gz, .tar or .gz.")
+    );
+    assert_eq!(no_archive[1][1], json!(true));
+    let several = last_two("where:'files',count:3,archive:false").unwrap();
+    assert_eq!(
+        several[0][2],
+        json!("Extract unpacks one archive, and 3 are selected.")
+    );
+    assert_eq!(several[1][1], json!(true));
+    let nothing = last_two("where:'files',count:0,archive:false").unwrap();
+    assert_eq!(nothing[0][2], json!("Nothing is selected."));
+    assert_eq!(nothing[1][2], json!("Nothing is selected."));
+    // Both make an item in the directory, so that must take one.
+    let locked = last_two("where:'inspector',count:1,archive:true,originLocked:true").unwrap();
+    let why = "The Commander may not write in the directory this item is in.";
+    assert_eq!(locked[0][2], json!(why));
+    assert_eq!(locked[1][2], json!(why));
+
+    // Which names say an archive, and which rows Extract unpacks.
+    let archives = node_value(
+        "commander.js",
+        "['photos.zip', 'Photos.ZIP', 'src.tar.gz', 'src.tgz', 'src.tar', 'notes.txt.gz', \
+          'notes.txt', '.zip', 'a.7z', 'photos.zip.partial'].map(m.archiveOf)",
+    )
+    .unwrap();
+    assert_eq!(
+        archives,
+        json!([
+            {"kind": "zip", "stem": "photos"},
+            {"kind": "zip", "stem": "Photos"},
+            {"kind": "tgz", "stem": "src"},
+            {"kind": "tgz", "stem": "src"},
+            {"kind": "tar", "stem": "src"},
+            {"kind": "gz", "stem": "notes.txt"},
+            null,
+            null,
+            null,
+            null
+        ])
+    );
+    let unpacked = node_value(
+        "commander.js",
+        "[{name:'a.zip',kind:'file'}, {name:'b.zip',kind:'dir'}, {name:'c.txt',kind:'file'}, \
+          {name:'d.tgz',kind:'file',link:'x.tgz'}].filter(m.isArchive).map(row => row.name)",
+    )
+    .unwrap();
+    assert_eq!(unpacked, json!(["a.zip", "d.tgz"]));
+}
+
+#[test]
+fn the_names_offered_for_what_is_unpacked_and_for_an_archive_are_free() {
+    let Some(unpacked_as) = node_value(
+        "commander.js",
+        "[m.extractName('photos.zip', []), m.extractName('photos.zip', ['photos']), \
+          m.extractName('photos.zip', ['photos', 'photos 2.partial']), \
+          m.extractName('my.photos.tar.gz', []), \
+          m.extractName('notes.txt.gz', []), m.extractName('notes.txt.gz', ['notes.txt']), \
+          m.extractName('README.gz', ['README'])]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        unpacked_as,
+        json!([
+            "photos",
+            "photos 2",
+            "photos 3",
+            "my.photos",
+            "notes.txt",
+            "notes 2.txt",
+            "README 2"
+        ])
+    );
+    let archives = node_value(
+        "commander.js",
+        "[m.archiveName(['notes.txt'], []), m.archiveName(['docs'], ['docs.zip']), \
+          m.archiveName(['a', 'b'], []), m.archiveName(['a', 'b'], ['Archive.zip', 'Archive 2.zip.partial'])]",
+    )
+    .unwrap();
+    assert_eq!(
+        archives,
+        json!([
+            "notes.txt.zip",
+            "docs 2.zip",
+            "Archive.zip",
+            "Archive 3.zip"
+        ])
+    );
+    // Whether a typed name can be that of an archive: [ok, why].
+    let checks = node_value(
+        "commander.js",
+        "(() => { const file = [{name:'a.txt',kind:'file'}], directory = [{name:'docs',kind:'dir'}], \
+           two = [{name:'a.txt',kind:'file'}, {name:'b.txt',kind:'file'}], taken = ['old.zip']; \
+           return [['all.zip', two], ['all.TGZ', two], ['all.tar.gz', directory], ['all.tar', two], \
+             ['a.txt.gz', file], ['all.gz', two], ['docs.gz', directory], ['all.rar', two], ['all', two], \
+             ['old.zip', two], ['a/b.zip', two], ['', two]] \
+             .map(([typed, rows]) => { const check = m.archiveNameCheck(typed, rows, taken); return [check.ok, check.why]; }); })()",
+    )
+    .unwrap();
+    let no_kind = "The name of an archive ends in .zip, .tgz, .tar.gz, .tar or .gz.";
+    let one_file =
+        "A .gz file holds one file. For several items or a directory, end the name in .zip, .tgz or .tar.";
+    assert_eq!(
+        checks,
+        json!([
+            [true, null],
+            [true, null],
+            [true, null],
+            [true, null],
+            [true, null],
+            [false, one_file],
+            [false, one_file],
+            [false, no_kind],
+            [false, no_kind],
+            [false, "There is already an item called old.zip here."],
+            [false, "A name cannot contain a slash."],
+            [false, null]
+        ])
+    );
+}
+
+#[test]
+fn an_unpacking_and_a_packing_say_how_far_they_are_and_how_they_ended() {
+    let Some(running) = node_value(
+        "commander.js",
+        "[m.unpackingInWords({items:0,bytes:12000000}, {items:1,bytes:52400000}, 20), \
+          m.unpackingInWords({items:0,bytes:0}, {items:1,bytes:52400000}, null), \
+          m.unpackingInWords({items:3,bytes:0}, {items:6,bytes:0}, null), \
+          m.unpackingInWords({items:9,bytes:0}, {items:1,bytes:0}, null), \
+          m.packingInWords({items:0,bytes:0}, 2), \
+          m.packingInWords({items:12,bytes:30100000}, 5), \
+          m.packingInWords({items:0,bytes:30100000}, 5)]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        running,
+        json!([
+            "Unpacking \u{2026} 12.0 MB of 52.4 MB read \u{b7} about 20 s left",
+            "Unpacking \u{2026} 0 B of 52.4 MB read",
+            "Unpacking \u{2026} 3 of 6 items",
+            "Unpacking \u{2026} 1 of 1 item",
+            "Packing \u{2026} 2 s",
+            "Packing \u{2026} 12 items, 30.1 MB written",
+            "Packing \u{2026} 30.1 MB written"
+        ])
+    );
+    let over = node_value(
+        "commander.js",
+        "[m.extractedInWords('photos.zip', 'photos', false, 52400000, 12000), \
+          m.extractedInWords('notes.txt.gz', 'notes.txt', true, 41, 30), \
+          m.extractedInWords('link.tgz', 'link', false, null, 2000), \
+          m.compressedInWords(['a', 'b', 'c'], 'Archive.zip', 9000000, 400), \
+          m.compressedInWords(['notes.txt'], 'notes.txt.zip', 180, 20)]",
+    )
+    .unwrap();
+    assert_eq!(
+        over,
+        json!([
+            "Unpacked photos.zip, 52.4 MB. It took 12 s, 4.4 MB per second. What was in it is in photos.",
+            "Unpacked notes.txt.gz, 41 B. It took no time to speak of. The file in it is notes.txt.",
+            "Unpacked link.tgz. It took 2.0 s. What was in it is in link.",
+            "Packed 3 items into Archive.zip, 9.0 MB. It took 0.4 s, 22.5 MB per second.",
+            "Packed notes.txt into notes.txt.zip, 180 B. It took no time to speak of."
         ])
     );
 }

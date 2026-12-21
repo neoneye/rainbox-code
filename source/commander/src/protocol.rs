@@ -151,6 +151,21 @@ pub enum Operation {
         /// How many bytes of content follow the line.
         length: u64,
     },
+    /// What the archive called `name` in `directory` holds, unpacked there as `new_name`: a
+    /// new directory for a zip, tar or tgz file, a new file for a gz file. It changes the
+    /// disk, and never replaces an item.
+    Extract {
+        directory: AbsolutePath,
+        name: String,
+        new_name: String,
+    },
+    /// The items called `names` in `directory`, packed into a new archive called `new_name`
+    /// there, whose ending says which kind. It changes the disk, and never replaces an item.
+    Compress {
+        directory: AbsolutePath,
+        names: Vec<String>,
+        new_name: String,
+    },
 }
 
 /// Where a search looks for its text.
@@ -593,6 +608,10 @@ pub enum Line {
     Created { path: AbsolutePath },
     /// The answer of `Receive`: where the new file is.
     Received { path: AbsolutePath },
+    /// The answer of `Extract`: where what was unpacked is.
+    Extracted { path: AbsolutePath },
+    /// The answer of `Compress`: where the archive is, and how many bytes it has.
+    Compressed { path: AbsolutePath, bytes: u64 },
     /// From the server: how far the downloads are that a page asked about. A download the
     /// browser has not asked for yet is not among them.
     Downloads { downloads: Vec<Download> },
@@ -784,6 +803,8 @@ impl Operation {
             | Operation::Duplicate { directory, .. }
             | Operation::Create { directory, .. }
             | Operation::Receive { directory, .. }
+            | Operation::Extract { directory, .. }
+            | Operation::Compress { directory, .. }
             | Operation::Survey { directory, .. }
             | Operation::Search { directory, .. }
             | Operation::Transfer { directory, .. } => directory.clone(),
@@ -973,6 +994,16 @@ mod tests {
                 directory: path("/a"),
                 name: "photo.jpg".into(),
                 length: 4096,
+            },
+            Operation::Extract {
+                directory: path("/a"),
+                name: "photos.zip".into(),
+                new_name: "photos".into(),
+            },
+            Operation::Compress {
+                directory: path("/a"),
+                names: vec!["b.txt".into(), "c".into()],
+                new_name: "Archive.tgz".into(),
             },
             Operation::Survey {
                 directory: path("/a"),
@@ -1198,6 +1229,13 @@ mod tests {
             },
             Line::Received {
                 path: path("/a/photo.jpg"),
+            },
+            Line::Extracted {
+                path: path("/a/photos"),
+            },
+            Line::Compressed {
+                path: path("/a/Archive.tgz"),
+                bytes: 52_400_000,
             },
             Line::Downloads {
                 downloads: vec![

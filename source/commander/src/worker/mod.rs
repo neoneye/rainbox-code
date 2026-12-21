@@ -1,11 +1,14 @@
 //! The worker: reads one operation, does the disk work, and writes lines.
 
 mod access;
+mod archive;
 mod assess;
+pub mod compress;
 mod copy_tree;
 mod create;
 pub mod desktop;
 pub mod duplicate;
+pub mod extract;
 pub mod follow;
 mod items;
 mod list;
@@ -116,6 +119,16 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             name,
             new_name,
         } => return duplicate::duplicate(&directory, &name, &new_name, output),
+        Operation::Extract {
+            directory,
+            name,
+            new_name,
+        } => return extract::extract(&directory, &name, &new_name, output),
+        Operation::Compress {
+            directory,
+            names,
+            new_name,
+        } => return compress::compress(&directory, &names, &new_name, output),
         Operation::Survey {
             directory,
             names,
