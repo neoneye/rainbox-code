@@ -1137,6 +1137,25 @@
     return row.special && Object.hasOwn(SPECIAL_KINDS, row.special) ? SPECIAL_KINDS[row.special] : null;
   }
 
+  // Whether the absolute path of what a symlink points at tells more than
+  // the target the link has written: not when the link has that very path.
+  const linkPathTellsMore = row => !!row.link_path && row.link_path !== row.link;
+
+  // What the info says about where a symlink leads: the target as the link
+  // has it written, which is often a path from the directory the link is in
+  // ("../../shared/notes"), and under it the absolute path of what that is,
+  // with every link on the way followed. For a symlink that points at nothing
+  // the path is where the target would be, and the line says so. The second
+  // line is left out when the link has that very path written.
+  function linkFacts(row) {
+    if (!row.link) return [];
+    const facts = [['Links to', row.link]];
+    if (linkPathTellsMore(row)) {
+      facts.push(['Target path', row.broken ? row.link_path + ' (nothing is there)' : row.link_path]);
+    }
+    return facts;
+  }
+
   // Why the item of a row has no content to show, for an item that is neither
   // a file nor a directory: the sentence that says so, and the lines under it
   // that say what the item is and what reading it would mean. It is told from
@@ -1144,10 +1163,9 @@
   // of files only.
   function whyNoContent(row) {
     if (row.broken) {
-      return {
-        heading: 'There is no content to show.',
-        lines: ['The symlink points at ' + row.link + ', and nothing is there.'],
-      };
+      const lines = ['The symlink points at ' + row.link + ', and nothing is there.'];
+      if (linkPathTellsMore(row)) lines.push('Its target would be at ' + row.link_path + '.');
+      return { heading: 'There is no content to show.', lines };
     }
     const itIs = row.link ? 'The symlink points at ' + row.link + ', which is ' : 'It is ';
     const special = specialKindOf(row);
@@ -1897,7 +1915,7 @@
       iconOf, fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, PICKER_MODES, pickerChoice, pickerChoiceInWords,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
       lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, pageOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
-      kindInWords, whyNoContent, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
+      kindInWords, whyNoContent, linkFacts, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
   }
@@ -2552,6 +2570,8 @@
       if (r.link) {
         name.append(span('link', ' → ' + r.link));
         name.title = r.name + (r.broken ? ' → (missing) ' : ' → ') + r.link;
+        // Under it, where that is: the absolute path of the target.
+        if (linkPathTellsMore(r)) name.title += '\n' + r.link_path;
       }
       row.append(ico, name, span('size', formatSize(r.size)), span('time', formatTime(r.mtime)));
       list.append(row);
@@ -3096,7 +3116,7 @@
     const { row, el } = it;
     el.itemFoot.textContent = '';
     const facts = [['Kind', kindInWords(row)]];
-    if (row.link) facts.push(['Links to', row.link]);
+    facts.push(...linkFacts(row));
     if (row.kind === 'file' && row.size !== null && row.size !== undefined) {
       facts.push(['Size', sizeInWords(row.size)]);
     }

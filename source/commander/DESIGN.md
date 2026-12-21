@@ -1372,7 +1372,8 @@ cannot be shown and why: what such an item is, and what reading it would mean.
 A pipe would be waited for and emptied, a device may never end. That is told
 from what the item is, not found out by trying, because the Commander reads
 the content of regular files only. A symlink that points at nothing says where
-it points and that nothing is there. So every item has `info` under the key 1,
+it points and that nothing is there, and the absolute path its target would
+be at. So every item has `info` under the key 1,
 whatever it is.
 
 ## Insight
@@ -1691,8 +1692,19 @@ labels `ACL` and `XAttr`, and the pointer resting on one shows what it stands
 for. The labels have one width whatever they are, wide enough for the longest,
 so that the values begin at the same place in every item and the eye does not
 have to find them again from one item to the next. For a symlink the kind says what it
-points at (`symlink to directory`), a line says where it leads, and the times
-are told apart: those of the symlink itself, which the listing carries beside
+points at (`symlink to directory`), and two lines say where it leads. `Links
+to` is the target as the link has it written, which is often a path from the
+directory the link is in (`../../shared/notes`) and says little about where
+that is. `Target path` is the absolute path of what it points at, with every
+link on the way followed. The listing carries it beside each link: the worker
+asks the system for it, since a `..` after a link goes up from where that
+link leads, which the path as it is written does not tell. For a symlink that
+points at nothing it is the path the target would be at, and the line says
+that nothing is there: the part of the way that is there is followed as the
+system would follow it, and the names from the first one that is missing are
+added as they are written. The line is left out when the link has that very
+path written. In a list, the pointer resting on the name of a link shows both.
+The times are told apart: those of the symlink itself, which the listing carries beside
 each link, and those of what it points at. Its permissions, owner and group
 are told apart the same way. A symlink that points at nothing has
 only its own. When an item was made is left out where the system or the disk

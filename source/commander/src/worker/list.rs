@@ -2,6 +2,7 @@
 
 use std::fs::{self, DirEntry, Metadata};
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::UNIX_EPOCH;
 
@@ -100,6 +101,39 @@ fn is_the_reading_itself(item: &DirEntry, of_directory: Option<&Metadata>) -> bo
     })
 }
 
+/// The absolute path of what the link at `link` points at; `target` is where it points as
+/// the link has it written. Every link on the way is followed, as the system follows them,
+/// so the answer is where the item really is.
+///
+/// When nothing is there the answer is the path where it would be. It is found by going the
+/// way the link has written, name by name, from the directory the link is in: the part of
+/// the way that is there is followed as the system would follow it, so `..` after a link
+/// goes up from where that link leads, and the names from the first one that is missing are
+/// added as they are written.
+fn where_it_leads(link: &Path, target: &Path) -> PathBuf {
+    if let Ok(real) = fs::canonicalize(link) {
+        return real;
+    }
+    let directory = link.parent().unwrap_or(Path::new("/"));
+    let mut at = fs::canonicalize(directory).unwrap_or_else(|_| directory.to_path_buf());
+    for component in target.components() {
+        match component {
+            Component::Prefix(_) | Component::RootDir => at = PathBuf::from("/"),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                at.pop();
+            }
+            Component::Normal(name) => {
+                at.push(name);
+                if let Ok(real) = fs::canonicalize(&at) {
+                    at = real;
+                }
+            }
+        }
+    }
+    at
+}
+
 /// One row. A link reports what it points at, and its own times beside; a link that points
 /// at nothing reports itself, as `broken`. An item that vanished while the directory was
 /// read has no size and no time.
@@ -112,6 +146,7 @@ fn entry_of(item: &DirEntry) -> Entry {
         mtime: None,
         created: None,
         link: None,
+        link_path: None,
         link_times: None,
         broken: false,
     };
@@ -121,9 +156,11 @@ fn entry_of(item: &DirEntry) -> Entry {
         .map(|kind| kind.is_symlink())
         .unwrap_or(false);
     if is_link {
-        entry.link = fs::read_link(&path)
-            .ok()
-            .map(|target| target.to_string_lossy().into_owned());
+        let target = fs::read_link(&path).ok();
+        entry.link_path = target
+            .as_deref()
+            .map(|target| where_it_leads(&path, target).to_string_lossy().into_owned());
+        entry.link = target.map(|target| target.to_string_lossy().into_owned());
         entry.link_times = fs::symlink_metadata(&path).ok().map(|of_link| LinkTimes {
             mtime: seconds_since_1970(&of_link),
             created: created_since_1970(&of_link),

@@ -5,7 +5,7 @@ mod common;
 
 use std::fs;
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -130,6 +130,46 @@ fn links_report_their_target() {
     assert!(find("real").link_times.is_none());
     assert!(to_dir.link_times.is_some());
     assert!(to_nothing.link_times.is_some());
+}
+
+#[test]
+fn a_link_reports_the_absolute_path_of_what_it_points_at() {
+    let directory = fresh_directory("list-link-paths");
+    fs::create_dir(directory.join("real")).unwrap();
+    fs::create_dir_all(directory.join("deep/down")).unwrap();
+    // A path that goes up from the directory the link is in.
+    symlink("../../real", directory.join("deep/down/up")).unwrap();
+    // A link to a link, and a link that leads nowhere.
+    symlink("real", directory.join("to_dir")).unwrap();
+    symlink("to_dir", directory.join("again")).unwrap();
+    symlink("missing/below", directory.join("to_nothing")).unwrap();
+    // A way through another link: `..` goes up from where that link leads, which is not
+    // where the path as it is written would go up from.
+    symlink("deep/down", directory.join("alias")).unwrap();
+    symlink("alias/../../real", directory.join("through")).unwrap();
+    symlink("alias/../nothing", directory.join("through_to_nothing")).unwrap();
+    // The directory of the test may itself be reached through a link.
+    let real_directory = fs::canonicalize(&directory).unwrap();
+    let path_of = |listed: &Path, name: &str| {
+        let entries = entries_of(listed);
+        let entry = entries.iter().find(|entry| entry.name == name).unwrap();
+        entry.link_path.clone().map(PathBuf::from)
+    };
+    let real = Some(real_directory.join("real"));
+    assert_eq!(path_of(&directory.join("deep/down"), "up"), real);
+    assert_eq!(path_of(&directory, "to_dir"), real);
+    assert_eq!(path_of(&directory, "again"), real);
+    assert_eq!(path_of(&directory, "through"), real);
+    assert_eq!(
+        path_of(&directory, "to_nothing"),
+        Some(real_directory.join("missing/below"))
+    );
+    assert_eq!(
+        path_of(&directory, "through_to_nothing"),
+        Some(real_directory.join("deep/nothing"))
+    );
+    // What is no link has no such path.
+    assert_eq!(path_of(&directory, "real"), None);
 }
 
 /// What `Permissions` answers for the item at `path`: those of the item, and of its target.

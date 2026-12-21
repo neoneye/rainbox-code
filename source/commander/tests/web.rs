@@ -1872,6 +1872,58 @@ fn a_file_that_may_not_be_read_says_which_permission_letters_stand_in_the_way() 
 }
 
 #[test]
+fn the_info_of_a_symlink_says_where_its_target_is() {
+    let Some(facts) = node_value(
+        "commander.js",
+        "[{kind:'file',link:null}, \
+          {kind:'dir',link:'../../shared/notes',link_path:'/Users/you/shared/notes',broken:false}, \
+          {kind:'file',link:'/Users/you/a.txt',link_path:'/Users/you/a.txt',broken:false}, \
+          {kind:'file',link:'/Users/you/alias/a.txt',link_path:'/Users/you/real/a.txt',broken:false}, \
+          {kind:'other',link:'../gone.txt',link_path:'/Users/you/gone.txt',broken:true}, \
+          {kind:'dir',link:'docs'}].map(m.linkFacts)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        facts,
+        json!([
+            [],
+            [
+                ["Links to", "../../shared/notes"],
+                ["Target path", "/Users/you/shared/notes"]
+            ],
+            // The link has the very path written: it is not said twice.
+            [["Links to", "/Users/you/a.txt"]],
+            // An absolute path that goes through another link is not where the target is.
+            [
+                ["Links to", "/Users/you/alias/a.txt"],
+                ["Target path", "/Users/you/real/a.txt"]
+            ],
+            [
+                ["Links to", "../gone.txt"],
+                ["Target path", "/Users/you/gone.txt (nothing is there)"]
+            ],
+            // A listing that does not say where the target is.
+            [["Links to", "docs"]]
+        ])
+    );
+
+    // The raw view of a symlink that points at nothing says where the target would be.
+    let why = node_value(
+        "commander.js",
+        "m.whyNoContent({kind:'other',link:'../gone.txt',link_path:'/Users/you/gone.txt',broken:true}).lines",
+    )
+    .unwrap();
+    assert_eq!(
+        why,
+        json!([
+            "The symlink points at ../gone.txt, and nothing is there.",
+            "Its target would be at /Users/you/gone.txt."
+        ])
+    );
+}
+
+#[test]
 fn an_item_that_is_no_file_says_why_it_has_no_content_to_show() {
     let Some(why) = node_value(
         "commander.js",

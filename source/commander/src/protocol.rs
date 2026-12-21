@@ -415,8 +415,13 @@ pub struct Entry {
     /// the system or the disk does not keep that time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created: Option<f64>,
-    /// Where a link points.
+    /// Where a link points, as the link has it written: often a path that starts from the
+    /// directory the link is in.
     pub link: Option<String>,
+    /// For a link: the absolute path of what it points at, with every link on the way
+    /// followed. For a link that points at nothing: the path where that would be.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_path: Option<String>,
     /// For a link: the times of the link itself, which are not those of what it points at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_times: Option<LinkTimes>,
@@ -1011,6 +1016,7 @@ mod tests {
             mtime: Some(915148800.5),
             created: Some(915148700.25),
             link: None,
+            link_path: None,
             link_times: None,
             broken: false,
         }
@@ -1021,6 +1027,7 @@ mod tests {
         Entry {
             name: "to-docs".into(),
             link: Some("docs".into()),
+            link_path: Some("/Users/you/docs".into()),
             link_times: Some(LinkTimes {
                 mtime: 915149000.0,
                 created: Some(915149000.0),
@@ -1598,6 +1605,8 @@ mod tests {
         // that has none of the two says nothing about it.
         assert!(json(&entry_of_a_directory()).contains(r#""created":915148700.25"#));
         assert!(!json(&entry_of_a_directory()).contains("link_times"));
+        assert!(!json(&entry_of_a_directory()).contains("link_path"));
+        assert!(json(&entry_of_a_link()).contains(r#""link_path":"/Users/you/docs""#));
         assert!(json(&entry_of_a_link())
             .contains(r#""link_times":{"mtime":915149000.0,"created":915149000.0}"#));
         let root_listing = Line::Listing {
