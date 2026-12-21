@@ -1164,8 +1164,10 @@ the variable, so the look is changed in one place.
 - **A path in a head** has its last name, which is what the view shows, in
   full weight, and the directories before it in grey. A path too long for
   the head is cut at its start.
-- **A row of a list** stands a little in from the edges of the list and has
-  round corners, so the cursor and the selected rows are shapes in the list.
+- **A row of a list** goes from one edge of the list to the other and has
+  square corners, so the cursor and the selected rows are bands across the
+  whole panel. The date ends where the row does, with as much room after it
+  as a name has before it, and there is room between the size and the date.
   The drawing before its name tells what it is: a directory in the accent
   and filled, an image, a sound, a video and an archive each in a color and
   shape of its own, told by the name as the inspector tells them, and any

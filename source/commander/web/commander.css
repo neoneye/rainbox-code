@@ -96,14 +96,17 @@
 .cmd-picker-menu button span{color:#6b7280}
 /* Auto is the choice that goes by the file; a line stands between it and the ways to show one. */
 .cmd-picker-line{height:1px;margin:5px 2px;background:var(--cmd-line)}
-/* The rows of a list stand a little in from its edges and have round corners, so the cursor and
-   the rows that are selected are shapes in the list and not bands across it. */
-.cmd-list{flex:1;overflow:auto;min-height:0;position:relative;padding:4px 0;-webkit-user-select:none;user-select:none;cursor:default}
+/* A row of a list goes from one edge of the list to the other and has square corners, so the
+   cursor and the rows that are selected are bands across the whole panel. Its columns are the
+   drawing, the name, the size and the date. The size and the date both end at the right edge of
+   their column: the date ends where the row does, and what its column is wider than a date is
+   room between it and the size. */
+.cmd-list{flex:1;overflow:auto;min-height:0;position:relative;-webkit-user-select:none;user-select:none;cursor:default}
 .cmd-row{display:grid;grid-template-columns:20px minmax(0,1fr) 92px 150px;gap:8px;align-items:center;
-  height:30px;margin:0 5px;padding:0 8px;box-sizing:border-box;border-radius:var(--cmd-radius);white-space:nowrap}
+  height:30px;padding:0 12px;box-sizing:border-box;white-space:nowrap}
 .cmd-row:hover{background:var(--cmd-hover)}
 .cmd-row .name{overflow:hidden;text-overflow:ellipsis}
-.cmd-row .size{text-align:right}
+.cmd-row .size,.cmd-row .time{text-align:right}
 .cmd-row .size,.cmd-row .time{color:var(--cmd-muted);font-size:0.9rem;font-variant-numeric:tabular-nums}
 /* The drawing before a name: grey for a file, in the accent and filled for a directory, and in
    a color of its own for an image, a sound, a video and an archive. */
