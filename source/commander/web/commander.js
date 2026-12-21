@@ -1113,6 +1113,94 @@
     return /Mac/.test(userAgent) ? '\u2318S' : 'Ctrl+S';
   }
 
+  // What the help sheet says: three tabs, from the keys that are enough to
+  // get around to all of them. A tab has a letter, which is its key in the
+  // sheet, a name, and sections; a section has rows, each with the keys as
+  // they are printed on them and a sentence on what they do.
+  const KEY_HELP = [
+    {
+      key: 'a', name: 'basic',
+      about: 'Enough to get around: two panels, each lists a directory.',
+      sections: [
+        { title: null, rows: [
+          { keys: ['Tab'], does: 'Switch to the other panel.' },
+          { keys: ['↑', '↓'], does: 'Move the cursor one row up or down.' },
+          { keys: ['Enter'], does: 'Open the directory under the cursor.' },
+          { keys: ['Backspace'], does: 'Go to the parent directory. The cursor lands on the directory that was left.' },
+          { keys: ['Space'], does: 'Inspect the item under the cursor: the other panel shows what is in it. Space again hides the inspector.' },
+        ] },
+      ],
+    },
+    {
+      key: 'b', name: 'medium',
+      about: 'Doing something with items: select them, then choose an action.',
+      sections: [
+        { title: null, rows: [
+          { keys: ['Shift ↑', 'Shift ↓'], does: 'Select the row the cursor leaves. Moving without Shift keeps what is selected.' },
+          { keys: ['Shift Space'], does: 'Open the Action wizard on what is selected, or on the item under the cursor when nothing is selected. Shift Space again closes it.' },
+        ] },
+        { title: 'In the Action wizard', rows: [
+          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter, Search.' },
+          { keys: ['1 … 9', '0'], does: 'Choose the action with that digit before its name.' },
+          { keys: ['letters'], does: 'Type letters of an action’s name to find it.' },
+          { keys: ['Enter'], does: 'Go on with the chosen action.' },
+          { keys: ['Esc'], does: 'Go back one page, and close the wizard from its first page.' },
+        ] },
+      ],
+    },
+    {
+      key: 'c', name: 'advanced',
+      about: 'Every other key.',
+      sections: [
+        { title: 'Moving', rows: [
+          { keys: ['PageUp', 'PageDown'], does: 'Move a page up or down.' },
+          { keys: ['Home', 'End'], does: 'Go to the first or the last row.' },
+          { keys: ['Cmd ↑', 'Cmd ↓'], does: 'Go to the top or the bottom, on a keyboard without Home and End.' },
+          { keys: ['Ctrl Home', 'Ctrl End'], does: 'The same, on other keyboards.' },
+          { keys: ['Shift'], does: 'With any of the keys above: select the rows on the way.' },
+          { keys: ['Shift Enter'], does: 'List the directory under the cursor in the other panel.' },
+        ] },
+        { title: 'Esc', rows: [
+          { keys: ['Esc'], does: 'Stop a wait: a directory, a file or an action that takes its time.' },
+          { keys: ['Esc'], does: 'In a file panel that waits for nothing: clear the selection.' },
+          { keys: ['Esc'], does: 'In an edit: go back to the view. With changes that are not saved, the first Esc says so and the second discards them.' },
+          { keys: ['Esc'], does: 'In the field of a filter: hide the filter.' },
+        ] },
+        { title: 'In the inspector', rows: [
+          { keys: ['↑', '↓', '←', '→'], does: 'Scroll, when the inspector has the keyboard. PageUp, PageDown, Home, End and the keys to the top and the bottom scroll too.' },
+          { keys: ['1'], does: 'Info: the facts about the file or the directory.' },
+          { keys: ['2', '3'], does: 'Raw, the file as text, and hex, its bytes. For a directory, 2 is the treemap of what takes up the space.' },
+          { keys: ['4', '5', '6'], does: 'Markdown, html with its scripts off, and run, the page with its scripts.' },
+          { keys: ['7'], does: 'The image, the sound or the video, for a file that is one.' },
+          { keys: ['8'], does: 'Follow: the end of the file, and what is added to it as it is written.' },
+          { keys: ['P'], does: 'Play or pause a sound or a video.' },
+          { keys: ['Backspace'], does: 'Zoom out of the treemap.' },
+        ] },
+        { title: 'Editing a file', rows: [
+          { keys: ['E'], does: 'Edit what is shown: the text in raw, the bytes in hex.' },
+          { keys: ['Cmd S', 'Ctrl S'], does: 'Save.' },
+          { keys: ['Tab'], does: 'In the text: type a tab. In hex: go between the digits and the text beside them.' },
+          { keys: ['Backspace'], does: 'In hex: step back one byte and take its change back.' },
+          { keys: ['Cmd Z', 'Ctrl Z'], does: 'Take the last change back.' },
+        ] },
+        { title: 'This sheet', rows: [
+          { keys: ['?'], does: 'Show the keybindings, and hide them again.' },
+        ] },
+      ],
+    },
+  ];
+
+  // The tab of the help sheet that a key chooses, counted from the tab that
+  // is shown: its letter, or an arrow to the one beside it. Null for a key
+  // that chooses none.
+  function helpTabOfKey(key, shown) {
+    const byLetter = KEY_HELP.findIndex(tab => tab.key === String(key).toLowerCase());
+    if (byLetter >= 0) return byLetter;
+    if (key === 'ArrowLeft') return Math.max(0, shown - 1);
+    if (key === 'ArrowRight') return Math.min(KEY_HELP.length - 1, shown + 1);
+    return null;
+  }
+
   // Which end a key event goes to, 'top' or 'bottom', or null when it is no
   // such key: Cmd + ArrowUp and Cmd + ArrowDown, as in the apps of a Mac, and
   // Ctrl + Home and Ctrl + End, as on other keyboards. Shift may be held with
@@ -1185,7 +1273,7 @@
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
-      lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
+      lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
       kindInWords, whyNoContent, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
@@ -1266,6 +1354,7 @@
         <span><kbd>Shift &uarr; &darr;</kbd> select</span>
         <span><kbd>Shift Space</kbd> action on what is selected</span>
         <span><kbd>Esc</kbd> clear selection, or stop waiting</span>
+        <button type="button" class="cmd-keys-help" title="Show what every key does (?)"><kbd>?</kbd>keybindings</button>
       </div>`;
   }
 
@@ -5078,6 +5167,102 @@
     return true;
   }
 
+  // ---- the help sheet ----
+
+  // The sheet that explains the keys, while it is shown: its blocker, its
+  // tab buttons, the element its rows are in, and which tab is shown.
+  let help = null;
+
+  // An element with a class and, when given, a text.
+  function helpPart(tag, className, text) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  // Shows the sheet over both panels, on its first tab. A blocker takes the
+  // mouse, so the panels stay as they are, and a click beside the sheet
+  // closes it.
+  function openHelp() {
+    const blocker = helpPart('div', 'cmd-help-blocker');
+    const box = helpPart('div', 'cmd-help');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Keybindings');
+    // A click must not take the keyboard: the sheet's keys are read by onKey.
+    blocker.addEventListener('mousedown', event => event.preventDefault());
+    blocker.addEventListener('click', event => { if (event.target === blocker) closeHelp(); });
+
+    const head = helpPart('div', 'cmd-help-head');
+    head.append(helpPart('span', 'cmd-help-title', 'Keybindings'));
+    const tabs = helpPart('span', 'cmd-help-tabs');
+    const tabButtons = KEY_HELP.map((tab, index) => {
+      const button = helpPart('button', '');
+      button.type = 'button';
+      button.append(helpPart('kbd', '', tab.key.toUpperCase()), tab.name);
+      button.addEventListener('click', () => showHelpTab(index));
+      tabs.append(button);
+      return button;
+    });
+    head.append(tabs);
+
+    const body = helpPart('div', 'cmd-help-body');
+    const foot = helpPart('div', 'cmd-help-foot');
+    const hint = helpPart('span', '');
+    hint.append(helpPart('kbd', '', 'A B C'), ' or ', helpPart('kbd', '', '← →'), ' choose a tab, ',
+      helpPart('kbd', '', '↑ ↓'), ' scroll, ', helpPart('kbd', '', 'Esc'), ' closes');
+    const close = helpPart('button', '', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', closeHelp);
+    foot.append(hint, close);
+
+    box.append(head, body, foot);
+    blocker.append(box);
+    root.append(blocker);
+    help = { blocker, tabButtons, body, shown: 0 };
+    showHelpTab(0);
+  }
+
+  function closeHelp() {
+    help.blocker.remove();
+    help = null;
+  }
+
+  // Fills the sheet with the rows of one tab, from its top.
+  function showHelpTab(index) {
+    const tab = KEY_HELP[index];
+    help.shown = index;
+    help.tabButtons.forEach((button, at) => button.classList.toggle('on', at === index));
+    help.body.replaceChildren(helpPart('p', 'cmd-help-about', tab.about));
+    for (const section of tab.sections) {
+      if (section.title) help.body.append(helpPart('h3', '', section.title));
+      const rows = helpPart('dl', '');
+      for (const row of section.rows) {
+        const keys = helpPart('dt', '');
+        row.keys.forEach(key => keys.append(helpPart('kbd', '', key)));
+        rows.append(keys, helpPart('dd', '', row.does));
+      }
+      help.body.append(rows);
+    }
+    help.body.scrollTop = 0;
+  }
+
+  // A key pressed while the sheet is shown. Returns whether it was used:
+  // every key is, so that nothing happens behind the sheet, but for the keys
+  // with a modifier and the function keys, which are the browser's.
+  function helpKey(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || /^F\d+$/.test(e.key)) return false;
+    const tab = helpTabOfKey(e.key, help.shown);
+    const page = help.body.clientHeight - 40;
+    const by = { ArrowUp: -40, ArrowDown: 40, PageUp: -page, PageDown: page }[e.key];
+    if (e.key === 'Escape' || e.key === '?') { if (!e.repeat) closeHelp(); }
+    else if (tab !== null) showHelpTab(tab);
+    else if (by) help.body.scrollTop += by;
+    else if (e.key === 'Home') help.body.scrollTop = 0;
+    else if (e.key === 'End') help.body.scrollTop = help.body.scrollHeight;
+    return true;
+  }
+
   // Whether a key belongs to the host's page: the keyboard is in a link, a
   // button or a field of its own, outside the Commander.
   function keyIsTheHosts(event) {
@@ -5088,6 +5273,12 @@
   }
 
   function onKey(e) {
+    // The help sheet takes every key while it is shown, wherever the
+    // keyboard is behind it.
+    if (help) {
+      if (!keyIsTheHosts(e) && helpKey(e)) e.preventDefault();
+      return;
+    }
     // The field of a file that is edited takes what is typed, and a few keys
     // are read from it; one of them, the key that saves, has a modifier.
     if (item && item.edit && e.target === item.edit.field) {
@@ -5132,10 +5323,16 @@
     else if ((MODES[e.key] || e.key === MEDIA_KEY) && inspecting()) modeKey(e.key);
     else if (e.key.toLowerCase() === 'e' && inspecting()) { if (!e.repeat) startEdit(); }
     else if (e.key.toLowerCase() === 'p') { if (!e.repeat) playPause(); }
+    else if (e.key === '?') { if (!e.repeat) openHelp(); }
     else used = inspectorSide === active ? inspectorKey(e) : filesKey(e);
     if (used) e.preventDefault();
   }
   document.addEventListener('keydown', onKey);
+  // The button of the help sheet, on the line of keys under the panels. Its
+  // click does not take the keyboard from where it is.
+  const helpButton = root.querySelector('.cmd-keys-help');
+  helpButton.addEventListener('mousedown', event => event.preventDefault());
+  helpButton.addEventListener('click', () => { if (help) closeHelp(); else openHelp(); });
   // A click in a running page is seen here only as the keyboard going there.
   window.addEventListener('blur', () => {
     if (inspecting() && panels[inspectorSide].el.body.contains(document.activeElement)) setActive(inspectorSide);

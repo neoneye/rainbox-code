@@ -145,6 +145,20 @@ of a long read until that worker's next write.
 | 1 2 | info, treemap (while inspecting a directory) | the same |
 | P | play or pause a sound or a video that is inspected | the same |
 | Esc | stop a wait, else clear the selection | stop a wait; it does not hide the inspector, which Space does |
+| ? | show the help sheet of the keys | the same |
+
+**The help sheet.** A button at the end of the line under the panels,
+*keybindings*, and the key ? show a sheet over both panels that explains
+every key, in three tabs: **A basic** has the keys that are enough to get
+around (Tab, ↑ ↓, Enter, Backspace, Space), **B medium** has selecting and
+Shift + Space with the keys of the Action wizard, and **C advanced** has all
+the others: the faster ways to move, what Esc does where, the keys of the
+inspector and of an edit. In the sheet A, B and C or ← → choose a tab, ↑ ↓
+PageUp PageDown Home End scroll it, and Esc, ?, the Close button or a click
+beside the sheet close it. While it is shown it takes every key, so nothing
+happens behind it, and its clicks do not move the keyboard: a file that is
+edited is as it was when the sheet closes. What the sheet says is one table
+in the page's script (`KEY_HELP`), so a key that is added is explained there.
 
 The page tells each key where it acts: the panels' keys on a line under the
 panels, a mode's key on its button in the inspector's head, and P under a

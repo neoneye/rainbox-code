@@ -186,6 +186,41 @@
 .cmd-keys{display:flex;flex-wrap:wrap;gap:2px 16px;padding:5px 10px;border-top:1px solid #d1d5db;background:#f3f4f6;
   color:#6b7280;font-size:0.78rem}
 .cmd-keys kbd{font-family:inherit;font-weight:600;color:#374151}
+/* The button that opens the help sheet, at the end of the line of keys. */
+.cmd-keys-help{margin-left:auto;padding:0 8px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#374151;
+  font:inherit;cursor:pointer}
+.cmd-keys-help:hover{background:#eef2ff}
+.cmd-keys-help kbd{margin-right:5px;color:#6b7280}
+/* The help sheet: a blocker over everything that takes the mouse, and a box in its middle with a head of tabs, rows
+   that scroll, and a foot. */
+.cmd-help-blocker{position:absolute;inset:0;z-index:11;background:rgba(17,24,39,.18)}
+.cmd-help{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-sizing:border-box;display:flex;
+  flex-direction:column;width:min(640px,calc(100% - 24px));height:min(560px,calc(100% - 24px));font-size:0.85rem;
+  border:1px solid #9ca3af;border-radius:6px;background:#fff;color:#111827;box-shadow:0 6px 24px rgba(0,0,0,.18);
+  cursor:default;-webkit-user-select:none;user-select:none}
+.cmd-help-head{display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid #e5e7eb}
+.cmd-help-title{font-weight:600}
+.cmd-help-tabs{display:flex;gap:4px;margin-left:auto}
+.cmd-help-tabs button{padding:1px 10px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#374151;
+  font:inherit;cursor:pointer}
+.cmd-help-tabs button.on{background:#1e293b;border-color:#1e293b;color:#fff}
+.cmd-help-tabs button kbd{font-family:inherit;font-weight:600;margin-right:5px;color:#9ca3af}
+.cmd-help-tabs button.on kbd{color:#cbd5e1}
+.cmd-help-body{flex:1;min-height:0;overflow:auto;padding:4px 12px 10px}
+.cmd-help-about{margin:6px 0 8px;color:#6b7280}
+.cmd-help-body h3{margin:14px 0 4px;font-size:0.72rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;
+  color:#6b7280}
+/* A row: its keys in the first column, each on a key cap, and what they do beside them. */
+.cmd-help-body dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 12px;margin:0;align-items:baseline}
+.cmd-help-body dt{display:flex;flex-wrap:wrap;gap:4px}
+.cmd-help-body dd{margin:0;line-height:1.4}
+.cmd-help-body dt kbd{font-family:inherit;font-size:0.78rem;font-weight:600;padding:0 6px;border:1px solid #d1d5db;
+  border-bottom-width:2px;border-radius:4px;background:#f9fafb;color:#374151;white-space:nowrap}
+.cmd-help-foot{display:flex;align-items:center;gap:12px;padding:6px 12px;border-top:1px solid #e5e7eb;color:#6b7280;
+  font-size:0.78rem}
+.cmd-help-foot kbd{font-family:inherit;font-weight:600;color:#374151}
+.cmd-help-foot button{margin-left:auto;padding:1px 10px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;
+  color:#374151;font:inherit;cursor:pointer}
 /* The Action wizard: a blocker over both panels that takes the mouse, and a box in its middle. */
 .cmd-wizard-blocker{position:absolute;inset:0;z-index:10}
 .cmd-wizard{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-sizing:border-box;

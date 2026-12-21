@@ -2460,3 +2460,48 @@ fn the_keys_to_the_top_and_the_bottom_are_told_from_the_browsers() {
         ])
     );
 }
+
+#[test]
+fn the_help_sheet_explains_the_keys_in_three_tabs() {
+    let Some(value) = node_value(
+        "commander.js",
+        "(() => { \
+           const keysOf = tab => tab.sections.flatMap(section => section.rows).flatMap(row => row.keys); \
+           const rows = m.KEY_HELP.flatMap(tab => tab.sections).flatMap(section => section.rows); \
+           return [ \
+             m.KEY_HELP.map(tab => tab.key + ' ' + tab.name), \
+             keysOf(m.KEY_HELP[0]), \
+             keysOf(m.KEY_HELP[1]).includes('Shift Space'), \
+             ['Esc', 'Cmd \u{2191}', 'Cmd \u{2193}', 'Ctrl Home', 'Ctrl End', 'E', '?'] \
+               .every(key => keysOf(m.KEY_HELP[2]).includes(key)), \
+             rows.every(row => row.keys.length > 0 && row.does.endsWith('.')), \
+             m.KEY_HELP.every(tab => tab.about.length > 0)]; \
+         })()",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            ["a basic", "b medium", "c advanced"],
+            ["Tab", "\u{2191}", "\u{2193}", "Enter", "Backspace", "Space"],
+            true,
+            true,
+            true,
+            true
+        ])
+    );
+}
+
+#[test]
+fn a_key_of_the_help_sheet_chooses_a_tab() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[['a', 2], ['B', 0], ['c', 0], ['ArrowLeft', 2], ['ArrowLeft', 0], ['ArrowRight', 0], \
+          ['ArrowRight', 2], ['d', 1], ['Enter', 1], [' ', 1]] \
+           .map(([key, shown]) => m.helpTabOfKey(key, shown))",
+    ) else {
+        return;
+    };
+    assert_eq!(value, json!([0, 1, 2, 1, 0, 1, 2, null, null, null]));
+}
