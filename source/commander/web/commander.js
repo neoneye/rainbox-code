@@ -1995,15 +1995,6 @@
     element.innerHTML = `
       <div class="cmd-split">${side('left')}${side('right')}</div>
       <div class="cmd-keys">
-        <span><kbd>Tab</kbd> switch panel</span>
-        <span><kbd>&uarr; &darr;</kbd> move</span>
-        <span><kbd>Enter</kbd> open directory</span>
-        <span><kbd>Shift Enter</kbd> open it in the other panel</span>
-        <span><kbd>Backspace</kbd> parent directory</span>
-        <span><kbd>Space</kbd> inspect, or stop inspecting</span>
-        <span><kbd>Shift &uarr; &darr;</kbd> select</span>
-        <span><kbd>Shift Space</kbd> action on what is selected</span>
-        <span><kbd>Esc</kbd> clear selection, or stop waiting</span>
         <button type="button" class="cmd-keys-help" title="Show what every key does (?)"><kbd>?</kbd>keybindings</button>
       </div>`;
   }

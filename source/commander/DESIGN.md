@@ -156,8 +156,8 @@ of a long read until that worker's next write.
 | Esc | stop a wait, else clear the selection | stop a wait; it does not hide the inspector, which Space does |
 | ? | show the help sheet of the keys | the same |
 
-**The help sheet.** A button at the end of the line under the panels,
-*keybindings*, and the key ? show a sheet over both panels that explains
+**The help sheet.** The button *keybindings*, which is all that stands on
+the line under the panels, and the key ? show a sheet over both panels that explains
 every key, in four tabs: **1 basic** has the keys that are enough to get
 around (Tab, ↑ ↓, Enter, Backspace, Space), **2 medium** has selecting and
 Shift + Space with the keys of the Action wizard, **3 advanced** has all
@@ -204,9 +204,10 @@ are not all on a Mac.
 
 The help sheet has these on its last tab.
 
-The page tells each key where it acts: the panels' keys on a line under the
-panels, a mode's key on its button in the inspector's head or on its row in
-the picker there, and P under a player.
+The page tells a key where it acts: a mode's key on its button in the
+inspector's head or on its row in the picker there, the key of a button in a
+wizard on that button, and P under a player. The keys of the panels are not
+written out on the page: the help sheet has them, on its first tab.
 
 **Where a list is scrolled.** A panel notes how far the list of a directory
 is scrolled when it leaves it, and shows the list there again when it comes
@@ -1169,8 +1170,8 @@ the variable, so the look is changed in one place.
   and filled, an image, a sound, a video and an archive each in a color and
   shape of its own, told by the name as the inspector tells them, and any
   other file in grey.
-- **A key** stands on a key cap in the line under the panels, as it does in
-  the help sheet.
+- **The text** is drawn as the browser draws text: the page does not ask
+  for thinner letters than the system gives.
 - **A box over the panels** (the Action wizard, the help sheet) has round
   corners and a soft shadow, and what is behind it is dimmed.
 

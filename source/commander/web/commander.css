@@ -1,7 +1,6 @@
 /* The Commander: two panels and an inspector, inside the element of class cmd-root. */
 .cmd-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;
   font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--cmd-surface);color:var(--cmd-text);
-  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
   /* The colors and shapes the Commander is drawn with. The accent is the color of the panel that
      has the keyboard, of its cursor, and of what can be followed. The chrome is the ground of
      the bars around the lists: the heads, the feet, the line of keys. */
@@ -291,16 +290,14 @@
 .cmd-md hr{border:0;border-top:1px solid #e5e7eb;margin:2em 0}
 .cmd-md img{max-width:100%;height:auto;border-radius:6px;vertical-align:middle}
 .cmd-md summary{cursor:pointer;font-weight:600}
-/* The line of keys under the panels: each key on a key cap, and what it does after it. */
-.cmd-keys{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:6px 12px;border-top:1px solid var(--cmd-line-strong);
-  background:var(--cmd-chrome);color:var(--cmd-muted);font-size:0.76rem}
-.cmd-keys kbd{display:inline-block;margin-right:1px;padding:0 5px;border:1px solid var(--cmd-line-strong);border-bottom-width:2px;
-  border-radius:4px;background:#fff;color:#374151;font-family:inherit;font-size:0.7rem;font-weight:600;line-height:1.45}
-/* The button that opens the help sheet, at the end of the line of keys. */
+/* The line under the panels. It holds one thing, at its right end: the button that opens the
+   help sheet, where every key is explained. */
+.cmd-keys{display:flex;align-items:center;padding:4px 12px;border-top:1px solid var(--cmd-line-strong);
+  background:var(--cmd-chrome);color:var(--cmd-muted);font-size:0.78rem}
 .cmd-keys-help{margin-left:auto;padding:1px 10px;border:1px solid var(--cmd-line-strong);border-radius:var(--cmd-radius);
   background:#fff;color:#374151;font:inherit;cursor:pointer;box-shadow:var(--cmd-shadow-button)}
 .cmd-keys-help:hover{background:var(--cmd-hover)}
-.cmd-keys .cmd-keys-help kbd{margin-right:6px;padding:0;border:0;background:none;color:var(--cmd-muted);font-size:inherit}
+.cmd-keys-help kbd{margin-right:6px;font-family:inherit;font-weight:600;color:var(--cmd-muted)}
 /* The help sheet: a blocker over everything that takes the mouse, and a box in its middle with a head of tabs, rows
    that scroll, and a foot. */
 .cmd-help-blocker{position:absolute;inset:0;z-index:11;background:rgba(16,24,40,.22)}
