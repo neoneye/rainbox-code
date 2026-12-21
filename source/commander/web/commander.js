@@ -461,6 +461,28 @@
     return seconds === null ? read : read + ' \u00b7 ' + timeLeftInWords(seconds);
   }
 
+  // Whether a page of the wizard is that of an action that is over and did
+  // all it was asked to: nothing went wrong, it was not stopped, and no item
+  // stayed behind. Such a page has nothing on it but what was done, and any
+  // key closes it. A page that says what went wrong or which items stayed
+  // is closed with Esc, so that a key pressed in passing does not take it
+  // away unread.
+  function endedWell(page) {
+    const stayed = page.result && page.result.kept ? page.result.kept.length : 0;
+    return !!page.finished && !page.failure && stayed === 0;
+  }
+
+  // The keys that are pressed with another key and do nothing by themselves.
+  const KEYS_PRESSED_WITH_ANOTHER = ['Shift', 'CapsLock', 'Control', 'Alt', 'AltGraph', 'Meta', 'Fn'];
+
+  // Whether a key closes the page of an action that ended well: any key
+  // does, but not one that only goes with another, and not one that is held
+  // down. The Enter that started an action which was over at once would
+  // otherwise close its page before it is read.
+  function isKeyThatCloses(event) {
+    return !event.repeat && !KEYS_PRESSED_WITH_ANOTHER.includes(event.key);
+  }
+
   // What the page of Extract says once it is over: the archive called `name`,
   // of `bytes`, was unpacked as `to`, a file when the archive held one file
   // (`oneFile`) and a directory otherwise. "Unpacked photos.zip, 52.4 MB. It
@@ -1591,7 +1613,7 @@
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       downloadable, downloadedInWords, uploadPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
-      archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords,
+      archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
@@ -4169,6 +4191,13 @@
     return button;
   }
 
+  // The button that closes the page of an action that is over, with the key
+  // that does the same on it: any key when the action ended well, Esc when
+  // the page says what went wrong.
+  function closeButton() {
+    return wizardButton(endedWell(wizard) ? 'Any key' : 'Esc', 'Close', closeWizard);
+  }
+
   // "notes.txt", or "3 items" for more than one.
   function subjectInShort() {
     const subject = wizard.subject;
@@ -4524,7 +4553,7 @@
       if (wizard.sent) body.append(wizardPart('div', 'cmd-wizard-sent', wizard.sent));
       if (wizard.running && wizard.total.bytes) body.append(wizard.bar);
       body.append(outcomeOfWizard());
-      buttons.append(wizard.running ? stopIt() : wizardButton('Esc', 'Close', closeWizard));
+      buttons.append(wizard.running ? stopIt() : closeButton());
     } else if (chosen.id === 'download') {
       // The page of a download. The browser does the saving; the bar and the
       // line under it say how much the Commander has sent it. Esc closes the
@@ -4542,7 +4571,7 @@
         body.append(wizardPart('div', 'cmd-wizard-note',
           'The browser saves on when this page is closed. A download is stopped in the browser\'s own list of downloads.'));
       }
-      buttons.append(wizardButton('Esc', 'Close', closeWizard));
+      buttons.append(closeButton());
     } else if (wizard.step === 'review' && chosen.id === 'delete') {
       // What would go is counted here. Next is off until the counting is done
       // and nothing stands in the way; after a counting that failed, the
@@ -4572,7 +4601,7 @@
       if (wizard.finished) {
         wizard.nameButton = null;
         wizard.hint.textContent = '';
-        buttons.append(wizardButton('Esc', 'Close', closeWizard));
+        buttons.append(closeButton());
       } else {
         wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
         buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
@@ -4682,7 +4711,7 @@
       body.append(outcomeOfWizard());
       let left = back();
       if (wizard.running) left = stopIt();
-      else if (wizard.finished) left = wizardButton('Esc', 'Close', closeWizard);
+      else if (wizard.finished) left = closeButton();
       buttons.append(left, startButton(chosen.label));
     } else {
       // The page where a copy or a move is started, with Enter. While it runs,
@@ -4700,7 +4729,7 @@
       body.append(outcomeOfWizard());
       let left = back();
       if (wizard.running) left = stopIt();
-      else if (wizard.finished) left = wizardButton('Esc', 'Close', closeWizard);
+      else if (wizard.finished) left = closeButton();
       buttons.append(left, startButton(chosen.label));
     }
     // Putting the field on the page again takes the keyboard from it, and in
@@ -5149,7 +5178,8 @@
   // What Esc does: to the page before, and out of the wizard from its first
   // page. An action that runs is stopped instead, and the page stays; a
   // counting or a looking is given up, because its page is left. On the
-  // page of an action that is over, it closes the wizard.
+  // page of an action that is over, it closes the wizard, as any key does
+  // when the action ended well (wizardKey).
   function wizardBack() {
     const chosen = wizard.choices[wizard.chosen];
     // A download is the browser's and goes on without its page, so the page
@@ -5794,13 +5824,19 @@
   // While the wizard is open every key is its own. Enter goes to the next
   // page and Esc to the one before, out of the wizard from its first page.
   // Shift+Space closes it from any page. What they do on the last page of an
-  // action, and while one runs, is in wizardNext and wizardBack.
+  // action, and while one runs, is in wizardNext and wizardBack: Esc stops an
+  // action that runs. Once an action is over and ended well, its page is
+  // only there to be read, and any key closes it.
   //
   // The field for a new name takes the keys that are typed into it, Shift +
   // Space among them, which is a space there; the wizard reads only Enter and
   // Esc from it, and Tab, which stays in the field. For a key the field
   // takes, this returns false.
   function wizardKey(event) {
+    if (endedWell(wizard)) {
+      if (isKeyThatCloses(event)) closeWizard();
+      return true;
+    }
     // The page of Search reads some keys of its own, also from its field.
     if (onSearchPage() && searchKey(event)) return true;
     const inField = event.target === wizard.field;

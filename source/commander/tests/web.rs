@@ -3014,3 +3014,32 @@ fn how_far_downloads_are_is_summed_from_what_the_commander_tells() {
         json!({ "bytes": 0, "total": 12, "whole": [], "kept": [], "notAsked": 2 })
     );
 }
+
+#[test]
+fn a_page_that_ended_well_closes_on_any_key_and_one_that_did_not_on_esc() {
+    let Some(ended_well) = node_value(
+        "commander.js",
+        "[{finished:true, failure:null, result:null}, \
+          {finished:true, failure:null, result:{done:2, kept:[]}}, \
+          {finished:true, failure:null, result:{moved:1, kept:[{name:'a', reason:'r'}]}}, \
+          {finished:true, failure:'Stopped.', result:null}, \
+          {finished:false, failure:null, result:null}].map(m.endedWell)",
+    ) else {
+        return;
+    };
+    assert_eq!(ended_well, json!([true, true, false, false, false]));
+
+    let Some(closes) = node_value(
+        "commander.js",
+        "[{key:'a', repeat:false}, {key:'Enter', repeat:false}, {key:'Escape', repeat:false}, \
+          {key:'ArrowDown', repeat:false}, {key:' ', repeat:false}, \
+          {key:'Enter', repeat:true}, {key:'Shift', repeat:false}, \
+          {key:'CapsLock', repeat:false}].map(m.isKeyThatCloses)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        closes,
+        json!([true, true, true, true, true, false, false, false])
+    );
+}

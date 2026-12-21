@@ -289,7 +289,9 @@ so it follows a disk that gets slower, and it is left out until there is a
 speed to judge by. A renaming is counted in items alone. Esc stops: the items
 done by then are in the destination, the one in work may be left there as an
 unfinished copy, under its name with `.partial` added, and the rest are
-untouched. Once it is over the page stays and can only be closed. It says
+untouched. Once it is over the page stays and can only be closed: with any
+key when everything went, with Esc when the page has something to tell that
+went wrong (see *Closing a page that is over*, below). It says
 what went, how long that took and how fast it was ("Copied 3 items, 52.4 MB.
 It took 12 s, 4.4 MB per second."; a renaming is told without a size or a
 speed), and when some items stayed, or it was stopped or failed, which and
@@ -321,6 +323,17 @@ When every item went, the wizard closes. When some stayed, or the moving was
 stopped or failed, the page says which and why, and can only be closed,
 because what it lists is no longer what is there. Either way every panel that
 lists the directory lists it again, with the cursor on the row where it was.
+
+**Closing a page that is over.** Esc is the key that stops: a copy that takes
+five minutes, an unpacking, a delete. It would be the wrong key for a page
+that only says "Moved Archive.zip", where there is nothing to stop. So once an
+action is over and did all it was asked to, any key closes its page, and the
+button says so: **Any key** Close. The key does nothing else. A key that is
+held down does not count, or the Enter that started an action which was over
+at once would close its page before it is read; neither does a key that only
+goes with another, such as Shift. A page that says what went wrong, that the
+action was stopped, or which items stayed behind is closed with Esc alone, so
+that a key pressed in passing does not take it away unread.
 
 **Reveal** is the action that runs. It changes nothing on the disk, so it has
 no third page: Enter on **Action → Reveal** starts it, and the wizard closes
@@ -909,7 +922,7 @@ browser. They are the last two of the Action wizard, and neither has a page to
 confirm on: Enter in the list starts them. Each then has a page of its own,
 **Action → Download** or **Action → Upload**, with a bar and a line that say
 how far it is and about how long it still takes. As the page of a copy or a
-move does, the page stays when the action is over, until Esc closes it, and
+move does, the page stays when the action is over, until a key closes it, and
 then says what went, how long that took and how fast it was: "Uploaded 2 files, 335.5 MB. It took 1 min 12 s,
 4.7 MB per second." Under ten seconds the tenths are told ("0.6 s"), and
 under a tenth of a second neither a time nor a speed. Files that did not go
@@ -1020,6 +1033,7 @@ the archive and offers a zip file: `notes.txt.zip` for one item, `Archive.zip`
 for several. The ending that is typed picks the kind, and the field says so
 when a name has none of the endings, and when a `.gz` file is asked to hold
 more than one file. Enter starts, Esc stops. The page stays when it is done,
+until a key closes it,
 as the pages of Copy and Upload do, and says how long it took and how fast it
 was: "Unpacked photos.zip, 52.4 MB. It took 12 s, 4.4 MB per second. What was
 in it is in photos." The panels that list the directory list it again, and
