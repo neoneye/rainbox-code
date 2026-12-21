@@ -1114,7 +1114,8 @@
   }
 
   // What the help sheet says: three tabs, from the keys that are enough to
-  // get around to all of them. A tab has a letter, which is its key in the
+  // get around to all of them, and a fourth with the keys the Commander
+  // cannot use, and why. A tab has a letter, which is its key in the
   // sheet, a name, and sections; a section has rows, each with the keys as
   // they are printed on them and a sentence on what they do.
   const KEY_HELP = [
@@ -1185,6 +1186,31 @@
         ] },
         { title: 'This sheet', rows: [
           { keys: ['?'], does: 'Show the keybindings, and hide them again.' },
+        ] },
+      ],
+    },
+    {
+      key: 'd', name: 'unavailable',
+      about: 'Keys the Commander cannot use, and why: the browser or the system takes them, or a keyboard does not have them.',
+      sections: [
+        { title: 'Taken by the browser', rows: [
+          { keys: ['Cmd ←', 'Cmd →'], does: 'Go back and forward in the browser’s history.' },
+          { keys: ['Cmd 1', 'Cmd 2', '…'], does: 'Jump to the first tab of the browser, the second, and so on.' },
+          { keys: ['F3'], does: 'Opens the Find bar in Firefox.' },
+          { keys: ['F5'], does: 'Reloads the page.' },
+          { keys: ['F7'], does: 'Turns caret browsing on and off in Firefox.' },
+          { keys: ['F11'], does: 'Shows the page on the full screen.' },
+          { keys: ['F12'], does: 'Opens the developer tools.' },
+        ] },
+        { title: 'Taken by macOS', rows: [
+          { keys: ['Ctrl ←', 'Ctrl →'], does: 'Change to the desktop beside this one.' },
+          { keys: ['Ctrl ↑', 'Ctrl ↓'], does: 'Mission Control, and the windows of the app.' },
+          { keys: ['Cmd Space'], does: 'Opens Spotlight search.' },
+        ] },
+        { title: 'Not on every keyboard', rows: [
+          { keys: ['PageUp', 'PageDown', 'Home', 'End'], does: 'A laptop keyboard has no such keys. They work where a keyboard has them, and on a Mac fn with an arrow is the same key; Cmd ↑ and Cmd ↓ reach the top and the bottom without them.' },
+          { keys: ['F1 … F12'], does: 'On most Macs an F-key needs fn held down, so nothing here depends on one.' },
+          { keys: ['[', ']'], does: 'Where the brackets and other punctuation are depends on the layout of the keyboard: on many European layouts they need Option or AltGr. No key of the Commander is one of them.' },
         ] },
       ],
     },
@@ -5209,7 +5235,8 @@
     const body = helpPart('div', 'cmd-help-body');
     const foot = helpPart('div', 'cmd-help-foot');
     const hint = helpPart('span', '');
-    hint.append(helpPart('kbd', '', 'A B C'), ' or ', helpPart('kbd', '', '← →'), ' choose a tab, ',
+    const letters = KEY_HELP.map(tab => tab.key.toUpperCase()).join(' ');
+    hint.append(helpPart('kbd', '', letters), ' or ', helpPart('kbd', '', '← →'), ' choose a tab, ',
       helpPart('kbd', '', '↑ ↓'), ' scroll, ', helpPart('kbd', '', 'Esc'), ' closes');
     const close = helpPart('button', '', 'Close');
     close.type = 'button';

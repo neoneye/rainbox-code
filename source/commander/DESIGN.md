@@ -149,16 +149,33 @@ of a long read until that worker's next write.
 
 **The help sheet.** A button at the end of the line under the panels,
 *keybindings*, and the key ? show a sheet over both panels that explains
-every key, in three tabs: **A basic** has the keys that are enough to get
+every key, in four tabs: **A basic** has the keys that are enough to get
 around (Tab, ↑ ↓, Enter, Backspace, Space), **B medium** has selecting and
-Shift + Space with the keys of the Action wizard, and **C advanced** has all
+Shift + Space with the keys of the Action wizard, **C advanced** has all
 the others: the faster ways to move, what Esc does where, the keys of the
-inspector and of an edit. In the sheet A, B and C or ← → choose a tab, ↑ ↓
+inspector and of an edit, and **D unavailable** has the keys the Commander
+cannot use, each with who takes it. In the sheet A, B, C and D or ← → choose a tab, ↑ ↓
 PageUp PageDown Home End scroll it, and Esc, ?, the Close button or a click
 beside the sheet close it. While it is shown it takes every key, so nothing
 happens behind it, and its clicks do not move the keyboard: a file that is
 edited is as it was when the sheet closes. What the sheet says is one table
 in the page's script (`KEY_HELP`), so a key that is added is explained there.
+
+**Keys that are not given a meaning.** A page in a browser does not get
+every key, and a keyboard does not have every key, so a new key of the
+Commander is chosen outside of these:
+
+| Keys | Why not |
+|---|---|
+| Cmd + ← and Cmd + → | the browser goes back and forward in its history |
+| Cmd + a digit | the browser jumps to the tab with that number |
+| Ctrl + ← and Ctrl + →, Ctrl + ↑ and Ctrl + ↓ | macOS changes desktop, and shows Mission Control or the windows of the app |
+| Cmd + Space | macOS opens Spotlight |
+| F1 to F12 | the browser has several (in Firefox F3 finds, F5 reloads, F7 is caret browsing, F11 is the full screen, F12 the developer tools), and on most Macs an F-key needs fn held down |
+| PageUp, PageDown, Home, End, by themselves | a laptop keyboard has none of them. They do what they say where they are, and nothing can be done with them only: Cmd + ↑ and Cmd + ↓ reach the ends |
+| `[`, `]` and other punctuation | where it is depends on the layout of the keyboard, and on many European layouts it needs Option or AltGr |
+
+The help sheet has these on its last tab.
 
 The page tells each key where it acts: the panels' keys on a line under the
 panels, a mode's key on its button in the inspector's head, and P under a
