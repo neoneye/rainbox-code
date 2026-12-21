@@ -417,16 +417,34 @@
     return hours + ' h' + (minutes % 60 ? ' ' + (minutes % 60) + ' min' : '');
   }
 
-  // What the page of an upload or a download says once it is over: which
-  // files went (called `names`, with `bytes` in all), how long that took, and
-  // how fast it was. "Uploaded 2 files, 335.5 MB. It took 1 min 12 s, 4.7 MB
-  // per second." The speed is left out for what took no time to speak of,
-  // and for files without content: the figure would say nothing.
-  function sentInWords(verb, names, bytes, milliseconds) {
-    const what = names.length === 1 ? names[0] : plural(names.length, 'file', 'files');
+  // What a page says once its action is over: `what` went ("Uploaded 2
+  // files"), with `bytes` in all, how long that took, and how fast it was.
+  // "Uploaded 2 files, 335.5 MB. It took 1 min 12 s, 4.7 MB per second."
+  // `bytes` is null for what was not counted in bytes, and then neither a
+  // size nor a speed is told. The speed is also left out for what took no
+  // time to speak of, and for no bytes at all: the figure would say nothing.
+  function overInWords(what, bytes, milliseconds) {
+    const size = bytes === null ? '' : ', ' + formatSize(bytes);
     const timed = milliseconds >= TOO_SHORT_TO_TIME && bytes > 0;
     const speed = timed ? ', ' + formatSize(Math.round(bytes / (milliseconds / 1000))) + ' per second' : '';
-    return verb + ' ' + what + ', ' + formatSize(bytes) + '. It took ' + tookInWords(milliseconds) + speed + '.';
+    return what + size + '. It took ' + tookInWords(milliseconds) + speed + '.';
+  }
+
+  // What the page of an upload or a download says once it is over, about the
+  // files that went, called `names`. One file is named.
+  function sentInWords(verb, names, bytes, milliseconds) {
+    const what = names.length === 1 ? names[0] : plural(names.length, 'file', 'files');
+    return overInWords(verb + ' ' + what, bytes, milliseconds);
+  }
+
+  // What the page of a copy or a move says once it is over, about the items
+  // that went, called `names`. One item is named. `bytes` is what was
+  // copied, with everything under the items; a move that was a renaming
+  // copied nothing, and is told without a size: "Moved 3 items. It took
+  // 0.2 s."
+  function transferredInWords(moving, names, bytes, milliseconds) {
+    const what = names.length === 1 ? names[0] : plural(names.length, 'item', 'items');
+    return overInWords((moving ? 'Moved ' : 'Copied ') + what, bytes > 0 ? bytes : null, milliseconds);
   }
 
   // How far the downloads of `files` are. Each file has its `name`, the
@@ -1445,7 +1463,7 @@
       actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
-      downloadable, downloadedInWords, uploadPlan, filesInWords, tookInWords, sentInWords, downloadsSoFar,
+      downloadable, downloadedInWords, uploadPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
@@ -3987,7 +4005,7 @@
       step: 'choose',
       request: null, waiting: false, asked: 0,
       assessing: false, assessment: null, running: false, failure: null, result: null, finished: false,
-      sent: null,   // what an upload or a download says once it is over
+      sent: null,   // what an upload, a download, a copy or a move says once it is over
       surveying: false, survey: null, total: null, progress: { items: 0, bytes: 0 }, samples: [],
       typed: '', asking: false, openers: null, openersFailure: null, openChosen: 0, appChosen: 0,
       place: { inFoot: false, put: waitingBox => outcome.replaceChildren(waitingBox) },
@@ -4528,14 +4546,15 @@
     } else {
       // The page where a copy or a move is started, with Enter. While it runs,
       // the bar and the line under it say how far it is, and Esc stops it.
-      // Once it has run and items stayed, the page says which, and can only
-      // be closed.
+      // Once it has run, the page stays and can only be closed: it says what
+      // went, how long it took and how fast it was, and which items stayed.
       body.append(whatWouldBeDone(), ...surveyParts());
-      if (wizard.result) {
+      if (wizard.result && wizard.result.kept.length) {
         const done = wizard.result.done, all = wizard.subject.length;
         const verb = chosen.id === 'move' ? 'moved' : 'copied';
         body.append(keptList(done + ' of ' + all + (done === 1 ? ' was ' : ' were ') + verb + '. Not ' + verb + ':', wizard.result.kept));
       }
+      if (wizard.sent) body.append(wizardPart('div', 'cmd-wizard-sent', wizard.sent));
       if (wizard.running && wizard.total) body.append(wizard.bar);
       body.append(outcomeOfWizard());
       let left = back();
@@ -4953,8 +4972,8 @@
 
   // What Esc does: to the page before, and out of the wizard from its first
   // page. An action that runs is stopped instead, and the page stays; a
-  // counting or a looking is given up, because its page is left. After a
-  // delete, a copy or a move that did not do everything, it closes the wizard.
+  // counting or a looking is given up, because its page is left. On the
+  // page of an action that is over, it closes the wizard.
   function wizardBack() {
     const chosen = wizard.choices[wizard.chosen];
     // A download is the browser's and goes on without its page, so the page
@@ -5426,22 +5445,25 @@
     ofWizard.bar.setAttribute('aria-valuenow', String(percent));
   }
 
-  // Copies or moves the items to the other panel's directory. When all of
-  // them went, the wizard closes; when some stayed, or it was stopped or
-  // failed, the page says so and can only be closed, because what it lists is
-  // no longer what is there. Whatever happened, the panels that list either
-  // directory list it again: what was stopped has still done what it got to.
+  // Copies or moves the items to the other panel's directory. Once it is
+  // over the page stays and can only be closed, because what it lists is no
+  // longer what is there: it says what went, how long it took and how fast
+  // it was, which items stayed, and that it was stopped or why it failed.
+  // Whatever happened, the panels that list either directory list it again:
+  // what was stopped has still done what it got to.
   async function wizardTransfer() {
     const mine = wizard;
     const ticket = ++mine.asked;
     const moving = mine.choices[mine.chosen].id === 'move';
     mine.running = true;
     mine.failure = null;
+    mine.sent = null;
     mine.total = null;
     mine.progress = { items: 0, bytes: 0 };
     mine.samples = [];
     mine.outcome.replaceChildren();   // what the request before left there
     renderWizard();
+    const started = performance.now();
     const answer = await ask('transfer', transferOfWizard(mine), mine, {
       after: 0,
       onLine: line => { if (wizard === mine && ticket === mine.asked) transferLine(mine, line); },
@@ -5450,20 +5472,27 @@
         ? transferInWords(moving, mine.progress, mine.total, secondsLeft(mine.samples, mine.total.bytes))
         : 'Looking at the items once more \u2026',
     });
+    const took = performance.now() - started;
     if (wizard === mine && ticket === mine.asked) {
       mine.running = false;
-      if (answer.type === 'transferred' && answer.kept.length === 0) {
-        closeWizard();
-      } else {
-        mine.finished = true;
-        if (answer.type === 'transferred') mine.result = answer;
-        else if (answer.kind === 'stopped') {
-          mine.failure = 'Stopped. The items ' + (moving ? 'moved' : 'copied') + ' by then are in the destination. '
-            + 'Of the one it was at, an unfinished copy may be left there, with .partial after its name, to be deleted.';
-        }
-        else mine.failure = answer.type === 'error' ? answer.error : 'It ended early.';
-        renderWizard();
+      mine.finished = true;
+      if (answer.type === 'transferred') {
+        mine.result = answer;
+        // The items that went: those of the wizard that did not stay.
+        const stayed = answer.kept.map(one => one.name);
+        const went = mine.subject.map(row => row.name).filter(name => !stayed.includes(name));
+        // When every item went, all the bytes there were have been copied.
+        // The last line that says how far it is may come before the last
+        // bytes, so it is the word on the bytes only when items stayed.
+        const everything = answer.kept.length === 0 && mine.total;
+        const bytes = everything ? mine.total.bytes : mine.progress.bytes;
+        if (went.length) mine.sent = transferredInWords(moving, went, bytes, took);
+      } else if (answer.kind === 'stopped') {
+        mine.failure = 'Stopped. The items ' + (moving ? 'moved' : 'copied') + ' by then are in the destination. '
+          + 'Of the one it was at, an unfinished copy may be left there, with .partial after its name, to be deleted.';
       }
+      else mine.failure = answer.type === 'error' ? answer.error : 'It ended early.';
+      renderWizard();
     }
     await listAgain(mine.origin);
     if (mine.destination !== mine.origin) listAgain(mine.destination);

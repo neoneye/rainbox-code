@@ -2690,7 +2690,7 @@ fn an_upload_sends_only_the_files_whose_names_are_free_and_says_how_far_it_is() 
 }
 
 #[test]
-fn an_upload_or_a_download_that_is_over_says_how_long_it_took_and_how_fast_it_was() {
+fn an_action_that_is_over_says_how_long_it_took_and_how_fast_it_was() {
     let Some(took) = node_value(
         "commander.js",
         "[0, 99, 100, 640, 1000, 1540, 9949, 9950, 12400, 59600, 72000, 3599000, 7500000, 7200000].map(m.tookInWords)",
@@ -2723,7 +2723,11 @@ fn an_upload_or_a_download_that_is_over_says_how_long_it_took_and_how_fast_it_wa
           m.sentInWords('Uploaded', ['notes.txt'], 13, 40), \
           m.sentInWords('Uploaded', ['a.bin', 'b.bin'], 335500000, 600), \
           m.sentInWords('Uploaded', ['empty.txt'], 0, 5000), \
-          m.sentInWords('Downloaded', ['slow.bin'], 1000, 3000)]",
+          m.sentInWords('Downloaded', ['slow.bin'], 1000, 3000), \
+          m.transferredInWords(false, ['a', 'b', 'c'], 52400000, 12000), \
+          m.transferredInWords(true, ['video.mov'], 9000000, 2000), \
+          m.transferredInWords(true, ['a', 'b', 'c'], 0, 200), \
+          m.transferredInWords(false, ['empty.txt'], 0, 40)]",
     )
     .unwrap();
     assert_eq!(
@@ -2734,7 +2738,11 @@ fn an_upload_or_a_download_that_is_over_says_how_long_it_took_and_how_fast_it_wa
             "Uploaded notes.txt, 13 B. It took no time to speak of.",
             "Uploaded 2 files, 335.5 MB. It took 0.6 s, 559.2 MB per second.",
             "Uploaded empty.txt, 0 B. It took 5.0 s.",
-            "Downloaded slow.bin, 1.0 kB. It took 3.0 s, 333 B per second."
+            "Downloaded slow.bin, 1.0 kB. It took 3.0 s, 333 B per second.",
+            "Copied 3 items, 52.4 MB. It took 12 s, 4.4 MB per second.",
+            "Moved video.mov, 9.0 MB. It took 2.0 s, 4.5 MB per second.",
+            "Moved 3 items. It took 0.2 s.",
+            "Copied empty.txt. It took no time to speak of."
         ])
     );
 }

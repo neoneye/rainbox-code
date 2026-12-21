@@ -286,9 +286,11 @@ so it follows a disk that gets slower, and it is left out until there is a
 speed to judge by. A renaming is counted in items alone. Esc stops: the items
 done by then are in the destination, the one in work may be left there as an
 unfinished copy, under its name with `.partial` added, and the rest are
-untouched. When every item went, the wizard closes. When some stayed, or it
-was stopped or failed, the page says which and why, and can only be closed.
-Either way the panels that list either directory list it again.
+untouched. Once it is over the page stays and can only be closed. It says
+what went, how long that took and how fast it was ("Copied 3 items, 52.4 MB.
+It took 12 s, 4.4 MB per second."; a renaming is told without a size or a
+speed), and when some items stayed, or it was stopped or failed, which and
+why. Either way the panels that list either directory list it again.
 
 **Delete** moves the items to the Trash. Its second page starts counting as
 soon as it opens: every item under the selected ones, by kind (directories,
@@ -903,9 +905,9 @@ The two actions take files between the directory a panel lists and the
 browser. They are the last two of the Action wizard, and neither has a page to
 confirm on: Enter in the list starts them. Each then has a page of its own,
 **Action → Download** or **Action → Upload**, with a bar and a line that say
-how far it is and about how long it still takes. The page stays when the
-action is over, until Esc closes it, and then says what went, how long that
-took and how fast it was: "Uploaded 2 files, 335.5 MB. It took 1 min 12 s,
+how far it is and about how long it still takes. As the page of a copy or a
+move does, the page stays when the action is over, until Esc closes it, and
+then says what went, how long that took and how fast it was: "Uploaded 2 files, 335.5 MB. It took 1 min 12 s,
 4.7 MB per second." Under ten seconds the tenths are told ("0.6 s"), and
 under a tenth of a second neither a time nor a speed. Files that did not go
 are named above that line, each with the reason.
