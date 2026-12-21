@@ -156,8 +156,8 @@ the others: the faster ways to move, what Esc does where, the keys of the
 inspector and of an edit, and **4 unavailable** has the keys the Commander
 cannot use, each with who takes it. In the sheet 1, 2, 3 and 4, keys that
 lie beside one another, or ← → choose a tab, ↑ ↓
-PageUp PageDown Home End scroll it, and Esc, ?, the Close button or a click
-beside the sheet close it. While it is shown it takes every key, so nothing
+PageUp PageDown Home End scroll it, and Esc, ?, the Close button, which
+has Esc on it, or a click beside the sheet close it. While it is shown it takes every key, so nothing
 happens behind it, and its clicks do not move the keyboard: a file that is
 edited is as it was when the sheet closes. What the sheet says is one table
 in the page's script (`KEY_HELP`), so a key that is added is explained there.

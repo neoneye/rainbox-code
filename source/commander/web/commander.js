@@ -5245,9 +5245,11 @@
     const hint = helpPart('span', '');
     const digits = KEY_HELP.map(tab => tab.key).join(' ');
     hint.append(helpPart('kbd', '', digits), ' or ', helpPart('kbd', '', '← →'), ' choose a tab, ',
-      helpPart('kbd', '', '↑ ↓'), ' scroll, ', helpPart('kbd', '', 'Esc'), ' closes');
-    const close = helpPart('button', '', 'Close');
+      helpPart('kbd', '', '↑ ↓'), ' scroll');
+    // The key that closes stands on the button that closes.
+    const close = helpPart('button', '');
     close.type = 'button';
+    close.append(helpPart('kbd', '', 'Esc'), 'Close');
     close.addEventListener('click', closeHelp);
     foot.append(hint, close);
 

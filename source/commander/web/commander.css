@@ -219,6 +219,7 @@
 .cmd-help-foot{display:flex;align-items:center;gap:12px;padding:6px 12px;border-top:1px solid #e5e7eb;color:#6b7280;
   font-size:0.78rem}
 .cmd-help-foot kbd{font-family:inherit;font-weight:600;color:#374151}
+.cmd-help-foot button kbd{margin-right:6px;color:#6b7280}
 .cmd-help-foot button{margin-left:auto;padding:1px 10px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;
   color:#374151;font:inherit;cursor:pointer}
 /* The Action wizard: a blocker over both panels that takes the mouse, and a box in its middle. */
