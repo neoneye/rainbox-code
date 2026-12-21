@@ -1,6 +1,6 @@
 """Tests for webapp/models_views.py.
 
-The form-helper tests are pure (no DB, no HTTP). The /model page tests
+The form-helper tests are pure (no DB, no HTTP). The /settings/models/configs page tests
 need an app + DB and seed real rows; each cleans up after itself.
 """
 
@@ -47,7 +47,7 @@ def test_models_tree_rows_carry_provider_badges(seeded_two_providers):
     """Both LM Studio and Jan rows render in the tree with the provider
     display name visible (via the badge text)."""
     client = app.test_client()
-    resp = client.get("/model")
+    resp = client.get("/settings/models/configs")
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "pp3-uitest-lm" in body
@@ -58,24 +58,23 @@ def test_models_tree_rows_carry_provider_badges(seeded_two_providers):
 
 def test_the_dashboard_shows_when_no_model_is_selected(seeded_two_providers):
     client = app.test_client()
-    body = client.get("/model").get_data(as_text=True)
-    assert '<a href="/model" class="pp-dashboard-btn selected">Dashboard</a>' in body
+    body = client.get("/settings/models/configs").get_data(as_text=True)
+    assert '<a href="/settings/models/configs" class="pp-dashboard-btn selected">Dashboard</a>' in body
     for _heading, links in DASHBOARD_LINKS:
         for _label, url, _note in links:
             assert f'<a href="{url}" target="_blank"' in body
 
     cfg = ModelConfig.query.filter_by(model_name="pp3-uitest-lm").one()
-    body = client.get(f"/model?new_override={cfg.uuid}").get_data(as_text=True)
-    assert '<a href="/model" class="pp-dashboard-btn">Dashboard</a>' in body
+    body = client.get(f"/settings/models/configs?new_override={cfg.uuid}").get_data(as_text=True)
+    assert '<a href="/settings/models/configs" class="pp-dashboard-btn">Dashboard</a>' in body
     assert "Status pages" not in body
 
 
 def test_legacy_plural_path_redirects_to_singular():
-    # The page moved from /models to /model (singular, like /cron and
-    # /kanban); old links redirect and keep their ?id= selection.
+    # A former path of the page redirects and keeps its ?id= selection.
     resp = app.test_client().get("/models?id=abc")
     assert resp.status_code == 302
-    assert resp.headers["Location"].endswith("/model?id=abc")
+    assert resp.headers["Location"].endswith("/settings/models/configs?id=abc")
 
 
 def test_reload_returns_per_provider_summary():
@@ -150,7 +149,7 @@ def test_rename_goes_through_confirm_modal(seeded_two_providers):
         _db.session.query(ModelConfig)
         .filter(ModelConfig.model_name == "pp3-uitest-lm").one()
     )
-    body = client.get(f"/model?id={cfg.uuid}").get_data(as_text=True)
+    body = client.get(f"/settings/models/configs?id={cfg.uuid}").get_data(as_text=True)
     assert 'class="pp-rename-display"' in body
     assert 'id="pp-rename-modal"' in body
     assert 'id="pp-rename-input"' in body
@@ -189,7 +188,7 @@ def _tree_item(body: str, model_name: str) -> str:
 
 def test_a_deleted_model_is_left_out_until_the_box_is_ticked(
         seeded_two_providers, deleted_model):
-    body = app.test_client().get("/model").get_data(as_text=True)
+    body = app.test_client().get("/settings/models/configs").get_data(as_text=True)
     assert 'id="pp-show-deleted"' in body
     # The box starts unticked: nothing in the markup ticks it.
     assert 'id="pp-show-deleted" onchange="ppShowDeleted(this.checked)">' in body
@@ -199,5 +198,5 @@ def test_a_deleted_model_is_left_out_until_the_box_is_ticked(
 
 def test_the_selected_model_stays_in_the_tree_when_deleted(deleted_model):
     body = app.test_client().get(
-        f"/model?new_override={deleted_model}").get_data(as_text=True)
+        f"/settings/models/configs?new_override={deleted_model}").get_data(as_text=True)
     assert _tree_item(body, "pp3-uitest-deleted") == "<li>"

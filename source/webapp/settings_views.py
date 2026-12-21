@@ -24,15 +24,20 @@ GENERAL_TEMPLATE = """
   .pp-set-cards .t{font-weight:600;min-width:9rem}
   .pp-set-cards .h{flex:1;color:#6b7280;font-size:0.92rem}
   .pp-set-cards .c{color:#9ca3af}
+  .pp-set-general h2{margin:1.6rem 0 0.6rem;font-size:0.8rem;font-weight:600;color:#6b7280;
+                     text-transform:uppercase;letter-spacing:0.04em}
 </style>
 {% include "_nav.html" %}
 <main class="pp-set-general">
   <h1>General</h1>
+  {% for group in groups %}
+  {% if group %}<h2>{{ group }}</h2>{% endif %}
   <div class="pp-set-cards">
-    {% for area in areas %}
+    {% for area in areas if area.group == group %}
     <a href="{{ url_for(area.endpoint) }}"><span class="t">{{ area.title }}</span><span class="h">{{ area.hint }}</span><span class="c" aria-hidden="true">›</span></a>
     {% endfor %}
   </div>
+  {% endfor %}
 </main>
 """
 
@@ -44,7 +49,9 @@ def settings_page():
 
 @app.route("/settings/general")
 def settings_general_page() -> str:
-    return render_template_string(GENERAL_TEMPLATE, areas=SETTINGS_AREAS[1:])
+    areas = SETTINGS_AREAS[1:]
+    groups = list(dict.fromkeys(a.group for a in areas))   # in the order listed
+    return render_template_string(GENERAL_TEMPLATE, areas=areas, groups=groups)
 
 
 # The areas were once served at the top level. A bookmark or a link stored
@@ -55,6 +62,18 @@ _FORMER_PATHS = {
     "/bridges": "bridges_page",
     "/config": "config_page",
     "/doctor": "doctor_page",
+    "/model": "models_page",
+    "/models": "models_page",
+    "/modelgroup": "modelgroups_page",
+    "/modelgroups": "modelgroups_page",
+    "/agentmodel": "agent_models_page",
+    "/agent_models": "agent_models_page",
+    "/benchmark_basic": "benchmark_basic_page",
+    "/benchmark_kanban": "benchmark_kanban_page",
+    "/benchmark_mcp": "benchmark_mcp_page",
+    "/benchmark_story": "benchmark_story_page",
+    "/benchmark_editdocument": "benchmark_editdocument_page",
+    "/benchmark_vision": "benchmark_vision_page",
 }
 
 
@@ -68,4 +87,4 @@ def _former_path_view(endpoint: str):
 
 
 for _path, _endpoint in _FORMER_PATHS.items():
-    app.add_url_rule(_path, f"former_{_endpoint}", _former_path_view(_endpoint))
+    app.add_url_rule(_path, "former" + _path.replace("/", "_"), _former_path_view(_endpoint))

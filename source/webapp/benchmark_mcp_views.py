@@ -1,4 +1,4 @@
-"""The /benchmark_mcp page — tool calling where the tools come from a real
+"""The /settings/benchmark/mcp page — tool calling where the tools come from a real
 MCP server over stdio (benchmarks/mcp_calls.py).
 
 Reuses the shared benchmark-suite page + BenchmarkRunner machinery from
@@ -57,7 +57,7 @@ MCP_INTRO = (
 )
 
 
-@app.route("/benchmark_mcp")
+@app.route("/settings/benchmark/mcp")
 def benchmark_mcp_page() -> str:
     return render_benchmark_page(
         "Benchmark MCP", MCP_INTRO,

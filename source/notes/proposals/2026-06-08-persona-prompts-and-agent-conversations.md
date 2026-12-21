@@ -2003,7 +2003,7 @@ confusion.
   that is acceptable for the walking skeleton, not for a polished off state.
 - **Local demo (walking skeleton).** With the single `core.py` running
   (supervisor + webserver): ensure the two persona roles are bound to a model
-  group on `/agent_models`; create room R containing `persona_egon` and
+  group on `/settings/models/agent-models`; create room R containing `persona_egon` and
   `persona_benny`; hit the admin "start run" endpoint for the `egon-benny`
   template; watch the turns stream live in `/chat` (SSE); click "stop" to set
   `stop_requested`; type a human interruption and verify the run pauses; click

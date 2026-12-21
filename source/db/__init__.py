@@ -38,7 +38,7 @@ from db.settings import *  # noqa: F401,F403  re-export app_setting registry/acc
 from db.find_uuid import *  # noqa: F401,F403  re-export the cross-table fuzzy uuid lookup
 from db.activity import *  # noqa: F401,F403  re-export llm_call recording + /activity aggregation
 from db.benchmark import *  # noqa: F401,F403  re-export benchmark_result recording + retention
-from db.benchmark_vision import *  # noqa: F401,F403  re-export /benchmark_vision trial recording + retention
+from db.benchmark_vision import *  # noqa: F401,F403  re-export /settings/benchmark/vision trial recording + retention
 from db.assistant_log import *  # noqa: F401,F403  re-export the assistant run read model
 from db.housekeeping import *  # noqa: F401,F403  re-export the after-the-turn job queue and its record
 from db.decisions import *  # noqa: F401,F403  re-export the decision models' call record

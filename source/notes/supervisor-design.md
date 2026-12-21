@@ -180,14 +180,14 @@ Three layers in `agents/base.py`; each owns one concern.
 | Class | Owns |
 |-------|------|
 | `Agent` | The lifecycle: the `take_item` drain loop, `processing → completed/failed` journaling, status emission, the heartbeat thread, preserving the dynamic return address (success *and* failure), and rollback-on-failure (a DB error inside `handle()` leaves the session aborted; without the rollback, journaling the failure would itself raise and strand the item at `processing`). Subclasses override `setup()` and `handle()`; the base `handle()` is an intentional functional stub so a plain `Agent` still runs the pipeline. |
-| `ModelGroupAgent` | The model binding: resolves the agent's model group (`agent_model_binding`, set on `/agentmodel`) during `setup()`, and provides `_structured_completion` — one structured call that falls back through the group's members in priority order, consumed as a stream under a wall-clock deadline, capturing per-attempt usage, the reasoning channel, and the raw response (partial on interruption), with `_model_attempt_*` hooks for agents that durably track attempts. Its `handle()` is also a functional stub reporting the resolved candidates — the default dispatch for any role without a specialized class (dreamer/critic/verifier). |
+| `ModelGroupAgent` | The model binding: resolves the agent's model group (`agent_model_binding`, set on `/settings/models/agent-models`) during `setup()`, and provides `_structured_completion` — one structured call that falls back through the group's members in priority order, consumed as a stream under a wall-clock deadline, capturing per-attempt usage, the reasoning channel, and the raw response (partial on interruption), with `_model_attempt_*` hooks for agents that durably track attempts. Its `handle()` is also a functional stub reporting the resolved candidates — the default dispatch for any role without a specialized class (dreamer/critic/verifier). |
 | `StructuredLLMAgent` | The stateless one-call shape: a fixed `system_prompt` + Pydantic `response_model` at construction, a `user_prompt(payload)` hook, exactly one structured call per inbox item, nothing carried between items. |
 
 Specialized agents (assistant, chat agents, router, workspace shell, kanban
 worker, …) subclass these and are registered in `AGENT_CLASS_PATHS`
 (`agents/config.py`) as `"module:ClassName"` strings, so the table imports
 nothing at load. The class-level `uses_model_group` flag opts an agent out of
-the `/agentmodel` page when it sources its model elsewhere or runs no LLM.
+the `/settings/models/agent-models` page when it sources its model elsewhere or runs no LLM.
 
 ## Adding a new agent
 
@@ -195,13 +195,13 @@ the `/agentmodel` page when it sources its model elsewhere or runs no LLM.
    (`agents/config.py`): `uuid`, `description`, `next` (almost always `None`),
    and capability flags (`requires_structured_output` /
    `requires_function_calling` / `excludes_structured_output` — these gate
-   which model groups `/agentmodel` offers; `kanban_authority` /
+   which model groups `/settings/models/agent-models` offers; `kanban_authority` /
    `kanban_verified` if it touches boards).
 2. Implement the class — usually a `StructuredLLMAgent` or `ModelGroupAgent`
    subclass overriding `handle()` — and register it in `AGENT_CLASS_PATHS`.
    Skipping registration is valid: the role then runs the default
    `ModelGroupAgent`.
-3. Bind a model group on `/agentmodel` (unless `uses_model_group = False`).
+3. Bind a model group on `/settings/models/agent-models` (unless `uses_model_group = False`).
 4. Give it a producer: membership in a chatroom plus `CHAT_RESPONDER_UUIDS`
    (`webapp/chat_api.py`) for chat-triggered agents, an upstream role's
    `next`, or a direct `db.enqueue` call site.

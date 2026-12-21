@@ -492,8 +492,8 @@ def test_step_model_renders_as_a_link(app_ctx, client):
     db.finish_run(run, "finished")
     try:
         body = client.get(f"/assistant?id={run.uuid}").get_data(as_text=True)
-        # The model links to its /model config page from the call's own row.
-        assert f'href="/model?id={mc.uuid}"' in body
+        # The model links to its /settings/models/configs config page from the call's own row.
+        assert f'href="/settings/models/configs?id={mc.uuid}"' in body
         assert "qwen-2.5-7b" in body
     finally:
         _cleanup(run.uuid, room.uuid)
@@ -2023,7 +2023,7 @@ def test_recall_filter_renders_through_the_shared_step_machinery(app_ctx, client
         assert "score what memory_query recalled for relevance" in page
         assert "decide → recall_filter" not in page
         # The model is a link, like every other answering model on the page.
-        assert f'href="/model?id={scorer.uuid}"' in page
+        assert f'href="/settings/models/configs?id={scorer.uuid}"' in page
         assert "granite4:tiny-h" in md
         assert "You score recalled candidates for relevance." in page
         assert "<candidates>rows go here</candidates>" in page

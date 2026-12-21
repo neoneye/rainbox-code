@@ -1,4 +1,4 @@
-"""The /benchmark_story page — ten-turn conversation benchmarks.
+"""The /settings/benchmark/story page — ten-turn conversation benchmarks.
 
 Reuses the shared benchmark-suite page + BenchmarkRunner machinery from
 benchmark_views/benchmarks.runner; only the spec set, runner instance, and
@@ -53,7 +53,7 @@ STORY_INTRO = (
 )
 
 
-@app.route("/benchmark_story")
+@app.route("/settings/benchmark/story")
 def benchmark_story_page() -> str:
     return render_benchmark_page(
         "Benchmark story", STORY_INTRO,

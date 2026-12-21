@@ -90,7 +90,7 @@ class UnstructuredChatAgent(ModelGroupAgent):
             logger.warning(
                 "agent %s: its model group does not have the 'structured output: "
                 "must not have' constraint — bind it to a group created with that "
-                "constraint on /modelgroup",
+                "constraint on /settings/models/groups",
                 self.name,
             )
 
@@ -175,8 +175,8 @@ class UnstructuredChatAgent(ModelGroupAgent):
         if not self.group_excludes_structured_output:
             raise RuntimeError(
                 f"agent {self.name} needs a model group with the 'structured "
-                "output: must not have' constraint. Create one on /modelgroup "
-                "and bind it to this agent on /agentmodel."
+                "output: must not have' constraint. Create one on /settings/models/groups "
+                "and bind it to this agent on /settings/models/agent-models."
             )
         if not self.candidate_model_uuids:
             raise RuntimeError(

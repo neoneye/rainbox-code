@@ -1,6 +1,6 @@
 # Assistant model slots
 
-One /agentmodel binding per assistant model call, each falling back to a single
+One /settings/models/agent-models binding per assistant model call, each falling back to a single
 `assistant.default`.
 
 ## Why
@@ -22,10 +22,10 @@ attribution: `assistant.decide`, `assistant.memory_filter`,
 `assistant.second_opinion`, `assistant.reply_audit`,
 `assistant.response_language_classifier`, `assistant.acceptance_criteria`,
 `assistant.request_summary`, and — via `caller_name` —
-`assistant.run_summarizer`. /agentmodel uses a different, older vocabulary for
+`assistant.run_summarizer`. /settings/models/agent-models uses a different, older vocabulary for
 a subset of the same calls.
 
-**The /agentmodel slot names are the /activity caller tags.** One name per
+**The /settings/models/agent-models slot names are the /activity caller tags.** One name per
 model call, on both pages, with no translation table between them.
 
 ## Slots
@@ -65,7 +65,7 @@ loop raises, the optional calls record a skipped step.
 
 `assistant` remains the runnable agent — class path, chat identity, room
 membership, the sender name on /chat. It gains `uses_model_group = False`, so
-it disappears from /agentmodel: nothing on that page is named `assistant` any
+it disappears from /settings/models/agent-models: nothing on that page is named `assistant` any
 more, and every row names a specific call.
 
 `AssistantAgent.setup()` overrides the base binding read and resolves
@@ -92,7 +92,7 @@ on its own bound group, through the same generic chain as everything else, and
 - Every model call records which slot answered (`group_from`) on its step row,
   uniformly. This is how the experiment is read afterwards: which model ran
   which step, from the run itself rather than from what was bound at the time.
-- /agentmodel groups rows by dotted prefix under a subheading, so the assistant
+- /settings/models/agent-models groups rows by dotted prefix under a subheading, so the assistant
   block reads as a unit.
 - An unbound `assistant.*` row reads `-> assistant.default` rather than
   `none assigned`, so the fallback is visible without inferring it.
@@ -104,4 +104,4 @@ on its own bound group, through the same generic chain as everything else, and
 - New model-group machinery. Groups already express a prioritized fallback
   list, which is everything the experiment needs.
 - Preserving existing bindings. `assistant.default` and the renamed slots are
-  bound once on /agentmodel after the change.
+  bound once on /settings/models/agent-models after the change.

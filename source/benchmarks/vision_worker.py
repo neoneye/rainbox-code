@@ -1,4 +1,4 @@
-"""Child process that runs the /benchmark_vision cases for ONE target.
+"""Child process that runs the /settings/benchmark/vision cases for ONE target.
 
 Spawned by VisionBenchmarkRunner through benchmarks.subproc so a Stop can
 SIGKILL it mid-request (closing the socket makes Ollama stop generating).

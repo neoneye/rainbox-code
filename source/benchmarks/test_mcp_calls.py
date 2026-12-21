@@ -274,7 +274,7 @@ def test_benchmark_mcp_page_renders():
     from webapp.core import app
 
     client = app.test_client()
-    body = client.get("/benchmark_mcp").get_data(as_text=True)
+    body = client.get("/settings/benchmark/mcp").get_data(as_text=True)
     assert "Benchmark MCP" in body
     for name in ("mcp_sanity", "mcp_order", "mcp_route", "mcp_pipe", "mcp_retry"):
         assert name in body

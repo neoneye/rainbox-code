@@ -1072,7 +1072,7 @@ falls in the dropped middle is not something the message failed to cover."""
 # classifier errored, and both are different from one that simply had no such
 # call. Dropping the row leaves an unconfigured install looking healthy.
 _SKIPPED_NO_MODEL_GROUP: str = (
-    "skipped: no model group is bound (assign one on /agentmodel)"
+    "skipped: no model group is bound (assign one on /settings/models/agent-models)"
 )
 
 #: The reply language when a profile declares none and nothing else decides.
@@ -4485,7 +4485,7 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
     # observed path.
     PROFILE_DECLARED_LANGUAGE_CODES_ARG: str = "profile_declared_language_codes"
 
-    # No /agentmodel row of its own: this agent's models come from the
+    # No /settings/models/agent-models row of its own: this agent's models come from the
     # `assistant.*` slots (agents/config.py), one per call it makes, each
     # falling back to `assistant.default`. A row named `assistant` here would
     # be a fifth name for the same models and would not say which call it
@@ -4649,7 +4649,7 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
         """The models, group and slot name for one of this agent's calls.
 
         Resolved per call rather than once per run: a binding changed on
-        /agentmodel mid-turn takes effect on the next call, which is what an
+        /settings/models/agent-models mid-turn takes effect on the next call, which is what an
         operator comparing models expects from a page they just saved."""
         from agents.model_groups import resolve_assistant_model_group
 
@@ -7205,7 +7205,7 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
         """Run the independent classifier model.
 
         ``assistant.response_language_classifier`` is preferred so scorer
-        models can be compared on ``/agentmodel``; unbound, it falls back to
+        models can be compared on ``/settings/models/agent-models``; unbound, it falls back to
         ``assistant.default``. Returning ``None`` means neither has candidates;
         bare unit-test agents and unconfigured installations record a skipped
         step instead of a failed one — nothing failed, and a reply in the wrong

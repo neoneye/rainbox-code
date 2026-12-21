@@ -329,7 +329,7 @@ batches:
 - ✅ `assistant_run_summarizer` agent (done) — a dedicated `StructuredLLMAgent`
   enqueued at every terminal run; digests it into `assistant_run.summary`
   `{trigger, obstacles, outcome}` off the critical path; `requires_structured_output`
-  so `/agent_models` only offers it structured-output groups. Surfaced in the
+  so `/settings/models/agent-models` only offers it structured-output groups. Surfaced in the
   `/assistant` inspector.
   [spec](../superpowers/specs/2026-06-23-assistant-run-summarizer-agent-design.md)
 - ✅ `assistant_run` keyed by `uuid`, no integer id (done) — uuid is the primary

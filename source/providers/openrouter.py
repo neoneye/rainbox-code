@@ -3,8 +3,8 @@
 OpenRouter (https://openrouter.ai) is a cloud gateway in front of several
 hundred models from many vendors. That size is what sets it apart from the
 local providers: mirroring its whole catalog into `model_config` would bury the
-/model tree, so this provider is **curated** — rows are created one at a time
-through the Add-model overlay on /model, and sync only tracks whether a row's
+/settings/models/configs tree, so this provider is **curated** — rows are created one at a time
+through the Add-model overlay on /settings/models/configs, and sync only tracks whether a row's
 model is still on offer (see notes/llm-providers.md).
 
 The catalog at /api/v1/models is public, but a keyless OpenRouter can't answer
@@ -16,7 +16,7 @@ that has no key.
 
 The key itself is deliberately absent from `default_arguments()` — it would be
 persisted into `ModelConfig.arguments` (JSONB) and printed verbatim in the
-`arguments` block on /model. `llm.prepare_llm` reads it from the environment at
+`arguments` block on /settings/models/configs. `llm.prepare_llm` reads it from the environment at
 construction time instead.
 """
 
@@ -100,7 +100,7 @@ def fetch_catalog(force: bool = False) -> list[dict[str, Any]] | None:
 
 
 def reset_catalog_cache() -> None:
-    """Drop the memoized catalog. Used by tests and by the /model Reload
+    """Drop the memoized catalog. Used by tests and by the /settings/models/configs Reload
     button, so a reload really re-asks OpenRouter."""
     global _catalog_cache
     _catalog_cache = None
@@ -132,7 +132,7 @@ class _OpenRouterProvider:
     def default_arguments(self) -> dict[str, Any]:
         # No api_key here on purpose — see the module docstring.
         #
-        # A row added through the /model overlay gets context_window,
+        # A row added through the /settings/models/configs overlay gets context_window,
         # max_tokens and both capability flags overwritten with the catalog's
         # real values for that model; these are the floor for any other
         # creation path.

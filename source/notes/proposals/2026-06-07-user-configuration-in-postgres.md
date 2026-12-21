@@ -28,8 +28,8 @@ Env vars have real downsides for a long-running, UI-driven, single-user app:
 
 - **Not editable from the running app.** Changing the backup destination or
   recipient means editing a shell profile / launch environment and restarting.
-  There's already a settings UI culture here (`/cron`, `/agent_models`,
-  `/modelgroups`) — config should live in the same place.
+  There's already a settings UI culture here (`/cron`, `/settings/models/agent-models`,
+  `/settings/models/groups`) — config should live in the same place.
 - **Invisible.** You can't see the current value, when it changed, or what's
   even configurable. `os.environ` is an undocumented, unvalidated surface.
 - **Inconsistent with where config already lives.** Model/provider config is
@@ -284,7 +284,7 @@ Two complementary surfaces, reusing existing patterns:
 - **A `/settings/configuration` page** (later): render the registry grouped by prefix
   (`backup.*`, `providers.*`), with typed inputs, inline validation, secrets
   redacted, and "currently from: DB / env / default" provenance shown per row —
-  mirroring the `/cron` and `/modelgroups` split-pane style.
+  mirroring the `/cron` and `/settings/models/groups` split-pane style.
 
 ## Worked example: the backup settings
 

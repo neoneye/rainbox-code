@@ -350,7 +350,7 @@ retention policy may discard them.
 
 The generator is a binding-only `followup_generator` agent, parallel to
 `memory_filter`, so the operator can select its structured-output model on
-`/agentmodel`. That binding may supply the upstream-only default. A broader
+`/settings/models/agent-models`. That binding may supply the upstream-only default. A broader
 generation policy stores explicit generator and validator group UUIDs rather
 than following either agent's fallback chain. The job does not enqueue normal
 agent journal work.
@@ -676,7 +676,7 @@ here so the build does not stall on them:
 - **Policy UI.** Do not expose this policy through the generic JSON textarea.
   Add a dedicated Q&A follow-up card on `/settings/configuration` with provenance checkboxes,
   shield checkboxes, and generator/validator group selects filtered with the
-  same structured-output compatibility rule as `/agentmodel`. Saving still
+  same structured-output compatibility rule as `/settings/models/agent-models`. Saving still
   calls `db.set_setting`, so the registry validator remains the authoritative
   server-side check. `config_page()` must pass structured-capable group
   choices (UUID, label, ordered member/provider summary) alongside its existing

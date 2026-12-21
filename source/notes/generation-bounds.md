@@ -58,14 +58,14 @@ OpenAI-compat path (`ThinkingAwareOpenAILike`). Both already pass through:
 That means the mechanism needs no new plumbing. What it needs is a decision
 about where the number comes from:
 
-- **Per model config** (a field on the model row, edited on `/model`). One
+- **Per model config** (a field on the model row, edited on `/settings/models/configs`). One
   number per model, applied to every call that model serves. Simple, and wrong
   for a model bound to both the decide loop and the classifier.
 - **Per call site** (a constant in `assistant.py` merged into the args before
   `prepare_llm`). Matches the table above — each call caps at what its own job
   can need. More places to keep honest, but the numbers are stable because
   they follow the response schema, not the model.
-- **Per agent binding** (a field alongside the model group on `/agentmodel`).
+- **Per agent binding** (a field alongside the model group on `/settings/models/agent-models`).
   Sits where the call/model pairing is already configured, so the classifier's
   cap follows the classifier binding whichever model it resolves to.
 

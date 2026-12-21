@@ -1,4 +1,4 @@
-"""Background orchestration for /benchmark_vision.
+"""Background orchestration for /settings/benchmark/vision.
 
 Targets run one after another, each in its own killable child process
 (benchmarks.vision_worker). Every trial is stored as it arrives, so the page
@@ -116,7 +116,7 @@ def _settings_summary(arguments: dict[str, Any]) -> str:
 
 def vision_targets() -> list[dict[str, Any]]:
     """Every available model config and override whose model takes images,
-    in /models tree order. Needs an app context.
+    in /settings/models/configs tree order. Needs an app context.
 
     Ollama (`/api/show` capabilities), LM Studio (`type: "vlm"`) and
     OpenRouter (the catalog's input modalities) say which models have

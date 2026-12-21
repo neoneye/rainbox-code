@@ -1,4 +1,4 @@
-"""The /benchmark_vision page — vision models reading the text in one image.
+"""The /settings/benchmark/vision page — vision models reading the text in one image.
 
 The cases and scoring are in benchmarks/vision_ocr.py, the run loop in
 benchmarks/vision_runner.py. Every trial is stored as it lands, so this page
@@ -31,7 +31,7 @@ def _json(payload: object) -> Response:
     return app.response_class(json.dumps(payload), mimetype="application/json")
 
 
-@app.route("/benchmark_vision")
+@app.route("/settings/benchmark/vision")
 def benchmark_vision_page() -> str:
     cases = [{"name": c.name, "system": c.system, "user": c.user,
               "expected": list(c.expected)} for c in CASES]

@@ -64,7 +64,7 @@ def test_provider_is_curated():
 
 def test_default_arguments_carry_no_api_key():
     """The key would be persisted into model_config.arguments (JSONB) and
-    printed verbatim on /model. prepare_llm injects it at call time instead."""
+    printed verbatim on /settings/models/configs. prepare_llm injects it at call time instead."""
     args = PROVIDER.default_arguments()
     assert "api_key" not in args
     assert args["api_base"] == "https://openrouter.ai/api/v1"

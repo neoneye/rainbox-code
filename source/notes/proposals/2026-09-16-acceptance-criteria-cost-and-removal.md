@@ -200,7 +200,7 @@ shape of a prompt that another call reuses.
 
 ### 1. Unbind the slot (no code)
 
-On `/agentmodel`, unbind `assistant.acceptance_criteria`. Step 0 records
+On `/settings/models/agent-models`, unbind `assistant.acceptance_criteria`. Step 0 records
 "skipped", no criteria section is injected anywhere.
 
 - Saves the whole call: 10–18 s.

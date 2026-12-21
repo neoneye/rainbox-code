@@ -12,8 +12,8 @@ robustness and multilingual retrieval.
 
 ## Problem
 
-The three benchmark harnesses (`/benchmark_basic`, `/benchmark_editdocument`,
-`/benchmark_kanban`) keep their results in the runner's in-memory `_state`
+The three benchmark harnesses (`/settings/benchmark/basic`, `/settings/benchmark/edit-document`,
+`/settings/benchmark/kanban`) keep their results in the runner's in-memory `_state`
 dict. Consequences, in the order they bite:
 
 - **A restart wipes the grid.** The only way to see results again is to
@@ -128,7 +128,7 @@ kpi_for_target(target_uuid) -> {
 - **accuracy** — correct ratio across the content benches (base64, reverse,
   edit-document score).
 
-Verdicts surface as chips on `/models` and the benchmark grids, explicitly
+Verdicts surface as chips on `/settings/models/configs` and the benchmark grids, explicitly
 labeled **measured** next to the provider-**claimed**
 `is_function_calling_model` — a disagreement is a finding, not a conflict to
 auto-resolve. (Rejected: writing measured verdicts back into
@@ -207,7 +207,7 @@ re-embeds the store automatically on the next sync.
 ## See also
 
 - `notes/benchmarks.md` — the three harnesses, worker protocol, Stop flow.
-- `notes/llm-providers.md` — provider sync, `/models` test probes,
+- `notes/llm-providers.md` — provider sync, `/settings/models/configs` test probes,
   `is_function_calling_model`.
 - `db/models.py::ModelGroup` — tri-state capability constraints that today
   resolve against claimed flags.

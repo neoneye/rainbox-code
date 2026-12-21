@@ -5,7 +5,7 @@ from every tool call, and the agent stringifies it for the model, so the model
 reads the pydantic repr — `meta=None content=[TextContent(type='text',
 text='...', annotations=None, meta=None)] structuredContent={...}
 isError=False` — and has to dig the value out of it. A small model passes that
-whole repr on as the next tool's argument (measured on /benchmark_mcp's
+whole repr on as the next tool's argument (measured on /settings/benchmark/mcp's
 mcp_pipe). `PlainTextMcpToolSpec` returns `result_text(result)` instead: what
 the server said, as text.
 """

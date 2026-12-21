@@ -1,6 +1,6 @@
 """A curated provider (Provider.curated — OpenRouter) syncs availability but
 never creates rows: its catalog is several hundred models and mirroring it
-would bury the /model tree."""
+would bury the /settings/models/configs tree."""
 
 import pytest
 

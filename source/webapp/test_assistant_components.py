@@ -501,7 +501,7 @@ def test_an_llm_pane_shows_the_model_link_and_throughput():
               "output_tokens": 1024},
         duration_ms=14600))
 
-    assert '/model?id=9999' in html
+    assert '/settings/models/configs?id=9999' in html
     assert "model ↗" in html
     assert "in 6180" in html and "out 1024" in html
     assert "tok/s" in html
@@ -517,9 +517,9 @@ def test_a_call_bound_by_a_group_links_to_the_group(event=None):
         kpis={"model": "gemma4:e4b",
               "model_group_uuid": "a5941783", "model_uuid": None}))
 
-    assert "/modelgroup?id=a5941783" in html
+    assert "/settings/models/groups?id=a5941783" in html
     assert "model \u2197" in html
-    assert "/model?id=" not in html
+    assert "/settings/models/configs?id=" not in html
 
 
 def test_the_config_link_still_wins_where_one_was_recorded():
@@ -530,8 +530,8 @@ def test_the_config_link_still_wins_where_one_was_recorded():
         kpis={"model": "gemma4:e4b", "model_uuid": "9999",
               "model_group_uuid": "a5941783"}))
 
-    assert "/model?id=9999" in html
-    assert "/modelgroup" not in html
+    assert "/settings/models/configs?id=9999" in html
+    assert "/settings/models/groups" not in html
 
 
 def test_a_long_prompt_is_shown_whole():

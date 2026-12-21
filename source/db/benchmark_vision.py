@@ -1,4 +1,4 @@
-"""Persistence for /benchmark_vision — the `benchmark_vision_trial` table.
+"""Persistence for /settings/benchmark/vision — the `benchmark_vision_trial` table.
 
 A run is the trials one Start produced for one target, grouped by
 `run_uuid`. Each target keeps its newest VISION_RUN_RETENTION runs, pruned

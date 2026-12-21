@@ -997,7 +997,7 @@ MODELS_TEMPLATE: str = """
     })
       .then(r => r.json())
       .then(d => {
-        if (d.ok){ window.location.href = '/model?id=' + encodeURIComponent(d.uuid); }
+        if (d.ok){ window.location.href = '/settings/models/configs?id=' + encodeURIComponent(d.uuid); }
         else {
           status.className = 'err';
           status.textContent = '\\u2717 ' + (d.error || 'could not add the model');
@@ -1121,7 +1121,7 @@ def _build_overrides_dict(form_data: dict[str, Any], provider: str) -> dict[str,
 @app.route("/model/api/reload", methods=["POST"])
 def models_reload_api() -> Response:
     """Re-sync model_config rows with every registered provider's current
-    model list. Used by the Reload button on /model so newly added models
+    model list. Used by the Reload button on /settings/models/configs so newly added models
     show up without a server restart."""
     # Drop the memoized OpenRouter catalog so an explicit Reload really re-asks
     # OpenRouter rather than replaying a copy up to a minute old.
@@ -1322,7 +1322,7 @@ def _worker_env() -> dict[str, str]:
 
 @app.route("/model/api/test", methods=["POST"])
 def models_test_api() -> Response:
-    """Run a structured-output/tool/chat probe and stream NDJSON so the /model
+    """Run a structured-output/tool/chat probe and stream NDJSON so the /settings/models/configs
     page can show a live elapsed counter and a Stop button.
 
     The probe is one blocking LLM call, which can't be cancelled in-process — so
@@ -1378,7 +1378,7 @@ def models_test_api() -> Response:
 @app.route("/model/api/test_streaming_live", methods=["POST"])
 def models_test_streaming_live_api() -> Response:
     """Run the streaming probe and stream incremental stat updates back as
-    NDJSON (one JSON object per line, throttled to ~100ms). Lets the /model
+    NDJSON (one JSON object per line, throttled to ~100ms). Lets the /settings/models/configs
     UI render a live progress display and offer a Stop button (the client
     aborts the fetch, which closes this generator)."""
     data = request.get_json(silent=True) or {}
@@ -1394,15 +1394,7 @@ def models_test_streaming_live_api() -> Response:
     return Response(generate(), mimetype="application/x-ndjson")
 
 
-@app.route("/models", methods=["GET"])
-def models_legacy_redirect():
-    """The page's old plural path — singular now, like /cron and /kanban.
-    Kept as a redirect so old bookmarks/links (incl. ?id=) keep working."""
-    query = request.query_string.decode()
-    return redirect(url_for("models_page") + (f"?{query}" if query else ""))
-
-
-@app.route("/model", methods=["GET", "POST"])
+@app.route("/settings/models/configs", methods=["GET", "POST"])
 def models_page() -> str | Response:
     sort_by = request.args.get("sort", "provider")
     if sort_by not in ("provider", "model_name"):

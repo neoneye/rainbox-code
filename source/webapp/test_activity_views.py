@@ -150,7 +150,7 @@ class TestCallDetail:
         try:
             body = client.get(f"/activity/call/{call_uuid}").get_data(as_text=True)
             heading = body[body.index("<h1>"):body.index("</h1>")]
-            assert f'href="/model?id={override.uuid}"' in heading
+            assert f'href="/settings/models/configs?id={override.uuid}"' in heading
             assert "short name · careful summarizer" in heading
         finally:
             db.session.delete(override)
@@ -180,7 +180,7 @@ class TestCallDetail:
         add_call(model, uuid=call_uuid, model_uuid=uuid4())
         body = client.get(f"/activity/call/{call_uuid}").get_data(as_text=True)
         heading = body[body.index("<h1>"):body.index("</h1>")]
-        assert model in heading and "/model?id=" not in heading
+        assert model in heading and "/settings/models/configs?id=" not in heading
 
     def test_a_tile_with_no_figure_is_a_dash_and_says_nothing_more(
         self, client, model

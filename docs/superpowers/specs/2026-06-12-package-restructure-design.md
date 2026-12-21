@@ -75,7 +75,7 @@ source/
 │   ├── runner.py, compare.py, optimizer.py, monitor.py
 │
 ├── benchmarks/
-│   ├── basic.py                 # benchmark.py (definitions behind /benchmark_basic)
+│   ├── basic.py                 # benchmark.py (definitions behind /settings/benchmark/basic)
 │   ├── runner.py                # benchmark_runner.py
 │   ├── worker.py                # benchmark_worker.py
 │   ├── subproc.py               # benchmark_subprocess.py (renamed: avoid stdlib-confusing `benchmarks.subprocess`)

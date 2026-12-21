@@ -1,4 +1,4 @@
-"""The /benchmark_story page, and the copy-button affordance it adds to the
+"""The /settings/benchmark/story page, and the copy-button affordance it adds to the
 shared benchmark template without disturbing the two pages that don't want it.
 """
 
@@ -73,47 +73,47 @@ def state_with_a_story():
 
 class TestPage:
     def test_the_page_loads(self, client):
-        assert client.get("/benchmark_story").status_code == 200
+        assert client.get("/settings/benchmark/story").status_code == 200
 
     def test_all_four_benchmarks_are_listed(self, client):
-        body = client.get("/benchmark_story").get_data(as_text=True)
+        body = client.get("/settings/benchmark/story").get_data(as_text=True)
         for name, _cls, _kw in STORY_BENCHMARK_SPECS:
             assert name in body
 
     def test_it_appears_in_the_benchmark_nav(self, client):
-        assert ">Story<" in client.get("/benchmark_story").get_data(as_text=True)
+        assert ">Story<" in client.get("/settings/benchmark/story").get_data(as_text=True)
 
     def test_the_intro_leads_with_the_cache(self, client):
         """That is what the suite is for; the story is the vehicle."""
-        body = client.get("/benchmark_story").get_data(as_text=True)
+        body = client.get("/settings/benchmark/story").get_data(as_text=True)
         assert "prompt cache" in body
         assert "prefix extension" in body
 
     def test_the_intro_explains_the_number_mechanism(self, client):
         """Why the run is checkable at all, rather than a matter of taste."""
-        body = client.get("/benchmark_story").get_data(as_text=True)
+        body = client.get("/settings/benchmark/story").get_data(as_text=True)
         assert "fresh random integer" in body
         assert "fetched by tool call" in body
 
     def test_the_intro_quotes_no_timing(self, client):
         """It varies far too much by model to be worth stating."""
-        body = client.get("/benchmark_story").get_data(as_text=True)
+        body = client.get("/settings/benchmark/story").get_data(as_text=True)
         assert "minutes per target" not in body
 
     def test_the_intro_points_at_the_activity_dashboard(self, client):
-        body = client.get("/benchmark_story").get_data(as_text=True)
+        body = client.get("/settings/benchmark/story").get_data(as_text=True)
         assert "/activity" in body
 
 
 class TestArtifacts:
     def test_copy_buttons_are_enabled_on_this_page(self, client):
-        body = client.get("/benchmark_story").get_data(as_text=True)
+        body = client.get("/settings/benchmark/story").get_data(as_text=True)
         assert "const SHOW_ARTIFACTS = true" in body
 
     def test_they_stay_off_on_the_other_benchmark_pages(self, client):
         """The general and kanban suites produce nothing to copy; turning the
         affordance on there would render an empty control."""
-        for path in ("/benchmark_basic", "/benchmark_kanban"):
+        for path in ("/settings/benchmark/basic", "/settings/benchmark/kanban"):
             body = client.get(path).get_data(as_text=True)
             assert "const SHOW_ARTIFACTS = false" in body
 
@@ -122,7 +122,7 @@ class TestArtifacts:
         over plain http to a remote host. Without a rejection path the button
         does nothing at all, and the operator pastes whatever was on the
         clipboard before — which reads as the wrong story, not as a failure."""
-        body = client.get("/benchmark_story").get_data(as_text=True)
+        body = client.get("/settings/benchmark/story").get_data(as_text=True)
         assert "copy failed" in body
         assert "legacyCopy" in body
 
@@ -131,7 +131,7 @@ class TestArtifacts:
         true and copies nothing (uBlock Origin's ClickFix guard does this), so
         the button reads the browser's own `copy` event instead — it fires only
         when the copy really happens."""
-        body = client.get("/benchmark_story").get_data(as_text=True)
+        body = client.get("/settings/benchmark/story").get_data(as_text=True)
         assert "document.addEventListener('copy', witness, true);" in body
         assert "return claimed ? 'blocked' : 'unavailable';" in body
         assert "const status = legacyCopy(text);" in body
@@ -144,8 +144,8 @@ class TestArtifacts:
         assert "\\" not in BENCHMARK_TEMPLATE
 
     def test_the_other_pages_still_render(self, client):
-        assert client.get("/benchmark_basic").status_code == 200
-        assert client.get("/benchmark_kanban").status_code == 200
+        assert client.get("/settings/benchmark/basic").status_code == 200
+        assert client.get("/settings/benchmark/kanban").status_code == 200
 
 
 class TestStateEndpoint:
@@ -218,7 +218,7 @@ class TestArtifactEndpoint:
 
 class TestRunnerWiring:
     def test_the_page_has_its_own_runner_instance(self):
-        """Sharing one with /benchmark_basic would let a story sweep and a
+        """Sharing one with /settings/benchmark/basic would let a story sweep and a
         general sweep clobber each other's state."""
         from webapp.core import benchmark_runner, kanban_benchmark_runner
 
@@ -283,19 +283,19 @@ class TestPerCellStart:
     benchmarks in order and the one worth watching is often last."""
 
     def test_every_cell_offers_a_start(self, client):
-        body = client.get("/benchmark_story").get_data(as_text=True)
+        body = client.get("/settings/benchmark/story").get_data(as_text=True)
         assert "cell-start" in body
         assert 'data-bench="${bi}"' in body
 
     def test_the_row_and_sweep_buttons_survive(self, client):
-        body = client.get("/benchmark_story").get_data(as_text=True)
+        body = client.get("/settings/benchmark/story").get_data(as_text=True)
         assert "row-start" in body
         assert 'id="start-btn"' in body
 
     def test_one_click_handler_serves_both(self, client):
         """A second listener would double-fire when the markup is rebuilt by
         polling."""
-        body = client.get("/benchmark_story").get_data(as_text=True)
+        body = client.get("/settings/benchmark/story").get_data(as_text=True)
         assert "button.row-start, button.cell-start" in body
 
     def test_the_endpoint_accepts_a_bench_index(self, client, monkeypatch):
@@ -340,20 +340,20 @@ class TestWarmupToggle:
     behaviour, so the story page can turn it off."""
 
     def test_the_story_page_offers_the_toggle(self):
-        body = webapp.app.test_client().get("/benchmark_story").get_data(as_text=True)
+        body = webapp.app.test_client().get("/settings/benchmark/story").get_data(as_text=True)
         assert 'id="warmup-toggle"' in body
         assert "Warm up LLM" in body
 
     def test_it_is_unchecked_in_the_markup(self):
         """Default off; localStorage is what turns it back on for a session
         that wants it."""
-        body = webapp.app.test_client().get("/benchmark_story").get_data(as_text=True)
+        body = webapp.app.test_client().get("/settings/benchmark/story").get_data(as_text=True)
         assert '<input type="checkbox" id="warmup-toggle">' in body
 
     def test_the_other_suites_do_not_show_it(self):
         """They are read for timings, where a cold model's load time landing
         inside the first average is the problem the warmup solves."""
-        for path in ("/benchmark_basic", "/benchmark_kanban"):
+        for path in ("/settings/benchmark/basic", "/settings/benchmark/kanban"):
             body = webapp.app.test_client().get(path).get_data(as_text=True)
             assert 'id="warmup-toggle"' not in body, path
 

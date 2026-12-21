@@ -36,11 +36,11 @@ Neither reports reasoning tokens on their own, only the output total. The
 reasoning share is that total split by the characters of reasoning and answer
 text, so it is an estimate and the page marks it ≈.
 
-The page is /benchmark_vision. The CLI runs the same cases:
+The page is /settings/benchmark/vision. The CLI runs the same cases:
 
     python -m benchmarks.vision_ocr <model-uuid> [<model-uuid> …] [--trials N]
 
-A uuid is a ModelConfig or ModelConfigOverride, as on /model?id=…, resolved in
+A uuid is a ModelConfig or ModelConfigOverride, as on /settings/models/configs?id=…, resolved in
 the database `DATABASE_URL` names. The CLI only reads those rows.
 """
 from __future__ import annotations

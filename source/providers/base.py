@@ -35,14 +35,14 @@ class Provider(Protocol):
     curated: bool
     """True when the provider's catalog is too large to mirror into
     model_config wholesale (OpenRouter serves several hundred models). Rows for
-    a curated provider are created by hand — the Add-model overlay on /model —
+    a curated provider are created by hand — the Add-model overlay on /settings/models/configs —
     and sync only tracks whether an existing row's model is still on offer,
     never creating. False for a provider whose entire model list should become
     rows, which is every locally-installed one."""
 
     def base_url(self) -> str:
         """The provider's HTTP base, without trailing slash. Used for log
-        messages and the /model page header link."""
+        messages and the /settings/models/configs page header link."""
         ...
 
     def list_models(self) -> list[str]:

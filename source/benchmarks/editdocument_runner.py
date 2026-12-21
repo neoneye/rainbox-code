@@ -1,7 +1,7 @@
-"""Background orchestration for /benchmark_editdocument.
+"""Background orchestration for /settings/benchmark/edit-document.
 
 Owns a single worker thread and a state dict polled by the webapp. Iterates
-every available target in the /models tree, runs every EditDocumentTest
+every available target in the /settings/models/configs tree, runs every EditDocumentTest
 against the selected agent (v1, v2, or v3), and streams results into the state.
 
 Mirrors benchmarks.runner.BenchmarkRunner's lifecycle (start / stop /
@@ -90,7 +90,7 @@ def _list_available_targets() -> list[dict[str, Any]]:
     available ModelConfig and (b) resolves to should_use_structured_outputs.
 
     Source of truth for ordering is db.list_model_configs_with_overrides()
-    — the same function /models and /benchmark use — so the three pages
+    — the same function /settings/models/configs and /benchmark use — so the three pages
     agree on row order. The edit-document agents emit their edits as
     structured output (not tool calls), so the only requirement is
     structured-output support; bare base configs and non-structured overrides

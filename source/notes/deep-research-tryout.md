@@ -20,7 +20,7 @@ it works internally: [deep-research.md](deep-research.md).
    (see [operator-guide.md](operator-guide.md)).
 
 3. **A model group named `research`.** Start the app (`python3 main.py`),
-   open `/modelgroup`, and create a group named `research` with at least one
+   open `/settings/models/groups`, and create a group named `research` with at least one
    member. Pick a model that handles **structured output** well — the
    splitter, query-gen, and URL-selection stages use it. Add a fallback
    member or two if you have them; the pipeline falls through the group in
@@ -149,10 +149,10 @@ and total ms per model tell you whether the fast model is doing the job.
 
 | symptom | fix |
 |---------|-----|
-| `error: model group 'research' not found; available groups: [...]` | Create it on `/modelgroup`, or pass `--model-group` with one from the list. |
-| `error: model group 'research' has no members` | Add at least one model to the group on `/modelgroup`. |
+| `error: model group 'research' not found; available groups: [...]` | Create it on `/settings/models/groups`, or pass `--model-group` with one from the list. |
+| `error: model group 'research' has no members` | Add at least one model to the group on `/settings/models/groups`. |
 | `error: search provider 'brave' is not configured` | Export the env var from step 4, or drop `--search brave`. |
-| `error: all models in the research model group failed` | Provider not running, model missing, or context too small — test the member on `/model` first. |
+| `error: all models in the research model group failed` | Provider not running, model missing, or context too small — test the member on `/settings/models/configs` first. |
 | Empty or thin findings sections | DDG snippets can be weak; try `--search brave`, or a stronger model for the group. |
 | `failed: timed out` / `structured stream exceeded 120s` on most calls | The model is slower than the timeout floor — raise it with `--llm-timeout 300`, or put a faster model first in the group. |
 | Run feels stuck | Watch stderr — a `[research]`/`[fetch]` line tells you which subtask/URL it's on. Reasoning models spend a while per notes call. |

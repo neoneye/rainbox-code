@@ -47,7 +47,7 @@ def request_api_key(provider_id: str, arguments: dict[str, Any]) -> str | None:
     "lm-studio"), and Ollama has none at all. OpenRouter and Unsloth Studio
     are the exceptions: their keys are real secrets, deliberately absent from
     `default_arguments()` because that blob is JSONB-persisted and rendered
-    verbatim on /model, so they are read from the environment here — the same
+    verbatim on /settings/models/configs, so they are read from the environment here — the same
     source and the same failure as `llm.prepare_llm`.
 
     Anything talking to a provider WITHOUT going through `llm.prepare_llm`

@@ -2,7 +2,7 @@
 
 Each runner (`BenchmarkRunner` for the general/kanban/story suites,
 `BenchmarkEditDocumentRunner` for the edit-document one) guards its own
-re-entry, but nothing used to stop /benchmark_story and /benchmark_kanban from
+re-entry, but nothing used to stop /settings/benchmark/story and /settings/benchmark/kanban from
 being started minutes apart and driving two models at once. The models run
 locally on one consumer machine: two suites in flight means two models resident
 and competing for the same GPU, which is slower than running them in turn and

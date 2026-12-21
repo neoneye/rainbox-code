@@ -199,7 +199,7 @@ bubble through `db.post_chat_message`'s terminal-kind transaction.
 ## Model slots
 
 A turn is not one model call, so it is not one model choice. Each call the
-assistant makes binds separately on `/agentmodel`, under the name that call
+assistant makes binds separately on `/settings/models/agent-models`, under the name that call
 already labels itself with on `/activity` (`Agent._caller_tag`) — one
 vocabulary, so the row an operator binds is the row they read the cost of:
 
@@ -224,7 +224,7 @@ skipped step). Which slot answered is recorded as `group_from` on the call's
 step row, so a run says what it ran on rather than what happens to be bound
 now.
 
-`assistant` itself has no row on `/agentmodel` (`uses_model_group = False`) —
+`assistant` itself has no row on `/settings/models/agent-models` (`uses_model_group = False`) —
 it is the worker, not a model choice. Evals that must hold the model fixed
 across a run call `pin_model_group`, which overrides every slot.
 
@@ -510,7 +510,7 @@ block carries the list alone: the Reason section would only restate its first
 line, and it rides every later call of the turn.
 
 The binding-only `assistant.response_language_classifier` slot allows
-scorer-model comparisons on `/agentmodel`; when unbound it falls back to
+scorer-model comparisons on `/settings/models/agent-models`; when unbound it falls back to
 `assistant.default`. If neither has a usable group, no Markdown block is
 added. Call failures are traced and fail open.
 
@@ -1042,7 +1042,7 @@ through the scratchpad, and the exact resubmission is blocked via
 `failed_actions`), while an approval dispatches with the full review — verdict,
 prompts, the reviewer's reasoning and response — riding in
 `observation.data["second_opinion"]` for the trace. Reviewer model: the
-`assistant.second_opinion` slot on `/agentmodel`, else `assistant.default`.
+`assistant.second_opinion` slot on `/settings/models/agent-models`, else `assistant.default`.
 Fails open (`skipped`/`error` recorded): the gated actions are
 side-effect-free compute, so the gate is a quality check, not a security
 boundary — write safety stays with the tier system below. Full design:

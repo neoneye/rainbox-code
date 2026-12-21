@@ -58,7 +58,7 @@ per second, plus the tests that made calls. Under the guard that reads
 
 **When a run is slow anyway.** Read the summary's slowest list first. Then
 check `rainbox_claude` for a model group with members bound to an assistant
-slot (`/agentmodel` on a sandbox core, or `db.list_agent_model_bindings()`)
+slot (`/settings/models/agent-models` on a sandbox core, or `db.list_agent_model_bindings()`)
 — the guard stops the calls, but the code paths that try them still pay
 their own setup.
 
@@ -147,7 +147,7 @@ it a real request does.
 
 - **LLM seams are faked.** Agent tests drive loops through scripted seams
   (`agents/assistant_fakes.py`, faked structured calls); no test needs a
-  live model. The `/models` probes and benchmarks are the live-model tools.
+  live model. The `/settings/models/configs` probes and benchmarks are the live-model tools.
 - **Marker tests don't execute the frontend.** The page tests for
   `/chat`, `/cron`, `/kanban`, `/git` (`test_*_views.py`) assert that named
   symbols appear in the served HTML — they will **not** catch a broken

@@ -253,7 +253,7 @@ is the nicer UX; do that on new pages.
     row's `onclick` only covers clicks on cell gaps — returning early for
     modified clicks and for clicks the anchors already handle (`aoRow`,
     `static/assistant-overview.js`).
-  - **Plain `<ul>` lists** (`/modelgroups`): rows already were anchors — they
+  - **Plain `<ul>` lists** (`/settings/models/groups`): rows already were anchors — they
     just need a real `href="?id=<uuid>"` plus the modified-click guard in the
     list's click delegate (`renderLeft`, `model_group_views.py`).
 - **URL deep-linking — one `?id=<uuid>` param, not per-kind params.** `/cron`

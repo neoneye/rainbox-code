@@ -446,7 +446,7 @@ function render(state) {
 
   const body = document.getElementById('grid-body');
   if (!state.targets || state.targets.length === 0) {
-    body.innerHTML = `<tr><td colspan="${benchmarkNames.length + 2}" class="muted">No available model configs. Add one in <a href="/model">/model</a> first.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="${benchmarkNames.length + 2}" class="muted">No available model configs. Add one in <a href="/settings/models/configs">/settings/models/configs</a> first.</td></tr>`;
     return;
   }
 
@@ -645,8 +645,8 @@ def render_benchmark_page(
     show_warmup_toggle: bool = False,
 ) -> str:
     """Render the shared benchmark-suite page (table of targets × specs with
-    live polling) for one spec set + runner. Used by /benchmark_basic and
-    /benchmark_kanban; the endpoints differ, the page mechanics don't.
+    live polling) for one spec set + runner. Used by /settings/benchmark/basic and
+    /settings/benchmark/kanban; the endpoints differ, the page mechanics don't.
 
     `show_artifacts` turns on the per-trial copy buttons for spec sets whose
     trials produce something worth reading — the story suite. Off elsewhere,
@@ -677,7 +677,7 @@ def render_benchmark_page(
 
 
 GENERAL_INTRO = (
-    "Iterates the /model tree (available configs first, then each config's "
+    "Iterates the /settings/models/configs tree (available configs first, then each config's "
     "overrides) and runs every benchmark per target. One LLM stays loaded for "
     "each target group. Unavailable configs are skipped. Function-calling "
     "trials (tool_order, tool_route) are capped at 60s each; after 2 timeouts "
@@ -685,7 +685,7 @@ GENERAL_INTRO = (
 )
 
 
-@app.route("/benchmark_basic")
+@app.route("/settings/benchmark/basic")
 def benchmark_basic_page() -> str:
     return render_benchmark_page(
         "Benchmark basic", GENERAL_INTRO, BENCHMARK_SPECS, BENCHMARK_DESCRIPTIONS,

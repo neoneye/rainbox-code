@@ -300,7 +300,7 @@ pages' `…/health`.
 by an env var, not a config, so `record_direct_call` looks up the config for
 (provider, model name) — `db.model_config_uuid_by_name` — and stores its uuid
 on the row. The row then shows the name the operator gave that model, like
-every other call on it, and links to its `/model` page. A model with no
+every other call on it, and links to its `/settings/models/configs` page. A model with no
 config shows the provider's name for it.
 
 ## Multimodal demo (`/demo/multimodal`)

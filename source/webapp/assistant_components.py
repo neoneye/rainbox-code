@@ -193,7 +193,7 @@ def event_kpis(event: dict) -> list[dict]:
         fields.append(_kpi(
             "model", name or str(model_uuid)[:8],
             f"The model that answered: {name or model_uuid}",
-            href=f"/model?id={model_uuid}", html="model ↗"))
+            href=f"/settings/models/configs?id={model_uuid}", html="model ↗"))
     elif group_uuid:
         # No config recorded, but the group that picked one is. Which model
         # answers is settled by the binding, so that is the page to reach —
@@ -202,7 +202,7 @@ def event_kpis(event: dict) -> list[dict]:
             "model", name or str(group_uuid)[:8],
             f"The model group this call resolved"
             + (f", which answered on {name}" if name else ""),
-            href=f"/modelgroup?id={group_uuid}", html="model ↗"))
+            href=f"/settings/models/groups?id={group_uuid}", html="model ↗"))
     elif name:
         fields.append(_kpi("model", name, f"The model that answered: {name}"))
 

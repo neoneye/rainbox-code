@@ -1,6 +1,6 @@
-# /benchmark_story — conversation benchmarks that exercise the prompt cache
+# /settings/benchmark/story — conversation benchmarks that exercise the prompt cache
 
-Four benchmarks on their own page, in the shape of `/benchmark_basic`: a
+Four benchmarks on their own page, in the shape of `/settings/benchmark/basic`: a
 table of targets × benchmarks, live polling, and Start at three
 granularities — the whole sweep, one target's row, or a single cell.
 The last matters here: the suite runs its four benchmarks in order and the

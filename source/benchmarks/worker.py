@@ -1,4 +1,4 @@
-"""Child process that runs the `/benchmark_basic` suite for ONE target.
+"""Child process that runs the `/settings/benchmark/basic` suite for ONE target.
 
 Spawned per row by BenchmarkRunner via benchmarks.subproc.stream_target_
 subprocess so the row can be SIGKILLed mid-trial (a runaway model otherwise

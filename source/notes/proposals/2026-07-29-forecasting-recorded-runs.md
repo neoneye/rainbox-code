@@ -671,7 +671,7 @@ up, not whether it forecasts well overall.
 The benchmark's product is therefore not a winner or a routing decision. It
 is a **routing shortlist**: which model deserves a direct eval for which
 role. Predicting a capability's outcome and performing that capability's
-checking role are related skills, not identical ones. `/agentmodel` already
+checking role are related skills, not identical ones. `/settings/models/agent-models` already
 has binding-only roles (`second_opinion`, `reply_audit`,
 `response_language_classifier`), so a forecast result has somewhere concrete
 to be tested. No binding changes until the candidate also wins the role's

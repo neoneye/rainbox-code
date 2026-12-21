@@ -736,7 +736,7 @@ def seeded_model_openrouter():
 
     That absence is deliberate — see providers/openrouter.py's docstring: the
     key is a real secret, and `arguments` is JSONB-persisted and rendered
-    verbatim on /model. It is read from the environment instead.
+    verbatim on /settings/models/configs. It is read from the environment instead.
     """
     a = make_app()
     init_db(a)

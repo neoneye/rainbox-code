@@ -1118,7 +1118,7 @@ CALL_TEMPLATE = """
 </style>
 <main class="pp-call">
   <h1>{{ call.caller }} &middot;
-    {% if model_label %}<a href="/model?id={{ call.model_uuid }}" title="The configured model this call ran on{% if call.model %}. The provider knows it as {{ call.model }}{% endif %}.">{{ model_label }}</a>
+    {% if model_label %}<a href="/settings/models/configs?id={{ call.model_uuid }}" title="The configured model this call ran on{% if call.model %}. The provider knows it as {{ call.model }}{% endif %}.">{{ model_label }}</a>
     {% else %}{{ call.model or 'unknown model' }}{% endif %}</h1>
   <p class="sub">{{ call.started_at.strftime('%Y-%m-%d %H:%M:%S')
                     if call.started_at else 'unknown time' }}</p>

@@ -27,7 +27,7 @@ From 167 classifications in the live trace:
 | avg input / output tokens | 1734 / 81 |
 | model | **unbound** |
 
-The binding-only `response_language_classifier` role exists on `/agentmodel` and
+The binding-only `response_language_classifier` role exists on `/settings/models/agent-models` and
 is not bound, so the assistant's own group answers it. The parent proposal
 measured the same call at **3.9s on `gemma4:e4b`**. A 1734-in/81-out call taking
 10.9s is a big model doing small work.
@@ -217,7 +217,7 @@ step trace; the gate needs it as durable per-room state.
 ## Staged plan
 
 **Phase 0 — bind the model.** Bind `response_language_classifier` to a small
-model on `/agentmodel` and re-measure. No code. Expected to remove the majority of
+model on `/settings/models/agent-models` and re-measure. No code. Expected to remove the majority of
 the cost this proposal is about, and it may lower the value of the gate enough to
 change the decision. Nothing else starts before this is measured.
 

@@ -113,7 +113,7 @@ call exists to remove. So: **the evidence, not the argument.**
 
 ### Model binding
 
-A binding-only `reply_audit` role on `/agentmodel`, falling back to the
+A binding-only `reply_audit` role on `/settings/models/agent-models`, falling back to the
 assistant's group when unbound — the pattern `second_opinion` and
 `response_language_classifier` already use. This is what makes the latency a
 choice rather than a tax: auditing is a checking task, not a generation task,

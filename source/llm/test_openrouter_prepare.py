@@ -32,7 +32,7 @@ def test_prepare_llm_builds_the_openrouter_wrapper(with_key):
 
 
 def test_the_key_comes_from_the_environment_not_the_saved_arguments(with_key):
-    """The row's arguments never carry the key (they're JSONB, and /model
+    """The row's arguments never carry the key (they're JSONB, and /settings/models/configs
     prints them verbatim), so prepare_llm has to inject it."""
     assert "api_key" not in _ARGS
     the_llm = llm.prepare_llm("openrouter", "vendor/model", _ARGS)
@@ -54,7 +54,7 @@ def test_app_info_header_is_sent(with_key):
 
 
 def test_an_overrides_reasoning_effort_survives_the_header_merge(with_key):
-    """The reasoning_effort control on /model writes
+    """The reasoning_effort control on /settings/models/configs writes
     additional_kwargs.extra_body; adding the app-info header must not drop it."""
     args = {
         **_ARGS,

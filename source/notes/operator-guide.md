@@ -80,7 +80,7 @@ fallback.
   step count. Rows badged `warm-up` or `follow-up` are
   calls the loop made itself and cost none of the step budget; one badged
   `skipped` is a call that could not run at all (usually no model group bound —
-  check `/agentmodel`). The page live-refreshes while a run works and keeps
+  check `/settings/models/agent-models`). The page live-refreshes while a run works and keeps
   whatever you expanded open, so a long run can be read as it happens.
 - In `/chat`, a working run shows one progress row — the step it is on, what it
   is doing, and what it has cost so far — and every assistant message carries
@@ -109,7 +109,7 @@ fallback.
   Open link and a reply source naming a Q&A entry land. A shield-locked entry
   reads as not found.
 - `/user` — identity card for a chat participant (`?id=<uuid>`).
-- `/model`, `/modelgroup`, `/agentmodel` — model configs, fallback
+- `/settings/models/configs`, `/settings/models/groups`, `/settings/models/agent-models` — model configs, fallback
   groups, agent bindings.
 - `/activity` — every LLM call, its cost and its cache behaviour. Each row in
   Recent calls has an `inspect` link to the call in full: the messages that
@@ -123,7 +123,7 @@ fallback.
 1. Open `/chat`.
 2. Create or select a room.
 3. Add agents to the room.
-4. Make sure LLM-backed agents are bound to model groups on `/agentmodel`.
+4. Make sure LLM-backed agents are bound to model groups on `/settings/models/agent-models`.
    The assistant binds per call, not as a whole: bind `assistant.default` and
    every one of its calls is configured, then bind an individual
    `assistant.<call>` row to move just that call to another group.
@@ -166,7 +166,7 @@ was wanted and how it went in the stretches before the window, with what
 you explained there in your own words. It is written by rule from summaries
 a local model makes of every 10 messages.
 
-1. Bind `assistant.room_summarizer` on `/agentmodel` and turn on
+1. Bind `assistant.room_summarizer` on `/settings/models/agent-models` and turn on
    `housekeeping.room_summaries` in Settings. Chunks are then summarized
    after each turn, giving way to a new message.
 2. For a room that already has history, open its page,
@@ -214,7 +214,7 @@ first (a room-scoped claim is recallable only inside its own chatroom — widen
 it via the Scope… action), then its **Recall KPIs** (which queries pulled it
 in, and whether the recall filter judged it relevant), then probe the exact
 query on `/memory/developer`. The recall filter's scorer model is the
-`assistant.memory_filter` slot on `/agentmodel` (else `assistant.default`);
+`assistant.memory_filter` slot on `/settings/models/agent-models` (else `assistant.default`);
 the KPI retention window is the `memory.recall_fifo_capacity` setting.
 
 ### Declaring a relation, and checking it works

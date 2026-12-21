@@ -1,6 +1,6 @@
 """Persistence for the benchmark pages — the `benchmark_result` table.
 
-The three suites (/benchmark_basic, /benchmark_story, /benchmark_kanban) are
+The three suites (/settings/benchmark/basic, /settings/benchmark/story, /settings/benchmark/kanban) are
 three BenchmarkRunner instances whose live results live in memory. This module
 is what makes a result outlast the process, so a newly-added model can be read
 against what the others scored.

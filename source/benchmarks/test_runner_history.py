@@ -12,7 +12,7 @@ from webapp.core import app
 @pytest.fixture
 def runner():
     """A runner with one target and its benchmark entries, without touching
-    the /models tree or starting a thread."""
+    the /settings/models/configs tree or starting a thread."""
     r = BenchmarkRunner()
     r._state["targets"] = [{
         "index": 0,

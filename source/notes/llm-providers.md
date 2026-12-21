@@ -72,7 +72,7 @@ Per-provider quirks live inside the provider module. Examples:
   is configured per-model in Ollama itself (`OLLAMA_NUM_CTX`, Modelfile).
 - Ollama's `fetch_native_models` reads `/api/tags` (richer than the
   OpenAI shim's `/v1/models`) and renames `name` → `id` so the sync
-  layer and /model detail panel work without provider-specific shims.
+  layer and /settings/models/configs detail panel work without provider-specific shims.
   `/api/tags` includes `size` in bytes, so `fetch_model_sizes` is fully
   populated. Capability info isn't present in `/api/tags`, so
   `is_function_calling_model` defaults to `False` on new rows.
@@ -114,7 +114,7 @@ Per-provider quirks live inside the provider module. Examples:
 - Unsloth Studio's `fetch_model_sizes` returns `{}`.
 - OpenRouter is the only **curated** provider (`curated = True`): its catalog
   runs to several hundred cloud models, so rows are created one at a time
-  through the Add-model overlay on `/model` and sync never creates. See
+  through the Add-model overlay on `/settings/models/configs` and sync never creates. See
   [Curated providers](#curated-providers) below.
 - OpenRouter's `ensure_loaded` is a no-op — each request is routed to an
   upstream that already has the model hot — and `fetch_model_sizes` returns
@@ -128,7 +128,7 @@ Per-provider quirks live inside the provider module. Examples:
   into the `capabilities: ["tool_use"]` shape the sync layer already reads, so
   `is_function_calling_model` lands correctly with no OpenRouter-specific
   branch in `_sync_one_provider` — the same trick Ollama uses to rename `name`
-  → `id`. The catalog is memoized for 60 seconds per process; the `/model`
+  → `id`. The catalog is memoized for 60 seconds per process; the `/settings/models/configs`
   Reload button drops that cache first so a reload really re-asks.
 
 ### Environment variables
@@ -148,12 +148,12 @@ Per-provider quirks live inside the provider module. Examples:
 repo root (next to `source/`), documented by the committed `.env.example`.
 `env_file.load_env_file()` loads it at import of `providers/__init__.py` — the
 one choke point every process that builds an LLM passes through, including the
-killable `/model` test-worker subprocess. Variables already set in the
+killable `/settings/models/configs` test-worker subprocess. Variables already set in the
 environment win, so `OPENROUTER_API_KEY=… python main.py` still overrides the
 file.
 
 Each key is deliberately **absent** from its provider's `default_arguments()`.
-`ModelConfig.arguments` is JSONB that `/model` renders verbatim in its
+`ModelConfig.arguments` is JSONB that `/settings/models/configs` renders verbatim in its
 `arguments` block, so a key stored there would be both persisted to the
 database and printed on screen. `llm.prepare_llm` injects it from the
 environment at construction time instead, and `providers.request_api_key`
@@ -181,7 +181,7 @@ Two things keep `model_config` in step with what each backend exposes:
 
 1. **Startup auto-sync.** `webapp/core.py` calls
    `sync_models_from_providers()` once per process start.
-2. **Manual reload.** The Reload button on `/model` (POST
+2. **Manual reload.** The Reload button on `/settings/models/configs` (POST
    `/model/api/reload`) and the `--force-model-sync` CLI flag both call
    the same function.
 
@@ -227,7 +227,7 @@ upstream still flips to `available=False`, and one that reappears is
 re-enabled.
 
 Why: mirroring OpenRouter's several hundred models into rows would bury the
-`/model` tree and churn on every reload. The operator picks instead, through
+`/settings/models/configs` tree and churn on every reload. The operator picks instead, through
 the Add-model overlay described below.
 
 ### What sync NEVER touches
@@ -250,7 +250,7 @@ existing rows refreshed.
 
 ## Resolving a model at call time
 
-When an agent (or a `/model` test button) needs to actually call an LLM,
+When an agent (or a `/settings/models/configs` test button) needs to actually call an LLM,
 the resolution path is:
 
 1. Caller has a uuid that points at either a `ModelConfig` or a
@@ -304,7 +304,7 @@ LLM routes through it, so provider selection (Ollama native wrapper vs
   (covers the edit-document agents and so `benchmarks/editdocument.py`).
 - `benchmarks/basic.py`, `agents/query_filter_router.py`, `agents/tool_demo.py`,
   `agents/mcp.py`.
-- The `/model` page probes (`test_chat`, `test_structured_output`,
+- The `/settings/models/configs` page probes (`test_chat`, `test_structured_output`,
   `stream_test_streaming`, `test_tool_call`) via `_resolve_test_target`.
 
 > Historically several of these hand-built `ThinkingAwareOpenAILike`
@@ -314,7 +314,7 @@ LLM routes through it, so provider selection (Ollama native wrapper vs
 > everything through `prepare_llm` fixed it; don't reintroduce direct
 > construction.
 
-## /model page
+## /settings/models/configs page
 
 The page renders one combined tree with a per-row provider badge:
 
@@ -349,7 +349,7 @@ backdrop-click), widened to `min(760px,94vw)` for its scrolling list:
   `OPENROUTER_API_KEY`, which the overlay shows in place of the list.
 - Already-added models are dimmed and unselectable. Picking one and confirming
   calls `POST /model/api/openrouter/add`, which creates the row and redirects
-  to `/model?id=<uuid>`. Adding the same model twice returns the existing row's
+  to `/settings/models/configs?id=<uuid>`. Adding the same model twice returns the existing row's
   uuid rather than tripping the `(provider, model_name)` unique constraint.
 - The new row's `arguments` are the provider defaults **seeded from the catalog
   entry**: `context_window` from `context_length`, `max_tokens` from
@@ -358,7 +358,7 @@ backdrop-click), widened to `min(760px,94vw)` for its scrolling list:
   otherwise defaults to `context_window=3900` and `max_tokens=256`, which would
   quietly cripple a 128k model.
 
-## /model test probes
+## /settings/models/configs test probes
 
 Each model row, and the New-override form, exposes buttons that call the
 model for real so you can validate a config before saving it. The
@@ -424,7 +424,7 @@ the call killable.
 5. Add a friendly label to the model-page badge/provider-label helpers
    (otherwise the raw provider id remains as a legible fallback).
 
-That's it — startup sync, the Reload button, the /model page, and all
+That's it — startup sync, the Reload button, the /settings/models/configs page, and all
 probe paths pick the new provider up automatically.
 
 ## Known limitations
@@ -442,7 +442,7 @@ probe paths pick the new provider up automatically.
   start with `is_function_calling_model=False`. Flip it via an override
   if a Jan model supports tools.
 - **No spend guards on OpenRouter.** Its models cost real money per call, and
-  the `/model` probe buttons, benchmark runners, and agents call them like any
+  the `/settings/models/configs` probe buttons, benchmark runners, and agents call them like any
   local model. The Add-model overlay shows per-token pricing at the moment of
   choosing, but nothing warns or confirms before a paid call.
 - **`size_bytes` is `NULL` for OpenRouter rows.** A cloud model has no size on

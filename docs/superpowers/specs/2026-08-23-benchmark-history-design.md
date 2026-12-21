@@ -2,7 +2,7 @@
 
 ## Problem
 
-`/benchmark_basic`, `/benchmark_story` and `/benchmark_kanban` keep their
+`/settings/benchmark/basic`, `/settings/benchmark/story` and `/settings/benchmark/kanban` keep their
 results in `BenchmarkRunner._state`, a plain dict on a module-level instance.
 Nothing is persisted. Restarting the app empties every table, so there is no
 baseline to compare a newly-added model against — the numbers you would want
@@ -10,7 +10,7 @@ to compare it to are gone.
 
 The three pages are three instances of one `BenchmarkRunner`
 (`webapp/core.py`), rendered by one `render_benchmark_page`, so one mechanism
-serves all three. `/benchmark_editdocument` has its own separate runner and
+serves all three. `/settings/benchmark/edit-document` has its own separate runner and
 views and is out of scope.
 
 ## Goal
@@ -157,7 +157,7 @@ A cell with no stored history shows no card at all, rather than an empty box.
 
 ## Out of scope
 
-- `/benchmark_editdocument`, which has its own runner and views.
+- `/settings/benchmark/edit-document`, which has its own runner and views.
 - Cross-model comparison — a "best so far" column, or ranking a new model
   against a previous champion. A genuinely new model has a new override uuid
   and therefore no history of its own; what this design gives is that every

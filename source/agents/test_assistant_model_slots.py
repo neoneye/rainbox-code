@@ -48,7 +48,7 @@ STEP_SLOTS = [
 
 
 def _bind(monkeypatch, bound: dict[UUID, UUID]):
-    """Pretend `bound` (agent uuid -> group uuid) is what /agentmodel holds.
+    """Pretend `bound` (agent uuid -> group uuid) is what /settings/models/agent-models holds.
     Each group has one member, named after its group so a test can tell which
     group answered from the member list alone."""
     monkeypatch.setattr(
@@ -85,7 +85,7 @@ def test_the_slot_roster_is_exactly_the_assistants_calls():
 
 
 def test_slot_names_are_the_activity_caller_tags():
-    """The design's load-bearing claim: /agentmodel and /activity use ONE
+    """The design's load-bearing claim: /settings/models/agent-models and /activity use ONE
     vocabulary, so the row an operator binds is the row they read the cost of.
     `_caller_tag` builds the /activity label from the agent name + purpose."""
     agent = AssistantAgent(agent_uuid=ASSISTANT_UUID, name="assistant",

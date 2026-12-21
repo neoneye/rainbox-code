@@ -19,7 +19,7 @@ def test_chat_unstructured_in_agent_config():
 
     entry = agent_config["chat_unstructured"]
     assert entry["uuid"] == CHAT_UNSTRUCTURED_UUID
-    # It needs structured output turned OFF — the /agentmodel page offers it
+    # It needs structured output turned OFF — the /settings/models/agent-models page offers it
     # only groups with "structured output: must not have" (and the model call
     # also enforces this at runtime). It must NOT require structured output.
     assert entry.get("excludes_structured_output") is True
@@ -28,7 +28,7 @@ def test_chat_unstructured_in_agent_config():
 
 
 def test_agent_group_options_filters_by_structured_output_constraint():
-    """The /agentmodel dropdown offers an excludes-structured-output agent only
+    """The /settings/models/agent-models dropdown offers an excludes-structured-output agent only
     groups whose structured-output constraint is 'must not have'."""
     from webapp.agent_views import _agent_group_options
 

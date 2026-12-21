@@ -51,11 +51,11 @@ def prepare_llm(
     `_prepare_openrouter_llm`), which is where the API key is injected; every
     other provider uses ThinkingAwareOpenAILike over its OpenAI-compat
     endpoint, with Unsloth Studio's key injected from the environment. This is a pure constructor — it makes no capability decisions at
-    runtime; thinking and structured-output settling happen on /model when the
+    runtime; thinking and structured-output settling happen on /settings/models/configs when the
     config is saved."""
     # Record this call on /activity. Registered here, at the one place every
     # LLM in rainbox is constructed, rather than in each process's bootstrap:
-    # the benchmark suites, the edit-document worker and the /model test
+    # the benchmark suites, the edit-document worker and the /settings/models/configs test
     # button all run in child processes that build their own app context, and
     # a per-bootstrap registration silently missed every one of them — the
     # dashboard under-reported without ever looking broken. Idempotent, so the
@@ -78,7 +78,7 @@ def prepare_llm(
     merged["model"] = model
     if provider_id == "unsloth_studio":
         # Like OpenRouter's, Unsloth Studio's key is a secret kept out of the
-        # row's saved arguments (persisted JSONB, printed on /model) and
+        # row's saved arguments (persisted JSONB, printed on /settings/models/configs) and
         # injected from the environment here.
         merged["api_key"] = providers.env_api_key(provider_id)
     return ThinkingAwareOpenAILike(**merged)
@@ -94,7 +94,7 @@ def _prepare_ollama_llm(model: str, arguments: dict[str, Any]) -> LLM:
     is a filter-and-splat: keep the keys that are Ollama constructor fields and
     drop the app-level flags (e.g. should_use_structured_outputs). Nothing is
     remapped, defaulted, or capability-checked at runtime — `thinking` and
-    whether the model supports it are settled on the /model page when the
+    whether the model supports it are settled on the /settings/models/configs page when the
     config is saved, so a bad value can't surface as a runtime error here."""
     from llama_index.llms.ollama import Ollama
 
@@ -112,7 +112,7 @@ def _prepare_openrouter_llm(model: str, arguments: dict[str, Any]) -> LLM:
     The API key is injected here, from the environment (the repo-root `.env`,
     loaded by `providers/__init__.py`), rather than living in the row's saved
     `arguments`: that blob is persisted as JSONB and rendered verbatim in the
-    `arguments` block on /model, so a key stored there would be both saved to
+    `arguments` block on /settings/models/configs, so a key stored there would be both saved to
     the database and printed on screen."""
     api_key = openrouter_provider.api_key()
     if not api_key:
@@ -481,7 +481,7 @@ def capture_reasoning() -> Iterator["_ReasoningTally"]:
 def run_named_test(
     action: str, provider_id: str, model: str, arguments: dict[str, Any]
 ) -> dict[str, Any]:
-    """Dispatch a named /model probe ('test_chat' / 'test_structuredoutput' /
+    """Dispatch a named /settings/models/configs probe ('test_chat' / 'test_structuredoutput' /
     'test_tool') to its test function. Returns a dict with `message`, `elapsed`,
     and `reasoning_chars` / `content_chars` (tallied across every underlying LLM
     chat via instrumentation, so the counts survive structured-output / tool
@@ -508,7 +508,7 @@ def test_structured_output(
     provider_id: str, model: str, arguments: dict[str, Any]
 ) -> tuple[str, float]:
     """Run a ping/pong structured-output test against the named provider
-    using arbitrary OpenAILike constructor kwargs. Used by the /model
+    using arbitrary OpenAILike constructor kwargs. Used by the /settings/models/configs
     page to validate a proposed config — works for any config because we
     always force should_use_structured_outputs=True for the probe itself.
     Without this, OpenAILike falls back to a tool-based JSON extraction
@@ -573,7 +573,7 @@ def stream_test_streaming(
     """Generator version of the streaming probe: same intent as the old
     test_streaming (chain-of-thought-eliciting prompt, deltas dumped live to
     stdout, time-to-first-token tracked) but yields incremental stat dicts so
-    the /model UI can render live progress and offer a Stop button.
+    the /settings/models/configs UI can render live progress and offer a Stop button.
 
     Each yielded dict has keys:
       chunk, content_chunks, reasoning_chunks,
@@ -690,7 +690,7 @@ def test_tool_call(
     to a `send_number` tool, and verify the tool was actually invoked with
     that exact number.
 
-    The /model UI exposes this probe even for configs whose saved
+    The /settings/models/configs UI exposes this probe even for configs whose saved
     `is_function_calling_model` is false — so the user can ask "does this model
     support tools at all?" before creating an override. To get past the
     FunctionAgent precondition we always force the flag to True for the test;

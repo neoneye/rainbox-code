@@ -12,7 +12,7 @@
 #    redundant here. Two real follow-ups remain:
 #      - OpenAILike.max_retries defaults to 3 and prepare_llm doesn't override
 #        it on the agent path, so a flaky connection retries 3x before
-#        surfacing, diluting the deadline (the /models probes already pass
+#        surfacing, diluting the deadline (the /settings/models/configs probes already pass
 #        max_retries=0). Consider max_retries=0 for agent calls and let the
 #        model-group fallback own retries.
 
@@ -235,7 +235,7 @@ class Agent:
     HEARTBEAT_INTERVAL: float = 20.0
 
     # Whether the agent consumes the model-group binding chosen on the
-    # /agentmodel page. True by default; a subclass that sources its model
+    # /settings/models/agent-models page. True by default; a subclass that sources its model
     # elsewhere (direct_chat: the room's own settings) or runs no LLM at all
     # (workspace_shell, conversation manager) opts out with False, which
     # hides it from that page.
@@ -517,7 +517,7 @@ class ModelGroupAgent(Agent):
 
         The model rides along for the same reason. What instrumentation sees is
         the NAME the provider was given, which is not something this app can be
-        asked about: /model is keyed on the config uuid, and one name can be
+        asked about: /settings/models/configs is keyed on the config uuid, and one name can be
         configured more than once. The agent is the only place that knows which
         uuid it picked, and only while the attempt it picked for is running —
         `_run_with_model_fallback` sets `_last_model_uuid` before the call goes

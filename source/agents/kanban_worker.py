@@ -2,7 +2,7 @@
 docs/superpowers/specs/2026-06-11-kanban-llm-worker-design.md).
 
 KanbanWorkerAgent executes ONE claimed card per inbox item with ONE
-structured-output call (the /benchmark_kanban verdict: markdown context +
+structured-output call (the /settings/benchmark/kanban verdict: markdown context +
 structured output). Its work product is TEXT — the deliverable lands in the
 task's event trail as a 'progress' event; it never touches files, shells, or
 rooms. Completion goes through the authority dispatcher, and because the

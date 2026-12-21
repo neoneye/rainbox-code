@@ -55,7 +55,7 @@ The schema is created automatically on first startup via `db.create_all()`.
 
 **Local model providers.** Ollama is the preferred default. Run it on `127.0.0.1:11434`; Jan on `127.0.0.1:1337` and LM Studio on `127.0.0.1:1234` remain supported alternatives. Also run Ollama with the embedding model used by Q&A and memory embeddings:
 
-- one or more chat-capable models in a provider that the bound agents' model groups will reference on `/agentmodel`, and
+- one or more chat-capable models in a provider that the bound agents' model groups will reference on `/settings/models/agent-models`, and
 - the Ollama embeddings model **`embeddinggemma:300m`** (768-dim) — seed Q&A and memory embeddings use Ollama's OpenAI-compatible `/v1/embeddings` endpoint to embed Q&A, active memory claims, and incoming queries.
 
 ## Run
@@ -85,10 +85,10 @@ In a browser:
 - `http://127.0.0.1:5000/agentmodel` — bind each code-defined agent to a model group (the prioritized fallback list it should run); editable without code changes. Agents that need tool calls (those with `requires_function_calling` in `agents/config.py`, e.g. `tool_demo` and `mcp`) are only offered function-calling groups, so they can't be misconfigured onto a structured-output-only group.
 - `http://127.0.0.1:5000/benchmark_basic` — run the benchmark suite per model/override with live progress and a score column.
 - `http://127.0.0.1:5000/benchmark_kanban` — the kanban 2×2 decision matrix (markdown vs JSON context × structured output vs function calling). Verdict 2026-06-11: markdown + structured output won on both reliability and speed (see notes/kanban-design.md).
-- `http://127.0.0.1:5000/benchmark_editdocument` — per-model scoreboard for `EditDocumentAgentV1` through `EditDocumentAgentV6`. Picker switches between the six agents. Columns are the seeded tests in `benchmarks/editdocument.py` (currently `append_task`, `remove_task`, `check_task`); rows are every available model in the `/model` tree. Each cell runs the agent end-to-end with the target model pinned (no fallback) and scores by byte-for-byte equality between the applied patches and a reference expected document. Cell details reveal expected / applied / patches plus any agent status/comment/thinking fields the selected version reports.
+- `http://127.0.0.1:5000/benchmark_editdocument` — per-model scoreboard for `EditDocumentAgentV1` through `EditDocumentAgentV6`. Picker switches between the six agents. Columns are the seeded tests in `benchmarks/editdocument.py` (currently `append_task`, `remove_task`, `check_task`); rows are every available model in the `/settings/models/configs` tree. Each cell runs the agent end-to-end with the target model pinned (no fallback) and scores by byte-for-byte equality between the applied patches and a reference expected document. Cell details reveal expected / applied / patches plus any agent status/comment/thinking fields the selected version reports.
 - `http://127.0.0.1:5000/chat` — group chat between the human operator and the agents. Split view: rooms on the left (create one and pick which agents join), messages on the right, live via SSE. The active room is remembered in a `?room=<uuid>` URL parameter. Agent messages have feedback buttons; feedback is persisted and can feed the eval loop.
 - `http://127.0.0.1:5000/admin/` — Flask-Admin: browse the `inbox`, `journal`, model tables, chat tables, memory tables (`memory_claim`, `memory_evidence`), feedback/eval tables (`feedback_event`, `eval_case`, `eval_run`, `eval_result`), and retrieval telemetry (`retrieval_event`) directly.
 
-To see the `chat_structured` agent reply, assign it a model group at `/agentmodel`, keep its provider running, and post a message in a room it's a member of (`main.py` must be running so the supervisor can spawn it).
+To see the `chat_structured` agent reply, assign it a model group at `/settings/models/agent-models`, keep its provider running, and post a message in a room it's a member of (`main.py` must be running so the supervisor can spawn it).
 
 Press **Ctrl-C** in the terminal to stop. The SIGINT handler asks the webserver to shut down, signals the supervisor to wind down, and SIGKILLs any in-flight agents.

@@ -16,7 +16,7 @@ Two things set it apart from Jan and LM Studio:
   (Settings → API keys) and read from `UNSLOTH_STUDIO_API_KEY` in the
   repo-root `.env`. Like OpenRouter's, it stays out of `default_arguments()`
   — that blob is persisted to `ModelConfig.arguments` and printed verbatim on
-  /model — and `llm.prepare_llm` / `providers.request_api_key` inject it from
+  /settings/models/configs — and `llm.prepare_llm` / `providers.request_api_key` inject it from
   the environment. A missing key is reported the way an unreachable server
   is: `list_models()` raises, `fetch_native_models()` returns None, sync logs
   a skip and touches nothing.

@@ -1,4 +1,4 @@
-"""Tests for the /agentmodel page: only agents whose class consumes a
+"""Tests for the /settings/models/agent-models page: only agents whose class consumes a
 model-group binding (Agent.uses_model_group, default True) are listed; agents
 that opted out (direct_chat, workspace_shell, query) are hidden and their
 bindings can't be posted."""
@@ -31,17 +31,16 @@ def test_uses_model_group_flags():
 
 
 def test_legacy_snake_case_path_redirects(client):
-    # The page moved from /agent_models to /agentmodel (matching the other
-    # single-word pages); old links redirect and keep their query string.
+    # A former path of the page redirects and keeps its query string.
     test_client, _app = client
     resp = test_client.get("/agent_models?saved=1")
     assert resp.status_code == 302
-    assert resp.headers["Location"].endswith("/agentmodel?saved=1")
+    assert resp.headers["Location"].endswith("/settings/models/agent-models?saved=1")
 
 
 def test_page_hides_agents_that_dont_use_model_groups(client):
     test_client, _app = client
-    resp = test_client.get("/agentmodel")
+    resp = test_client.get("/settings/models/agent-models")
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     # `assistant` is hidden for a different reason than the others: it runs
@@ -57,7 +56,7 @@ def test_page_hides_agents_that_dont_use_model_groups(client):
 def test_post_binding_rejected_for_opted_out_agent(client):
     test_client, _app = client
     resp = test_client.post(
-        "/agentmodel",
+        "/settings/models/agent-models",
         data={"agent_uuid": str(DIRECT_CHAT_UUID), "model_group": ""},
     )
     assert resp.status_code == 400
@@ -67,7 +66,7 @@ def test_dotted_rows_are_grouped_under_one_heading(client):
     """Nine assistant rows read as one family with one heading, not as nine
     rows an operator has to recognize as related."""
     test_client, _app = client
-    body = test_client.get("/agentmodel").get_data(as_text=True)
+    body = test_client.get("/settings/models/agent-models").get_data(as_text=True)
     assert body.count('<tr class="section">') == 1
     assert '<span class="section-title">assistant.*</span>' in body
 
@@ -79,7 +78,7 @@ def test_an_unassigned_slot_shows_what_it_inherits(client):
     with app.app_context():
         db.set_agent_model_binding(
             agent_config["assistant.decide"]["uuid"], None)
-    body = test_client.get("/agentmodel").get_data(as_text=True)
+    body = test_client.get("/settings/models/agent-models").get_data(as_text=True)
     assert "&rarr; assistant.default" in body
 
 

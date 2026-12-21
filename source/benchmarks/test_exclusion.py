@@ -83,8 +83,8 @@ class TestRunnersShareIt:
         assert all(labels)
 
     def test_a_started_runner_blocks_the_other_suites(self, monkeypatch):
-        """The whole point: /benchmark_story running must stop
-        /benchmark_kanban from starting a second model."""
+        """The whole point: /settings/benchmark/story running must stop
+        /settings/benchmark/kanban from starting a second model."""
         from benchmarks.runner import BenchmarkRunner
 
         app = Flask(__name__)

@@ -81,7 +81,7 @@ reasoning. A message claiming a figure no step observed is exactly what an
 audit should catch, so the evidence has to be there — while the reasoning
 that produced the message is the rationalization a separate call exists to
 escape. Its model resolves through the `assistant.reply_audit`
-slot on `/agentmodel`, else `assistant.default`, and it fails open: an
+slot on `/settings/models/agent-models`, else `assistant.default`, and it fails open: an
 unbound or unreachable auditor sends the message rather than losing the
 turn's answer. Every verdict lands in its own `reply_audit` trace row with
 the model, duration and prompts that produced it.

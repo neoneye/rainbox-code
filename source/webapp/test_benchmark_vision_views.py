@@ -1,4 +1,4 @@
-"""The /benchmark_vision endpoints: the page renders, start validates its
+"""The /settings/benchmark/vision endpoints: the page renders, start validates its
 input, results and reasoning read the stored trials."""
 
 from unittest.mock import patch
@@ -12,7 +12,7 @@ _TARGETS = [{"uuid": "7f38095f-3ca2-4852-8ef6-58746672e03f", "kind": "config", "
 
 def test_page_lists_the_vision_targets_and_cases():
     with patch("webapp.benchmark_vision_views.vision_targets", return_value=_TARGETS):
-        resp = app.test_client().get("/benchmark_vision")
+        resp = app.test_client().get("/settings/benchmark/vision")
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
     assert "lfm3-vl:2b" in html

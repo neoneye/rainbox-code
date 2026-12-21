@@ -1,4 +1,4 @@
-"""MCP server for the /benchmark_mcp suite: tools whose names, descriptions
+"""MCP server for the /settings/benchmark/mcp suite: tools whose names, descriptions
 and behaviour the benchmark sets per trial.
 
 The MCP client the benchmark uses (LlamaIndex `BasicMCPClient`) opens a new

@@ -156,13 +156,13 @@ def test_collect_targets_spec_set_aware(monkeypatch):
 
 
 def test_benchmark_kanban_page_renders():
-    """/benchmark_kanban renders the shared suite page over the kanban spec
-    set, with its own state/start/stop endpoints; /benchmark_basic keeps the
+    """/settings/benchmark/kanban renders the shared suite page over the kanban spec
+    set, with its own state/start/stop endpoints; /settings/benchmark/basic keeps the
     general specs only."""
     from webapp.core import app
 
     client = app.test_client()
-    body = client.get("/benchmark_kanban").get_data(as_text=True)
+    body = client.get("/settings/benchmark/kanban").get_data(as_text=True)
     assert "Benchmark kanban" in body
     for name in ("kanban_md_struct", "kanban_json_struct",
                  "kanban_md_tools", "kanban_json_tools"):
@@ -170,6 +170,6 @@ def test_benchmark_kanban_page_renders():
     assert "/benchmark_kanban/state" in body
     assert "/benchmark_kanban/start" in body
     assert client.get("/benchmark_kanban/state").status_code == 200
-    general = client.get("/benchmark_basic").get_data(as_text=True)
+    general = client.get("/settings/benchmark/basic").get_data(as_text=True)
     assert "kanban_md_struct" not in general
     assert "base64_decode" in general

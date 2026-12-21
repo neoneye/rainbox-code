@@ -523,7 +523,7 @@ Key fields:
 - `provider`, `model`, `model_uuid`
 - `caller`: which part of rainbox issued the call (`assistant.decide`,
   `assistant.run_summarizer`, `benchmark.<story>`), from the call site's
-  `instrument_tags`. The same names as the `/agentmodel` rows
+  `instrument_tags`. The same names as the `/settings/models/agent-models` rows
 - `origin`: the `file:line in function` that made the call, derived from the
   stack rather than tagged, so a row is never a dead end
 - `prompt_tokens`, `completion_tokens`, `prefill_ms`, `decode_ms`, `total_ms`

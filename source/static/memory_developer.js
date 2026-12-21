@@ -68,11 +68,11 @@ function memdevMemberList(info) {
     let name = memdevEscape(m.provider) + ' / ' +
       memdevEscape(m.model_display_name || m.model_name);
     if (m.display_name) name += ' / ' + memdevEscape(m.display_name);
-    let s = '<a href="/model?id=' + memdevEscape(m.uuid) + '">' + name + '</a>';
+    let s = '<a href="/settings/models/configs?id=' + memdevEscape(m.uuid) + '">' + name + '</a>';
     if (m.available === false) s += ' <span class="err">(unavailable)</span>';
     return s;
   });
-  return '<a href="/modelgroup?id=' + memdevEscape(info.uuid) + '"><b>' +
+  return '<a href="/settings/models/groups?id=' + memdevEscape(info.uuid) + '"><b>' +
     memdevEscape(info.name) + '</b></a>' +
     ' <span class="muted">via ' + memdevEscape(info.from) + '</span><br>' +
     members.join('<br>');

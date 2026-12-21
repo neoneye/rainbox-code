@@ -539,7 +539,7 @@ class ModelGroup(db.Model):
 class ModelGroupMember(db.Model):
     """One entry in a ModelGroup's ordered list. member_uuid references either
     a ModelConfig.uuid or a ModelConfigOverride.uuid (resolved override-first,
-    same as the /model?id= lookup). No hard FK on member_uuid because it's a
+    same as the /settings/models/configs?id= lookup). No hard FK on member_uuid because it's a
     polymorphic reference across two tables."""
 
     __tablename__ = "model_group_member"
@@ -2302,7 +2302,7 @@ class BenchmarkResult(db.Model):
 
 
 class BenchmarkVisionTrial(db.Model):
-    """One trial of the /benchmark_vision suite: one case asked of one model
+    """One trial of the /settings/benchmark/vision suite: one case asked of one model
     once, with its verdict and what the call cost.
 
     Per trial rather than per cell (unlike benchmark_result): the page reads

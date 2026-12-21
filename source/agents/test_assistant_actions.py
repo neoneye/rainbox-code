@@ -1014,7 +1014,7 @@ def test_query_memory_dropped_claim_leaves_the_observation(app_ctx, monkeypatch)
 
 
 def test_recall_filter_dedicated_memory_filter_binding_wins(app_ctx, monkeypatch):
-    """A bound assistant.memory_filter (the /agentmodel knob for scorer
+    """A bound assistant.memory_filter (the /settings/models/agent-models knob for scorer
     experiments) outranks the default: the filter scores with ITS group even
     when assistant.default has one of its own."""
     import agents.model_groups as mg

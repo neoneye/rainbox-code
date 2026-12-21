@@ -167,5 +167,5 @@ default off. Two things should happen before it is judged, both described at
 the end of
 `docs/superpowers/specs/2026-08-27-response-language-shift-gate-design.md`:
 bind `assistant.response_language_classifier` to a small model on
-`/agentmodel` (it resolves to `assistant.default`, which is why an 81-token
+`/settings/models/agent-models` (it resolves to `assistant.default`, which is why an 81-token
 answer costs 11.4s), then turn the switch on and read some runs.

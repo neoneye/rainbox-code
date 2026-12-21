@@ -334,7 +334,7 @@ def _decision_calls(job) -> list[dict]:
                   "model, and the reply as it came back.", f"/activity/call/{call.uuid}")
         if call is not None and call.model_uuid:
             field("model \u2197", f"The decision model that answered: {row.model}",
-                  f"/model?id={call.model_uuid}")
+                  f"/settings/models/configs?id={call.model_uuid}")
         elif row.model:
             field(row.model, f"The decision model that answered: {row.model}")
         if call is not None:

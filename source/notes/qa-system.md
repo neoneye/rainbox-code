@@ -608,7 +608,7 @@ in `agents/__main__.py`):
 
 Each pipeline resolves its own scorer model. The assistant's `memory_query`
 (and the `/memory/developer` panel that reproduces it) uses the
-**`assistant.memory_filter`** slot on `/agentmodel`, else `assistant.default`;
+**`assistant.memory_filter`** slot on `/settings/models/agent-models`, else `assistant.default`;
 the router uses its own binding. Different model groups calibrate Likert
 scales very differently, so a keep/drop comparison across the two pipelines is
 only meaningful when they are pointed at the same group deliberately.

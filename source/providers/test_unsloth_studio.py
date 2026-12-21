@@ -57,7 +57,7 @@ def test_provider_is_not_curated():
 
 def test_default_arguments_carry_no_key(monkeypatch):
     """The key would be persisted to ModelConfig.arguments and printed on
-    /model — it is injected from the environment instead."""
+    /settings/models/configs — it is injected from the environment instead."""
     monkeypatch.delenv("UNSLOTH_STUDIO_BASE_URL", raising=False)
     args = PROVIDER.default_arguments()
     assert "api_key" not in args

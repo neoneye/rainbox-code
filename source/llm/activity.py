@@ -534,7 +534,7 @@ class ActivityRecorder(BaseEventHandler):
             "provider": start.get("provider"),
             "model": model,
             # The name the provider answered on, and the config it came from.
-            # The name alone cannot be looked up: /model is keyed on the uuid.
+            # The name alone cannot be looked up: /settings/models/configs is keyed on the uuid.
             "model_uuid": start.get("model_uuid"),
             "model_group_uuid": start.get("model_group_uuid"),
             "caller": start.get("caller") or _caller_from(event.tags),

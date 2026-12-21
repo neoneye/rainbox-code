@@ -1,4 +1,4 @@
-"""The /benchmark_kanban page — the kanban "first slice" decision matrix
+"""The /settings/benchmark/kanban page — the kanban "first slice" decision matrix
 (notes/kanban-design.md roadmap item 1) on its own page, so the general
 /benchmark suite stays fast and the 2×2 comparison (board context format ×
 invocation mechanism) reads as one experiment.
@@ -49,7 +49,7 @@ KANBAN_INTRO = (
 )
 
 
-@app.route("/benchmark_kanban")
+@app.route("/settings/benchmark/kanban")
 def benchmark_kanban_page() -> str:
     return render_benchmark_page(
         "Benchmark kanban", KANBAN_INTRO,

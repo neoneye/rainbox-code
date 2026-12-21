@@ -54,7 +54,7 @@ def test_history_endpoint_returns_the_stored_cell(page, spec_set, name):
 
 
 def test_history_endpoint_is_scoped_to_its_own_page():
-    """The three suites share one table; /benchmark_basic must not serve the
+    """The three suites share one table; /settings/benchmark/basic must not serve the
     kanban page's rows."""
     _seed(spec_set="kanban", benchmark_name="kanban_md_struct")
 
@@ -79,7 +79,8 @@ def test_state_does_not_carry_history():
 @pytest.mark.parametrize("page", ["benchmark_basic", "benchmark_kanban",
                                   "benchmark_story", "benchmark_mcp"])
 def test_page_wires_up_history(page):
-    body = app.test_client().get(f"/{page}").get_data(as_text=True)
+    body = app.test_client().get(
+        "/settings/benchmark/" + page.removeprefix("benchmark_")).get_data(as_text=True)
 
     # Fetched from its own endpoint, not read off the polled state.
     assert f"/{page}/history" in body
@@ -93,7 +94,8 @@ def test_page_wires_up_history(page):
 @pytest.mark.parametrize("page", ["benchmark_basic", "benchmark_kanban",
                                   "benchmark_story", "benchmark_mcp"])
 def test_page_has_the_hover_card_styles(page):
-    body = app.test_client().get(f"/{page}").get_data(as_text=True)
+    body = app.test_client().get(
+        "/settings/benchmark/" + page.removeprefix("benchmark_")).get_data(as_text=True)
 
     assert "cell-history" in body
     assert "td.bench:hover .cell-history" in body

@@ -1,4 +1,4 @@
-"""Child process that runs the `/benchmark_editdocument` suite for ONE target.
+"""Child process that runs the `/settings/benchmark/edit-document` suite for ONE target.
 
 Spawned per row by BenchmarkEditDocumentRunner via benchmarks.subproc.
 stream_target_subprocess so the row can be SIGKILLed mid-trial (a runaway

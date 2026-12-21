@@ -32,7 +32,7 @@ operations** that succeed atomically or fail loudly.
 - **Agent side**: `tools/kanban_dispatcher.py` (authority enforcement),
   `tools/kanban_runner.py` (the claim→work→complete protocol),
   `agents/kanban_worker.py` (the LLM worker), `benchmarks/kanban.py`
-  (the /benchmark_kanban eval page + CLI).
+  (the /settings/benchmark/kanban eval page + CLI).
 
 ## Three write surfaces
 
@@ -103,7 +103,7 @@ completing (ok or failed) releases the lease, so the retry path is
 **Structured output vs function calling:** the primitives are
 mechanism-agnostic — expose them as function-calling tools, or have a
 structured-output reply name `{op, taskUuid, …}` and dispatch to the same
-`db.kanban_*` functions. The /benchmark_kanban 2×2 matrix settled the
+`db.kanban_*` functions. The /settings/benchmark/kanban 2×2 matrix settled the
 default empirically: **markdown context + structured output** — more
 reliable (every model solved the md+struct spec; the tools variants broke
 most models) and faster on every target. Function calling stays available
@@ -243,7 +243,7 @@ rate, done/failed ratio, lease-takeover count, event quality, and absence of
 permission violations.
 
 To run the LLM worker for real (tests fake the LLM call): bind
-`kanban_worker` to a model group on `/agentmodel` (granite4 per the
+`kanban_worker` to a model group on `/settings/models/agent-models` (granite4 per the
 benchmark verdict), add a column named "Review" to a board, assign the worker
 a card with a clear description, press the card's **Run** button, then read
 the card's event trail and the Review column.
@@ -255,7 +255,7 @@ from DB state** and both meant as LLM context input — markdown reads
 naturally inside a chat-style prompt, JSON suits structured prompts and tool
 results; they carry the same ids, so either works as the read side of the
 operations. The page's Developer sidebar shows both. **Markdown is the
-default LLM context** (the /benchmark_kanban verdict: faster than JSON in
+default LLM context** (the /settings/benchmark/kanban verdict: faster than JSON in
 every mode and the only format every model read ids from correctly).
 
 `GET /kanban/api/board/<uuid>/markdown` (text/markdown):
@@ -382,7 +382,7 @@ tree-save surfaces with version tokens; the row-level worker operations with
 leases; the authority dispatcher with Review-before-Done routing; the runner
 adapter with workspace_shell and kanban_worker as consumers; the
 `focus=in-progress` serialization; the assistant's log-and-undo capability
-family with the undo ledger; and the /benchmark_kanban first slice that
+family with the undo ledger; and the /settings/benchmark/kanban first slice that
 settled markdown + structured output as the defaults.
 
 Remaining, in order:
@@ -491,4 +491,4 @@ target model's comfortable context budget.
   column carry-over on board moves, title/description edits, retraction
   comments, first-column default, create/delete inverses, and the locked
   prompt-exposed action surface.
-- `benchmarks/test_kanban.py` — the /benchmark_kanban harness.
+- `benchmarks/test_kanban.py` — the /settings/benchmark/kanban harness.

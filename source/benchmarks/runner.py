@@ -1,5 +1,5 @@
-"""Background orchestration for /benchmark_basic: iterates targets in /models tree
-order, runs every benchmark per target, and maintains a state dict the
+"""Background orchestration for /settings/benchmark/basic: iterates targets in
+/settings/models/configs tree order, runs every benchmark per target, and maintains a state dict the
 webapp polls."""
 
 import logging
@@ -54,7 +54,7 @@ BENCHMARK_SPECS: list[tuple[str, type, dict[str, Any]]] = [
 # The kanban "first slice" (notes/kanban-design.md roadmap item 1): the 2×2
 # decision matrix — board context format × invocation mechanism — whose
 # results pick the defaults for the first LLM kanban worker. Its own page
-# (/benchmark_kanban) so the general suite stays fast and the matrix reads
+# (/settings/benchmark/kanban) so the general suite stays fast and the matrix reads
 # as one comparison.
 KANBAN_BENCHMARK_SPECS: list[tuple[str, type, dict[str, Any]]] = [
     ("kanban_md_struct", BenchmarkKanbanOpStructured,
@@ -79,7 +79,7 @@ STORY_BENCHMARK_SPECS: list[tuple[str, type, dict[str, Any]]] = [
 ]
 
 # Tool calling where the tools come from a real MCP server over stdio
-# (benchmarks/mcp_calls.py), on its own page (/benchmark_mcp).
+# (benchmarks/mcp_calls.py), on its own page (/settings/benchmark/mcp).
 MCP_BENCHMARK_SPECS: list[tuple[str, type, dict[str, Any]]] = [
     ("mcp_sanity", BenchmarkMcpSanity, {"num_trials": 5}),
     ("mcp_order", BenchmarkMcpOrder, {"num_trials": 5}),
@@ -176,7 +176,7 @@ class BenchmarkRunner:
         return state
 
     def ensure_targets_populated(self) -> None:
-        """Refresh `targets` from the /models tree if no run is in progress.
+        """Refresh `targets` from the /settings/models/configs tree if no run is in progress.
 
         Lets the page render all available targets (with per-row Start
         buttons) before the first benchmark click. Existing per-target
@@ -267,7 +267,7 @@ class BenchmarkRunner:
     ) -> bool:
         """Kick off a run in the background.
 
-        target_uuids=None means run every target in the /models tree.
+        target_uuids=None means run every target in the /settings/models/configs tree.
         If a list is given, only those targets are run; other targets in the
         state keep their previous values (so the page shows accumulated
         results across multiple per-target Start clicks).
@@ -394,7 +394,7 @@ class BenchmarkRunner:
         self._stop_event.set()
 
     def _collect_targets(self) -> list[dict[str, Any]]:
-        """Walk the /models tree (available-first, alphabetical) and return
+        """Walk the /settings/models/configs tree (available-first, alphabetical) and return
         a flat list of ModelConfigOverride rows that (a) belong to an
         available ModelConfig and (b) resolve to a capability the spec set
         exercises: the general suite wants should_use_structured_outputs=True;

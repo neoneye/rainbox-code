@@ -1,4 +1,4 @@
-"""The /model Add-model overlay: catalog endpoint, add endpoint, and the
+"""The /settings/models/configs Add-model overlay: catalog endpoint, add endpoint, and the
 markup that drives them. OpenRouter's HTTP catalog is stubbed throughout."""
 
 from unittest.mock import patch
@@ -119,7 +119,7 @@ def test_add_seeds_arguments_from_the_catalog_entry(app_ctx, stub_catalog):
         assert row.arguments["max_tokens"] == 16384
         assert row.arguments["is_function_calling_model"] is True
         assert row.arguments["should_use_structured_outputs"] is True
-        # The key stays in .env — never in the row, which /model prints verbatim.
+        # The key stays in .env — never in the row, which /settings/models/configs prints verbatim.
         assert "api_key" not in row.arguments
     finally:
         _delete("vendor/tooled")
@@ -173,7 +173,7 @@ def test_add_requires_a_model_name(app_ctx, stub_catalog):
 
 
 def test_page_carries_the_add_model_button_and_overlay(app_ctx):
-    html = app.test_client().get("/model").get_data(as_text=True)
+    html = app.test_client().get("/settings/models/configs").get_data(as_text=True)
     assert 'id="pp-add-model-btn"' in html
     assert 'id="pp-addmodel-modal"' in html
     assert 'id="pp-addmodel-filter"' in html

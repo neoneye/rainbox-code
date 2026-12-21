@@ -18,7 +18,7 @@ the board exists to prevent.
 
 Two benchmark classes × two context formats = the 2×2 decision matrix,
 registered in benchmarks.runner.KANBAN_BENCHMARK_SPECS and runnable from
-/benchmark_kanban:
+/settings/benchmark/kanban:
 
   - BenchmarkKanbanOpStructured(context_format='markdown'|'json') —
     structured output via as_structured_llm(KanbanOpResponse).

@@ -5,24 +5,24 @@
 `rainbox` has five benchmark harnesses, each with its own page,
 background runner, and live-updating results grid:
 
-- **`/benchmark_basic`** — coding/format probes (base64 decode/encode, reverse
+- **`/settings/benchmark/basic`** — coding/format probes (base64 decode/encode, reverse
   string, reverse list, tool ordering, tool routing) across every tuned
   model. Code: `benchmarks/basic.py`, `benchmarks/runner.py`,
   `webapp/benchmark_views.py`.
-- **`/benchmark_editdocument`** — runs an edit-document agent (v1–v6) against
+- **`/settings/benchmark/edit-document`** — runs an edit-document agent (v1–v6) against
   a fixed set of edit tasks and scores the resulting document byte-for-byte.
   Code: `benchmarks/editdocument.py`, `benchmarks/editdocument_runner.py`,
   `webapp/benchmark_editdocument_views.py`.
-- **`/benchmark_kanban`** — compares kanban context/action encodings
+- **`/settings/benchmark/kanban`** — compares kanban context/action encodings
   (markdown vs JSON context, structured output vs function calling) for the
   agent-facing kanban operation shape. Code: `benchmarks/kanban.py`,
   `webapp/benchmark_kanban_views.py`.
-- **`/benchmark_story`** — ten-turn conversations across the
+- **`/settings/benchmark/story`** — ten-turn conversations across the
   text/structured × no-tools/tools matrix, three trials each because one trial
   is ten LLM calls. The suite read for *cache* behaviour, which is why it is
   the one with a warm-up toggle. Code: `benchmarks/story.py`,
   `webapp/benchmark_story_views.py`.
-- **`/benchmark_vision`** — vision models reading the text in one image, with
+- **`/settings/benchmark/vision`** — vision models reading the text in one image, with
   what each answer cost: time, thinking time, reasoning and output tokens,
   decode speed. Its own runner and storage, described under
   **Vision benchmark** below. Code: `benchmarks/vision_ocr.py`,
@@ -263,16 +263,16 @@ Each page owns one long-lived runner instance (`BenchmarkRunner` /
 
 A "target" / "row" is a `ModelConfigOverride` — the unconfigured base
 `ModelConfig` rows are skipped, since you only benchmark configs you've
-actually dialed in. `/benchmark_editdocument` further restricts to
+actually dialed in. `/settings/benchmark/edit-document` further restricts to
 function-calling overrides.
 
 ## Result history
 
 `_state` is in memory, so on its own a restart empties every grid and there is
 no earlier number to read a newly-added model against. `benchmark_result`
-(`db/benchmark.py`) is what survives, for `/benchmark_basic`,
-`/benchmark_story` and `/benchmark_kanban` — the three that share
-`BenchmarkRunner`. `/benchmark_editdocument` has its own runner and keeps no
+(`db/benchmark.py`) is what survives, for `/settings/benchmark/basic`,
+`/settings/benchmark/story` and `/settings/benchmark/kanban` — the three that share
+`BenchmarkRunner`. `/settings/benchmark/edit-document` has its own runner and keeps no
 history.
 
 The unit is a **cell**: one `(spec_set, benchmark_name, target)` triple. That
@@ -355,7 +355,7 @@ so a cold model's load time doesn't land inside the first benchmark's average.
 It is skipped automatically when the previous target used the same model, which
 is already in memory.
 
-`/benchmark_story` carries a **Warm up LLM** checkbox, **off by default**, kept
+`/settings/benchmark/story` carries a **Warm up LLM** checkbox, **off by default**, kept
 in `localStorage` under `pp-benchmark-warmup` and sent to `…/start` as
 `?warmup=0|1`. The story suite is the one read for *cache* behaviour, and there
 a model warmed before the first trial is the thing under observation, not noise
@@ -400,8 +400,8 @@ an assistant turn can still overlap a benchmark run.
 A benchmark trial is a blocking LLM call. Run in the runner thread, a runaway
 model can't be aborted — it pegs CPU/GPU until the provider's timeout, and
 `_stop_event` is only checked *between* trials. So each row runs in its own
-**child process** the runner can SIGKILL — the same idea as the `/model` test
-probes (see [LLM Providers → /model test probes](llm-providers.md)) and the
+**child process** the runner can SIGKILL — the same idea as the `/settings/models/configs` test
+probes (see [LLM Providers → /settings/models/configs test probes](llm-providers.md)) and the
 agent supervisor in `core.py`.
 
 - **`benchmarks/subproc.py`** — `stream_target_subprocess(worker, request,
@@ -423,14 +423,14 @@ agent supervisor in `core.py`.
 The worker writes one JSON object per line. The runner's `_apply_event` maps
 each onto the existing `_state` setters, so the polling UI is unchanged.
 
-`/benchmark_basic` worker:
+`/settings/benchmark/basic` worker:
 
 - `{"t":"target_status","status":"warming_up"|"running"|"done"}`
 - `{"t":"warmup_elapsed","elapsed":float}` / `{"t":"warmup_failed","error":str}`
 - `{"t":"bench_status","bi":int,"status":"running"|"done"|"error","error"?:str}`
 - `{"t":"trial","bi":int,"correct":bool,"had_error":bool,"elapsed":float}`
 
-`/benchmark_editdocument` worker:
+`/settings/benchmark/edit-document` worker:
 
 - `{"t":"target_status","status":"running"|"done"|"error"}`
 - `{"t":"trial","test_name":str,"correct":bool,"elapsed":float, …}` plus the
@@ -453,7 +453,7 @@ child when consecutive rows share a model (it's already resident).
 
 ## Vision benchmark
 
-`/benchmark_vision` asks vision models about one fixed image,
+`/settings/benchmark/vision` asks vision models about one fixed image,
 `benchmarks/fixtures/ocr_corners.png`: a word in each corner (the bottom two
 rotated 45°) and one in the center. Six cases: list every word, then one
 question per location. A case passes when the answer contains each expected

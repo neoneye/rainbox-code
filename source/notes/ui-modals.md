@@ -4,7 +4,7 @@ Rainbox uses a small, dependency-free modal system: one shared backdrop, any
 number of centered "card" overlays, and a handful of helper functions for
 opening, closing, and guarding dismissal. The same UX is meant to apply on
 **every** page that needs a dialog — `/chat`, `/cron`, `/kanban`, `/git`,
-`/memory`, `/model`, and anything added later.
+`/memory`, `/settings/models/configs`, and anything added later.
 
 This document is the **canonical spec** for that pattern. It is page-agnostic:
 no single page "owns" it — every page listed below uses the `ui-modal` naming
@@ -198,9 +198,9 @@ lives:
 | `/kanban` | `webapp/kanban_views.py`  | `static/kanban.js` |
 | `/git`    | `webapp/git_views.py`     | `static/git.js`    |
 | `/memory` | `webapp/memory_views.py`  | `static/memory.js` |
-| `/model`  | `webapp/models_views.py`  | inline (same file) |
+| `/settings/models/configs`  | `webapp/models_views.py`  | inline (same file) |
 
-So on `/chat` and `/model` a new modal is a one-file change, while on the other
+So on `/chat` and `/settings/models/configs` a new modal is a one-file change, while on the other
 pages it is two files — markup + page CSS in the view, behavior in the static
 JS.
 `/cron` also has assertions in `webapp/test_cron_views.py` that reference modal

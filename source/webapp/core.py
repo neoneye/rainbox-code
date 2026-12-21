@@ -217,26 +217,6 @@ NAV_TEMPLATE = """
   </details>
   <a href="{{ url_for('git_page') }}" class="pp-item {{ 'pp-active' if request.endpoint == 'git_page' }}" title="The git repositories the agents work with"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10"/><path d="M18 10v1a4 4 0 0 1-4 4H6"/></svg><span class="pp-label">Git</span></a>
   <a href="{{ url_for('commander_page') }}" class="pp-item {{ 'pp-active' if request.endpoint == 'commander_page' }}" title="Manage the files on this computer in two panels: look inside them, search, copy, move, rename, delete"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M12 4.5v15"/><path d="M6 9h3"/><path d="M6 12.5h3"/><path d="M15 9h3"/><path d="M15 12.5h3"/></svg><span class="pp-label">Commander</span></a>
-  <details class="pp-dd {{ 'pp-active' if request.endpoint in ('models_page', 'modelgroups_page', 'agent_models_page') }}" {{ 'open' if request.endpoint in ('models_page', 'modelgroups_page', 'agent_models_page') }}>
-    <summary class="pp-item" title="The language models, their groups, and which agent uses which"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5"/><path d="M12 12v9"/></svg><span class="pp-label">Models</span><svg class="pp-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></summary>
-    <div class="pp-dd-menu">
-      <a href="{{ url_for('models_page') }}" class="{{ 'pp-active' if request.endpoint == 'models_page' }}" title="Each configured model: its provider, name and options">Configs</a>
-      <a href="{{ url_for('modelgroups_page') }}" class="{{ 'pp-active' if request.endpoint == 'modelgroups_page' }}" title="Ordered lists of models; the first that works is used">Groups</a>
-      <a href="{{ url_for('agent_models_page') }}" class="{{ 'pp-active' if request.endpoint == 'agent_models_page' }}" title="Which model group each agent and each task uses">Agent models</a>
-    </div>
-  </details>
-  <details class="pp-dd {{ 'pp-active' if request.endpoint in ('benchmark_basic_page', 'benchmark_editdocument_page', 'benchmark_kanban_page', 'benchmark_mcp_page', 'benchmark_story_page', 'benchmark_vision_page') }}" {{ 'open' if request.endpoint in ('benchmark_basic_page', 'benchmark_editdocument_page', 'benchmark_kanban_page', 'benchmark_mcp_page', 'benchmark_story_page', 'benchmark_vision_page') }}>
-    <summary class="pp-item" title="Tests that measure how well each model does a kind of task"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20h16"/><path d="M7 20v-6"/><path d="M12 20V5"/><path d="M17 20v-10"/></svg><span class="pp-label">Benchmark</span><svg class="pp-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></summary>
-    <div class="pp-dd-menu">
-      <a href="{{ url_for('benchmark_basic_page') }}" class="{{ 'pp-active' if request.endpoint == 'benchmark_basic_page' }}" title="Short tasks with a known answer">Basic</a>
-      <a href="{{ url_for('benchmark_kanban_page') }}" class="{{ 'pp-active' if request.endpoint == 'benchmark_kanban_page' }}" title="Moving tasks on a kanban board">Kanban</a>
-      <a href="{{ url_for('benchmark_mcp_page') }}" class="{{ 'pp-active' if request.endpoint == 'benchmark_mcp_page' }}" title="Calling tools from an MCP server">MCP</a>
-      <a href="{{ url_for('benchmark_story_page') }}" class="{{ 'pp-active' if request.endpoint == 'benchmark_story_page' }}" title="Writing a story to a brief">Story</a>
-      {# Out of alphabetical order on purpose: Edit document, then Vision, last. #}
-      <a href="{{ url_for('benchmark_editdocument_page') }}" class="{{ 'pp-active' if request.endpoint == 'benchmark_editdocument_page' }}" title="Editing a document as instructed">Edit document</a>
-      <a href="{{ url_for('benchmark_vision_page') }}" class="{{ 'pp-active' if request.endpoint == 'benchmark_vision_page' }}" title="Questions about images">Vision</a>
-    </div>
-  </details>
   <details class="pp-dd {{ 'pp-active' if request.endpoint in ('demo_tts_kokoro', 'demo_tts_lfm3', 'demo_tts_dotstts', 'demo_stt_whisper', 'demo_stt_gemma4', 'demo_stt_lfm3', 'demo_voice_echo') }}" {{ 'open' if request.endpoint in ('demo_tts_kokoro', 'demo_tts_lfm3', 'demo_tts_dotstts', 'demo_stt_whisper', 'demo_stt_gemma4', 'demo_stt_lfm3', 'demo_voice_echo') }}>
     <summary class="pp-item" title="Try text-to-speech and speech-to-text models"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/><path d="M9 21h6"/></svg><span class="pp-label">Voice</span><svg class="pp-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></summary>
     <div class="pp-dd-menu">
@@ -252,9 +232,10 @@ NAV_TEMPLATE = """
   <a href="{{ url_for('find_page') }}" class="pp-item {{ 'pp-active' if request.endpoint == 'find_page' }}" title="Paste a uuid to learn what it is and jump to it"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.6-4.6"/></svg><span class="pp-label">Find</span></a>
   <a href="{{ url_for('activity_page') }}" class="pp-item {{ 'pp-active' if request.endpoint == 'activity_page' }}" title="Every model call: how long it took, its tokens, and the cache"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span class="pp-label">Activity</span></a>
   <a href="{{ url_for('demo_multimodal') }}" class="pp-item {{ 'pp-active' if request.endpoint == 'demo_multimodal' }}" title="Try a local model on an image or an audio file"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/></svg><span class="pp-label">Multimodal</span></a>
-  {# Settings is last, at the bottom of the sidebar, as on a Mac. Its areas are
-     listed in a column of their own on a Settings page (settings_shell.py). #}
-  <a href="{{ url_for(settings_areas[0].endpoint) }}" class="pp-item pp-bottom {{ 'pp-active' if request.endpoint in settings_endpoints }}" title="Who the people are, how the app is configured, its outside chat services, its system prompts and whether its environment is healthy"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10.2 5.6L10.5 3.1h3l.3 2.5 1.5.7 1.9-1.6 2.1 2.1-1.6 1.9.7 1.5 2.5.3v3l-2.5.3-.7 1.5 1.6 1.9-2.1 2.1-1.9-1.6-1.5.7-.3 2.5h-3l-.3-2.5-1.5-.7-1.9 1.6-2.1-2.1 1.6-1.9-.7-1.5-2.5-.3v-3l2.5-.3.7-1.5-1.6-1.9 2.1-2.1 1.9 1.6z"/><circle cx="12" cy="12" r="3"/></svg><span class="pp-label">Settings</span></a>
+  {# Settings is last, at the bottom of the sidebar, as on a Mac. Its areas,
+     Models and Benchmark among them, are listed in a column of their own on
+     a Settings page (settings_shell.py). #}
+  <a href="{{ url_for(settings_areas[0].endpoint) }}" class="pp-item pp-bottom {{ 'pp-active' if request.endpoint in settings_endpoints }}" title="How the app is set up: people, prompts, chat bridges, configuration, models and their benchmarks, and its health"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10.2 5.6L10.5 3.1h3l.3 2.5 1.5.7 1.9-1.6 2.1 2.1-1.6 1.9.7 1.5 2.5.3v3l-2.5.3-.7 1.5 1.6 1.9-2.1 2.1-1.9-1.6-1.5.7-.3 2.5h-3l-.3-2.5-1.5-.7-1.9 1.6-2.1-2.1 1.6-1.9-.7-1.5-2.5-.3v-3l2.5-.3.7-1.5-1.6-1.9 2.1-2.1 1.9 1.6z"/><circle cx="12" cy="12" r="3"/></svg><span class="pp-label">Settings</span></a>
 
 </nav>
 {% if request.endpoint in settings_endpoints %}{% include "_settings.html" %}{% endif %}
@@ -376,7 +357,7 @@ def _sync_one_provider(
             if native is not None else None),
         force_update_arguments=force_update_arguments,
         # A curated provider's catalog is far too large to mirror into rows;
-        # the operator adds them one at a time on /model, and sync only keeps
+        # the operator adds them one at a time on /settings/models/configs, and sync only keeps
         # `available` honest for the ones already there.
         create_missing=not prov.curated,
     )

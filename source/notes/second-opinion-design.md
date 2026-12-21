@@ -134,7 +134,7 @@ which the runtime was reusing almost none of for the review anyway (261 of
 The reviewer's model group resolves through
 `query_filter_router.resolve_assistant_model_group` on the chain every
 assistant call uses: the `assistant.second_opinion` slot (set on
-`/agentmodel`) → `assistant.default`. A different group is the point — a
+`/settings/models/agent-models`) → `assistant.default`. A different group is the point — a
 reviewer with different failure modes — but reviewing with the same group
 still catches what the deciding pass missed. No other slot is consulted: a
 bound `assistant.memory_filter` must never silently hand the review to the
@@ -250,4 +250,4 @@ the review seam monkeypatched, the sandbox replaced with a recording fake.
   registry; write tiers.
 - `docs/superpowers/specs/2026-07-19-python-sandbox-design.md` (repo root) —
   the sandbox the gated action runs in.
-- `llm-providers.md` — model groups and the `/agentmodel` slots.
+- `llm-providers.md` — model groups and the `/settings/models/agent-models` slots.

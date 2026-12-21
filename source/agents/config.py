@@ -6,16 +6,16 @@ class AgentConfigEntry(TypedDict):
     uuid: UUID
     description: str
     # True for agents that drive tool/function calls (e.g. ToolDemoAgent). The
-    # /agentmodel page only offers groups that require function calling to
+    # /settings/models/agent-models page only offers groups that require function calling to
     # these. Independent of requires_structured_output — a model may support
     # both, one, or neither.
     requires_function_calling: NotRequired[bool]
     # True for agents that emit structured output (StructuredLLMAgent /
-    # as_structured_llm). The /agentmodel page only offers groups that require
+    # as_structured_llm). The /settings/models/agent-models page only offers groups that require
     # structured output to these.
     requires_structured_output: NotRequired[bool]
     # True for agents that need structured output turned OFF, e.g.
-    # UnstructuredChatAgent (a plain-text completion). The /agentmodel page only
+    # UnstructuredChatAgent (a plain-text completion). The /settings/models/agent-models page only
     # offers groups whose structured-output constraint is "must not have" to
     # these. Mutually exclusive with requires_structured_output.
     excludes_structured_output: NotRequired[bool]
@@ -58,7 +58,7 @@ def resolve_agent_class(kind: str):  # -> type[agents.base.Agent]
     """Import and return the agent class for `kind` (a plain ModelGroupAgent as
     the default). Imports ONLY the selected module, so a spawned agent process
     loads its own dependencies (llama_index etc.) — not all 20 agents'. Used by
-    agents/__main__.py to run an agent and by /agentmodel to read class-level
+    agents/__main__.py to run an agent and by /settings/models/agent-models to read class-level
     traits (e.g. uses_model_group)."""
     import importlib
 
@@ -89,7 +89,7 @@ ASSISTANT_UUID: UUID = UUID("cad11db6-a8e6-4cdd-a37e-a98bbc53e74d")
 HOUSEKEEPING_UUID: UUID = UUID("b7e3f1c2-4a5d-4e86-9f0b-6c2d8a1e7f34")
 
 # One model slot per model call the assistant makes, named exactly as that call
-# labels itself on /activity (agents.base.Agent._caller_tag). /agentmodel and
+# labels itself on /activity (agents.base.Agent._caller_tag). /settings/models/agent-models and
 # /activity therefore share one vocabulary: the row an operator binds is the
 # row they later read the cost and latency of.
 #
@@ -199,7 +199,7 @@ agent_config: dict[str, AgentConfigEntry] = {
     "assistant": {
         "uuid": ASSISTANT_UUID,
         "requires_structured_output": True,
-        "description": "rainbox-owned ReAct loop: decides one bounded action per step via structured output, observes, and repeats until a terminal reply or the step cap. Its models come from the assistant.* slots below, not from a binding of its own (AssistantAgent.uses_model_group is False), so it has no row on /agentmodel.",
+        "description": "rainbox-owned ReAct loop: decides one bounded action per step via structured output, observes, and repeats until a terminal reply or the step cap. Its models come from the assistant.* slots below, not from a binding of its own (AssistantAgent.uses_model_group is False), so it has no row on /settings/models/agent-models.",
     },
     # The assistant's model slots, one per model call it makes. Each resolves
     # through `<slot> -> assistant.default`, so the default alone configures
@@ -291,7 +291,7 @@ agent_config: dict[str, AgentConfigEntry] = {
 
 def role_name(agent_uuid: UUID) -> str | None:
     """The `agent_config` key for `agent_uuid`, or None for a uuid this table
-    does not know. The key is the one name a call is known by — its /agentmodel
+    does not know. The key is the one name a call is known by — its /settings/models/agent-models
     row, its /activity caller tag, its label in the assistant's trace — so a
     caller that has the uuid never has to carry the name alongside it."""
     for name, entry in agent_config.items():

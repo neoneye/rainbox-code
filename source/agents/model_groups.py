@@ -53,7 +53,7 @@ def resolve_assistant_model_group(
     Two links, the same for every call the assistant makes — so binding only
     the default configures the whole assistant, and binding one slot moves
     exactly one call. The returned label is the slot's own name, which is also
-    its /activity caller tag, so the trace says which row on /agentmodel
+    its /activity caller tag, so the trace says which row on /settings/models/agent-models
     answered rather than a word that has to be mapped back to one."""
     from agents.config import ASSISTANT_DEFAULT_UUID, role_name
 
@@ -132,7 +132,7 @@ def structured_llm_call(
     the page shows the member being asked right now, not the call before it."""
     if not candidate_model_uuids:
         raise RuntimeError(
-            f"agent {agent_name} has no model group bound (assign one on /agentmodel)"
+            f"agent {agent_name} has no model group bound (assign one on /settings/models/agent-models)"
         )
     messages = [
         ChatMessage(role=MessageRole.SYSTEM, content=system_prompt),
@@ -309,7 +309,7 @@ def text_llm_call(
     with `outcome: "rejected"` and the feedback it earned."""
     if not candidate_model_uuids:
         raise RuntimeError(
-            f"agent {agent_name} has no model group bound (assign one on /agentmodel)"
+            f"agent {agent_name} has no model group bound (assign one on /settings/models/agent-models)"
         )
     from llama_index.core.callbacks import CallbackManager, TokenCountingHandler
     from llama_index.core.instrumentation.dispatcher import (

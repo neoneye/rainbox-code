@@ -116,7 +116,7 @@ def test_unreachable_provider_does_not_disable_other_providers_rows(app_ctx):
 def test_curated_provider_creates_no_rows_but_still_tracks_availability(app_ctx):
     """OpenRouter's catalog is several hundred models. Sync must not turn any
     of them into rows — only keep `available` honest for the ones the operator
-    added through /model's Add-model overlay."""
+    added through /settings/models/configs's Add-model overlay."""
     seed = ModelConfig(
         provider="openrouter",
         model_name="pp3-syncprov-curated",

@@ -2,7 +2,7 @@
 
 Add [OpenRouter](https://openrouter.ai) as a fourth provider, using LlamaIndex's
 `llama-index-llms-openrouter` wrapper. The API key lives in a gitignored `.env`
-at the repo root. `/model` gains an **Add model** button whose overlay lists
+at the repo root. `/settings/models/configs` gains an **Add model** button whose overlay lists
 OpenRouter's catalog so the operator picks which models become rows.
 
 ## Why OpenRouter can't use the normal sync
@@ -10,7 +10,7 @@ OpenRouter's catalog so the operator picks which models become rows.
 Every existing provider serves a handful of locally-installed models, so
 `sync_model_configs` creating a `model_config` row per available model is right.
 OpenRouter serves ~500 cloud models. Auto-creating a row each would bury the
-`/model` tree and make every subsequent reload churn.
+`/settings/models/configs` tree and make every subsequent reload churn.
 
 So OpenRouter is a **curated** provider: rows are created by the operator, one
 at a time, through the Add-model overlay. Sync still runs for OpenRouter — it
@@ -40,7 +40,7 @@ class Provider(Protocol):
     display_name: str
     curated: bool
     """True when the provider's catalog is too large to mirror into
-    model_config wholesale, so rows are created by hand (the /model Add-model
+    model_config wholesale, so rows are created by hand (the /settings/models/configs Add-model
     overlay) and sync only tracks availability. False for providers whose
     entire model list should become rows."""
 ```
@@ -112,7 +112,7 @@ catalog's real values when a row is created through the overlay (§6);
 
 ## 4. The API key never enters the database
 
-`ModelConfig.arguments` is JSONB that `/model` renders verbatim inside
+`ModelConfig.arguments` is JSONB that `/settings/models/configs` renders verbatim inside
 `<pre>arguments</pre>`. Putting `api_key` in `default_arguments()` would both
 persist the secret and print it on screen. Instead `prepare_llm` injects it from
 `os.environ` at construction time, so the key exists only in `.env` and in the
@@ -181,10 +181,10 @@ def _prepare_openrouter_llm(model: str, arguments: dict[str, Any]) -> LLM:
 generic `ThinkingAwareOpenAILike` fallthrough. `ensure_loaded` still runs first
 (a no-op here) so the shape of the function is unchanged.
 
-The `/model` probe buttons, benchmarks, and agents all route through
+The `/settings/models/configs` probe buttons, benchmarks, and agents all route through
 `prepare_llm`, so they work against OpenRouter rows with no further changes.
 
-## 7. `/model` — Add model button + overlay
+## 7. `/settings/models/configs` — Add model button + overlay
 
 Two endpoints in `webapp/models_views.py`:
 
@@ -226,7 +226,7 @@ scrolls inside the card. Behavior:
   and capability chips (tools / structured / reasoning). Rows already added are
   dimmed, marked `added`, and not selectable.
 - Clicking a row selects it and enables **Add model**; confirming POSTs, then
-  navigates to `/model?id=<new uuid>` so the new row is selected.
+  navigates to `/settings/models/configs?id=<new uuid>` so the new row is selected.
 - Dirty guard per `notes/ui-modals.md`: Esc and backdrop-click dismiss only
   while nothing is typed in the filter and nothing is selected. Cancel always
   closes. This means extending the page's existing `ppDismissRenameIfClean` into
@@ -266,13 +266,13 @@ via the existing `conftest.py`.
 to describe the current state: OpenRouter in the provider table and file layout,
 the `curated` attribute and what it changes about sync, the `.env` key path and
 why the key isn't stored in `arguments`, the `prepare_llm` OpenRouter branch,
-and the Add-model overlay on `/model`. Its "Adding a new provider" checklist
+and the Add-model overlay on `/settings/models/configs`. Its "Adding a new provider" checklist
 gains the `curated` step. `.env.example` at the repo root documents
 `OPENROUTER_API_KEY`.
 
 ## Out of scope
 
-No spend guards. OpenRouter models cost real money per call, and `/model`'s probe
+No spend guards. OpenRouter models cost real money per call, and `/settings/models/configs`'s probe
 buttons plus the benchmark runners will call them like any local model. The
 overlay surfaces per-token pricing at the moment of choosing a model, but nothing
 warns or confirms before a paid call. Worth revisiting once there's usage.

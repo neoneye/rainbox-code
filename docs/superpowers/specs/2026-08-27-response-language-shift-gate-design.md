@@ -624,7 +624,7 @@ language.
 **Binding the classifier's model.** `assistant.response_language_classifier`
 resolves to `assistant.default`, so a full model answers an 81-token question.
 The parent measured the same call at 3.9s on a small model. Binding it on
-`/agentmodel` is configuration with no code, it is worth more than this gate,
+`/settings/models/agent-models` is configuration with no code, it is worth more than this gate,
 and the two are independent — but a gate skipping an 11.4s call and a gate
 skipping a 3.9s call are different propositions, so the binding should land
 first and the switch should be judged against the bound number.

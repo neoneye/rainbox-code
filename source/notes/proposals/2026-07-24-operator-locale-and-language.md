@@ -61,7 +61,7 @@ syntax checks, template JSON validation and a rendered browser check passed.
 
 The classifier experiment lives on
 `codex/response-language-classifier`. It has its own binding-only
-`response_language_classifier` role on `/agentmodel`, falling back to the
+`response_language_classifier` role on `/settings/models/agent-models`, falling back to the
 assistant's model group when unbound. Its trace action is
 `response_language_classifier`; the stored model request, response, concise
 reason, score list, audit, model identity and duration make model comparisons

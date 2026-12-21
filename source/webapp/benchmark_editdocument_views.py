@@ -1,4 +1,4 @@
-"""Views for /benchmark_editdocument — the EditDocumentAgentV1 benchmark page.
+"""Views for /settings/benchmark/edit-document — the EditDocumentAgentV1 benchmark page.
 
 Mirrors webapp/benchmark_views.py's shape: a single rendered page with a
 small amount of JS that polls a JSON state endpoint while the runner works.
@@ -55,7 +55,7 @@ PAGE_TEMPLATE: str = """
 <code>edit_document_v2</code>, <code>edit_document_v3</code>,
 <code>edit_document_v4</code>, <code>edit_document_v5</code>, or
 <code>edit_document_v6</code>) against
-every available model in the <a href="/model">/model</a> tree. Each cell
+every available model in the <a href="/settings/models/configs">/settings/models/configs</a> tree. Each cell
 runs one test end-to-end through the agent with the target model pinned
 (no fallback). Pass = the agent's patches, when applied to the test
 document, exactly equal the reference expected output.</p>
@@ -181,7 +181,7 @@ function render(state) {
   if (state.blocked_by) {
     statusEl.textContent = `${state.blocked_by} is running — benchmarks run one at a time`;
   } else if (state.total_targets === 0) {
-    statusEl.textContent = 'no available targets — add a model in /model first';
+    statusEl.textContent = 'no available targets — add a model in /settings/models/configs first';
   } else if (state.running) {
     statusEl.textContent = `running (${state.agent_choice}) — target ${state.current_target_index + 1} of ${state.total_targets}`;
   } else if (state.ended_at) {
@@ -304,7 +304,7 @@ poll();
 """
 
 
-@app.route("/benchmark_editdocument")
+@app.route("/settings/benchmark/edit-document")
 def benchmark_editdocument_page() -> str:
     benchmark_editdocument_runner.ensure_targets_populated()
     test_names = [t.name for t in EDIT_DOCUMENT_TESTS]

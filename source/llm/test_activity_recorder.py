@@ -552,7 +552,7 @@ class TestRecorderInstallation:
 
     It was registered in the webapp and agent-worker bootstraps only, so every
     LLM call made from a *child* process — the benchmark suites, the
-    edit-document worker, the /model test button — went unrecorded and the
+    edit-document worker, the /settings/models/configs test button — went unrecorded and the
     dashboard silently under-reported. Registering at the one place every LLM
     is constructed closes that off, including for entry points not written
     yet.
@@ -717,7 +717,7 @@ def test_the_step_tag_is_cleared_even_when_the_call_raises():
 
 def test_the_agent_tags_its_calls_with_the_model_it_chose():
     """The provider reports a model NAME, which is not a model this app can be
-    asked about: /model is keyed on the config uuid, and the name does not say
+    asked about: /settings/models/configs is keyed on the config uuid, and the name does not say
     which config or which tuning of it answered. Only the agent knows, and only
     while the attempt is running."""
     from types import SimpleNamespace

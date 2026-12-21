@@ -903,7 +903,7 @@ def test_a_call_the_loop_could_not_make_is_recorded_as_skipped(app_ctx):
         assert row.phase == "skipped"
         assert row.error is None                     # nothing failed
         assert "no model group is bound" in (row.observation_preview or "")
-        assert "/agentmodel" in (row.observation_preview or "")
+        assert "/settings/models/agent-models" in (row.observation_preview or "")
         # The prompts it would have sent are kept, so the operator can see what
         # the call was going to ask…
         assert row.system_prompt and row.user_prompt
