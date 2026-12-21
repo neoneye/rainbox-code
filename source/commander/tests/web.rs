@@ -3090,3 +3090,28 @@ fn hex_has_a_row_for_every_sixteen_bytes() {
     };
     assert_eq!(rows, json!([0, 1, 1, 2, 17875]));
 }
+
+#[test]
+fn of_what_is_dropped_on_a_panel_the_files_are_uploaded() {
+    let Some(carried) = node_value(
+        "commander.js",
+        "[['Files'], ['text/plain', 'Files'], ['text/plain', 'text/html'], [], undefined].map(m.carriesFiles)",
+    ) else {
+        return;
+    };
+    // Text that is dragged within the page is no upload.
+    assert_eq!(carried, json!([true, true, false, false, false]));
+    let Some(plan) = node_value(
+        "commander.js",
+        "m.droppedPlan([{name:'a.txt', directory:false}, {name:'photos', directory:true}, {name:'b.txt', directory:false}])",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        plan,
+        json!({
+            "files": [0, 2],
+            "kept": [{ "name": "photos", "reason": "it is a directory, and an upload sends files" }]
+        })
+    );
+}

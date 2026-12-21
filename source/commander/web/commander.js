@@ -571,6 +571,26 @@
     return { goes, kept };
   }
 
+  // Whether what is dragged over the page is files from outside the browser,
+  // by the kinds of thing the drag says it carries. Text that is dragged
+  // within the page carries none.
+  function carriesFiles(kinds) {
+    return Array.from(kinds || []).includes('Files');
+  }
+
+  // Which of the things dropped on a panel an upload can send: `files` has
+  // the places in `things` of those that are files, and `kept` those that
+  // stay behind, each with the reason. Each thing has its `name` and whether
+  // it is a `directory`: an upload sends files, one request for each.
+  function droppedPlan(things) {
+    const files = [], kept = [];
+    things.forEach((thing, index) => {
+      if (thing.directory) kept.push({ name: thing.name, reason: 'it is a directory, and an upload sends files' });
+      else files.push(index);
+    });
+    return { files, kept };
+  }
+
   // How far an upload or a download is, for the line under its bar. `verb` is
   // 'Uploaded' or 'Downloaded'; `done` and `total` have files (`items`) and
   // bytes; `seconds` is what secondsLeft gave. "Uploaded 12.0 MB of 52.4 MB,
@@ -1652,7 +1672,7 @@
       actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
-      downloadable, downloadedInWords, uploadPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
+      downloadable, downloadedInWords, uploadPlan, carriesFiles, droppedPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
       archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses, linesCounted, lineCount, shareScrolled, percentInWords, rowsOfHex,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
@@ -5622,22 +5642,32 @@
   }
 
   // Opens the browser's window for choosing files, and uploads the chosen
-  // ones into the directory the wizard was opened on, one after another. The
-  // wizard stays on its list while the window is open, and goes to the page
-  // of the upload once files are chosen. A file whose name an item has there
-  // is not sent. The page stays until it is closed, also when every file
-  // went: it then says what went, how long it took and how fast it was, and
-  // which files stayed behind. Whatever happened, the panels that list the
-  // directory list it again, with the cursor on the last file that went.
+  // ones into the directory the wizard was opened on. The wizard stays on
+  // its list while the window is open, and goes to the page of the upload
+  // once files are chosen.
   async function wizardUpload() {
     const mine = wizard;
     const ticket = ++mine.asked;
-    const stillMine = () => wizard === mine && ticket === mine.asked;
     const files = await chooseFiles();
-    if (!stillMine() || files.length === 0) return;   // closed or left meanwhile, or nothing chosen
+    // Closed or left meanwhile, or nothing chosen.
+    if (wizard !== mine || ticket !== mine.asked || files.length === 0) return;
+    await uploadFiles(mine, files, []);
+  }
+
+  // Uploads `files` into the directory the wizard `mine` was opened on, one
+  // after another, on the page of the upload. A file whose name an item has
+  // there is not sent. `leftOut` are things that were asked for and cannot
+  // be sent at all, each with its name and the reason. The page stays until
+  // it is closed, also when every file went: it then says what went, how
+  // long it took and how fast it was, and which files stayed behind.
+  // Whatever happened, the panels that list the directory list it again,
+  // with the cursor on the last file that went.
+  async function uploadFiles(mine, files, leftOut) {
+    const ticket = ++mine.asked;
+    const stillMine = () => wizard === mine && ticket === mine.asked;
     const plan = uploadPlan(files.map(file => file.name), mine.siblings);
     const sent = plan.goes.map(index => files[index]);
-    const kept = plan.kept.slice();
+    const kept = leftOut.concat(plan.kept);
     const went = [];
     let stopped = false;
     mine.step = 'review';
@@ -5679,7 +5709,7 @@
     if (stillMine()) {
       mine.running = false;
       mine.finished = true;
-      mine.result = { done: went.length, chosen: files.length, kept };
+      mine.result = { done: went.length, chosen: files.length + leftOut.length, kept };
       if (went.length) mine.sent = sentInWords('Uploaded', went, before, took);
       if (stopped) {
         mine.failure = 'Stopped. The files uploaded by then are in the directory, and nothing is kept of the one it was at.';
@@ -6251,6 +6281,106 @@
   helpButton.addEventListener('click', () => { if (help) closeHelp(); else openHelp(); });
   // In a view of another height the file is scrolled another share of its way.
   window.addEventListener('resize', fileScrolled);
+
+  // ---- files dropped on a panel ----
+  //
+  // Files dragged from the desktop or a file manager and dropped on a panel
+  // that lists a directory are uploaded into that directory, as Upload does
+  // with files that are chosen: the panel gets the keyboard, and the wizard
+  // opens on the page of the upload. While the files are over such a panel,
+  // a frame over its list says what a drop would do, or why it does nothing.
+  // Anywhere else in the Commander a drop does nothing, so that a drop that
+  // misses does not make the browser show the file in place of this page.
+
+  // The frame, over the list of the panel the files are over.
+  const dropMark = document.createElement('div');
+  dropMark.className = 'cmd-drop';
+  dropMark.hidden = true;
+  root.append(dropMark);
+  // The files are not over a panel any more once they have left it for this
+  // long. Leaving one row for the next is leaving too, for a moment.
+  const DROP_MARK_STAYS = 120;
+  let dropMarkTimer = null;
+
+  // The panel that lists files and has `target` in it, or null: the panel
+  // the inspector covers lists nothing.
+  function listPanelAt(target) {
+    const panel = panels.find(candidate => candidate.root.contains(target));
+    return panel && panels.indexOf(panel) !== inspectorSide ? panel : null;
+  }
+
+  // What files dropped on `panel` would meet: whether the drop `takes`, and
+  // `why` not when there is something to say about it.
+  function dropOn(panel) {
+    if (!panel || wizard || help || panel.path === null) return { takes: false, why: null };
+    if (panel.locked) return { takes: false, why: 'The Commander may not write in this directory.' };
+    return { takes: true, why: null };
+  }
+
+  function hideDropMark() {
+    clearTimeout(dropMarkTimer);
+    dropMarkTimer = null;
+    dropMark.hidden = true;
+  }
+
+  // Puts the frame over the list of `panel`, with what a drop there does.
+  function showDropMark(panel, why) {
+    const list = panel.el.list.getBoundingClientRect(), frame = root.getBoundingClientRect();
+    dropMark.style.left = (list.left - frame.left) + 'px';
+    dropMark.style.top = (list.top - frame.top) + 'px';
+    dropMark.style.width = list.width + 'px';
+    dropMark.style.height = list.height + 'px';
+    dropMark.textContent = why || 'Drop to upload into this directory';
+    dropMark.classList.toggle('refused', !!why);
+    dropMark.hidden = false;
+  }
+
+  // Files are dragged over the Commander.
+  function filesOver(event) {
+    if (!carriesFiles(event.dataTransfer.types)) return;   // text dragged within the page is the browser's
+    event.preventDefault();
+    clearTimeout(dropMarkTimer);
+    dropMarkTimer = null;
+    const panel = listPanelAt(event.target);
+    const drop = dropOn(panel);
+    event.dataTransfer.dropEffect = drop.takes ? 'copy' : 'none';
+    if (drop.takes || drop.why) showDropMark(panel, drop.why);
+    else dropMark.hidden = true;
+  }
+
+  // Files are dropped on the Commander.
+  function filesDropped(event) {
+    if (!carriesFiles(event.dataTransfer.types)) return;
+    event.preventDefault();
+    hideDropMark();
+    const panel = listPanelAt(event.target);
+    if (!dropOn(panel).takes) return;
+    // What a drop carries can be read only while the drop is handled, so it
+    // is all read here. A directory comes as a file that cannot be read, and
+    // is told from one by what the browser knows of where it was.
+    const things = Array.from(event.dataTransfer.items)
+      .filter(carried => carried.kind === 'file')
+      .map(carried => {
+        const entry = carried.webkitGetAsEntry ? carried.webkitGetAsEntry() : null;
+        const file = carried.getAsFile();
+        return { file, name: entry ? entry.name : (file ? file.name : ''), directory: !!entry && entry.isDirectory };
+      })
+      .filter(thing => thing.directory || thing.file);
+    if (!things.length) return;
+    const plan = droppedPlan(things);
+    setActive(panels.indexOf(panel));
+    openWizard();
+    wizard.chosen = wizard.choices.findIndex(choice => choice.id === 'upload');
+    uploadFiles(wizard, plan.files.map(index => things[index].file), plan.kept);
+  }
+
+  root.addEventListener('dragenter', filesOver);
+  root.addEventListener('dragover', filesOver);
+  root.addEventListener('dragleave', () => {
+    clearTimeout(dropMarkTimer);
+    dropMarkTimer = setTimeout(hideDropMark, DROP_MARK_STAYS);
+  });
+  root.addEventListener('drop', filesDropped);
   // A click in a running page is seen here only as the keyboard going there.
   window.addEventListener('blur', () => {
     if (inspecting() && panels[inspectorSide].el.body.contains(document.activeElement)) setActive(inspectorSide);

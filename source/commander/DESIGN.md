@@ -977,6 +977,19 @@ left"), and Esc stops it. The files go one after another. When it is over,
 the panels that list the directory list it again with the cursor on the last
 file that went.
 
+**Files dropped on a panel are uploaded too.** Files dragged from the desktop
+or a file manager and dropped on a panel that lists a directory go into that
+directory: the panel gets the keyboard and the wizard opens on the page
+**Action → Upload**, which is the same page with the same rules. While the
+files are over the panel, a frame over its list says "Drop to upload into this
+directory", or in grey why a drop does nothing: the Commander may not write
+there. A directory among what is dropped is not sent, and the page says so;
+the files beside it go. The panel the inspector covers takes no drop, and
+neither does anything while a wizard or the help is open. Anywhere in the
+Commander a drop of files that is not taken does nothing, so that a drop that
+misses does not make the browser show the file in place of the page; outside
+the Commander, on a page it is part of, a drop is that page's.
+
 **It never replaces an item.** A file whose name an item of the directory has
 is not sent: the page knows the names, and says so before a byte goes. The
 worker holds to the same, for a request that never looked and for an item
