@@ -1,40 +1,65 @@
 /* The Commander: two panels and an inspector, inside the element of class cmd-root. */
-.cmd-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;font-family:system-ui,sans-serif;background:#fff;color:#111827}
+.cmd-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--cmd-surface);color:var(--cmd-text);
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  /* The colors and shapes the Commander is drawn with. The accent is the color of the panel that
+     has the keyboard, of its cursor, and of what can be followed. The chrome is the ground of
+     the bars around the lists: the heads, the feet, the line of keys. */
+  --cmd-accent:#2563eb;--cmd-accent-soft:#e8efff;--cmd-accent-tint:#dce7ff;
+  --cmd-text:#1b1f26;--cmd-muted:#69707d;--cmd-faint:#9aa1ad;
+  --cmd-line:#e6e8ec;--cmd-line-strong:#d3d7de;
+  --cmd-surface:#fff;--cmd-chrome:#f7f8fa;--cmd-hover:#f3f4f7;
+  --cmd-radius:6px;
+  --cmd-shadow-button:0 1px 1px rgba(16,24,40,.05);
+  --cmd-shadow-menu:0 8px 24px rgba(16,24,40,.14),0 1px 3px rgba(16,24,40,.08);
+  --cmd-shadow-box:0 24px 48px rgba(16,24,40,.18),0 4px 12px rgba(16,24,40,.08)}
 .cmd-split{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:0}
 .cmd-side{display:flex;flex-direction:column;min-width:0;min-height:0;font-size:0.85rem}
-.cmd-side.at-right{border-left:1px solid #d1d5db}
+.cmd-side.at-right{border-left:1px solid var(--cmd-line-strong)}
 .cmd-view{flex:1;display:flex;flex-direction:column;min-height:0}
 .cmd-view[hidden]{display:none}
-/* The panel with the keyboard has a blue head. */
-.cmd-head{display:flex;align-items:center;gap:8px;height:34px;box-sizing:border-box;padding:0 10px;
-  border-bottom:1px solid #e5e7eb;background:#f3f4f6;color:#6b7280}
-.cmd-side.active .cmd-head{background:#2563eb;color:#fff}
+/* The head of the panel with the keyboard is tinted with the accent and stands on a line of it;
+   the head of the other panel is grey. */
+.cmd-head{display:flex;align-items:center;gap:8px;height:36px;box-sizing:border-box;padding:0 12px;
+  border-bottom:1px solid var(--cmd-line);background:var(--cmd-chrome);color:var(--cmd-muted)}
+.cmd-side.active .cmd-head{background:var(--cmd-accent-soft);border-bottom-color:var(--cmd-accent);
+  box-shadow:inset 0 -1px 0 var(--cmd-accent)}
 /* The filter bar, over the head of a panel's list: what it shows, the ways of looking for the typed name,
    and under them the field for the name. */
-.cmd-filter{flex:none;padding:6px 10px 8px;border-bottom:1px solid #c7d2fe;background:#eef2ff;color:#374151}
+.cmd-filter{flex:none;padding:7px 12px 9px;border-bottom:1px solid var(--cmd-line);background:var(--cmd-chrome);color:#374151}
 .cmd-filter[hidden]{display:none}
 .cmd-filter-top{display:flex;align-items:center;gap:10px;min-width:0}
 .cmd-filter-top .what{font-weight:600;color:#1f2937}
 .cmd-filter-top .shows{color:#6b7280;white-space:nowrap}
 .cmd-filter-modes{display:flex;gap:2px}
-.cmd-filter button{font:inherit;font-size:0.78rem;padding:1px 8px;border:1px solid transparent;border-radius:5px;
+.cmd-filter button{font:inherit;font-size:0.78rem;padding:1px 9px;border:1px solid transparent;border-radius:var(--cmd-radius);
   background:none;color:#374151;cursor:pointer}
-.cmd-filter-modes button.on{background:#1e293b;border-color:#1e293b;color:#fff}
-.cmd-filter button.hide{margin-left:auto;border-color:#cbd5e1;background:#fff;white-space:nowrap}
+.cmd-filter button:hover:not(.on){background:var(--cmd-hover)}
+.cmd-filter-modes button.on{background:#1f2937;border-color:#1f2937;color:#fff}
+.cmd-filter button.hide{margin-left:auto;border-color:var(--cmd-line-strong);background:#fff;white-space:nowrap;
+  box-shadow:var(--cmd-shadow-button)}
 .cmd-filter input{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:3px 6px;font:inherit;
   border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#111827}
 .cmd-filter input:focus{outline:2px solid #2563eb;outline-offset:-1px}
 /* A long path is cut at its start: the end says where you are. */
 .cmd-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  direction:rtl;text-align:left;font-family:ui-monospace,monospace}
+  direction:rtl;text-align:left;font-size:0.82rem;letter-spacing:0.005em}
+/* The last name of the path is what the view shows: it is in full weight, and dark in the panel
+   with the keyboard. The directories before it are grey. */
+.cmd-path .parents{color:var(--cmd-faint)}
+.cmd-path .leaf{font-weight:600;color:var(--cmd-muted)}
+.cmd-side.active .cmd-path .parents{color:#7c8698}
+.cmd-side.active .cmd-path .leaf{color:var(--cmd-text)}
 /* The buttons of the modes stand in one row, and go on in a second one where the inspector is
    too narrow for them all: its head is then as tall as they need. */
 .cmd-modes{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
-.cmd-view[data-view=inspector] .cmd-head{height:auto;min-height:34px;padding-top:4px;padding-bottom:4px}
+.cmd-view[data-view=inspector] .cmd-head{height:auto;min-height:36px;padding-top:5px;padding-bottom:5px}
 .cmd-modes[hidden],.cmd-modes button[hidden]{display:none}
-.cmd-modes > button,.cmd-picker-button{font:inherit;font-size:0.78rem;padding:1px 8px;border:1px solid #cbd5e1;
-  border-radius:5px;background:#fff;color:#374151;cursor:pointer}
-.cmd-modes > button.on,.cmd-picker-button.on{background:#1e293b;border-color:#1e293b;color:#fff}
+.cmd-modes > button,.cmd-picker-button{font:inherit;font-size:0.78rem;line-height:1.5;padding:1px 9px;
+  border:1px solid var(--cmd-line-strong);border-radius:var(--cmd-radius);background:#fff;color:#374151;cursor:pointer;
+  box-shadow:var(--cmd-shadow-button)}
+.cmd-modes > button:hover:not(:disabled):not(.on),.cmd-picker-button:hover:not(.on){background:var(--cmd-hover)}
+.cmd-modes > button.on,.cmd-picker-button.on{background:#1f2937;border-color:#1f2937;color:#fff}
 /* Info tells about the item, and the modes after it show what is in it: a line stands between them. */
 .cmd-modes button[data-mode=info]{position:relative;margin-right:11px}
 .cmd-modes button[data-mode=info]::after{content:"";position:absolute;top:1px;bottom:1px;right:-9px;width:1px;
@@ -54,46 +79,60 @@
 .cmd-picker-button{white-space:nowrap}
 .cmd-picker-button .arrow{margin-left:6px;font-size:0.85rem;line-height:1;color:#9ca3af}
 .cmd-picker-button.on .arrow{color:#cbd5e1}
-.cmd-picker-menu{position:absolute;top:calc(100% + 3px);left:0;z-index:5;display:flex;flex-direction:column;
-  padding:4px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.18)}
+.cmd-picker-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:5;display:flex;flex-direction:column;
+  padding:5px;border:1px solid var(--cmd-line-strong);border-radius:9px;background:#fff;box-shadow:var(--cmd-shadow-menu)}
 .cmd-picker-menu[hidden]{display:none}
 /* Where the inspector has no room at the right of the button, the menu goes to the left. */
 .cmd-picker-menu.at-end{left:auto;right:0}
 /* A row: the place of the mark, the key, the name, and what the choice shows. */
 .cmd-picker-menu button{display:grid;grid-template-columns:12px 10px 68px auto;column-gap:7px;align-items:baseline;
-  font:inherit;font-size:0.8rem;padding:3px 12px 3px 6px;border:0;border-radius:4px;background:none;color:#111827;
+  font:inherit;font-size:0.8rem;padding:4px 14px 4px 7px;border:0;border-radius:5px;background:none;color:var(--cmd-text);
   text-align:left;white-space:nowrap;cursor:pointer}
 .cmd-picker-menu button::before{content:""}
 /* The mark stands before the row that is chosen, and the cursor of the menu is a blue row. */
 .cmd-picker-menu button.on::before{content:"\2713";color:#2563eb}
-.cmd-picker-menu button.at{background:#dbeafe}
+.cmd-picker-menu button.at{background:var(--cmd-accent-tint)}
 .cmd-picker-menu button kbd{font-family:inherit;font-weight:600;color:#9ca3af}
 .cmd-picker-menu button b{font-weight:600}
 .cmd-picker-menu button span{color:#6b7280}
 /* Auto is the choice that goes by the file; a line stands between it and the ways to show one. */
-.cmd-picker-line{height:1px;margin:4px 2px;background:#e5e7eb}
-.cmd-list{flex:1;overflow:auto;min-height:0;position:relative;-webkit-user-select:none;user-select:none;cursor:default}
-.cmd-row{display:grid;grid-template-columns:18px minmax(0,1fr) 80px 130px;gap:6px;align-items:center;
-  height:24px;padding:0 10px;box-sizing:border-box;white-space:nowrap}
+.cmd-picker-line{height:1px;margin:5px 2px;background:var(--cmd-line)}
+/* The rows of a list stand a little in from its edges and have round corners, so the cursor and
+   the rows that are selected are shapes in the list and not bands across it. */
+.cmd-list{flex:1;overflow:auto;min-height:0;position:relative;padding:4px 0;-webkit-user-select:none;user-select:none;cursor:default}
+.cmd-row{display:grid;grid-template-columns:18px minmax(0,1fr) 80px 130px;gap:7px;align-items:center;
+  height:24px;margin:0 5px;padding:0 8px;box-sizing:border-box;border-radius:var(--cmd-radius);white-space:nowrap}
+.cmd-row:hover{background:var(--cmd-hover)}
 .cmd-row .name{overflow:hidden;text-overflow:ellipsis}
 .cmd-row .size{text-align:right}
-.cmd-row .size,.cmd-row .time{color:#6b7280;font-variant-numeric:tabular-nums}
-.cmd-row .ico{display:inline-flex;color:#6b7280}
-.cmd-row .ico svg{width:15px;height:15px}
+.cmd-row .size,.cmd-row .time{color:var(--cmd-muted);font-size:0.8rem;font-variant-numeric:tabular-nums}
+/* The drawing before a name: grey for a file, in the accent and filled for a directory, and in
+   a color of its own for an image, a sound, a video and an archive. */
+.cmd-row .ico{display:inline-flex;color:var(--cmd-faint)}
+.cmd-row .ico svg{width:15px;height:15px;stroke-width:1.9}
+.cmd-row .ico.dir{color:var(--cmd-accent)}
+.cmd-row .ico.dir svg{fill:rgba(37,99,235,.16)}
+.cmd-row .ico.up{color:var(--cmd-muted)}
+.cmd-row .ico.image{color:#0d9488}
+.cmd-row .ico.audio{color:#7c3aed}
+.cmd-row .ico.video{color:#db2777}
+.cmd-row .ico.archive{color:#b45309}
 .cmd-row.dir .name{font-weight:600}
-.cmd-row .link{color:#6b7280;font-weight:400}
+.cmd-row .link{color:var(--cmd-muted);font-weight:400}
 .cmd-row.broken .name{color:#b91c1c}
 .cmd-row.marked{background:#fef3c7}
 .cmd-row.marked .name{color:#92400e}
-.cmd-row.cursor{box-shadow:inset 0 0 0 1px #cbd5e1}
-.cmd-side.active .cmd-row.cursor{background:#dbeafe;box-shadow:inset 0 0 0 1px #2563eb}
+.cmd-row.cursor{box-shadow:inset 0 0 0 1px var(--cmd-line-strong)}
+.cmd-side.active .cmd-row.cursor{background:var(--cmd-accent-tint);box-shadow:inset 0 0 0 1px rgba(37,99,235,.7)}
 .cmd-side.active .cmd-row.cursor.marked{background:#fde68a}
-.cmd-foot{height:26px;line-height:26px;padding:0 10px;border-top:1px solid #e5e7eb;background:#fafafa;
-  color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmd-foot{height:27px;line-height:27px;padding:0 12px;border-top:1px solid var(--cmd-line);background:var(--cmd-chrome);
+  color:var(--cmd-muted);font-size:0.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmd-foot.err{color:#b91c1c}
 /* Stop, at the right of a foot that waits. */
 .cmd-foot button{float:right;margin:3px 0 0 8px;font:inherit;font-size:0.78rem;line-height:18px;padding:0 10px;
-  border:1px solid #cbd5e1;border-radius:5px;background:#fff;color:#374151;cursor:pointer}
+  border:1px solid var(--cmd-line-strong);border-radius:var(--cmd-radius);background:#fff;color:#374151;cursor:pointer;
+  box-shadow:var(--cmd-shadow-button)}
+.cmd-foot button:hover:not(:disabled){background:var(--cmd-hover)}
 .cmd-body{flex:1;overflow:auto;min-height:0;padding:10px}
 /* The html mode: the page has the whole of the inspector. */
 .cmd-body.framed{padding:0;overflow:hidden}
@@ -113,7 +152,8 @@
 /* The treemap of a directory (commander-treemap.js). */
 .cmd-scan{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:100%;color:#4b5563;
   font-variant-numeric:tabular-nums}
-.cmd-scan button{font:inherit;padding:4px 16px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer}
+.cmd-scan button{font:inherit;padding:4px 16px;border:1px solid var(--cmd-line-strong);border-radius:var(--cmd-radius);
+  background:#fff;color:#374151;cursor:pointer;box-shadow:var(--cmd-shadow-button)}
 .cmd-scan button:hover{border-color:#2563eb;color:#2563eb}
 .cmd-scan .cmd-note{max-width:40em;padding:0 1em;overflow-wrap:anywhere}
 .cmd-tree{display:flex;flex-direction:column;height:100%}
@@ -178,8 +218,8 @@
 .cmd-note{color:#6b7280}
 /* The labels have one width whatever they are, wide enough for the longest ("Symlink
    permissions"), so that the values begin at the same place in every item. */
-.cmd-info{display:grid;grid-template-columns:10.5em 1fr;gap:4px 14px;margin:0}
-.cmd-info dt{color:#6b7280;white-space:nowrap}
+.cmd-info{display:grid;grid-template-columns:10.5em 1fr;gap:5px 14px;margin:0;line-height:1.4}
+.cmd-info dt{color:var(--cmd-muted);white-space:nowrap}
 /* A label written short says what it stands for when the pointer rests on it. */
 .cmd-info dt[title]{cursor:help}
 /* Times and permission letters: every character as wide as the next. A - among the letters is faint. */
@@ -191,19 +231,20 @@
 .cmd-info dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 /* Insight: sections of facts, laid out as the info is. A checksum stands in a font where every
    character is as wide as the next, with the button that copies it after it. */
-.cmd-insight h3{margin:18px 0 6px;font-size:0.78rem;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;color:#6b7280}
+.cmd-insight h3{margin:20px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--cmd-line);font-size:0.72rem;font-weight:600;
+  letter-spacing:0.06em;text-transform:uppercase;color:var(--cmd-muted)}
 .cmd-insight h3:first-child{margin-top:2px}
 .cmd-insight dd.copy{display:flex;align-items:baseline;gap:10px}
 .cmd-insight-sum{min-width:0;font-family:ui-monospace,monospace;font-size:0.92em;overflow-wrap:anywhere;
   -webkit-user-select:all;user-select:all}
-.cmd-insight dd.copy button{flex:none;font:inherit;font-size:0.9em;padding:0 8px;border:1px solid #cbd5e1;border-radius:5px;
-  background:#fff;cursor:pointer}
+.cmd-insight dd.copy button{flex:none;font:inherit;font-size:0.9em;padding:0 8px;border:1px solid var(--cmd-line-strong);
+  border-radius:var(--cmd-radius);background:#fff;color:#374151;cursor:pointer;box-shadow:var(--cmd-shadow-button)}
 .cmd-insight dd.copy button:hover{border-color:#2563eb;color:#2563eb}
 /* Something about the file to look at: its name says another kind than its bytes. */
 .cmd-insight dd.warning{color:#b45309}
 /* How often each value of a byte occurs: 256 bars standing on a line. */
-.cmd-histogram{display:flex;align-items:flex-end;height:84px;margin-top:12px;border-bottom:1px solid #9ca3af}
-.cmd-histogram i{flex:1;min-width:0;background:#2563eb}
+.cmd-histogram{display:flex;align-items:flex-end;height:84px;margin-top:12px;border-bottom:1px solid var(--cmd-line-strong)}
+.cmd-histogram i{flex:1;min-width:0;background:var(--cmd-accent);opacity:.85}
 .cmd-histogram i:hover{background:#f59e0b}
 .cmd-histogram-axis{display:flex;justify-content:space-between;margin-top:2px;font-family:ui-monospace,monospace;font-size:0.8em;color:#6b7280}
 .cmd-insight .cmd-note{margin-top:4px;font-size:0.9em}
@@ -250,58 +291,62 @@
 .cmd-md hr{border:0;border-top:1px solid #e5e7eb;margin:2em 0}
 .cmd-md img{max-width:100%;height:auto;border-radius:6px;vertical-align:middle}
 .cmd-md summary{cursor:pointer;font-weight:600}
-.cmd-keys{display:flex;flex-wrap:wrap;gap:2px 16px;padding:5px 10px;border-top:1px solid #d1d5db;background:#f3f4f6;
-  color:#6b7280;font-size:0.78rem}
-.cmd-keys kbd{font-family:inherit;font-weight:600;color:#374151}
+/* The line of keys under the panels: each key on a key cap, and what it does after it. */
+.cmd-keys{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:6px 12px;border-top:1px solid var(--cmd-line-strong);
+  background:var(--cmd-chrome);color:var(--cmd-muted);font-size:0.76rem}
+.cmd-keys kbd{display:inline-block;margin-right:1px;padding:0 5px;border:1px solid var(--cmd-line-strong);border-bottom-width:2px;
+  border-radius:4px;background:#fff;color:#374151;font-family:inherit;font-size:0.7rem;font-weight:600;line-height:1.45}
 /* The button that opens the help sheet, at the end of the line of keys. */
-.cmd-keys-help{margin-left:auto;padding:0 8px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#374151;
-  font:inherit;cursor:pointer}
-.cmd-keys-help:hover{background:#eef2ff}
-.cmd-keys-help kbd{margin-right:5px;color:#6b7280}
+.cmd-keys-help{margin-left:auto;padding:1px 10px;border:1px solid var(--cmd-line-strong);border-radius:var(--cmd-radius);
+  background:#fff;color:#374151;font:inherit;cursor:pointer;box-shadow:var(--cmd-shadow-button)}
+.cmd-keys-help:hover{background:var(--cmd-hover)}
+.cmd-keys .cmd-keys-help kbd{margin-right:6px;padding:0;border:0;background:none;color:var(--cmd-muted);font-size:inherit}
 /* The help sheet: a blocker over everything that takes the mouse, and a box in its middle with a head of tabs, rows
    that scroll, and a foot. */
-.cmd-help-blocker{position:absolute;inset:0;z-index:11;background:rgba(17,24,39,.18)}
+.cmd-help-blocker{position:absolute;inset:0;z-index:11;background:rgba(16,24,40,.22)}
 .cmd-help{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-sizing:border-box;display:flex;
   flex-direction:column;width:min(640px,calc(100% - 24px));height:min(560px,calc(100% - 24px));font-size:0.85rem;
-  border:1px solid #9ca3af;border-radius:6px;background:#fff;color:#111827;box-shadow:0 6px 24px rgba(0,0,0,.18);
-  cursor:default;-webkit-user-select:none;user-select:none}
-.cmd-help-head{display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid #e5e7eb}
-.cmd-help-title{font-weight:600}
+  border:1px solid rgba(16,24,40,.14);border-radius:12px;background:#fff;color:var(--cmd-text);box-shadow:var(--cmd-shadow-box);
+  overflow:hidden;cursor:default;-webkit-user-select:none;user-select:none}
+.cmd-help-head{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--cmd-line)}
+.cmd-help-title{font-size:0.95rem;font-weight:650}
 .cmd-help-tabs{display:flex;gap:4px;margin-left:auto}
-.cmd-help-tabs button{padding:1px 10px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#374151;
-  font:inherit;cursor:pointer}
-.cmd-help-tabs button.on{background:#1e293b;border-color:#1e293b;color:#fff}
+.cmd-help-tabs button{padding:2px 10px;border:1px solid var(--cmd-line-strong);border-radius:var(--cmd-radius);background:#fff;
+  color:#374151;font:inherit;cursor:pointer;box-shadow:var(--cmd-shadow-button)}
+.cmd-help-tabs button:hover:not(.on){background:var(--cmd-hover)}
+.cmd-help-tabs button.on{background:#1f2937;border-color:#1f2937;color:#fff}
 .cmd-help-tabs button kbd{font-family:inherit;font-weight:600;margin-right:5px;color:#9ca3af}
 .cmd-help-tabs button.on kbd{color:#cbd5e1}
 /* The rows are text that can be selected and copied; the head and the foot are not. */
-.cmd-help-body{flex:1;min-height:0;overflow:auto;padding:4px 12px 10px;cursor:auto;-webkit-user-select:text;
+.cmd-help-body{flex:1;min-height:0;overflow:auto;padding:6px 16px 14px;cursor:auto;-webkit-user-select:text;
   user-select:text}
 .cmd-help-about{margin:6px 0 8px;color:#6b7280}
 .cmd-help-body h3{margin:14px 0 4px;font-size:0.72rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;
   color:#6b7280}
 /* A row: its keys in the first column, each on a key cap, and what they do beside them. */
-.cmd-help-body dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 12px;margin:0;align-items:baseline}
+.cmd-help-body dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 14px;margin:0;align-items:baseline}
 .cmd-help-body dt{display:flex;flex-wrap:wrap;gap:4px}
 .cmd-help-body dd{margin:0;line-height:1.4}
 .cmd-help-body dt kbd{font-family:inherit;font-size:0.78rem;font-weight:600;padding:0 6px;border:1px solid #d1d5db;
   border-bottom-width:2px;border-radius:4px;background:#f9fafb;color:#374151;white-space:nowrap}
-.cmd-help-foot{display:flex;align-items:center;gap:12px;padding:6px 12px;border-top:1px solid #e5e7eb;color:#6b7280;
-  font-size:0.78rem}
+.cmd-help-foot{display:flex;align-items:center;gap:12px;padding:9px 16px;border-top:1px solid var(--cmd-line);
+  background:var(--cmd-chrome);color:var(--cmd-muted);font-size:0.78rem}
 .cmd-help-foot kbd{font-family:inherit;font-weight:600;color:#374151}
 .cmd-help-foot button kbd{margin-right:6px;color:#6b7280}
-.cmd-help-foot button{margin-left:auto;padding:1px 10px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;
-  color:#374151;font:inherit;cursor:pointer}
+.cmd-help-foot button{margin-left:auto;padding:2px 12px;border:1px solid var(--cmd-line-strong);border-radius:var(--cmd-radius);
+  background:#fff;color:#374151;font:inherit;cursor:pointer;box-shadow:var(--cmd-shadow-button)}
+.cmd-help-foot button:hover{background:var(--cmd-hover)}
 /* The Action wizard: a blocker over both panels that takes the mouse, and a box in its middle. */
-.cmd-wizard-blocker{position:absolute;inset:0;z-index:10}
+.cmd-wizard-blocker{position:absolute;inset:0;z-index:10;background:rgba(16,24,40,.10)}
 .cmd-wizard{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-sizing:border-box;
-  width:min(480px,calc(100% - 24px));font-size:0.85rem;border:1px solid #9ca3af;border-radius:6px;background:#fff;color:#111827;
-  box-shadow:0 6px 24px rgba(0,0,0,.18);cursor:default;-webkit-user-select:none;user-select:none}
-.cmd-wizard-title{padding:8px 12px 0;font-weight:600}
-.cmd-wizard-about{padding:2px 12px 8px;border-bottom:1px solid #e5e7eb;color:#6b7280;overflow:hidden;
+  width:min(480px,calc(100% - 24px));font-size:0.85rem;border:1px solid rgba(16,24,40,.14);border-radius:12px;
+  background:#fff;color:var(--cmd-text);box-shadow:var(--cmd-shadow-box);cursor:default;-webkit-user-select:none;user-select:none}
+.cmd-wizard-title{padding:11px 16px 0;font-size:0.95rem;font-weight:650}
+.cmd-wizard-about{padding:2px 16px 9px;border-bottom:1px solid var(--cmd-line);color:var(--cmd-muted);overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
-.cmd-wizard-body{padding:8px}
+.cmd-wizard-body{padding:8px 10px}
 .cmd-wizard-choice{display:grid;grid-template-columns:14px 76px minmax(0,1fr);gap:8px;align-items:baseline;
-  padding:5px 6px;border:1px solid transparent;border-radius:4px}
+  padding:5px 7px;border:1px solid transparent;border-radius:var(--cmd-radius)}
 .cmd-wizard-choice kbd{font-family:inherit;font-weight:600;color:#6b7280}
 .cmd-wizard-choice .label{font-weight:600}
 .cmd-wizard-choice .detail{color:#6b7280;overflow-wrap:anywhere}
@@ -310,17 +355,17 @@
 .cmd-wizard-choice.app{grid-template-columns:minmax(0,auto) minmax(0,1fr)}
 .cmd-wizard-choice.app .label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cmd-wizard-apps{max-height:262px;overflow:auto}
-.cmd-wizard-choice.chosen{background:#dbeafe;border-color:#2563eb}
+.cmd-wizard-choice.chosen{background:var(--cmd-accent-tint);border-color:rgba(37,99,235,.7)}
 .cmd-wizard-choice.off{color:#9ca3af}
 .cmd-wizard-choice.off kbd,.cmd-wizard-choice.off .detail{color:#9ca3af}
 .cmd-wizard-what{padding:4px 6px;overflow-wrap:anywhere}
 .cmd-wizard-names{margin:2px 0 4px;padding:0 6px 0 26px;max-height:180px;overflow:auto}
 .cmd-wizard-names .more{list-style:none;color:#6b7280}
-.cmd-wizard-note{margin:6px;padding:6px 8px;border-radius:4px;background:#f3f4f6;color:#4b5563}
+.cmd-wizard-note{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:#f3f4f6;color:#4b5563}
 /* The field for the new name of Rename, and why the name in it cannot be used. */
 .cmd-wizard-field{display:block;padding:4px 6px}
-.cmd-wizard-field input{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:3px 6px;font:inherit;
-  border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:inherit}
+.cmd-wizard-field input{display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:5px 8px;font:inherit;
+  border:1px solid var(--cmd-line-strong);border-radius:var(--cmd-radius);background:#fff;color:inherit}
 .cmd-wizard-field input:focus{outline:2px solid #2563eb;outline-offset:-1px}
 .cmd-wizard-field input:read-only{color:#6b7280}
 /* The page of Search: a wider box, the two choices as rows of buttons, and the list of finds, which has its
@@ -329,12 +374,13 @@
 .cmd-wizard-options{display:flex;align-items:center;gap:8px;padding:4px 6px 0}
 .cmd-wizard-options .what{flex:none;width:52px;color:#6b7280}
 .cmd-wizard-options .set{display:flex;gap:2px}
-.cmd-wizard-options button{font:inherit;font-size:0.78rem;padding:1px 8px;border:1px solid transparent;border-radius:5px;
+.cmd-wizard-options button{font:inherit;font-size:0.78rem;padding:1px 9px;border:1px solid transparent;border-radius:var(--cmd-radius);
   background:transparent;color:#374151;cursor:pointer}
-.cmd-wizard-options button.on{background:#1e293b;border-color:#1e293b;color:#fff}
+.cmd-wizard-options button:hover:not(.on):not(:disabled){background:var(--cmd-hover)}
+.cmd-wizard-options button.on{background:#1f2937;border-color:#1f2937;color:#fff}
 .cmd-wizard-options button:disabled{cursor:default;opacity:0.6}
 .cmd-wizard-options kbd{font-family:inherit;font-weight:600;font-size:0.78rem;color:#6b7280}
-.cmd-wizard-results{height:min(300px,38vh);margin:8px 6px 2px;padding:2px 0;border:1px solid #e5e7eb;border-radius:4px;
+.cmd-wizard-results{height:min(300px,38vh);margin:8px 6px 2px;padding:2px 0;border:1px solid var(--cmd-line);border-radius:var(--cmd-radius);
   overflow:auto;font-size:0.8rem;line-height:1.45}
 .cmd-wizard-results .file,.cmd-wizard-results .name{padding:0 8px;overflow-wrap:anywhere}
 .cmd-wizard-results .file{font-weight:600}
@@ -348,7 +394,7 @@
 .cmd-wizard-hint:empty{display:none}
 /* What a delete would take, and the items that stay with the reason for each. */
 .cmd-wizard-total{padding:2px 6px;color:#4b5563}
-.cmd-wizard-kept{margin:6px;padding:6px 8px;border-radius:4px;background:#fef2f2;color:#b91c1c;overflow-wrap:anywhere}
+.cmd-wizard-kept{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:#fef2f2;color:#b91c1c;overflow-wrap:anywhere}
 .cmd-wizard-kept ul{margin:2px 0 0;padding:0 0 0 18px;max-height:140px;overflow:auto}
 .cmd-wizard-kept .more{list-style:none}
 /* Over the list of the panel that files are dragged over: what a drop there does, or, in
@@ -360,30 +406,33 @@
 .cmd-drop[hidden]{display:none}
 .cmd-drop.refused{border-color:#9ca3af;background:rgba(243,244,246,0.8);color:#4b5563}
 /* What an upload or a download says once it is over: what went, how long it took, how fast. */
-.cmd-wizard-sent{margin:6px;padding:6px 8px;border-radius:4px;background:#f0fdf4;color:#166534;overflow-wrap:anywhere}
+.cmd-wizard-sent{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:#f0fdf4;color:#166534;overflow-wrap:anywhere}
 /* What a copy or a move tells before it starts, and the bar that shows how far it is. */
-.cmd-wizard-warned{margin:6px;padding:6px 8px;border-radius:4px;background:#fffbeb;color:#92400e;overflow-wrap:anywhere}
+.cmd-wizard-warned{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:#fffbeb;color:#92400e;overflow-wrap:anywhere}
 .cmd-wizard-warned ul{margin:2px 0 0;padding:0 0 0 18px;max-height:140px;overflow:auto}
 .cmd-wizard-kept .examples,.cmd-wizard-warned .examples{font-size:0.78rem;opacity:0.8}
-.cmd-wizard-bar{height:8px;margin:8px 6px 2px;border-radius:4px;background:#e5e7eb;overflow:hidden}
-.cmd-wizard-bar div{height:100%;width:0;background:#2563eb;transition:width 0.15s linear}
+.cmd-wizard-bar{height:8px;margin:8px 6px 2px;border-radius:4px;background:var(--cmd-line);overflow:hidden}
+.cmd-wizard-bar div{height:100%;width:0;border-radius:4px;background:var(--cmd-accent);transition:width 0.15s linear}
 /* Under what an action does: that it waits, with a Stop button, or what went wrong. */
 .cmd-wizard-outcome{padding:0 6px;overflow-wrap:anywhere}
 .cmd-wizard-outcome:empty{display:none}
-.cmd-wizard-outcome.failed{margin:6px;padding:6px 8px;border-radius:4px;background:#fef2f2;color:#b91c1c}
+.cmd-wizard-outcome.failed{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:#fef2f2;color:#b91c1c}
 .cmd-wizard-outcome .cmd-scan{flex-direction:row;justify-content:flex-start;height:auto;padding:6px 0}
 .cmd-wizard-outcome .cmd-scan button{flex:none}
-.cmd-wizard-keys{padding:6px 6px 0;color:#6b7280;font-size:0.78rem}
+.cmd-wizard-keys{padding:8px 6px 0;color:var(--cmd-muted);font-size:0.78rem}
 .cmd-wizard-keys kbd{font-family:inherit;font-weight:600;color:#374151}
 .cmd-wizard-keys kbd.typed{padding:0 4px;border-radius:3px;background:#dbeafe;color:#1e3a8a}
-.cmd-wizard-buttons{display:flex;justify-content:space-between;gap:6px;padding:8px 12px;border-top:1px solid #e5e7eb;
-  background:#f9fafb;border-radius:0 0 6px 6px}
-.cmd-wizard-buttons button{font:inherit;font-size:0.78rem;min-width:64px;padding:2px 10px;border:1px solid #cbd5e1;
-  border-radius:5px;background:#fff;color:#374151;cursor:pointer}
-.cmd-wizard-buttons button:disabled{color:#9ca3af;cursor:default}
+.cmd-wizard-buttons{display:flex;justify-content:space-between;gap:6px;padding:9px 16px;border-top:1px solid var(--cmd-line);
+  background:var(--cmd-chrome);border-radius:0 0 12px 12px}
+.cmd-wizard-buttons button{font:inherit;font-size:0.8rem;min-width:68px;padding:3px 12px;border:1px solid var(--cmd-line-strong);
+  border-radius:var(--cmd-radius);background:#fff;color:#374151;cursor:pointer;box-shadow:var(--cmd-shadow-button)}
+.cmd-wizard-buttons button:hover:not(:disabled):not(.danger){background:var(--cmd-hover)}
+.cmd-wizard-buttons button:disabled{color:#9ca3af;cursor:default;box-shadow:none}
 /* The button that deletes. Pale while it cannot be pressed: the delete runs, or is over. */
 .cmd-wizard-buttons button.danger{background:#dc2626;border-color:#b91c1c;color:#fff}
 .cmd-wizard-buttons button.danger:hover{background:#b91c1c}
 .cmd-wizard-buttons button.danger:disabled{background:#fca5a5;border-color:#fca5a5;color:#fff}
 /* The key that does what the button does, before its label. */
 .cmd-wizard-buttons button kbd{font-family:inherit;font-weight:600;margin-right:6px}
+/* A button or a field that has the keyboard is framed in the accent. */
+.cmd-root button:focus-visible{outline:2px solid var(--cmd-accent);outline-offset:1px}

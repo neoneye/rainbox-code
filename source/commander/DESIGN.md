@@ -1147,6 +1147,33 @@ then `progress` lines, then `extracted` with the path of what was unpacked, or
 `compressed` with the path of the archive and its size. Every name must be
 one name of an item, so that none reaches outside the directory.
 
+## The look
+
+The page is drawn with a few colors and shapes that are named once, as
+variables on its root element in `web/commander.css`: the accent, two tints
+of it, the three greys of text, two of lines, the grounds of the lists, of
+the bars around them and of what the pointer is over, one radius and three
+shadows. A rule that needs one of them names
+the variable, so the look is changed in one place.
+
+- **The panel with the keyboard** has a head that is tinted with the accent
+  and stands on a line of it; the head of the other panel is grey. Its cursor
+  is a row filled with a tint of the accent, where the other panel's cursor
+  is only framed.
+- **A path in a head** has its last name, which is what the view shows, in
+  full weight, and the directories before it in grey. A path too long for
+  the head is cut at its start.
+- **A row of a list** stands a little in from the edges of the list and has
+  round corners, so the cursor and the selected rows are shapes in the list.
+  The drawing before its name tells what it is: a directory in the accent
+  and filled, an image, a sound, a video and an archive each in a color and
+  shape of its own, told by the name as the inspector tells them, and any
+  other file in grey.
+- **A key** stands on a key cap in the line under the panels, as it does in
+  the help sheet.
+- **A box over the panels** (the Action wizard, the help sheet) has round
+  corners and a soft shadow, and what is behind it is dimmed.
+
 ## What a listing leaves out
 
 A listing shows everything in a directory, hidden files included, with one

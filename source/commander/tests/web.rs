@@ -923,6 +923,25 @@ fn hex_rows() {
 }
 
 #[test]
+fn the_drawing_before_a_name_tells_what_the_row_is() {
+    let Some(drawings) = node_value(
+        "commander.js",
+        "[{kind:'up',name:'..'}, {kind:'dir',name:'photos.zip'}, {kind:'file',name:'a.PNG'}, \
+          {kind:'file',name:'tone.wav'}, {kind:'file',name:'clip.mp4'}, {kind:'file',name:'all.tar.gz'}, \
+          {kind:'file',name:'notes.txt'}, {kind:'file',name:'.zip'}, {kind:'fifo',name:'a.png'}]\
+         .map(row => m.iconOf(row))",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        drawings,
+        // A directory is a directory whatever its name ends in, a name that is nothing but
+        // the ending of an archive is no archive, and what is no file is not told by its name.
+        json!(["up", "dir", "image", "audio", "video", "archive", "file", "file", "file"])
+    );
+}
+
+#[test]
 fn mode_and_size() {
     let mode = |name: &str, data: &str| {
         let name = serde_json::to_string(name).expect("a name as JSON");

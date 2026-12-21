@@ -145,6 +145,15 @@
   }
 
   // 'image', 'audio' or 'video' by the file's name, or null.
+  // Which drawing stands before the name of a row in a list: the one of the
+  // directory above, of a directory, of an image, a sound, a video or an
+  // archive, which are told by the name, and otherwise the one of a file.
+  function iconOf(row) {
+    if (row.kind === 'up' || row.kind === 'dir') return row.kind;
+    if (row.kind !== 'file') return 'file';
+    return mediaKind(row.name) || (archiveOf(row.name) ? 'archive' : 'file');
+  }
+
   function mediaKind(name) {
     if (/\.(a?png|jpe?g|gif|webp|avif|svg|bmp|ico|tiff?|heic|jxl)$/i.test(name)) return 'image';
     if (/\.(mp3|wav|m4a|aac|og[ga]|opus|flac|aiff?|weba)$/i.test(name)) return 'audio';
@@ -1885,7 +1894,7 @@
       insightStartsAtOnce, analyzingInWords, countWithShare, encodingInWords, lineEndingsInWords, indentationInWords,
       entropyInWords, endingOfName, nameFitInWords, insightSections,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
-      fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, PICKER_MODES, pickerChoice, pickerChoiceInWords,
+      iconOf, fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, PICKER_MODES, pickerChoice, pickerChoiceInWords,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
       lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, pageOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
       kindInWords, whyNoContent, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
@@ -2009,6 +2018,12 @@
   const ICON_DIR = ICON('<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>');
   const ICON_FILE = ICON('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>');
   const ICON_UP = ICON('<path d="M12 20V5"/><path d="M6 11l6-6 6 6"/>');
+  const ICON_IMAGE = ICON('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>');
+  const ICON_AUDIO = ICON('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>');
+  const ICON_VIDEO = ICON('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>');
+  const ICON_ARCHIVE = ICON('<path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M10 12h4"/>');
+  // The drawing before a row's name, by what `iconOf` says the row is.
+  const ICONS = { up: ICON_UP, dir: ICON_DIR, image: ICON_IMAGE, audio: ICON_AUDIO, video: ICON_VIDEO, archive: ICON_ARCHIVE, file: ICON_FILE };
   const STORE_KEY = 'commander.paths';
   const AUTOPLAY_KEY = 'commander.autoplay';
   const SORT_KEY = 'commander.sort';
@@ -2504,6 +2519,17 @@
     try { localStorage.setItem(SORT_KEY, JSON.stringify(panels.map(p => p.sort))); } catch (e) {}
   }
 
+  // Shows a path in the head of a view: the directories it goes through in
+  // grey, and its last name, which is what the view shows, in full weight.
+  // The text of the element stays the path as it is.
+  function showPath(element, path) {
+    const cut = path.lastIndexOf('/') + 1;
+    const leaf = path.slice(cut);
+    // The root has no last name: it is shown whole.
+    element.replaceChildren(span('parents', leaf ? path.slice(0, cut) : ''), span('leaf', leaf || path));
+    element.parentElement.title = path;
+  }
+
   function span(cls, text) {
     const s = document.createElement('span');
     s.className = cls;
@@ -2512,15 +2538,15 @@
   }
 
   function renderRows(p) {
-    p.el.path.textContent = p.path;
-    p.el.path.parentElement.title = p.path;
+    showPath(p.el.path, p.path);
     const list = document.createDocumentFragment();
     p.rows.forEach((r, i) => {
       const row = document.createElement('div');
       row.className = 'cmd-row' + (r.kind === 'dir' || r.kind === 'up' ? ' dir' : '') + (r.broken ? ' broken' : '');
       row.dataset.index = i;
-      const ico = span('ico', '');
-      ico.innerHTML = r.kind === 'up' ? ICON_UP : r.kind === 'dir' ? ICON_DIR : ICON_FILE;
+      const what = iconOf(r);
+      const ico = span('ico ' + what, '');
+      ico.innerHTML = ICONS[what];
       const name = span('name', r.name);
       name.title = r.name;
       if (r.link) {
@@ -2744,8 +2770,7 @@
     el.itemFoot.classList.remove('err');
     // The sound of the item before this one ends now, not when this one shows.
     el.body.querySelectorAll('audio, video').forEach(m => m.pause());
-    el.itemPath.textContent = row.path;
-    el.itemPath.parentElement.title = row.path;
+    showPath(el.itemPath, row.path);
     el.body.scrollTop = 0;
     // Every item has the info: a directory among its own modes, and anything
     // else among those of a file.
