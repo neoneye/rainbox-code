@@ -478,20 +478,20 @@
     return counted.breaks + (counted.open ? 1 : 0);
   }
 
-  // How much of a file is above the lower edge of what is seen of its text,
-  // from 0 to 1: 1 when the end of the file is in sight. `seenTo` is how far
-  // down the shown text that edge is, in pixels, and `height` how tall the
-  // shown text is. The shown text is the first `loaded` of the file's `size`
+  // How far a file is scrolled, from 0 to 1: 0 at its top and 1 at its end.
+  // `scrolled` is how far down the view is scrolled, in pixels, and `range`
+  // how far it can be. A text that fits in the view cannot be scrolled, and
+  // is at its end. The shown text is the first `loaded` of the file's `size`
   // bytes, so with more to come the end of what is shown is not the end.
-  function shareScrolled(seenTo, height, loaded, size) {
-    if (!size || !height) return 1;
+  function shareScrolled(scrolled, range, loaded, size) {
+    if (!size) return 1;
     // A pixel short of the end is the end: browsers round where they scroll.
-    const ofShown = seenTo >= height - 1 ? 1 : Math.max(0, seenTo / height);
+    const ofShown = range <= 0 || scrolled >= range - 1 ? 1 : Math.max(0, scrolled / range);
     return ofShown * Math.min(1, loaded / size);
   }
 
   // "38%" for a share from 0 to 1. Only the very end is 100%: a share just
-  // under it is 99%, so that 100% says the end of the file is in sight.
+  // under it is 99%, so that 100% says the view is at the end of the file.
   function percentInWords(share) {
     return Math.floor(100 * Math.max(0, Math.min(1, share))) + '%';
   }
@@ -2937,16 +2937,15 @@
     it.el.body.append(end);
   }
 
-  // Says at the right of the foot how far raw is scrolled: the share of the
-  // file that is above the lower edge of what is seen, 100% when its end is
-  // in sight. It is said again when the view is scrolled, and when more of
-  // the file is shown.
+  // Says at the right of the foot how far raw is scrolled: 0% at the top of
+  // the file, 100% at its end, and 100% for a file that fits in the view. It
+  // is said again when the view is scrolled, and when more of the file is
+  // shown.
   function showPlaceInRaw(it) {
     const place = it.el.itemFoot.querySelector('.cmd-foot-place');
-    const pre = rawText(it);
-    if (!place || !pre) return;
-    const text = pre.getBoundingClientRect(), view = it.el.body.getBoundingClientRect();
-    place.textContent = percentInWords(shareScrolled(view.bottom - text.top, text.height, it.loaded, it.size));
+    const body = it.el.body;
+    if (!place || !rawText(it)) return;
+    place.textContent = percentInWords(shareScrolled(body.scrollTop, body.scrollHeight - body.clientHeight, it.loaded, it.size));
   }
 
   // When the inspector's view is scrolled or gets another size.
@@ -2973,7 +2972,7 @@
       // when that text is too long for the foot.
       const place = document.createElement('span');
       place.className = 'cmd-foot-place';
-      place.title = 'How much of the file is above the lower edge of what is seen';
+      place.title = 'How far the file is scrolled: 0% at its top, 100% at its end';
       it.el.itemFoot.prepend(place);
       markEndOfRaw(it);
     }
@@ -6227,7 +6226,7 @@
   const helpButton = root.querySelector('.cmd-keys-help');
   helpButton.addEventListener('mousedown', event => event.preventDefault());
   helpButton.addEventListener('click', () => { if (help) closeHelp(); else openHelp(); });
-  // A view of another height shows another share of the file.
+  // In a view of another height the file is scrolled another share of its way.
   window.addEventListener('resize', rawScrolled);
   // A click in a running page is seen here only as the keyboard going there.
   window.addEventListener('blur', () => {

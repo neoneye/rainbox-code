@@ -3058,25 +3058,27 @@ fn the_lines_of_a_text_are_counted_as_its_parts_come() {
 }
 
 #[test]
-fn how_far_raw_is_scrolled_is_the_share_of_the_file_above_the_lower_edge() {
+fn raw_is_scrolled_from_nothing_at_its_top_to_all_at_its_end() {
     let Some(shares) = node_value(
         "commander.js",
-        "[m.shareScrolled(300, 1200, 5000, 5000), \
+        "[m.shareScrolled(0, 1200, 5000, 5000), \
+          m.shareScrolled(300, 1200, 5000, 5000), \
           m.shareScrolled(1200, 1200, 5000, 5000), \
           m.shareScrolled(1199.4, 1200, 5000, 5000), \
           m.shareScrolled(1198, 1200, 5000, 5000), \
-          m.shareScrolled(900, 120, 5000, 5000), \
+          m.shareScrolled(0, 0, 5000, 5000), \
+          m.shareScrolled(0, -12, 5000, 5000), \
           m.shareScrolled(1200, 1200, 2500, 5000), \
           m.shareScrolled(-40, 1200, 5000, 5000), \
           m.shareScrolled(0, 0, 0, 0)].map(m.percentInWords)",
     ) else {
         return;
     };
-    // The end is 100% and nothing short of it is: a text shorter than the view, the last
-    // pixel, and an empty file are at their end; half of a file that is shown to its end
-    // is 50%.
+    // The top is 0% and the end is 100%, and nothing short of the end is: the last pixel is
+    // the end, and so is a text that fits in the view, which cannot be scrolled. The end
+    // of the first half of a file is 50%.
     assert_eq!(
         shares,
-        json!(["25%", "100%", "100%", "99%", "100%", "50%", "0%", "100%"])
+        json!(["0%", "25%", "100%", "100%", "99%", "100%", "100%", "50%", "0%", "100%"])
     );
 }

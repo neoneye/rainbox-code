@@ -1192,10 +1192,10 @@ more of the file is to come there is no mark, since what is shown does not
 end there. The foot says how many lines the file has ("11,000 lines"; "10,083
 lines so far" while more is to come), counted as the parts are shown: a line
 for each line break, and one for text that no line break ends. At its right
-it says how far the view is scrolled, as the share of the file that is above
-the lower edge of what is seen, so that 100% means the end is in sight; a
-file that fits in the view is at 100% from the start. With more to come, the
-share is of the whole file, by the bytes that are shown.
+it says how far the view is scrolled: 0% at the top of the file and 100% at
+its end. A file that fits in the view cannot be scrolled and is at 100%, since
+its end is in sight. With more to come, the share is of the whole file, by
+the bytes that are shown.
 
 Markdown can come from anyone's repository, so showing it reaches nothing
 outside: images on this disk are shown, remote ones are named and not fetched,
