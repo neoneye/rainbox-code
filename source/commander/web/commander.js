@@ -1156,8 +1156,9 @@
         { title: 'Moving', rows: [
           { keys: ['PageUp', 'PageDown'], does: 'Move a page up or down.' },
           { keys: ['Home', 'End'], does: 'Go to the first or the last row.' },
-          { keys: ['Cmd ↑', 'Cmd ↓'], does: 'Go to the top or the bottom, on a keyboard without Home and End.' },
-          { keys: ['Ctrl Home', 'Ctrl End'], does: 'The same, on other keyboards.' },
+          { keys: ['Cmd ↑', 'Cmd ↓'], does: 'Go to the top or the bottom, on a Mac.' },
+          { keys: ['Ctrl ↑', 'Ctrl ↓'], does: 'The same, on Windows and Linux.' },
+          { keys: ['Ctrl Home', 'Ctrl End'], does: 'The same, on a keyboard that has Home and End.' },
           { keys: ['Shift'], does: 'With any of the keys above: select the rows on the way.' },
           { keys: ['Shift Enter'], does: 'List the directory under the cursor in the other panel.' },
         ] },
@@ -1194,22 +1195,26 @@
       about: 'Keys the Commander cannot use, and why: the browser or the system takes them, or a keyboard does not have them.',
       sections: [
         { title: 'Taken by the browser', rows: [
-          { keys: ['Cmd ←', 'Cmd →'], does: 'Go back and forward in the browser’s history.' },
-          { keys: ['Cmd 1', 'Cmd 2', '…'], does: 'Jump to the first tab of the browser, the second, and so on.' },
+          { keys: ['Cmd ←', 'Cmd →'], does: 'On a Mac: go back and forward in the browser’s history.' },
+          { keys: ['Alt ←', 'Alt →'], does: 'On Windows and Linux: the same.' },
+          { keys: ['Cmd 1', 'Cmd 2', '…'], does: 'On a Mac: jump to the first tab of the browser, the second, and so on.' },
+          { keys: ['Ctrl 1', 'Alt 1', '…'], does: 'On Windows and Linux: the same, with Ctrl or with Alt, whichever the browser has.' },
           { keys: ['F3'], does: 'Opens the Find bar in Firefox.' },
           { keys: ['F5'], does: 'Reloads the page.' },
           { keys: ['F7'], does: 'Turns caret browsing on and off in Firefox.' },
           { keys: ['F11'], does: 'Shows the page on the full screen.' },
           { keys: ['F12'], does: 'Opens the developer tools.' },
         ] },
-        { title: 'Taken by macOS', rows: [
-          { keys: ['Ctrl ←', 'Ctrl →'], does: 'Change to the desktop beside this one.' },
-          { keys: ['Ctrl ↑', 'Ctrl ↓'], does: 'Mission Control, and the windows of the app.' },
-          { keys: ['Cmd Space'], does: 'Opens Spotlight search.' },
+        { title: 'Taken by the system', rows: [
+          { keys: ['Ctrl ←', 'Ctrl →'], does: 'macOS: change to the desktop beside this one.' },
+          { keys: ['Ctrl ↑', 'Ctrl ↓'], does: 'macOS: Mission Control, and the windows of the app. On Windows and Linux they are free, and go to the top and the bottom.' },
+          { keys: ['Cmd Space'], does: 'macOS: opens Spotlight search.' },
+          { keys: ['Win', 'Super'], does: 'Windows and the Linux desktops: this key, with any other, is theirs. With an arrow it moves the window.' },
+          { keys: ['Ctrl Alt ←', 'Ctrl Alt →'], does: 'Many Linux desktops: change to the workspace beside this one.' },
         ] },
         { title: 'Not on every keyboard', rows: [
-          { keys: ['PageUp', 'PageDown', 'Home', 'End'], does: 'A laptop keyboard has no such keys. They work where a keyboard has them, and on a Mac fn with an arrow is the same key; Cmd ↑ and Cmd ↓ reach the top and the bottom without them.' },
-          { keys: ['F1 … F12'], does: 'On most Macs an F-key needs fn held down, so nothing here depends on one.' },
+          { keys: ['PageUp', 'PageDown', 'Home', 'End'], does: 'Many laptop keyboards have no such keys of their own: there they are Fn with an arrow. They work where a keyboard has them, and the top and the bottom are reached without them: Cmd ↑ and Cmd ↓ on a Mac, Ctrl ↑ and Ctrl ↓ on Windows and Linux.' },
+          { keys: ['F1 … F12'], does: 'On many laptops an F-key needs Fn held down, and the browser has several of them, so nothing here depends on one.' },
           { keys: ['[', ']'], does: 'Where the brackets and other punctuation are depends on the layout of the keyboard: on many European layouts they need Option or AltGr. No key of the Commander is one of them.' },
         ] },
       ],
@@ -1228,15 +1233,18 @@
   }
 
   // Which end a key event goes to, 'top' or 'bottom', or null when it is no
-  // such key: Cmd + ArrowUp and Cmd + ArrowDown, as in the apps of a Mac, and
-  // Ctrl + Home and Ctrl + End, as on other keyboards. Shift may be held with
-  // it, which the file panel reads as selecting on the way.
+  // such key. With Cmd, ArrowUp and ArrowDown, as in the apps of a Mac. With
+  // Ctrl the same two, for Windows and Linux, where the Windows key is the
+  // system's (on a Mac the system takes these, so they never come here), and
+  // Home and End, where a keyboard has them. Shift may be held with it,
+  // which the file panel reads as selecting on the way.
   function endOfKey(event) {
     if (event.altKey) return null;
     const withCommand = !!event.metaKey && !event.ctrlKey;
     const withControl = !!event.ctrlKey && !event.metaKey;
-    if (withCommand && event.key === 'ArrowUp') return 'top';
-    if (withCommand && event.key === 'ArrowDown') return 'bottom';
+    if (!withCommand && !withControl) return null;
+    if (event.key === 'ArrowUp') return 'top';
+    if (event.key === 'ArrowDown') return 'bottom';
     if (withControl && event.key === 'Home') return 'top';
     if (withControl && event.key === 'End') return 'bottom';
     return null;

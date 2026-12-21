@@ -129,7 +129,7 @@ of a long read until that worker's next write.
 |---|---|---|
 | Tab | switch to the other panel | the same |
 | ↑ ↓ PageUp PageDown Home End | move the cursor | scroll |
-| Cmd + ↑, Cmd + ↓, Ctrl + Home, Ctrl + End | the cursor to the first or the last row, as Home and End do; for a keyboard without those keys | scroll to the top or the end |
+| Cmd + ↑ and Cmd + ↓ on a Mac, Ctrl + ↑ and Ctrl + ↓ on Windows and Linux, Ctrl + Home and Ctrl + End | the cursor to the first or the last row, as Home and End do; the first two pairs are for a keyboard without those keys | scroll to the top or the end |
 | ← → | — | scroll sideways |
 | Shift + those | select the rows the cursor leaves, one at a press of ↑ or ↓ | scroll |
 | Enter | open the directory | — |
@@ -168,13 +168,21 @@ Commander is chosen outside of these:
 
 | Keys | Why not |
 |---|---|
-| Cmd + ← and Cmd + → | the browser goes back and forward in its history |
-| Cmd + a digit | the browser jumps to the tab with that number |
-| Ctrl + ← and Ctrl + →, Ctrl + ↑ and Ctrl + ↓ | macOS changes desktop, and shows Mission Control or the windows of the app |
+| Cmd + ← and Cmd + → on a Mac, Alt + ← and Alt + → on Windows and Linux | the browser goes back and forward in its history |
+| Cmd + a digit on a Mac, Ctrl or Alt + a digit on Windows and Linux | the browser jumps to the tab with that number |
+| Ctrl + ← and Ctrl + → | macOS changes desktop |
 | Cmd + Space | macOS opens Spotlight |
-| F1 to F12 | the browser has several (in Firefox F3 finds, F5 reloads, F7 is caret browsing, F11 is the full screen, F12 the developer tools), and on most Macs an F-key needs fn held down |
-| PageUp, PageDown, Home, End, by themselves | a laptop keyboard has none of them. They do what they say where they are, and nothing can be done with them only: Cmd + ↑ and Cmd + ↓ reach the ends |
+| the Windows key with anything | Windows and the Linux desktops keep it for themselves; with an arrow it moves the window |
+| Ctrl + Alt + ← and → | many Linux desktops change workspace |
+| F1 to F12 | the browser has several (F5 reloads, F11 is the full screen, F12 the developer tools, and in Firefox F3 finds and F7 is caret browsing), and on many laptops an F-key needs Fn held down |
+| PageUp, PageDown, Home, End, by themselves | many laptop keyboards have none of their own, only Fn with an arrow. They do what they say where they are, and nothing can be done with them only |
 | `[`, `]` and other punctuation | where it is depends on the layout of the keyboard, and on many European layouts it needs Option or AltGr |
+
+Ctrl + ↑ and Ctrl + ↓ are macOS's too, for Mission Control and the windows
+of the app, and free on Windows and Linux: there they go to the top and the
+bottom, as Cmd + ↑ and Cmd + ↓ do on a Mac, where the Windows key cannot.
+A key is explained for every system it is on: the users of the Commander
+are not all on a Mac.
 
 The help sheet has these on its last tab.
 
@@ -624,7 +632,7 @@ double click opens a directory or inspects a file.
 one it comes to: one press, one item, and the cursor is on the next. At an end
 of the list, where the cursor cannot leave its row, that row is taken, so the
 last item can be selected too. PageUp and PageDown take the rows they pass the
-same way. Home, End, the keys that do the same (Cmd + ↑, Cmd + ↓,
+same way. Home, End, the keys that do the same (Cmd or Ctrl with ↑ or ↓,
 Ctrl + Home, Ctrl + End) and a Shift-click take the row they come to as well.
 Moving without Shift keeps what is selected, so several separate
 ranges can be selected. While Shift is held the range shrinks again when the
@@ -1190,7 +1198,7 @@ are read; scrolling on reads more, as it does without the edit.
 | Key | What it does |
 |---|---|
 | ← → ↑ ↓ PageUp PageDown Home End | move the cursor: a byte, a row, a page, the ends of the row |
-| Cmd + ↑, Cmd + ↓, Ctrl + Home, Ctrl + End | the cursor to the first byte, or to the last byte that is read; more of a long file is read when the cursor comes there, and the key is pressed again |
+| Cmd or Ctrl with ↑ or ↓, Ctrl + Home, Ctrl + End | the cursor to the first byte, or to the last byte that is read; more of a long file is read when the cursor comes there, and the key is pressed again |
 | Tab | goes between the digits and the text; the side that is typed into is framed |
 | 0–9 a–f, among the digits | writes one digit of the byte, the first and then the second, and moves on; a line under the digit shows which is next |
 | a character of ASCII, in the text | writes its byte and moves on |

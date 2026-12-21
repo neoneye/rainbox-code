@@ -2446,6 +2446,7 @@ fn the_keys_to_the_top_and_the_bottom_are_told_from_the_browsers() {
           { key: 'ArrowUp' }, \
           { key: 'Home' }, \
           { key: 'ArrowUp', ctrlKey: true }, \
+          { key: 'ArrowDown', ctrlKey: true, shiftKey: true }, \
           { key: 'Home', metaKey: true }, \
           { key: 'ArrowUp', metaKey: true, altKey: true }, \
           { key: 'ArrowUp', metaKey: true, ctrlKey: true }, \
@@ -2456,7 +2457,8 @@ fn the_keys_to_the_top_and_the_bottom_are_told_from_the_browsers() {
     assert_eq!(
         value,
         json!([
-            "top", "bottom", "bottom", "top", "bottom", null, null, null, null, null, null, null
+            "top", "bottom", "bottom", "top", "bottom", null, null, "top", "bottom", null, null,
+            null, null
         ])
     );
 }
@@ -2472,11 +2474,11 @@ fn the_help_sheet_explains_the_keys_in_its_tabs() {
              m.KEY_HELP.map(tab => tab.key + ' ' + tab.name), \
              keysOf(m.KEY_HELP[0]), \
              keysOf(m.KEY_HELP[1]).includes('Shift Space'), \
-             ['Esc', 'Cmd \u{2191}', 'Cmd \u{2193}', 'Ctrl Home', 'Ctrl End', 'E', '?'] \
+             ['Esc', 'Cmd \u{2191}', 'Cmd \u{2193}', 'Ctrl \u{2191}', 'Ctrl \u{2193}', 'Ctrl Home', 'Ctrl End', 'E', '?'] \
                .every(key => keysOf(m.KEY_HELP[2]).includes(key)), \
              rows.every(row => row.keys.length > 0 && row.does.endsWith('.')), \
              m.KEY_HELP.every(tab => tab.about.length > 0), \
-             ['Cmd \u{2190}', 'Ctrl \u{2192}', 'Cmd Space', 'Cmd 1', 'F12', 'PageUp', '['] \
+             ['Cmd \u{2190}', 'Alt \u{2190}', 'Ctrl \u{2192}', 'Cmd Space', 'Cmd 1', 'Ctrl 1', 'Win', 'F12', 'PageUp', '['] \
                .every(key => keysOf(m.KEY_HELP[3]).includes(key))]; \
          })()",
     ) else {
