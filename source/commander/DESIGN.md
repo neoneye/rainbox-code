@@ -129,6 +129,7 @@ of a long read until that worker's next write.
 |---|---|---|
 | Tab | switch to the other panel | the same |
 | ↑ ↓ PageUp PageDown Home End | move the cursor | scroll |
+| Option + ↑ and Option + ↓ on a Mac, Alt + ↑ and Alt + ↓ on Windows and Linux | the cursor a page up or down, as PageUp and PageDown do; for a keyboard without those keys | scroll a page |
 | Cmd + ↑ and Cmd + ↓ on a Mac, Ctrl + ↑ and Ctrl + ↓ on Windows and Linux, Ctrl + Home and Ctrl + End | the cursor to the first or the last row, as Home and End do; the first two pairs are for a keyboard without those keys | scroll to the top or the end |
 | ← → | — | scroll sideways |
 | Shift + those | select the rows the cursor leaves, one at a press of ↑ or ↓ | scroll |
@@ -156,7 +157,7 @@ the others: the faster ways to move, what Esc does where, the keys of the
 inspector and of an edit, and **4 unavailable** has the keys the Commander
 cannot use, each with who takes it. In the sheet 1, 2, 3 and 4, keys that
 lie beside one another, or ← → choose a tab, ↑ ↓
-PageUp PageDown Home End scroll it, and Esc, ?, the Close button, which
+PageUp PageDown Home End and Option or Alt with ↑ ↓ scroll it, and Esc, ?, the Close button, which
 has Esc on it, or a click beside the sheet close it. While it is shown it takes every key, so nothing
 happens behind it, and its clicks do not move the keyboard: a file that is
 edited is as it was when the sheet closes. The text of the rows can be
@@ -179,6 +180,13 @@ Commander is chosen outside of these:
 | F1 to F12 | the browser has several (F5 reloads, F11 is the full screen, F12 the developer tools, and in Firefox F3 finds and F7 is caret browsing), and on many laptops an F-key needs Fn held down |
 | PageUp, PageDown, Home, End, by themselves | many laptop keyboards have none of their own, only Fn with an arrow. They do what they say where they are, and nothing can be done with them only |
 | `[`, `]` and other punctuation | where it is depends on the layout of the keyboard, and on many European layouts it needs Option or AltGr |
+
+The arrows up and down make a ladder with what is held: by themselves a
+row, with Option (Alt outside of a Mac) a page, with Cmd (Ctrl outside of a
+Mac) the top or the bottom. Safari scrolls a page with Option and an arrow,
+and no browser takes Alt + ↑ or Alt + ↓ from a page, as they take Alt + ←
+and Alt + →. In a field these keys stay the browser's: there they move the
+caret by a paragraph.
 
 Ctrl + ↑ and Ctrl + ↓ are macOS's too, for Mission Control and the windows
 of the app, and free on Windows and Linux: there they go to the top and the
@@ -633,8 +641,8 @@ double click opens a directory or inspects a file.
 **Selection.** Shift with ↑ or ↓ selects the row the cursor leaves, not the
 one it comes to: one press, one item, and the cursor is on the next. At an end
 of the list, where the cursor cannot leave its row, that row is taken, so the
-last item can be selected too. PageUp and PageDown take the rows they pass the
-same way. Home, End, the keys that do the same (Cmd or Ctrl with ↑ or ↓,
+last item can be selected too. PageUp and PageDown, and the arrows with
+Option or Alt that do the same, take the rows they pass the same way. Home, End, the keys that do the same (Cmd or Ctrl with ↑ or ↓,
 Ctrl + Home, Ctrl + End) and a Shift-click take the row they come to as well.
 Moving without Shift keeps what is selected, so several separate
 ranges can be selected. While Shift is held the range shrinks again when the
@@ -1200,6 +1208,7 @@ are read; scrolling on reads more, as it does without the edit.
 | Key | What it does |
 |---|---|
 | ← → ↑ ↓ PageUp PageDown Home End | move the cursor: a byte, a row, a page, the ends of the row |
+| Option or Alt with ↑ or ↓ | the cursor a page up or down, as PageUp and PageDown do |
 | Cmd or Ctrl with ↑ or ↓, Ctrl + Home, Ctrl + End | the cursor to the first byte, or to the last byte that is read; more of a long file is read when the cursor comes there, and the key is pressed again |
 | Tab | goes between the digits and the text; the side that is typed into is framed |
 | 0–9 a–f, among the digits | writes one digit of the byte, the first and then the second, and moves on; a line under the digit shows which is next |

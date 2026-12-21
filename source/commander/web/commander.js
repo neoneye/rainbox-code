@@ -1154,7 +1154,9 @@
       about: 'Every other key.',
       sections: [
         { title: 'Moving', rows: [
-          { keys: ['PageUp', 'PageDown'], does: 'Move a page up or down.' },
+          { keys: ['PageUp', 'PageDown'], does: 'Move a page up or down, on a keyboard that has these keys.' },
+          { keys: ['Option ↑', 'Option ↓'], does: 'The same, on a Mac.' },
+          { keys: ['Alt ↑', 'Alt ↓'], does: 'The same, on Windows and Linux.' },
           { keys: ['Home', 'End'], does: 'Go to the first or the last row.' },
           { keys: ['Cmd ↑', 'Cmd ↓'], does: 'Go to the top or the bottom, on a Mac.' },
           { keys: ['Ctrl ↑', 'Ctrl ↓'], does: 'The same, on Windows and Linux.' },
@@ -1169,7 +1171,7 @@
           { keys: ['Esc'], does: 'In the field of a filter: hide the filter.' },
         ] },
         { title: 'In the inspector', rows: [
-          { keys: ['↑', '↓', '←', '→'], does: 'Scroll, when the inspector has the keyboard. PageUp, PageDown, Home, End and the keys to the top and the bottom scroll too.' },
+          { keys: ['↑', '↓', '←', '→'], does: 'Scroll, when the inspector has the keyboard. The keys that move a page, and to the top and the bottom, scroll too.' },
           { keys: ['1'], does: 'Info: the facts about the file or the directory.' },
           { keys: ['2', '3'], does: 'Raw, the file as text, and hex, its bytes. For a directory, 2 is the treemap of what takes up the space.' },
           { keys: ['4', '5', '6'], does: 'Markdown, html with its scripts off, and run, the page with its scripts.' },
@@ -1213,7 +1215,7 @@
           { keys: ['Ctrl Alt ←', 'Ctrl Alt →'], does: 'Many Linux desktops: change to the workspace beside this one.' },
         ] },
         { title: 'Not on every keyboard', rows: [
-          { keys: ['PageUp', 'PageDown', 'Home', 'End'], does: 'Many laptop keyboards have no such keys of their own: there they are Fn with an arrow. They work where a keyboard has them, and the top and the bottom are reached without them: Cmd ↑ and Cmd ↓ on a Mac, Ctrl ↑ and Ctrl ↓ on Windows and Linux.' },
+          { keys: ['PageUp', 'PageDown', 'Home', 'End'], does: 'Many laptop keyboards have no such keys of their own: there they are Fn with an arrow. They work where a keyboard has them, and nothing needs them. A page: Option ↑ and Option ↓ on a Mac, Alt ↑ and Alt ↓ on Windows and Linux. The top and the bottom: Cmd ↑ and Cmd ↓ on a Mac, Ctrl ↑ and Ctrl ↓ on Windows and Linux.' },
           { keys: ['F1 … F12'], does: 'On many laptops an F-key needs Fn held down, and the browser has several of them, so nothing here depends on one.' },
           { keys: ['[', ']'], does: 'Where the brackets and other punctuation are depends on the layout of the keyboard: on many European layouts they need Option or AltGr. No key of the Commander is one of them.' },
         ] },
@@ -1248,6 +1250,16 @@
     if (withControl && event.key === 'Home') return 'top';
     if (withControl && event.key === 'End') return 'bottom';
     return null;
+  }
+
+  // Which way a key event moves by a page, 'up' or 'down', or null when it is
+  // no such key: PageUp and PageDown, and for a keyboard without them the
+  // arrows up and down with Option, which is Alt outside of a Mac. Shift may
+  // be held with it, which the file panel reads as selecting on the way.
+  function pageOfKey(event) {
+    if (event.metaKey || event.ctrlKey) return null;
+    if (event.altKey) return { ArrowUp: 'up', ArrowDown: 'down' }[event.key] || null;
+    return { PageUp: 'up', PageDown: 'down' }[event.key] || null;
   }
 
   // Whether a key event is the key that saves: S with Cmd or with Ctrl, and
@@ -1307,7 +1319,7 @@
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
-      lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
+      lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, pageOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
       kindInWords, whyNoContent, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
     };
     return;
@@ -3232,7 +3244,10 @@
       }
       return true;
     }
-    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return false;
+    // A page up or down is PageUp or PageDown, whichever keys ask for it.
+    const paged = pageOfKey(e);
+    const moveKey = paged === 'up' ? 'PageUp' : paged === 'down' ? 'PageDown' : e.key;
+    if (e.metaKey || e.ctrlKey || (e.altKey && !paged) || e.isComposing) return false;
     // A key that is held down leaves once, and discards nothing.
     if (e.key === 'Escape') { if (!e.repeat) escapeHexEdit(it); return true; }
     // Nothing moves and nothing is written while a save is on its way.
@@ -3248,11 +3263,11 @@
     };
     const digit = view.side === 'hex' && /^[0-9a-fA-F]$/.test(e.key) ? parseInt(e.key, 16) : null;
     const character = view.side === 'text' && e.key.length === 1 ? e.key.charCodeAt(0) : null;
-    if (e.key in moves) {
+    if (moveKey in moves) {
       // A move past either end of what is read stays on the row it is on.
-      let to = moves[e.key];
-      if (to < 0) to = e.key === 'ArrowLeft' ? 0 : view.cursor % 16;
-      if (to > last) to = e.key === 'ArrowRight' || e.key === 'End' ? last : view.cursor;
+      let to = moves[moveKey];
+      if (to < 0) to = moveKey === 'ArrowLeft' ? 0 : view.cursor % 16;
+      if (to > last) to = moveKey === 'ArrowRight' || moveKey === 'End' ? last : view.cursor;
       view.cursor = to;
       view.nibble = 0;
     } else if (e.key === 'Tab') {
@@ -5169,7 +5184,8 @@
     const b = scroller();
     const page = b.clientHeight - 40;
     const end = endOfPanelKey(e);
-    const by = { ArrowUp: -40, ArrowDown: 40, PageUp: -page, PageDown: page }[e.key];
+    const paged = pageOfKey(e);
+    const by = paged ? (paged === 'up' ? -page : page) : { ArrowUp: -40, ArrowDown: 40 }[e.key];
     if (end) b.scrollTop = end === 'top' ? 0 : b.scrollHeight;
     else if (by) b.scrollTop += by;
     else if (e.key === 'ArrowLeft') b.scrollLeft -= 40;
@@ -5187,10 +5203,11 @@
     const p = panels[active];
     const page = Math.max(1, Math.floor(p.el.list.clientHeight / 24) - 1);
     const end = endOfPanelKey(e);
-    const by = { ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page }[e.key];
+    const paged = pageOfKey(e);
+    const by = paged ? (paged === 'up' ? -page : page) : { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (end) moveCursor(p, end === 'top' ? 0 : p.rows.length - 1, e.shiftKey ? 'through' : false);
     // The field of the filter bar is the row over the list.
-    else if (e.key === 'ArrowUp' && !e.shiftKey && p.cursor === 0 && p.filter) p.el.filterField.focus();
+    else if (e.key === 'ArrowUp' && !paged && !e.shiftKey && p.cursor === 0 && p.filter) p.el.filterField.focus();
     else if (by) moveCursor(p, p.cursor + by, e.shiftKey ? 'passed' : false);
     else if (e.key === 'Enter' && e.shiftKey) enterDirInOther(p);
     else if (e.key === 'Enter') enterDir(p);
@@ -5300,10 +5317,11 @@
   // every key is, so that nothing happens behind the sheet, but for the keys
   // with a modifier and the function keys, which are the browser's.
   function helpKey(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || /^F\d+$/.test(e.key)) return false;
-    const tab = helpTabOfKey(e.key, help.shown);
+    const paged = pageOfKey(e);
+    if (e.metaKey || e.ctrlKey || (e.altKey && !paged) || e.isComposing || /^F\d+$/.test(e.key)) return false;
+    const tab = paged ? null : helpTabOfKey(e.key, help.shown);
     const page = help.body.clientHeight - 40;
-    const by = { ArrowUp: -40, ArrowDown: 40, PageUp: -page, PageDown: page }[e.key];
+    const by = paged ? (paged === 'up' ? -page : page) : { ArrowUp: -40, ArrowDown: 40 }[e.key];
     if (e.key === 'Escape' || e.key === '?') { if (!e.repeat) closeHelp(); }
     else if (tab !== null) showHelpTab(tab);
     else if (by) help.body.scrollTop += by;
@@ -5354,18 +5372,20 @@
       }
     }
     if (e.isComposing || keyIsTheHosts(e)) return;
-    // Keys with a modifier are the browser's, but for the ones that go to the
-    // top or the bottom of a panel. In a wizard and in the field of a filter
-    // bar those are the browser's too: in a field they move its caret.
-    const toAnEnd = endOfKey(e) !== null;
+    // Keys with a modifier are the browser's, but for the ones that move in
+    // a panel: to its top or its bottom, and by a page. In a wizard and in
+    // the field of a filter bar those are the browser's too: in a field they
+    // move its caret.
+    const withModifier = e.metaKey || e.ctrlKey || e.altKey;
+    const moving = withModifier && (endOfKey(e) !== null || pageOfKey(e) !== null);
     const filtering = panels.find(p => e.target === p.el.filterField);
-    if (toAnEnd && (wizard || filtering)) return;
-    if (!toAnEnd && (e.metaKey || e.ctrlKey || e.altKey)) return;
+    if (moving && (wizard || filtering)) return;
+    if (withModifier && !moving) return;
     if (wizard) { if (wizardKey(e)) e.preventDefault(); return; }
     // The field of a filter bar takes what is typed, and a few keys are read from it.
     if (filtering) { if (filterKey(e, filtering)) e.preventDefault(); return; }
     let used = true;
-    if (toAnEnd) used = inspectorSide === active ? inspectorKey(e) : filesKey(e);
+    if (moving) used = inspectorSide === active ? inspectorKey(e) : filesKey(e);
     else if (e.key === 'Tab') setActive(other(active));
     else if (e.key === ' ' && e.shiftKey) { if (!e.repeat) openWizard(); }
     else if (e.key === ' ') { if (!e.repeat) toggleInspector(); }

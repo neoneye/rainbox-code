@@ -2474,7 +2474,8 @@ fn the_help_sheet_explains_the_keys_in_its_tabs() {
              m.KEY_HELP.map(tab => tab.key + ' ' + tab.name), \
              keysOf(m.KEY_HELP[0]), \
              keysOf(m.KEY_HELP[1]).includes('Shift Space'), \
-             ['Esc', 'Cmd \u{2191}', 'Cmd \u{2193}', 'Ctrl \u{2191}', 'Ctrl \u{2193}', 'Ctrl Home', 'Ctrl End', 'E', '?'] \
+             ['Esc', 'Cmd \u{2191}', 'Cmd \u{2193}', 'Ctrl \u{2191}', 'Ctrl \u{2193}', 'Ctrl Home', 'Ctrl End', \
+              'Option \u{2191}', 'Option \u{2193}', 'Alt \u{2191}', 'Alt \u{2193}', 'E', '?'] \
                .every(key => keysOf(m.KEY_HELP[2]).includes(key)), \
              rows.every(row => row.keys.length > 0 && row.does.endsWith('.')), \
              m.KEY_HELP.every(tab => tab.about.length > 0), \
@@ -2511,5 +2512,29 @@ fn a_key_of_the_help_sheet_chooses_a_tab() {
     assert_eq!(
         value,
         json!([0, 1, 2, 1, 0, 1, 3, 3, 3, null, null, null, null])
+    );
+}
+
+#[test]
+fn the_keys_that_move_a_page_are_told_from_the_browsers() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[{ key: 'PageUp' }, \
+          { key: 'PageDown', shiftKey: true }, \
+          { key: 'ArrowUp', altKey: true }, \
+          { key: 'ArrowDown', altKey: true }, \
+          { key: 'ArrowDown', altKey: true, shiftKey: true }, \
+          { key: 'ArrowUp' }, \
+          { key: 'ArrowLeft', altKey: true }, \
+          { key: 'ArrowUp', altKey: true, metaKey: true }, \
+          { key: 'ArrowUp', altKey: true, ctrlKey: true }, \
+          { key: 'PageUp', ctrlKey: true }, \
+          { key: 'PageUp', altKey: true }].map(m.pageOfKey)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!(["up", "down", "up", "down", "down", null, null, null, null, null, null])
     );
 }
