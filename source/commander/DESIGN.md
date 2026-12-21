@@ -1170,10 +1170,20 @@ the variable, so the look is changed in one place.
   and filled, an image, a sound, a video and an archive each in a color and
   shape of its own, told by the name as the inspector tells them, and any
   other file in grey.
-- **The text** is drawn as the browser draws text: the page does not ask
-  for thinner letters than the system gives.
+- **The text** is as large as the text of the page the Commander is on: the
+  names in a list, the lines of the info, the rows of the wizard and of the
+  help sheet are at the size the browser gives a page (16 pixels unless the
+  reader has set another), and nothing a reader has to read is under 0.8 of
+  it. The sizes are in `rem`, so they follow the reader's setting. A row of
+  a list is 30 pixels tall, which `ROW_HEIGHT` in `web/commander.js` says
+  again for the keys that go a page up or down. The text is drawn as the
+  browser draws it: the page does not ask for thinner letters than the
+  system gives. The labels in a treemap are smaller, since the boxes they
+  stand in are.
 - **A box over the panels** (the Action wizard, the help sheet) has round
-  corners and a soft shadow, and what is behind it is dimmed.
+  corners and a soft shadow, and what is behind it is dimmed. The Action
+  wizard is never taller than the page: its head and its buttons stay, and
+  its rows scroll between them, to the chosen one as the arrows move.
 
 ## What a listing leaves out
 

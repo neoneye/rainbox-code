@@ -5370,12 +5370,22 @@
     // to where it was scrolled, and then far enough to show the chosen app.
     const appsBefore = wizard.box.querySelector('.cmd-wizard-apps');
     const scrolled = appsBefore ? appsBefore.scrollTop : 0;
+    // The rows of the box scroll where the page is too low for them all. They
+    // are put back to where they were scrolled while the wizard stays on the
+    // same page, and a new page starts at its top.
+    const bodyBefore = wizard.box.querySelector('.cmd-wizard-body');
+    const bodyScrolled = bodyBefore && bodyBefore.dataset.step === wizard.step ? bodyBefore.scrollTop : 0;
+    body.dataset.step = wizard.step;
     // The page of Search is wider, for the lines that were found.
     wizard.box.classList.toggle('wide', onSearchPage());
     wizard.box.replaceChildren(
       wizardPart('div', 'cmd-wizard-title', wizardTitle()),
       wizardPart('div', 'cmd-wizard-about', onPanelPage() ? wizard.listing.path : subjectLine()),
       body, buttons);
+    body.scrollTop = bodyScrolled;
+    // The chosen action is scrolled to, so the arrows never leave what is seen.
+    const chosenRow = wizard.step === 'choose' ? body.querySelector('.cmd-wizard-choice.chosen') : null;
+    if (chosenRow) chosenRow.scrollIntoView({ block: 'nearest' });
     const apps = wizard.box.querySelector('.cmd-wizard-apps');
     if (apps) {
       apps.scrollTop = scrolled;
@@ -6575,9 +6585,13 @@
     return true;
   }
 
+  // How tall a row of a list is, in pixels, as the stylesheet draws it: a
+  // page of a list is as many rows as are seen, less one.
+  const ROW_HEIGHT = 30;
+
   function filesKey(e) {
     const p = panels[active];
-    const page = Math.max(1, Math.floor(p.el.list.clientHeight / 24) - 1);
+    const page = Math.max(1, Math.floor(p.el.list.clientHeight / ROW_HEIGHT) - 1);
     const end = endOfPanelKey(e);
     const paged = pageOfKey(e);
     const by = paged ? (paged === 'up' ? -page : page) : { ArrowUp: -1, ArrowDown: 1 }[e.key];

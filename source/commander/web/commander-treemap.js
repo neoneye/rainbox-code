@@ -68,7 +68,7 @@
     return;
   }
 
-  const HEAD = 17, GAP = 2;
+  const HEAD = 19, GAP = 2;
 
   function make(tag, cls, text) {
     const e = document.createElement(tag);
@@ -108,7 +108,7 @@
       const inCloud = isCloudFile(node) ? 'in the cloud, not on this disk' : cloudShare(node, size);
       e.title = above.concat([{ n: name }]).map(n => n.n).join('/') + '\n' + size(node.s) + ', ' + share(node.s) +
         (node.k ? '\n' + node.c.toLocaleString() + ' items' : '') + (inCloud ? '\n' + inCloud : '');
-      if (w > 34 && h > 14) e.append(make('span', 'tm-name', name + (node.k ? '/' : '')));
+      if (w > 34 && h > 16) e.append(make('span', 'tm-name', name + (node.k ? '/' : '')));
       if (node.k) {
         e.classList.add('dir');
         e.zoom = above.concat([node]);
@@ -121,8 +121,8 @@
         e.style.backgroundColor = node.rest ? '#f3f4f6' : kindOf(node.n)[1];
         if (isCloudFile(node)) e.classList.add('cloud');
       }
-      if (!node.k && w > 50 && h > 30) e.append(make('span', 'tm-size', size(node.s)));
-      if (node.k && w > 110 && h > 14) e.firstChild.append(make('span', 'tm-size', size(node.s)));
+      if (!node.k && w > 50 && h > 33) e.append(make('span', 'tm-size', size(node.s)));
+      if (node.k && w > 110 && h > 16) e.firstChild.append(make('span', 'tm-size', size(node.s)));
       return e;
     }
 
