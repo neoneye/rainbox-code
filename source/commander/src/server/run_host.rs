@@ -11,7 +11,7 @@ use crate::locking::lock;
 use crate::path::{AbsolutePath, MAX_PATH_BYTES};
 use crate::protocol::{FailureKind, Line, Operation};
 use crate::server::address::percent_encode;
-use crate::server::byte_stream::{answer_with_bytes, requested_range, ErrorAnswers};
+use crate::server::byte_stream::{answer_with_bytes, requested_range, BytesAnswer, ErrorAnswers};
 use crate::server::http::{
     answer_with_error, answer_with_text_and_headers, IncomingRequest, Method,
 };
@@ -210,9 +210,12 @@ pub fn answer_run_host(
             range,
         },
         request,
-        None,
-        run_host_headers(),
-        ErrorAnswers::AllNotFound,
+        BytesAnswer {
+            content_type: None,
+            headers: run_host_headers(),
+            errors: ErrorAnswers::AllNotFound,
+            followed: None,
+        },
         limits,
     );
 }

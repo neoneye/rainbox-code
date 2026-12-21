@@ -52,13 +52,15 @@ pub enum Route {
     ApiTransfer,
     /// `/api/upload`: a file the browser sends, written into a directory.
     ApiUpload,
+    /// `/api/downloads`: how far the downloads are that the page follows.
+    ApiDownloads,
     /// `/files/...`: a file's bytes.
     File,
 }
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 24] = [
+    pub const ALL: [Route; 25] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
@@ -82,6 +84,7 @@ impl Route {
         Route::ApiSurvey,
         Route::ApiTransfer,
         Route::ApiUpload,
+        Route::ApiDownloads,
         Route::File,
     ];
 
@@ -151,6 +154,7 @@ impl Route {
             ["api", "survey"] => Some(Route::ApiSurvey),
             ["api", "transfer"] => Some(Route::ApiTransfer),
             ["api", "upload"] => Some(Route::ApiUpload),
+            ["api", "downloads"] => Some(Route::ApiDownloads),
             ["files", _, ..] => Some(Route::File),
             _ => None,
         }

@@ -5,6 +5,7 @@ pub mod address;
 pub mod byte_stream;
 pub mod create;
 pub mod delete;
+pub mod downloads;
 pub mod duplicate;
 pub mod files_route;
 pub mod http;
@@ -32,6 +33,7 @@ use crate::protocol::{FailureKind, Operation, SearchAs, SearchIn};
 use crate::server::access::{judge, Asker, Verdict};
 use crate::server::create::answer_create;
 use crate::server::delete::{answer_assess, answer_trash};
+use crate::server::downloads::{answer_downloads, Downloads};
 use crate::server::duplicate::answer_duplicate;
 use crate::server::files_route::answer_file;
 use crate::server::http::{
@@ -60,6 +62,8 @@ struct Shared {
     operations: Arc<Operations>,
     /// The folders that pages run from, with their tokens.
     run_folders: Arc<RunFolders>,
+    /// The downloads a page follows, with what was sent of each.
+    downloads: Downloads,
 }
 
 /// Reads the home directory, listens, says where on standard error, and answers each request on
@@ -114,6 +118,7 @@ pub fn serve(options: ServeOptions) -> ExitCode {
         home,
         operations,
         run_folders: Arc::new(RunFolders::new()),
+        downloads: Downloads::new(),
     });
     loop {
         match listener.next_request() {
@@ -275,8 +280,10 @@ fn route(request: IncomingRequest, shared: &Shared) {
             &shared.home,
             &shared.options.limits,
         ),
+        Route::ApiDownloads => answer_downloads(&shared.downloads, request),
         Route::File => answer_file(
             &shared.operations,
+            &shared.downloads,
             request,
             file_names,
             base_path,

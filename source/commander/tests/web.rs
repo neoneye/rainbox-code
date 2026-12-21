@@ -2672,10 +2672,10 @@ fn an_upload_sends_only_the_files_whose_names_are_free_and_says_how_far_it_is() 
     );
     let words = node_value(
         "commander.js",
-        "[m.uploadInWords({items:1,bytes:12000000}, {items:3,bytes:52400000}, 20), \
-          m.uploadInWords({items:0,bytes:0}, {items:1,bytes:2000}, null), \
-          m.uploadInWords({items:1,bytes:0}, {items:2,bytes:0}, null), \
-          m.uploadedInWords(['a.txt']), m.uploadedInWords(['a.txt', 'b.txt'])]",
+        "[m.filesInWords('Uploaded', {items:1,bytes:12000000}, {items:3,bytes:52400000}, 20), \
+          m.filesInWords('Uploaded', {items:0,bytes:0}, {items:1,bytes:2000}, null), \
+          m.filesInWords('Uploaded', {items:1,bytes:0}, {items:2,bytes:0}, null), \
+          m.filesInWords('Downloaded', {items:0,bytes:500}, {items:1,bytes:2000}, 70)]",
     )
     .unwrap();
     assert_eq!(
@@ -2684,8 +2684,97 @@ fn an_upload_sends_only_the_files_whose_names_are_free_and_says_how_far_it_is() 
             "Uploaded 12.0 MB of 52.4 MB, 40.4 MB to go \u{b7} 1 of 3 files \u{b7} about 20 s left",
             "Uploaded 0 B of 2.0 kB, 2.0 kB to go \u{b7} 0 of 1 file",
             "Uploaded 1 of 2 files",
-            "Uploaded a.txt.",
-            "Uploaded 2 files."
+            "Downloaded 500 B of 2.0 kB, 1.5 kB to go \u{b7} 0 of 1 file \u{b7} about 1 min left"
         ])
+    );
+}
+
+#[test]
+fn an_upload_or_a_download_that_is_over_says_how_long_it_took_and_how_fast_it_was() {
+    let Some(took) = node_value(
+        "commander.js",
+        "[0, 99, 100, 640, 1000, 1540, 9949, 9950, 12400, 59600, 72000, 3599000, 7500000, 7200000].map(m.tookInWords)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        took,
+        json!([
+            "no time to speak of",
+            "no time to speak of",
+            "0.1 s",
+            "0.6 s",
+            "1.0 s",
+            "1.5 s",
+            "9.9 s",
+            "10 s",
+            "12 s",
+            "1 min",
+            "1 min 12 s",
+            "59 min 59 s",
+            "2 h 5 min",
+            "2 h"
+        ])
+    );
+    let said = node_value(
+        "commander.js",
+        "[m.sentInWords('Uploaded', ['a.bin', 'b.bin'], 335500000, 72000), \
+          m.sentInWords('Downloaded', ['video.mov'], 9000000, 2000), \
+          m.sentInWords('Uploaded', ['notes.txt'], 13, 40), \
+          m.sentInWords('Uploaded', ['a.bin', 'b.bin'], 335500000, 600), \
+          m.sentInWords('Uploaded', ['empty.txt'], 0, 5000), \
+          m.sentInWords('Downloaded', ['slow.bin'], 1000, 3000)]",
+    )
+    .unwrap();
+    assert_eq!(
+        said,
+        json!([
+            "Uploaded 2 files, 335.5 MB. It took 1 min 12 s, 4.7 MB per second.",
+            "Downloaded video.mov, 9.0 MB. It took 2.0 s, 4.5 MB per second.",
+            "Uploaded notes.txt, 13 B. It took no time to speak of.",
+            "Uploaded 2 files, 335.5 MB. It took 0.6 s, 559.2 MB per second.",
+            "Uploaded empty.txt, 0 B. It took 5.0 s.",
+            "Downloaded slow.bin, 1.0 kB. It took 3.0 s, 333 B per second."
+        ])
+    );
+}
+
+#[test]
+fn how_far_downloads_are_is_summed_from_what_the_commander_tells() {
+    // Five files: one the browser has not asked for, one the Commander has not looked at
+    // yet, one on its way whose size is not what the listing said, one that went whole,
+    // and one that broke.
+    let Some(so) = node_value(
+        "commander.js",
+        "m.downloadsSoFar(\
+           [{name:'waits.bin',token:'t1',size:100}, {name:'new.bin',token:'t2',size:200},\
+            {name:'runs.bin',token:'t3',size:1000}, {name:'done.bin',token:'t4',size:50},\
+            {name:'cut.bin',token:'t5',size:7000}],\
+           [{token:'t2',sent:0,total:0,state:{is:'sending'}},\
+            {token:'t3',sent:400,total:1200,state:{is:'sending'}},\
+            {token:'t4',sent:60,total:60,state:{is:'whole'}},\
+            {token:'t5',sent:9,total:7000,state:{is:'broken',error:'the browser stopped taking it'}}])",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        so,
+        json!({
+            "bytes": 460,
+            "total": 1560,
+            "whole": ["done.bin"],
+            "kept": [{ "name": "cut.bin", "reason": "the browser stopped taking it" }],
+            "notAsked": 1
+        })
+    );
+    // Before anything is told, every file is still to come.
+    let nothing = node_value(
+        "commander.js",
+        "m.downloadsSoFar([{name:'a',token:'t1',size:5},{name:'b',token:'t2',size:7}], [])",
+    )
+    .unwrap();
+    assert_eq!(
+        nothing,
+        json!({ "bytes": 0, "total": 12, "whole": [], "kept": [], "notAsked": 2 })
     );
 }

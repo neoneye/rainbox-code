@@ -302,6 +302,32 @@ pub struct Kept {
     pub reason: String,
 }
 
+/// How far a download is that a page follows: what the server has sent of it to the browser
+/// that saves it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Download {
+    /// The token the page gave the download.
+    pub token: String,
+    /// The bytes of the file that have been sent, counted from the file's start.
+    pub sent: u64,
+    /// The file's size in bytes; 0 until the file was looked at.
+    pub total: u64,
+    /// Whether it is still being sent, and how it ended when it is not.
+    pub state: DownloadState,
+}
+
+/// Where a download is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "snake_case")]
+pub enum DownloadState {
+    /// Bytes of it are still to be sent.
+    Sending,
+    /// Every byte was sent.
+    Whole,
+    /// It ended before its last byte, or never began; `error` says why.
+    Broken { error: String },
+}
+
 /// The part of a file a browser asked for, before the file's size is known.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -567,6 +593,9 @@ pub enum Line {
     Created { path: AbsolutePath },
     /// The answer of `Receive`: where the new file is.
     Received { path: AbsolutePath },
+    /// From the server: how far the downloads are that a page asked about. A download the
+    /// browser has not asked for yet is not among them.
+    Downloads { downloads: Vec<Download> },
     /// The answer of `Survey`. The counts take in the items themselves and everything under
     /// them.
     Survey {
@@ -1169,6 +1198,30 @@ mod tests {
             },
             Line::Received {
                 path: path("/a/photo.jpg"),
+            },
+            Line::Downloads {
+                downloads: vec![
+                    Download {
+                        token: "0123456789abcdef".into(),
+                        sent: 4096,
+                        total: 9000,
+                        state: DownloadState::Sending,
+                    },
+                    Download {
+                        token: "fedcba9876543210".into(),
+                        sent: 9000,
+                        total: 9000,
+                        state: DownloadState::Whole,
+                    },
+                    Download {
+                        token: "00112233445566778899".into(),
+                        sent: 12,
+                        total: 9000,
+                        state: DownloadState::Broken {
+                            error: "the browser stopped taking it".into(),
+                        },
+                    },
+                ],
             },
             Line::Survey {
                 directories: 2,

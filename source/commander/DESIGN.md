@@ -46,6 +46,7 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/create`: a new, empty directory or file | `src/server/create.rs` |
 | `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
 | `/api/upload`: a file the browser sends, handed to a worker piece by piece | `src/server/upload.rs` |
+| `/api/downloads`: how far the downloads are that the page follows, and the count of what was sent of each | `src/server/downloads.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
 | The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`, `receive.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
@@ -900,7 +901,14 @@ until then.
 
 The two actions take files between the directory a panel lists and the
 browser. They are the last two of the Action wizard, and neither has a page to
-confirm on: Enter in the list starts them.
+confirm on: Enter in the list starts them. Each then has a page of its own,
+**Action → Download** or **Action → Upload**, with a bar and a line that say
+how far it is and about how long it still takes. The page stays when the
+action is over, until Esc closes it, and then says what went, how long that
+took and how fast it was: "Uploaded 2 files, 335.5 MB. It took 1 min 12 s,
+4.7 MB per second." Under ten seconds the tenths are told ("0.6 s"), and
+under a tenth of a second neither a time nor a speed. Files that did not go
+are named above that line, each with the reason.
 
 **Download** hands the files among the items to the browser, which saves
 them. The browser decides where: a page can neither choose that folder nor
@@ -913,9 +921,32 @@ answer instead of showing it. Several files are handed over 300 ms apart, and
 a browser may first ask whether the page may download more than one. Only
 files are downloaded, a link to a file among them: a directory has no bytes of
 its own to send, and the Commander packs nothing. When the items hold
-directories too, the files go and the foot of the panel says how many items
-were left out; with no file among them, Download is off. The wizard closes at
-once, and the foot says what the browser was handed, until the cursor moves.
+directories too, the files go and the page says how many items
+were left out; with no file among them, Download is off.
+
+**How far a download is.** A browser saves a download itself and tells the
+page nothing about it. So the page gives each download a token of its own
+making, 32 random hex digits (`/files/<path>?download=<token>`), the server
+counts under that token what it has sent of the file, and the page asks
+`GET /api/downloads?tokens=<token>,<token>` four times a second. The answer
+is one line with a state for each download the browser has asked for:
+the bytes sent, the file's size, and whether it is still being sent, went
+whole, or broke, with the reason (the browser stopped taking it, the file is
+not there, the disk stopped answering). What was sent is what the server has
+written to its connection, which on one machine is what the browser has, give
+or take what is on the way. A download whose token the server has not seen
+is one the browser has not asked for; after three seconds the line says so,
+since a browser may be asking the user whether the page may download several
+files. A download that broke is counted in neither the bar nor the line. The
+server remembers the newest 256 downloads and nothing else about them; a
+token that comes again, as when a browser takes a download up again, is about
+the newer request.
+
+**Closing the page stops nothing.** The download is the browser's: it goes on
+when the page is closed, and it is stopped in the browser's own list of
+downloads. So Esc closes the page of a download at any time, and the page
+says so while it runs. A download the browser gives up is told as one that
+broke.
 
 **Upload** opens the browser's own window for choosing files, which on macOS
 is the system's file picker, and writes the chosen files into the directory
@@ -924,10 +955,9 @@ one the inspected item is in. The wizard stays on its list while that window
 is open, and closing the window without a choice changes nothing. With files
 chosen, the page **Action → Upload** shows a bar and a line that say how far
 it is ("Uploaded 12.0 MB of 52.4 MB, 40.4 MB to go · 1 of 3 files · about 20 s
-left"), and Esc stops it. The files go one after another. When all of them
-went, the wizard closes, the panels that list the directory list it again with
-the cursor on the last file, and the foot says what was uploaded. When some
-did not go, the page stays and names each with the reason.
+left"), and Esc stops it. The files go one after another. When it is over,
+the panels that list the directory list it again with the cursor on the last
+file that went.
 
 **It never replaces an item.** A file whose name an item of the directory has
 is not sent: the page knows the names, and says so before a byte goes. The

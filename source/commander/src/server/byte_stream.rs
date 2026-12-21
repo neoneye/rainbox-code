@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use crate::protocol::{ByteRange, FailureKind, Line, Operation, RequestedRange};
+use crate::server::downloads::Followed;
 use crate::server::http::{
     answer_with_error_and_headers, answer_with_text_and_headers, AnswerHead, BodyLength,
     IncomingRequest,
@@ -19,6 +20,36 @@ pub enum ErrorAnswers {
     /// 404 with the plain text `Not found.`, whatever the kind. The server's own failures
     /// (502, 503, 504) keep their status, with a plain sentence that names no path as the body.
     AllNotFound,
+}
+
+/// What an answer in bytes is given besides the operation whose bytes it sends.
+pub struct BytesAnswer<'a> {
+    /// The type of a 200 or 206; `None` is the type for the name of the file that is sent.
+    pub content_type: Option<&'a str>,
+    /// What goes on every answer, an error's too.
+    pub headers: Vec<(&'static str, String)>,
+    /// How an `Error` line of the worker is answered.
+    pub errors: ErrorAnswers,
+    /// The download that is told how far the answer is, when a page follows it.
+    pub followed: Option<Arc<Followed>>,
+}
+
+/// How an answer in bytes went.
+enum Went {
+    /// Every byte was sent.
+    Whole,
+    /// Only the head was asked for, so no byte was to be sent.
+    HeadOnly,
+    /// No byte was sent, or not every one; the text says why.
+    Broke(String),
+}
+
+/// What an `Error` line says, for the page that follows a download.
+fn error_of(line: &Line) -> String {
+    match line {
+        Line::Error { error, .. } => error.clone(),
+        _ => "it ended early".to_string(),
+    }
 }
 
 /// The body of a 502, 503 or 504 under `ErrorAnswers::AllNotFound`: a running page learns from
@@ -75,30 +106,58 @@ pub fn requested_range(header: Option<&str>) -> Option<RequestedRange> {
     }
 }
 
-/// Starts the operation and answers with its bytes. `headers` go on every answer, an error's
-/// too; a 200 or 206 also gets the length, the range and the type, which is `content_type`
-/// when given, else the one for the header line's `file_name`. A worker that has not said
-/// anything within `limits.header` is a 504; one that sends nothing for `limits.bytes` is
-/// killed, and the answer ends where it is. A failed write kills the worker too.
+/// Starts the operation and answers with its bytes. `answer.headers` go on every answer, an
+/// error's too; a 200 or 206 also gets the length, the range and the type, which is
+/// `answer.content_type` when given, else the one for the header line's `file_name`. A worker
+/// that has not said anything within `limits.header` is a 504; one that sends nothing for
+/// `limits.bytes` is killed, and the answer ends where it is. A failed write kills the worker
+/// too. The download in `answer.followed` is told how far the answer is, and how it ended.
 pub fn answer_with_bytes(
     operations: &Arc<Operations>,
     operation: Operation,
     request: IncomingRequest,
-    content_type: Option<&str>,
-    headers: Vec<(&'static str, String)>,
-    errors: ErrorAnswers,
+    answer: BytesAnswer,
     limits: &Limits,
 ) {
+    let followed = answer.followed.clone();
+    let went = send_bytes(operations, operation, request, answer, limits);
+    if let Some(followed) = followed {
+        match went {
+            Went::Whole => followed.is_whole(),
+            Went::HeadOnly => followed.broke("only the head of the answer was asked for"),
+            Went::Broke(error) => followed.broke(&error),
+        }
+    }
+}
+
+/// Does what `answer_with_bytes` says, and returns how it went.
+fn send_bytes(
+    operations: &Arc<Operations>,
+    operation: Operation,
+    request: IncomingRequest,
+    answer: BytesAnswer,
+    limits: &Limits,
+) -> Went {
+    let BytesAnswer {
+        content_type,
+        headers,
+        errors,
+        followed,
+    } = answer;
     let mut worker = match operations.start(&operation) {
         Ok(worker) => worker,
-        Err(line) => return answer_unavailable(request, 503, &line, errors, headers),
+        Err(line) => {
+            answer_unavailable(request, 503, &line, errors, headers);
+            return Went::Broke(error_of(&line));
+        }
     };
     let first = match worker.read_line(limits.header) {
         Waited::Got(bytes) => bytes,
         Waited::Silent => {
             worker.abandon();
             let line = Line::error(FailureKind::Other, "the disk did not answer");
-            return answer_unavailable(request, 504, &line, errors, headers);
+            answer_unavailable(request, 504, &line, errors, headers);
+            return Went::Broke(error_of(&line));
         }
         Waited::Ended => {
             worker.abandon();
@@ -106,7 +165,8 @@ pub fn answer_with_bytes(
                 FailureKind::WorkerEnded,
                 "the worker ended without an answer",
             );
-            return answer_unavailable(request, 502, &line, errors, headers);
+            answer_unavailable(request, 502, &line, errors, headers);
+            return Went::Broke(error_of(&line));
         }
     };
     let (size, range, file_name) = match serde_json::from_slice::<Line>(&first) {
@@ -117,11 +177,15 @@ pub fn answer_with_bytes(
         }) => (size, range, file_name),
         Ok(Line::Error { kind, error }) => {
             worker.finished();
-            return answer_with_failure(request, kind, error, errors, headers);
+            let went = Went::Broke(error.clone());
+            answer_with_failure(request, kind, error, errors, headers);
+            return went;
         }
         _ => {
             worker.abandon();
-            return answer_unavailable(request, 502, &Line::not_of_the_protocol(), errors, headers);
+            let line = Line::not_of_the_protocol();
+            answer_unavailable(request, 502, &line, errors, headers);
+            return Went::Broke(error_of(&line));
         }
     };
     let (status, length) = match &range {
@@ -134,18 +198,17 @@ pub fn answer_with_bytes(
                 Some(length) => (206, length),
                 None => {
                     worker.abandon();
-                    return answer_unavailable(
-                        request,
-                        502,
-                        &Line::not_of_the_protocol(),
-                        errors,
-                        headers,
-                    );
+                    let line = Line::not_of_the_protocol();
+                    answer_unavailable(request, 502, &line, errors, headers);
+                    return Went::Broke(error_of(&line));
                 }
             }
         }
         None => (200, size),
     };
+    if let Some(followed) = &followed {
+        followed.begins(range.as_ref().map_or(0, |range| range.first), size);
+    }
     let mut head_headers = vec![
         (
             "Content-Type",
@@ -166,11 +229,13 @@ pub fn answer_with_bytes(
         length: BodyLength::Known(length),
     };
     let Ok(mut body) = request.answer(head) else {
-        return worker.abandon();
+        worker.abandon();
+        return Went::Broke("the browser closed the request".to_string());
     };
     if body.discards() {
         let _ = body.finish();
-        return worker.abandon();
+        worker.abandon();
+        return Went::HeadOnly;
     }
     let mut remaining = length;
     while remaining > 0 {
@@ -178,15 +243,30 @@ pub fn answer_with_bytes(
             Waited::Got(piece) => {
                 let count = (piece.len() as u64).min(remaining) as usize;
                 if body.write_bytes(&piece[..count]).is_err() {
-                    return worker.abandon();
+                    worker.abandon();
+                    return Went::Broke("the browser stopped taking it".to_string());
                 }
                 remaining -= count as u64;
+                if let Some(followed) = &followed {
+                    followed.sent(count as u64);
+                }
             }
-            Waited::Silent | Waited::Ended => return worker.abandon(),
+            Waited::Silent => {
+                worker.abandon();
+                return Went::Broke("the disk stopped answering".to_string());
+            }
+            Waited::Ended => {
+                worker.abandon();
+                return Went::Broke("the worker ended before the end of the file".to_string());
+            }
         }
     }
-    let _ = body.finish();
+    if body.finish().is_err() {
+        worker.finished();
+        return Went::Broke("the browser stopped taking it".to_string());
+    }
     worker.finished();
+    Went::Whole
 }
 
 /// Answers with the worker's `Error` as `errors` says.

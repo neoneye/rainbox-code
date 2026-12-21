@@ -359,8 +359,8 @@
     return rows.filter(row => row.kind === 'file' && !row.broken);
   }
 
-  // What the foot of a panel says once the files called `names` were handed
-  // to the browser to save; `leftOut` is how many of the items were no files.
+  // What the page of a download says it does: the browser saves the files
+  // called `names`; `leftOut` is how many of the items were no files.
   function downloadedInWords(names, leftOut) {
     const saves = 'The browser saves ' + (names.length === 1 ? names[0] : plural(names.length, 'file', 'files')) +
       ' in its download folder.';
@@ -382,26 +382,86 @@
     return { goes, kept };
   }
 
-  // How far an upload is, for the line under its bar: `done` and `total` have
-  // files (`items`) and bytes; `seconds` is what secondsLeft gave. "Uploaded
-  // 12.0 MB of 52.4 MB, 40.4 MB to go · 1 of 3 files · about 20 s left".
-  // Files without content are counted in files alone.
-  function uploadInWords(done, total, seconds) {
+  // How far an upload or a download is, for the line under its bar. `verb` is
+  // 'Uploaded' or 'Downloaded'; `done` and `total` have files (`items`) and
+  // bytes; `seconds` is what secondsLeft gave. "Uploaded 12.0 MB of 52.4 MB,
+  // 40.4 MB to go · 1 of 3 files · about 20 s left". Files without content
+  // are counted in files alone.
+  function filesInWords(verb, done, total, seconds) {
     const files = Math.min(done.items, total.items).toLocaleString('en-US') + ' of ' + plural(total.items, 'file', 'files');
-    if (!total.bytes) return 'Uploaded ' + files;
+    if (!total.bytes) return verb + ' ' + files;
     const bytes = Math.min(done.bytes, total.bytes);
     const parts = [
-      'Uploaded ' + formatSize(bytes) + ' of ' + formatSize(total.bytes) + ', ' + formatSize(total.bytes - bytes) + ' to go',
+      verb + ' ' + formatSize(bytes) + ' of ' + formatSize(total.bytes) + ', ' + formatSize(total.bytes - bytes) + ' to go',
       files,
     ];
     if (seconds !== null) parts.push(timeLeftInWords(seconds));
     return parts.join(' \u00b7 ');
   }
 
-  // What the foot of a panel says after the files called `names` were
-  // uploaded into its directory.
-  function uploadedInWords(names) {
-    return 'Uploaded ' + (names.length === 1 ? names[0] : plural(names.length, 'file', 'files')) + '.';
+  // The milliseconds under which a time is not told, nor a speed worked out
+  // from it: the figure would be chance.
+  const TOO_SHORT_TO_TIME = 100;
+
+  // How long something took, in words: "no time to speak of", "0.6 s",
+  // "1.5 s", "12 s", "1 min 12 s", "2 h 5 min". Under ten seconds the tenths
+  // of a second are told, so that the time and a speed beside it agree.
+  function tookInWords(milliseconds) {
+    if (milliseconds < TOO_SHORT_TO_TIME) return 'no time to speak of';
+    if (milliseconds < 9950) return (milliseconds / 1000).toFixed(1) + ' s';
+    const seconds = Math.round(milliseconds / 1000);
+    if (seconds < 60) return seconds + ' s';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return minutes + ' min' + (seconds % 60 ? ' ' + (seconds % 60) + ' s' : '');
+    const hours = Math.floor(minutes / 60);
+    return hours + ' h' + (minutes % 60 ? ' ' + (minutes % 60) + ' min' : '');
+  }
+
+  // What the page of an upload or a download says once it is over: which
+  // files went (called `names`, with `bytes` in all), how long that took, and
+  // how fast it was. "Uploaded 2 files, 335.5 MB. It took 1 min 12 s, 4.7 MB
+  // per second." The speed is left out for what took no time to speak of,
+  // and for files without content: the figure would say nothing.
+  function sentInWords(verb, names, bytes, milliseconds) {
+    const what = names.length === 1 ? names[0] : plural(names.length, 'file', 'files');
+    const timed = milliseconds >= TOO_SHORT_TO_TIME && bytes > 0;
+    const speed = timed ? ', ' + formatSize(Math.round(bytes / (milliseconds / 1000))) + ' per second' : '';
+    return verb + ' ' + what + ', ' + formatSize(bytes) + '. It took ' + tookInWords(milliseconds) + speed + '.';
+  }
+
+  // How far the downloads of `files` are. Each file has its `name`, the
+  // `token` its download was given, and the `size` its listing said; `told`
+  // is what the Commander said about the downloads with these tokens, one for
+  // each the browser has asked for so far.
+  //   bytes      sent of the files that are still sent or went whole
+  //   total      the size of those files, and of those not asked for yet
+  //   whole      the names of the files that went whole
+  //   kept       the files whose download broke, each with the reason
+  //   notAsked   how many files the browser has not asked for yet
+  // A file whose download broke is counted in neither bytes nor total, so
+  // the bar is about the others. The Commander's word on a file's size
+  // counts for more than the listing's, which may be older.
+  function downloadsSoFar(files, told) {
+    const so = { bytes: 0, total: 0, whole: [], kept: [], notAsked: 0 };
+    files.forEach(file => {
+      const download = told.find(one => one.token === file.token);
+      if (!download) {
+        so.notAsked += 1;
+        so.total += file.size;
+      } else if (download.state.is === 'broken') {
+        so.kept.push({ name: file.name, reason: download.state.error });
+      } else if (download.state.is === 'whole') {
+        so.whole.push(file.name);
+        so.bytes += download.total;
+        so.total += download.total;
+      } else {
+        // Until the Commander has looked at the file, it tells no size.
+        const size = download.total || file.size;
+        so.bytes += Math.min(download.sent, size);
+        so.total += size;
+      }
+    });
+    return so;
   }
 
   // What a filter can show of the files in a panel's list, as the page of
@@ -1385,7 +1445,7 @@
       actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
-      downloadable, downloadedInWords, uploadPlan, uploadInWords, uploadedInWords,
+      downloadable, downloadedInWords, uploadPlan, filesInWords, tookInWords, sentInWords, downloadsSoFar,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
@@ -1733,12 +1793,21 @@
     });
   }
 
-  // Has the browser save the file of `row` as a download: a link to its
-  // bytes, marked as one to save, is clicked for it. The page stays as it is.
-  function saveThroughBrowser(row) {
+  // A token for a download, of this page's own making: 32 hex digits that
+  // no other download has. The Commander counts what it sends of a download
+  // under its token, which is how the page learns how far the browser is.
+  function downloadToken() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  // Has the browser save the file at `path` as a download called `name`: a
+  // link to its bytes, marked as one to save, is clicked for it. The page
+  // stays as it is. The download is followed under `token`.
+  function saveThroughBrowser(path, name, token) {
     const link = document.createElement('a');
-    link.href = fileUrl(row.path) + '?download';
-    link.download = row.name;
+    link.href = fileUrl(path) + '?download=' + token;
+    link.download = name;
     link.hidden = true;
     document.body.append(link);
     link.click();
@@ -3918,6 +3987,7 @@
       step: 'choose',
       request: null, waiting: false, asked: 0,
       assessing: false, assessment: null, running: false, failure: null, result: null, finished: false,
+      sent: null,   // what an upload or a download says once it is over
       surveying: false, survey: null, total: null, progress: { items: 0, bytes: 0 }, samples: [],
       typed: '', asking: false, openers: null, openersFailure: null, openChosen: 0, appChosen: 0,
       place: { inFoot: false, put: waitingBox => outcome.replaceChildren(waitingBox) },
@@ -4296,17 +4366,36 @@
     } else if (chosen.id === 'upload') {
       // The page of an upload, which is there once files were chosen. While
       // it runs, the bar and the line under it say how far it is, and Esc
-      // stops it. Once it has run and files stayed behind, the page says
-      // which, and can only be closed.
+      // stops it. Once it is over, the page stays and says what went, how
+      // long it took and how fast it was, and which files stayed behind.
       body.append(wizardPart('div', 'cmd-wizard-what',
         'Upload ' + plural(wizard.sending, 'file', 'files') + ' into this directory. No item there is replaced.'));
       if (wizard.result && wizard.result.kept.length) {
         const done = wizard.result.done, all = wizard.result.chosen;
         body.append(keptList(done + ' of ' + all + (done === 1 ? ' was' : ' were') + ' uploaded. Not uploaded:', wizard.result.kept));
       }
+      if (wizard.sent) body.append(wizardPart('div', 'cmd-wizard-sent', wizard.sent));
       if (wizard.running && wizard.total.bytes) body.append(wizard.bar);
       body.append(outcomeOfWizard());
       buttons.append(wizard.running ? stopIt() : wizardButton('Esc', 'Close', closeWizard));
+    } else if (chosen.id === 'download') {
+      // The page of a download. The browser does the saving; the bar and the
+      // line under it say how much the Commander has sent it. Esc closes the
+      // page at any time, and the browser goes on. Once every download is
+      // over, the page says what went, how long it took and how fast it was.
+      body.append(wizardPart('div', 'cmd-wizard-what', wizard.saving));
+      if (wizard.result && wizard.result.kept.length) {
+        const done = wizard.result.done, all = wizard.result.chosen;
+        body.append(keptList(done + ' of ' + all + (done === 1 ? ' was' : ' were') + ' downloaded. Not downloaded:', wizard.result.kept));
+      }
+      if (wizard.sent) body.append(wizardPart('div', 'cmd-wizard-sent', wizard.sent));
+      if (wizard.running && wizard.total.bytes) body.append(wizard.bar);
+      body.append(outcomeOfWizard());
+      if (wizard.running) {
+        body.append(wizardPart('div', 'cmd-wizard-note',
+          'The browser saves on when this page is closed. A download is stopped in the browser\'s own list of downloads.'));
+      }
+      buttons.append(wizardButton('Esc', 'Close', closeWizard));
     } else if (wizard.step === 'review' && chosen.id === 'delete') {
       // What would go is counted here. Next is off until the counting is done
       // and nothing stands in the way; after a counting that failed, the
@@ -4831,8 +4920,9 @@
     if (!chosen) return;
     const steps = stepsOf(chosen);
     const at = steps.indexOf(wizard.step);
-    // The page of an upload is the last one, and Enter starts nothing on it.
-    if (chosen.id === 'upload' && wizard.step !== 'choose') return;
+    // The page of an upload or a download is the last one, and Enter starts
+    // nothing on it.
+    if (['upload', 'download'].includes(chosen.id) && wizard.step !== 'choose') return;
     if (at === steps.length - 1) return wizardRun();
     if (chosen.id === 'delete' && wizard.step === 'review') {
       if (wizard.failure) return wizardAssess();
@@ -4866,6 +4956,10 @@
   // counting or a looking is given up, because its page is left. After a
   // delete, a copy or a move that did not do everything, it closes the wizard.
   function wizardBack() {
+    const chosen = wizard.choices[wizard.chosen];
+    // A download is the browser's and goes on without its page, so the page
+    // is closed whether the download runs or is over.
+    if (chosen && chosen.id === 'download' && wizard.step !== 'choose') return closeWizard();
     if (wizard.running) return stop(wizard);
     if (wizard.finished) return closeWizard();
     const at = WIZARD_STEPS.indexOf(wizard.step);
@@ -5017,24 +5111,22 @@
   // browsers take only the last of several that come in the same moment.
   const DOWNLOADS_APART = 300;
 
-  // Has the browser save the files among the items, one download each, and
-  // closes the wizard. Where they land is the browser's to decide: the page
-  // can neither choose that folder nor learn which it is. The foot of the
-  // panel that lists the items says what was handed over, until the cursor
-  // moves. For several files a browser may first ask whether this page may
-  // download more than one.
-  function wizardDownload() {
-    const files = downloadable(wizard.subject);
-    const leftOut = wizard.subject.length - files.length;
-    const listing = wizard.listing;
-    closeWizard();
-    files.forEach((row, index) => setTimeout(() => saveThroughBrowser(row), index * DOWNLOADS_APART));
-    showFoot(listing, null, downloadedInWords(files.map(row => row.name), leftOut));
+  // How often the Commander is asked how far the downloads are, and how long
+  // the browser is given to ask for a file before the page says that it has
+  // not: a browser may first ask the user whether the page may download
+  // several files, and hold the others back until then.
+  const DOWNLOADS_ASKED_EVERY = 250;
+  const DOWNLOAD_AWAITED = 3000;
+
+  // Resolves after `milliseconds`.
+  function pause(milliseconds) {
+    return new Promise(resolve => setTimeout(resolve, milliseconds));
   }
 
-  // Shows how far the running upload of `ofWizard` is, once `bytes` of its
-  // files have gone: on the bar, and in the line under it.
-  function uploadMoved(ofWizard, bytes) {
+  // Shows how far the running upload or download of `ofWizard` is, once
+  // `bytes` of its files have gone: on the bar, and in the line under it,
+  // which begins with `verb` and ends with `also` when that is given.
+  function filesMoved(ofWizard, verb, bytes, also) {
     ofWizard.progress.bytes = bytes;
     const now = performance.now();
     ofWizard.samples.push({ at: now, bytes });
@@ -5042,16 +5134,82 @@
     const percent = Math.round(100 * transferFraction(ofWizard.progress, ofWizard.total));
     ofWizard.bar.firstChild.style.width = percent + '%';
     ofWizard.bar.setAttribute('aria-valuenow', String(percent));
-    ofWizard.outcome.textContent = uploadInWords(ofWizard.progress, ofWizard.total, secondsLeft(ofWizard.samples, ofWizard.total.bytes));
+    ofWizard.outcome.textContent =
+      filesInWords(verb, ofWizard.progress, ofWizard.total, secondsLeft(ofWizard.samples, ofWizard.total.bytes)) + (also || '');
+  }
+
+  // Has the browser save the files among the items, one download each, and
+  // shows how far they are on the page of the download. Where they land is
+  // the browser's to decide: the page can neither choose that folder nor
+  // learn which it is. Nor does a browser tell a page how far a download is,
+  // so each download gets a token, the Commander counts what it sends under
+  // it, and the page asks the Commander several times a second. The page
+  // stays until it is closed, also once every download is over: it then says
+  // what went, how long it took and how fast it was. Closing it stops
+  // nothing: the browser saves on. For several files a browser may first ask
+  // whether this page may download more than one.
+  async function wizardDownload() {
+    const mine = wizard;
+    const ticket = ++mine.asked;
+    const stillMine = () => wizard === mine && ticket === mine.asked;
+    const files = downloadable(mine.subject).map(row => ({
+      name: row.name, path: row.path, size: row.size || 0, token: downloadToken(),
+    }));
+    mine.step = 'review';
+    mine.running = true;
+    mine.failure = null;
+    mine.result = null;
+    mine.sent = null;
+    mine.saving = downloadedInWords(files.map(file => file.name), mine.subject.length - files.length);
+    mine.total = { items: files.length, bytes: files.reduce((sum, file) => sum + file.size, 0) };
+    mine.progress = { items: 0, bytes: 0 };
+    mine.samples = [];
+    mine.outcome.replaceChildren();   // what a request before left there
+    renderWizard();
+    filesMoved(mine, 'Downloaded', 0);
+    // Every file is handed to the browser, also when the page is closed
+    // before the last one's turn: Enter asked for all of them.
+    files.forEach((file, index) => {
+      setTimeout(() => saveThroughBrowser(file.path, file.name, file.token), index * DOWNLOADS_APART);
+    });
+    const started = performance.now();
+    const tokens = files.map(file => file.token).join(',');
+    let so = downloadsSoFar(files, []);
+    let failure = null;
+    while (so.whole.length + so.kept.length < files.length) {
+      await pause(DOWNLOADS_ASKED_EVERY);
+      if (!stillMine()) return;
+      // No waiting line: the line under the bar is the page's own.
+      const answer = await ask('downloads', { tokens }, mine, { after: Infinity });
+      if (!stillMine()) return;
+      if (answer.type !== 'downloads') {
+        failure = 'How far the browser is can no longer be told: ' +
+          (answer.type === 'error' ? answer.error : 'the answer ended early') + '. It may still be saving.';
+        break;
+      }
+      so = downloadsSoFar(files, answer.downloads);
+      mine.total = { items: files.length - so.kept.length, bytes: so.total };
+      mine.progress.items = so.whole.length;
+      const awaited = so.notAsked > 0 && performance.now() - started > DOWNLOAD_AWAITED;
+      filesMoved(mine, 'Downloaded', so.bytes, awaited
+        ? ' · the browser has not asked for ' + plural(so.notAsked, 'file', 'files') + ' yet'
+        : '');
+    }
+    mine.running = false;
+    mine.finished = true;
+    mine.failure = failure;
+    mine.result = { done: so.whole.length, chosen: files.length, kept: so.kept };
+    if (so.whole.length) mine.sent = sentInWords('Downloaded', so.whole, so.bytes, performance.now() - started);
+    renderWizard();
   }
 
   // Opens the browser's window for choosing files, and uploads the chosen
   // ones into the directory the wizard was opened on, one after another. The
   // wizard stays on its list while the window is open, and goes to the page
   // of the upload once files are chosen. A file whose name an item has there
-  // is not sent. When every file went, the wizard closes, and the foot of the
-  // panel says so; when some stayed behind, or it was stopped, the page says
-  // so and can only be closed. Whatever happened, the panels that list the
+  // is not sent. The page stays until it is closed, also when every file
+  // went: it then says what went, how long it took and how fast it was, and
+  // which files stayed behind. Whatever happened, the panels that list the
   // directory list it again, with the cursor on the last file that went.
   async function wizardUpload() {
     const mine = wizard;
@@ -5068,19 +5226,21 @@
     mine.running = true;
     mine.failure = null;
     mine.result = null;
+    mine.sent = null;
     mine.sending = sent.length;
     mine.total = { items: sent.length, bytes: sent.reduce((sum, file) => sum + file.size, 0) };
     mine.progress = { items: 0, bytes: 0 };
     mine.samples = [];
     mine.outcome.replaceChildren();   // what a request before left there
     renderWizard();
-    uploadMoved(mine, 0);
+    filesMoved(mine, 'Uploaded', 0);
+    const started = performance.now();
     // The bytes of the files that went.
     let before = 0;
     for (const file of sent) {
       const bytesBefore = before;
       const answer = await sendFile(file, mine.origin, mine, bytes => {
-        if (stillMine()) uploadMoved(mine, bytesBefore + bytes);
+        if (stillMine()) filesMoved(mine, 'Uploaded', bytesBefore + bytes);
       });
       if (answer.kind === 'stopped') stopped = true;
       // A wizard that was closed has stopped the request, and sends no more.
@@ -5095,25 +5255,21 @@
         // bar count the others alone.
         mine.total = { items: mine.total.items - 1, bytes: mine.total.bytes - file.size };
       }
-      uploadMoved(mine, before);
+      filesMoved(mine, 'Uploaded', before);
     }
-    const everyFileWent = !stopped && kept.length === 0;
+    const took = performance.now() - started;
     if (stillMine()) {
       mine.running = false;
-      if (everyFileWent) {
-        closeWizard();
-      } else {
-        mine.finished = true;
-        mine.result = { done: went.length, chosen: files.length, kept };
-        if (stopped) {
-          mine.failure = 'Stopped. The files uploaded by then are in the directory, and nothing is kept of the one it was at.';
-        }
-        renderWizard();
+      mine.finished = true;
+      mine.result = { done: went.length, chosen: files.length, kept };
+      if (went.length) mine.sent = sentInWords('Uploaded', went, before, took);
+      if (stopped) {
+        mine.failure = 'Stopped. The files uploaded by then are in the directory, and nothing is kept of the one it was at.';
       }
+      renderWizard();
     }
     const last = went[went.length - 1];
     await listAgain(mine.origin, last === undefined ? undefined : { on: mine.listing, to: last });
-    if (everyFileWent) showFoot(mine.listing, null, uploadedInWords(went));
   }
 
   // Shows the item in the file manager. The wizard closes when it is done,

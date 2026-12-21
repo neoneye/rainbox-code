@@ -1,14 +1,16 @@
 //! `/files/<absolute path>`: a file's bytes for the inspector, which shows images, plays sound
 //! and video, and shows an HTML file with its scripts off; and, with `?download`, for the
-//! browser to save as a file of its own.
+//! browser to save as a file of its own. A download with a token (`?download=<token>`) is
+//! followed: what is sent of it is counted under the token, for the page to ask about.
 
 use std::sync::Arc;
 
 use crate::path::AbsolutePath;
 use crate::protocol::{FailureKind, Operation};
 use crate::server::address::percent_encode;
-use crate::server::byte_stream::{answer_with_bytes, requested_range, ErrorAnswers};
-use crate::server::http::{answer_with_error_and_headers, IncomingRequest};
+use crate::server::byte_stream::{answer_with_bytes, requested_range, BytesAnswer, ErrorAnswers};
+use crate::server::downloads::{is_token, Downloads};
+use crate::server::http::{answer_with_error_and_headers, IncomingRequest, Method};
 use crate::server::operation::Operations;
 use crate::server::options::Limits;
 
@@ -35,9 +37,12 @@ pub fn saved_as(name: &str) -> String {
 /// Answers a request for a file: `names_after_files` joined with `/` below the root is its
 /// path, `?page` (with or without a value) makes its type `text/html` whatever its name,
 /// `?download` has the browser save it under its name instead of showing it, and `Range`
-/// asks for a part. Every answer, errors included, says what a browser may do with it.
+/// asks for a part. Every answer, errors included, says what a browser may do with it. A GET
+/// with `?download=<token>` is also followed in `downloads` under that token, from here on:
+/// a request that is refused before a byte is sent is a download that broke.
 pub fn answer_file(
     operations: &Arc<Operations>,
+    downloads: &Downloads,
     request: IncomingRequest,
     names_after_files: &[String],
     base_path: &str,
@@ -70,6 +75,10 @@ pub fn answer_file(
             headers.push(("Content-Disposition", saved_as(name)));
         }
     }
+    let followed = request
+        .query_value("download")
+        .filter(|token| request.method() == Method::Get && is_token(token))
+        .map(|token| downloads.follow(&token));
     let range = requested_range(request.header("range"));
     let content_type = request.has_query_name("page").then_some("text/html");
     let text = format!("/{}", names_after_files.join("/"));
@@ -78,18 +87,21 @@ pub fn answer_file(
             operations,
             Operation::SendFile { file, range },
             request,
-            content_type,
-            headers,
-            ErrorAnswers::ByKind,
+            BytesAnswer {
+                content_type,
+                headers,
+                errors: ErrorAnswers::ByKind,
+                followed,
+            },
             limits,
         ),
-        Err(refusal) => answer_with_error_and_headers(
-            request,
-            400,
-            FailureKind::Other,
-            &refusal.to_string(),
-            headers,
-        ),
+        Err(refusal) => {
+            let why = refusal.to_string();
+            if let Some(followed) = followed {
+                followed.broke(&why);
+            }
+            answer_with_error_and_headers(request, 400, FailureKind::Other, &why, headers);
+        }
     }
 }
 

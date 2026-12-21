@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use commander::protocol::{FailureKind, Line};
+use commander::protocol::{Download, DownloadState, FailureKind, Line};
 use common::{
     is_alive, run_serve_to_end, run_serve_to_end_with_home, SocketPlace, TestDirectory, TestServer,
 };
@@ -3088,4 +3088,127 @@ fn a_download_is_the_file_with_the_name_to_save_it_under() {
         Some("attachment; filename*=UTF-8''my%20notes%20%C3%A9.txt")
     );
     assert_eq!(saved.text(), "hello\n");
+}
+
+/// What `/api/downloads` says about the downloads with these tokens.
+fn downloads_told(server: &TestServer, tokens: &str) -> Vec<Download> {
+    let answer = server.get(&format!("/api/downloads?tokens={tokens}"));
+    assert_eq!(answer.status, 200, "{}", answer.text());
+    match answer.last_line() {
+        Line::Downloads { downloads } => downloads,
+        other => panic!("not a line about downloads: {other:?}"),
+    }
+}
+
+#[test]
+fn a_download_with_a_token_is_followed() {
+    const TOKEN: &str = "0123456789abcdef0123456789abcdef";
+    const NEVER_ASKED: &str = "ffffffffffffffffffffffffffffffff";
+    const OF_NO_FILE: &str = "00000000000000000000000000000000";
+    let directory = common::fresh_directory("download-followed");
+    std::fs::write(directory.join("data.bin"), vec![7; 9000]).expect("write the file");
+    let server = TestServer::start();
+    let address = format!("{}/data.bin", files_address("", &directory));
+
+    // Before the browser asks for the file, nothing is known of the download.
+    assert_eq!(downloads_told(&server, TOKEN), Vec::new());
+    // A download without a token is not followed.
+    assert_eq!(server.get(&format!("{address}?download")).status, 200);
+    assert_eq!(downloads_told(&server, TOKEN), Vec::new());
+
+    let saved = server.get(&format!("{address}?download={TOKEN}"));
+    assert_eq!(saved.status, 200);
+    assert_eq!(
+        saved.header("content-disposition"),
+        Some("attachment; filename*=UTF-8''data.bin")
+    );
+    assert_eq!(saved.body.len(), 9000);
+
+    // A file that is not there is a download that broke, with the reason.
+    let missing = format!("{}/gone.bin", files_address("", &directory));
+    assert_eq!(
+        server
+            .get(&format!("{missing}?download={OF_NO_FILE}"))
+            .status,
+        400
+    );
+
+    let told = downloads_told(&server, &format!("{TOKEN},{NEVER_ASKED},{OF_NO_FILE}"));
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert_eq!(
+        told[0],
+        Download {
+            token: TOKEN.to_string(),
+            sent: 9000,
+            total: 9000,
+            state: DownloadState::Whole,
+        }
+    );
+    assert_eq!(told[1].token, OF_NO_FILE);
+    assert_eq!((told[1].sent, told[1].total), (0, 0));
+    assert!(
+        matches!(&told[1].state, DownloadState::Broken { error } if error.contains("gone.bin")),
+        "{:?}",
+        told[1].state
+    );
+}
+
+#[test]
+fn asking_about_downloads_needs_tokens() {
+    let server = TestServer::start();
+    for address in [
+        "/api/downloads",
+        "/api/downloads?tokens=",
+        "/api/downloads?tokens=short",
+        "/api/downloads?tokens=0123456789abcdef,",
+        "/api/downloads?tokens=0123456789ABCDEF",
+        "/api/downloads?tokens=0123456789abcde%2F",
+    ] {
+        let answer = server.get(address);
+        assert_eq!(answer.status, 400, "{address}");
+        assert!(
+            is_error_of(&answer.last_line(), FailureKind::Other),
+            "{address}"
+        );
+    }
+}
+
+#[test]
+fn a_download_the_browser_stops_taking_is_told_as_broken() {
+    use std::io::{Read, Write};
+
+    const TOKEN: &str = "abcdefabcdefabcdefabcdefabcdefab";
+    const SIZE: u64 = 64 * 1024 * 1024;
+    let directory = common::fresh_directory("download-broken");
+    // A file of that size with nothing written to it takes no room on the disk.
+    std::fs::File::create(directory.join("large.bin"))
+        .and_then(|file| file.set_len(SIZE))
+        .expect("make the file");
+    let server = TestServer::start();
+    let head = format!(
+        "GET {}/large.bin?download={TOKEN} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        files_address("", &directory)
+    );
+    let mut stream =
+        std::os::unix::net::UnixStream::connect(server.socket_path()).expect("connect");
+    stream.write_all(head.as_bytes()).expect("write the head");
+    // The first megabyte is taken, so the server has sent some pieces and waits with the next.
+    let mut taken = vec![0u8; 1024 * 1024];
+    stream.read_exact(&mut taken).expect("take the first bytes");
+
+    // While the browser takes no more, the download stands where it is.
+    assert!(eventually(Duration::from_secs(5), || {
+        matches!(
+            downloads_told(&server, TOKEN).as_slice(),
+            [Download { sent, total: SIZE, state: DownloadState::Sending, .. }] if *sent > 0 && *sent < SIZE
+        )
+    }));
+    drop(stream);
+    assert!(eventually(Duration::from_secs(5), || {
+        matches!(
+            downloads_told(&server, TOKEN).as_slice(),
+            [Download { sent, total: SIZE, state: DownloadState::Broken { error }, .. }]
+                if *sent < SIZE && error == "the browser stopped taking it"
+        )
+    }));
 }

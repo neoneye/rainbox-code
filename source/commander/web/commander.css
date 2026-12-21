@@ -284,6 +284,8 @@
 .cmd-wizard-kept{margin:6px;padding:6px 8px;border-radius:4px;background:#fef2f2;color:#b91c1c;overflow-wrap:anywhere}
 .cmd-wizard-kept ul{margin:2px 0 0;padding:0 0 0 18px;max-height:140px;overflow:auto}
 .cmd-wizard-kept .more{list-style:none}
+/* What an upload or a download says once it is over: what went, how long it took, how fast. */
+.cmd-wizard-sent{margin:6px;padding:6px 8px;border-radius:4px;background:#f0fdf4;color:#166534;overflow-wrap:anywhere}
 /* What a copy or a move tells before it starts, and the bar that shows how far it is. */
 .cmd-wizard-warned{margin:6px;padding:6px 8px;border-radius:4px;background:#fffbeb;color:#92400e;overflow-wrap:anywhere}
 .cmd-wizard-warned ul{margin:2px 0 0;padding:0 0 0 18px;max-height:140px;overflow:auto}
