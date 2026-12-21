@@ -1180,8 +1180,9 @@ opens as hex when its first 8 KiB hold a zero byte, as markdown or html by its e
 text (UTF-8) otherwise. Raw, hex and markdown show the same bytes, read 256 KiB
 at a time as the reader scrolls to the end. A directory shows what it contains.
 
-**Where a file ends, in raw.** A short file and the top of a long one look
-the same: text, and then room under it. So raw marks the end of a file once
+**Where a file ends, in raw and in hex.** A short file and the top of a long
+one look the same: text, and then room under it. So raw and hex mark the end
+of a file once
 all of it is shown: a line under its last line, and grey from there to the
 bottom of the view, a strip of it when the text is longer than the view. The
 empty lines a file ends with are above the line, and are the file's. The view
@@ -1189,13 +1190,15 @@ does not spring past its end as a trackpad makes a view do
 (`overscroll-behavior: none`), which would show a band of white under the
 grey. While
 more of the file is to come there is no mark, since what is shown does not
-end there. The foot says how many lines the file has ("11,000 lines"; "10,083
-lines so far" while more is to come), counted as the parts are shown: a line
-for each line break, and one for text that no line break ends. At its right
+end there. The foot of raw says how many lines the file has ("11,000 lines";
+"10,083 lines so far" while more is to come), counted as the parts are shown:
+a line for each line break, and one for text that no line break ends. The
+foot of hex says how many rows there are, of 16 bytes each. At its right
 it says how far the view is scrolled: 0% at the top of the file and 100% at
 its end. A file that fits in the view cannot be scrolled and is at 100%, since
 its end is in sight. With more to come, the share is of the whole file, by
-the bytes that are shown.
+the bytes that are shown. A hex view that is edited has a foot of its own,
+with the byte under the cursor; the mark of the end stays under its rows.
 
 Markdown can come from anyone's repository, so showing it reaches nothing
 outside: images on this disk are shown, remote ones are named and not fetched,

@@ -102,6 +102,11 @@
     return where + ' \u2014 type over the bytes; Tab goes between the digits and the text, Esc leaves';
   }
 
+  // How many rows hex draws for `bytes` bytes: 16 bytes to a row.
+  function rowsOfHex(bytes) {
+    return Math.ceil(bytes / 16);
+  }
+
   function hexRows(bytes, offset) {
     const rows = [];
     for (let i = 0; i < bytes.length; i += 16) {
@@ -1648,7 +1653,7 @@
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       downloadable, downloadedInWords, uploadPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
-      archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses, linesCounted, lineCount, shareScrolled, percentInWords,
+      archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses, linesCounted, lineCount, shareScrolled, percentInWords, rowsOfHex,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
@@ -2915,42 +2920,46 @@
     it.el.body.firstChild.append(decoded);
   }
 
-  // The element with the text of raw, or null when `it` does not show raw
-  // text: in another mode, and for a file that is empty or cannot be read.
-  function rawText(it) {
+  // The element with the text of raw or the rows of hex, or null when `it`
+  // shows neither: in another mode, and for a file that is empty or cannot
+  // be read.
+  function textOfFile(it) {
     const pre = it.el.body.firstChild;
-    return it.mode === 'raw' && pre && pre.classList && pre.classList.contains('raw') ? pre : null;
+    const shows = it.mode === 'raw' || it.mode === 'hex';
+    return shows && pre && pre.classList && pre.classList.contains(it.mode) ? pre : null;
   }
 
-  // Marks where a file ends in raw, once all of it is shown: a line under
-  // its last line, and grey from there to the bottom of the view. Without
-  // it a short file and the top of a long one look the same, and so do the
-  // empty lines a file ends with and the room under it. While more of the
-  // file is to come there is no mark: what is shown does not end there.
-  function markEndOfRaw(it) {
-    const pre = rawText(it);
-    if (!pre || it.loaded < it.size || pre.nextSibling) return;
+  // Marks where a file ends in raw and in hex, once all of it is shown: a
+  // line under its last line, and grey from there to the bottom of the view.
+  // Without it a short file and the top of a long one look the same, and so
+  // do the empty lines a file ends with and the room under it. While more
+  // of the file is to come there is no mark: what is shown does not end
+  // there.
+  function markEndOfFile(it) {
+    const body = it.el.body;
+    if (!textOfFile(it) || it.loaded < it.size || body.querySelector(':scope > .cmd-end-of-file')) return;
     const end = document.createElement('div');
     end.className = 'cmd-end-of-file';
     end.setAttribute('role', 'separator');
     end.setAttribute('aria-label', 'End of file');
-    it.el.body.append(end);
+    // Right under the text: the layer of a hex view that is edited stays last.
+    textOfFile(it).after(end);
   }
 
-  // Says at the right of the foot how far raw is scrolled: 0% at the top of
-  // the file, 100% at its end, and 100% for a file that fits in the view. It
-  // is said again when the view is scrolled, and when more of the file is
-  // shown.
-  function showPlaceInRaw(it) {
+  // Says at the right of the foot how far raw or hex is scrolled: 0% at the
+  // top of the file, 100% at its end, and 100% for a file that fits in the
+  // view. It is said again when the view is scrolled, and when more of the
+  // file is shown.
+  function showPlaceInFile(it) {
     const place = it.el.itemFoot.querySelector('.cmd-foot-place');
     const body = it.el.body;
-    if (!place || !rawText(it)) return;
+    if (!place || !textOfFile(it)) return;
     place.textContent = percentInWords(shareScrolled(body.scrollTop, body.scrollHeight - body.clientHeight, it.loaded, it.size));
   }
 
   // When the inspector's view is scrolled or gets another size.
-  function rawScrolled() {
-    if (item) showPlaceInRaw(item);
+  function fileScrolled() {
+    if (item) showPlaceInFile(item);
   }
 
   function afterRender(it) {
@@ -2958,26 +2967,30 @@
     // A hex view that is edited has a foot of its own.
     if (it.hexEdit) { showHexFoot(it); loadMoreIfNeeded(); return; }
     const paged = !readByBrowser(it.mode);
-    // Raw says how many lines the file has, or has so far while more of it is
-    // to come, and how far it is scrolled.
-    const raw = rawText(it);
-    const lines = !raw ? '' : ' — ' + plural(lineCount(it.lines), 'line', 'lines') + (it.loaded < it.size ? ' so far' : '');
+    // Raw says how many lines the file has and hex how many rows, or how
+    // many so far while more of the file is to come, and both say how far
+    // they are scrolled.
+    const shown = textOfFile(it);
+    const counted = () => it.mode === 'hex'
+      ? plural(rowsOfHex(it.loaded), 'row', 'rows')
+      : plural(lineCount(it.lines), 'line', 'lines');
+    const lines = !shown ? '' : ' — ' + counted() + (it.loaded < it.size ? ' so far' : '');
     it.el.itemFoot.textContent = formatSize(it.size) + lines +
       (it.mode === 'html' ? ' — scripts are off, and nothing is loaded from the web' : '') +
       (it.mode === 'markdown' && !window.hljs ? ' — code is not coloured: its library could not be loaded' : '') +
       (paged && it.loaded < it.size ? ' — the first ' + formatSize(it.loaded) + ' is shown; scroll to the end for more' : '') +
       (it.row.mtime ? ' — modified ' + formatTime(it.row.mtime) : '');
-    if (raw) {
+    if (shown) {
       // Before the text of the foot, so that it keeps its place at the right
       // when that text is too long for the foot.
       const place = document.createElement('span');
       place.className = 'cmd-foot-place';
       place.title = 'How far the file is scrolled: 0% at its top, 100% at its end';
       it.el.itemFoot.prepend(place);
-      markEndOfRaw(it);
+      markEndOfFile(it);
     }
     carryScroll(it);
-    showPlaceInRaw(it);
+    showPlaceInFile(it);
     loadMoreIfNeeded();
     if (editWantedFor === it) { editWantedFor = null; beginEdit(it); }
   }
@@ -6227,7 +6240,7 @@
   helpButton.addEventListener('mousedown', event => event.preventDefault());
   helpButton.addEventListener('click', () => { if (help) closeHelp(); else openHelp(); });
   // In a view of another height the file is scrolled another share of its way.
-  window.addEventListener('resize', rawScrolled);
+  window.addEventListener('resize', fileScrolled);
   // A click in a running page is seen here only as the keyboard going there.
   window.addEventListener('blur', () => {
     if (inspecting() && panels[inspectorSide].el.body.contains(document.activeElement)) setActive(inspectorSide);
@@ -6269,7 +6282,7 @@
     });
     p.el.body.addEventListener('scroll', loadMoreIfNeeded);
     p.el.body.addEventListener('scroll', followScrolled);
-    p.el.body.addEventListener('scroll', rawScrolled);
+    p.el.body.addEventListener('scroll', fileScrolled);
     p.el.body.addEventListener('mousedown', hexEditMouseDown);
     // The filter bar: the ways of looking for the typed name, one button
     // each. A click on the bar must not take the keyboard from the field,

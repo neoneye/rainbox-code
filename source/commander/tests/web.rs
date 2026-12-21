@@ -3082,3 +3082,11 @@ fn raw_is_scrolled_from_nothing_at_its_top_to_all_at_its_end() {
         json!(["0%", "25%", "100%", "100%", "99%", "100%", "100%", "50%", "0%", "100%"])
     );
 }
+
+#[test]
+fn hex_has_a_row_for_every_sixteen_bytes() {
+    let Some(rows) = node_value("commander.js", "[0, 1, 16, 17, 286000].map(m.rowsOfHex)") else {
+        return;
+    };
+    assert_eq!(rows, json!([0, 1, 1, 2, 17875]));
+}
