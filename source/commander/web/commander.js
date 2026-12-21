@@ -196,9 +196,10 @@
   }
 
   // The modes that show the content of a file, in the order the picker in the
-  // inspector's head lists them. Info, insight and follow are not among them:
-  // each has a button of its own.
-  const CONTENT_MODES = ['image', 'audio', 'video', 'raw', 'hex', 'markdown', 'html', 'run'];
+  // inspector's head lists them. Follow is the last of them: it shows the end
+  // of the content, and what is added to it. Info and insight are not among
+  // them: each has a button of its own.
+  const CONTENT_MODES = ['image', 'audio', 'video', 'raw', 'hex', 'markdown', 'html', 'run', 'follow'];
 
   // What the picker says is chosen for the content of a file. `mode` is the
   // mode the file is shown in, `usual` the one it opens in by itself, and
@@ -206,10 +207,10 @@
   //
   // Returns `mode`, the content mode that is chosen, and `auto`, whether it
   // is chosen because the file is that: auto is the choice that shows each
-  // file as what it is. While something else than the content is shown (the
-  // info, the insight, the end of a file that is followed) the picker says
-  // what the content would be shown as: raw or hex when that is kept, and
-  // otherwise the file as what it is. Before the file is read nothing is known
+  // file as what it is. No file is followed by itself, so follow is never
+  // auto. While something else than the content is shown (the info, the
+  // insight) the picker says what the content would be shown as: raw or hex
+  // when that is kept, and otherwise the file as what it is. Before the file is read nothing is known
   // of what it is, and `mode` is null unless raw or hex is kept.
   function contentChoice(mode, usual, kept) {
     const bytesAreKept = kept === 'raw' || kept === 'hex';
@@ -1946,9 +1947,9 @@
                   <button type="button" data-mode="markdown" title="Show as formatted markdown (4)"><kbd>4</kbd><b>markdown</b><span>formatted markdown</span></button>
                   <button type="button" data-mode="html" title="Show as a web page, with its scripts off (5)"><kbd>5</kbd><b>html</b><span>a web page, with its scripts off</span></button>
                   <button type="button" data-mode="run" title="Show as a web page and run its scripts (6). They can use the web, and read the files in the page's folder."><kbd>6</kbd><b>run</b><span>a web page, with its scripts running</span></button>
+                  <button type="button" data-mode="follow" title="Show the end of the file, and what is added to it as it is written (8)"><kbd>8</kbd><b>follow</b><span>its end, and what is added to it</span></button>
                 </span>
               </span>
-              <button type="button" data-mode="follow" title="Show the end of the file, and what is added to it as it is written (8)"><kbd>8</kbd>follow</button>
               <button type="button" data-mode="insight" title="Read the file through: its checksums, what it really is, and what it is made of (9)"><kbd>9</kbd>insight</button>
               <button type="button" data-mode="edit" title="Change the file and save it: its text in raw, its bytes in hex (E)" disabled><kbd>E</kbd>edit</button>
             </span>
@@ -3469,8 +3470,8 @@
 
   // ---- the picker of how a file's content is shown ----
 
-  // The picker stands in the inspector's head, between info and the modes
-  // that have a button of their own. It is one button, which says what is
+  // The picker stands in the inspector's head, between info and insight,
+  // which have buttons of their own. It is one button, which says what is
   // chosen, and a menu under it with a row for auto and one for every way the
   // file can be shown. A row is chosen with a click, with its key whether the
   // menu is open or not, or with the arrows and Enter while it is open.

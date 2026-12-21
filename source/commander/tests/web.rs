@@ -1690,8 +1690,9 @@ fn the_picker_says_auto_for_a_file_shown_as_what_it_is() {
             // Something else than the content is shown: what the content would be shown as.
             [true, "auto · image"],
             [true, "auto · markdown"],
-            [false, "hex"],
-            [true, "auto · raw"],
+            // Follow is a row of the picker, and never what a file opens in by itself.
+            [false, "follow"],
+            [false, "follow"],
             // A file that cannot be read is shown in raw, which is what it opens in.
             [true, "auto · raw"],
             // Before the file is read.
@@ -1700,12 +1701,12 @@ fn the_picker_says_auto_for_a_file_shown_as_what_it_is() {
         ])
     );
 
-    // Every mode of the picker is one the keys know, and info, insight and follow are not
-    // among them.
+    // Every mode of the picker is one the keys know, follow the last of them, and info and
+    // insight are not among them.
     let modes = node_value("commander.js", "m.CONTENT_MODES").unwrap();
     assert_eq!(
         modes,
-        json!(["image", "audio", "video", "raw", "hex", "markdown", "html", "run"])
+        json!(["image", "audio", "video", "raw", "hex", "markdown", "html", "run", "follow"])
     );
 }
 
