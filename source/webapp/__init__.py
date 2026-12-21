@@ -34,6 +34,7 @@ from . import multimodal_demo_views  # noqa: F401,E402
 from . import cron_views  # noqa: F401,E402
 from . import cron_api  # noqa: F401,E402
 from . import doctor_views  # noqa: F401,E402
+from . import settings_views  # noqa: F401,E402
 from . import kanban_views  # noqa: F401,E402
 from . import kanban_api  # noqa: F401,E402
 from . import git_views  # noqa: F401,E402

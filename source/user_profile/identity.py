@@ -1,6 +1,6 @@
 """Operator identity block: who the operator *is*, from the current profile.
 
-The `profile.current` setting points at one profile on the /profile page (a
+The `profile.current` setting points at one profile on the /settings/profile page (a
 person profile — the operator's own "account"). This module renders that
 profile's filled-in fields into a compact prompt block the assistant injects
 as `<user_settings_yaml>`, next to the memory-derived `<user_profile>`

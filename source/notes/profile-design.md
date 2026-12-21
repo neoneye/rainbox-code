@@ -1,6 +1,6 @@
 # Profile — design (frontend + backend)
 
-The `/profile` page persists a folder tree of person profiles to Postgres;
+The `/settings/profile` page persists a folder tree of person profiles to Postgres;
 each profile's person fields live in a sparse JSONB validated against a
 code-side field registry. Languages and knowledge calibration are validated
 server-owned row subtrees in that same JSONB, and 21 read-only locale
@@ -199,7 +199,7 @@ picker's empty option is labeled explicitly — `Unspecified` for the
 optional stance/depth axes, `Choose…` for the required level).
 
 Writes are **last-acknowledged-write-wins within the subtree** — the same
-call the flat fields and `/prompt` content already made; a single-operator
+call the flat fields and `/settings/prompt` content already made; a single-operator
 preference list does not pay a conflict-dialog tax. Cross-subtree safety is
 the row lock above, which is not optional: without it a flat autosave could
 write back a stale calibration copy, which is cross-feature data loss, not a
@@ -212,7 +212,7 @@ Germany and US ship three fictional fixture rows between them (chosen to
 exercise all axes, not inferred from the archetypes' namesakes); the editor
 hides built-in row ages since the shipped stamps are schema filler.
 
-## Tree + persistence (the /prompt and /cron pattern)
+## Tree + persistence (the /settings/prompt and /cron pattern)
 
 The left panel follows the app-wide tree conventions
 (`notes/ui-left-panel-tree.md`): nested lists with guide lines, one selected
@@ -244,7 +244,7 @@ rather than wiping the real tree.
 Validation (`validate_profile_tree`, before any mutation): well-formed uuids,
 no duplicate/dangling/cyclic folder references, profile `folderId` must
 resolve, no built-in uuids, no submitted `summary`, and a profile uuid must
-never collide with a folder id (`/profile?id=<uuid>` must be unambiguous).
+never collide with a folder id (`/settings/profile?id=<uuid>` must be unambiguous).
 
 Crucially, **the tree save never touches `data`**: new rows start empty,
 existing rows keep theirs. Person data flows only through the per-profile PUT.
@@ -315,7 +315,7 @@ Four independent channels, mirroring the storage split:
 then the source's flat data, languages, and calibration PUTs) so the copy
 always includes the latest edit; any failed flush aborts with a toast. No
 version lineage is recorded — duplication is a convenience, not ancestry
-(unlike /prompt's clone).
+(unlike /settings/prompt's clone).
 
 ## Frontend details
 
@@ -337,7 +337,7 @@ version lineage is recorded — duplication is a convenience, not ancestry
   rows are real anchors, so CMD/Ctrl-click opens a node in a new tab.
 - **Flask-Admin:** both tables under an **Admin → Profile** category
   (`ProfileFolderView`, `ProfileView` in `webapp/core.py`), with an
-  `inspect ↗` column deep-linking to `/profile?id=<uuid>`.
+  `inspect ↗` column deep-linking to `/settings/profile?id=<uuid>`.
 
 ## Deliberate tradeoffs
 

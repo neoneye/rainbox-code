@@ -9,7 +9,7 @@ never imports this code.
 Two modes, exclusive:
 
 - **Connector mode** (`BRIDGE_CONNECTOR=<uuid>`): the process serves one
-  connector row from `/bridges` — any number of bindings (chatroom ↔
+  connector row from `/settings/bridges` — any number of bindings (chatroom ↔
   channel), each with its own allowlist and forwarding policy, edited live.
   The launcher (`python main.py` in `source/`) starts one such process per
   enabled connector. This is the normal way to run it; see *Connector mode*.
@@ -55,7 +55,7 @@ input at all (see *Troubleshooting* below).
 
 ## Connector mode
 
-1. On `/bridges`: **+ Connector** (platform Discord; it is named `Discord`,
+1. On `/settings/bridges`: **+ Connector** (platform Discord; it is named `Discord`,
    then `Discord 2`, … — rename it from its menu), then **+ Binding** per chatroom ↔
    channel pair (channel id from Discord's *Copy Channel ID*). Set
    `allowed_senders` (numeric user ids) on the connector, a folder, or the
@@ -88,7 +88,7 @@ A refresh (event or reconnect) never causes an extra poll.
 | Env var (connector mode) | Required | Meaning |
 |---|---|---|
 | `BRIDGE_CONNECTOR` | yes | the connector's uuid (selects this mode) |
-| `DISCORD_BOT_TOKEN` (the connector's `token_env`) | yes | the bot token; read from this process's environment only (the launcher sets it from the sealed value saved on /bridges; a manual run exports it) |
+| `DISCORD_BOT_TOKEN` (the connector's `token_env`) | yes | the bot token; read from this process's environment only (the launcher sets it from the sealed value saved on /settings/bridges; a manual run exports it) |
 | `RAINBOX_URL` | no (`http://127.0.0.1:5000`) | core webapp base URL |
 | `DISCORD_STATE_FILE` | no (`./bridge-<uuid>.json`) | per-connector state (schema 2): bot identity, per-binding cursors and progress maps; the launcher sets `<state-dir>/bridge-<uuid>.json` |
 
@@ -118,7 +118,7 @@ connector and binding with the legacy allowlist and poll interval, and, if
 `state.json` exists, writes `bridge-<uuid>.json` in the state dir with the
 cursors and progress map under the new binding (the legacy file stays for
 rollback). Then stop the legacy process, paste the token on the connector
-pane, enable on `/bridges`, and let the launcher start it. Never run both
+pane, enable on `/settings/bridges`, and let the launcher start it. Never run both
 modes for the same bot.
 
 ## Run (legacy env mode)

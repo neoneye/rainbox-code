@@ -732,7 +732,7 @@ def chat_room_export(room_uuid: str) -> Response:
 @app.route("/chat/api/rooms/<room_uuid>/settings", methods=["GET", "PUT"])
 def chat_room_settings(room_uuid: str) -> Response | tuple[Response, int]:
     """A direct room's settings: its system prompt (free text OR a link to a
-    stored /prompt version), which model it talks to, its reply timeout, and
+    stored /settings/prompt version), which model it talks to, its reply timeout, and
     how many recent messages the model sees (history_window). PUT applies
     mid-conversation — the next turn reads the room fresh."""
     ruuid = _parse_uuid(room_uuid)

@@ -1,4 +1,4 @@
-"""The /doctor page — `rainbox doctor` in the browser.
+"""The /settings/doctor page — `rainbox doctor` in the browser.
 
 Renders `tools.doctor.run_doctor()` as a per-check table plus a copy-paste-able
 plain-text report, so the operator never has to drop to a shell/SSH to see
@@ -115,7 +115,7 @@ DOCTOR_TEMPLATE = """
 _ICONS = {"ok": "✓", "warn": "!", "fail": "✗"}
 
 
-@app.route("/doctor")
+@app.route("/settings/doctor")
 def doctor_page() -> str:
     from tools.doctor import format_checks, run_doctor
 

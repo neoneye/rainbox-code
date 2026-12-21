@@ -1,7 +1,7 @@
 # UI Rename (modal-confirmed, app-wide preference)
 
 How renaming a thing (a prompt, a folder, a room, a job, …) should work in
-rainbox, on every page. The reference implementation is the /prompt page
+rainbox, on every page. The reference implementation is the /settings/prompt page
 (`webapp/prompt_views.py` markup + `static/prompt.js`); the modal mechanics it
 builds on are specified in [ui-modals.md](ui-modals.md).
 
@@ -65,8 +65,8 @@ The modal closes that gap structurally rather than by discipline:
 
 ## Where it applies
 
-Any editable name/title in the UI. Implemented on: /prompt (prompts +
-folders), /profile (profiles + folders; the read-only built-in templates
+Any editable name/title in the UI. Implemented on: /settings/prompt (prompts +
+folders), /settings/profile (profiles + folders; the read-only built-in templates
 render a plain heading with no rename affordance), /cron (jobs + folders),
 /git (repos + folders), /kanban (boards + folders; the root "All boards"
 pseudo-node renders a plain heading), /chat (rooms, from the

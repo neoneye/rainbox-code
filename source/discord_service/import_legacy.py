@@ -11,7 +11,7 @@ What it does, through the core's HTTP API only (no database access):
    an ambiguous or missing name is an error, never a guess.
 2. Creates a DISABLED connector (platform discord; its bridge process reads
    the token from `DISCORD_BOT_TOKEN`, the platform's fixed variable, which
-   the launcher fills from the token pasted on /bridges) and a DISABLED binding for
+   the launcher fills from the token pasted on /settings/bridges) and a DISABLED binding for
    `DISCORD_CHANNEL_ID`, copying the nonsecret settings (`allowed_senders`
    from `DISCORD_ALLOWED_USER_IDS`, `poll_seconds` from `DISCORD_POLL_SECONDS`)
    as the connector's policy.
@@ -22,7 +22,7 @@ What it does, through the core's HTTP API only (no database access):
    file is left untouched for rollback. Refuses to overwrite an existing
    target file.
 
-Then: stop the legacy process, verify the connector on /bridges, enable the
+Then: stop the legacy process, verify the connector on /settings/bridges, enable the
 binding and the connector, and let the launcher start it (or run the shown
 manual command). Never run both modes for the same bot at once.
 """
@@ -98,7 +98,7 @@ def wrap_state(legacy: dict[str, Any], connector_uuid: str, binding_uuid: str,
 
 def run(argv: list[str] | None = None, env: dict[str, str] | None = None, session: Any = None) -> dict[str, Any]:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--name", required=True, help="connector name shown on /bridges")
+    parser.add_argument("--name", required=True, help="connector name shown on /settings/bridges")
     parser.add_argument("--state-dir", required=True, type=Path,
                         help="where connector-mode state files live (the launcher's state dir for a supervised run)")
     args = parser.parse_args(argv)
@@ -138,13 +138,13 @@ def run(argv: list[str] | None = None, env: dict[str, str] | None = None, sessio
                                                 str(room["uuid"]), legacy["channel_id"])))
         wrote_state = True
 
-    print(f"connector {connector['uuid']} ({args.name}) created, disabled; paste the bot token on its /bridges pane")
+    print(f"connector {connector['uuid']} ({args.name}) created, disabled; paste the bot token on its /settings/bridges pane")
     print(f"binding {binding['uuid']}: room {room['name']!r} ({room['uuid']}) <-> channel {legacy['channel_id']}, disabled")
     if wrote_state:
         print(f"state wrapped into {target} (legacy {legacy['state_file']} kept for rollback)")
     else:
         print(f"no legacy state at {legacy['state_file']}: the first start begins at newest (no replay)")
-    print("next: stop the legacy process, check /bridges, enable the binding and the connector, "
+    print("next: stop the legacy process, check /settings/bridges, enable the binding and the connector, "
           "paste the token on the connector pane (it is stored sealed), then let the launcher start it")
     return {"connector": connector, "binding": binding, "state_file": str(target) if wrote_state else None}
 

@@ -3,7 +3,7 @@
 **Date:** 2026-09-09
 
 **Status:** implemented for Discord (migration steps 1–3 below): the three
-tables plus `bridge_credential` and `db/bridges.py`, the `/bridges` page and
+tables plus `bridge_credential` and `db/bridges.py`, the `/settings/bridges` page and
 API, the config endpoint and `bridge_config` event, the launcher's dynamic
 `bridge:<uuid>` entries with the sealed credential delivered over the control
 socket, the Discord bridge's connector mode
@@ -183,7 +183,7 @@ row lock for bridge-tree edits:
   before returning HTTP 409. See [PostgreSQL foreign-key constraints](https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-FK).
 - **Plain uuid columns with a version token for placement.** `folder_uuid`
   and `parent_uuid` stay plain columns validated app-side, the cron/chat
-  house style, and the `/bridges` tree uses the six-endpoint shape in
+  house style, and the `/settings/bridges` tree uses the six-endpoint shape in
   `source/notes/ui-tree-persistence.md`: the page hydrates with an opaque
   version token and echoes it on PUT; a stale token is a 409 and the client
   re-hydrates. A token comparison alone does not serialize two simultaneous
@@ -279,7 +279,7 @@ Unlike that helper's permissive missing-parent handling, invalid bridge trees
 fail closed. New connectors and bindings start disabled so configuration can
 be completed before any traffic flows.
 
-The `/bridges` page follows `source/notes/ui-left-panel-tree.md` and the rename
+The `/settings/bridges` page follows `source/notes/ui-left-panel-tree.md` and the rename
 modal in `source/notes/ui-modal-rename.md`. Show both local and effective enabled
 state, inherited values, and validation errors. Moving a binding between
 folders changes its effective policy and must be shown as such.
@@ -293,7 +293,7 @@ an enabled connector. Use `launch_mode=manual` for a bridge hosted elsewhere or
 for debugging one connector without turning off every other bridge. Switching
 ownership stops any launcher-owned instance; wait for it to exit before starting
 manually. Switching back requires stopping the manual instance first.
-The `/bridges` tree gives each connector the same **Copy ID** kebab item the
+The `/settings/bridges` tree gives each connector the same **Copy ID** kebab item the
 chat and cron trees have. The detail panel also offers a copyable launch command
 for the connector's platform, labeled with its required working directory
 (`source/discord_service/` or `source/telegram_service/` on the bridge host).
@@ -467,7 +467,7 @@ only. This phase extends it, all under existing seams:
   filtered environment, the process group, exit-code mapping, backoff,
   the crash budget, the two-phase shutdown — is unchanged.
 - **Status.** `LauncherStatus.view` currently lists the core and the static
-  keys; it must also carry every reported dynamic key so `/bridges` can show
+  keys; it must also carry every reported dynamic key so `/settings/bridges` can show
   its connectors. The label rides along for display.
 - **Restart.** `POST /services/api/restart/<key>` with a `bridge:<uuid>`
   key rewrites the connector row's nonce rather than a settings key.
@@ -530,7 +530,7 @@ Rate limits/network errors are not proof of a rejected credential. Assigning
 these codes and graceful worker shutdown are implementation work; existing
 `SystemExit("message")` paths exit 1.
 
-**Status and manual ownership.** `/bridges` shows the launcher's process status
+**Status and manual ownership.** `/settings/bridges` shows the launcher's process status
 and Restart action using the stable `bridge:<uuid>` key, alongside desired
 connector enablement and launch mode. `running` means a PID exists; it does not
 prove fresh config or successful forwarding. Detailed bridge transport/cleanup
@@ -565,7 +565,7 @@ its SSE stream (re)connects, and again whenever that stream delivers a
 `bridge_config` event naming its connector. There is no refresh timer. The
 core emits the event from the same transaction that commits any connector,
 folder, or binding write (the `NOTIFY` the chat stream already forwards), so
-a toggle on `/bridges` reaches the bridge in milliseconds. Bound each config
+a toggle on `/settings/bridges` reaches the bridge in milliseconds. Bound each config
 request to 5 seconds and allow only one in flight; a second event while one
 is in flight schedules one more fetch, not one per event. Validate the
 entire response before atomically publishing an immutable snapshot to
@@ -743,7 +743,7 @@ invalid DB configuration must never reactivate the legacy channel/allowlist.
 Unset DB policy fields inherit through the registry and folder chain only.
 
 1. Add tables and transactional validation, policy resolution, the versioned
-   endpoint, and `/bridges`. Define/import the models into the core's SQLAlchemy
+   endpoint, and `/settings/bridges`. Define/import the models into the core's SQLAlchemy
    metadata before `init_db` calls `create_all()` in `source/db/__init__.py`.
    That creates missing tables with their declared indexes and constraints;
    this initial addition needs no separate table-creation migration. It does

@@ -4,7 +4,7 @@
 
 The launcher is the root of rainbox's process tree and the way rainbox is
 started. It starts the core (`core.py`: supervisor + webserver) and every side
-service the operator has enabled on /config, as *siblings*, keeps them
+service the operator has enabled on /settings/configuration, as *siblings*, keeps them
 running, stops what is disabled, and reports what it sees. It never becomes
 the core: it imports only the standard library plus the data-only catalogue
 in `services/definitions.py` (and `services/procname.py`, stdlib too), so its
@@ -472,7 +472,7 @@ class Launcher:
             rec.message = f"missing {argv[0] if not Path(argv[0]).exists() else argv[-1]}"
             return "not installed"
         if rec.kind.dynamic and rec.token_env and self.resolve_credential(rec.token_env, rec.credential) is None:
-            rec.message = (f"no credential stored for this connector (set it on /bridges) and "
+            rec.message = (f"no credential stored for this connector (set it on /settings/bridges) and "
                            f"{rec.token_env} is not in the launcher's environment")
             rec.credential_source = None
             return "credential missing"

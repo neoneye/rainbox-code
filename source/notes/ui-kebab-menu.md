@@ -10,7 +10,7 @@ than re-invent positioning.
 | Page      | Menus                                   | Code                                             |
 |-----------|-----------------------------------------|--------------------------------------------------|
 | `/chat`   | message (…), room, folder              | `webapp/chat_template.py` (inline, `placeMenu`)  |
-| `/prompt` | folder + prompt tree nodes              | `static/prompt.js` (`promptPlaceMenu`)           |
+| `/settings/prompt` | folder + prompt tree nodes              | `static/prompt.js` (`promptPlaceMenu`)           |
 | `/git`    | folder + repo tree nodes                | `static/git.js` (`gitPlaceMenu`)                 |
 | `/cron`   | folder + job tree nodes                 | `static/cron.js` (`cronPlaceMenu`)               |
 | `/kanban` | board items                             | `static/kanban.js` (`kbPlaceMenu`)               |

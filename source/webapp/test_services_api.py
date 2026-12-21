@@ -1,5 +1,5 @@
 """The core's side of the launcher control channel: snapshots pushed on
-settings writes, status accepted from the launcher, and the /config view.
+settings writes, status accepted from the launcher, and the /settings/configuration view.
 
 The channel is a socketpair the test holds the other end of. Hits the live
 local Postgres via the Flask test client; every setting a test writes is
@@ -244,7 +244,7 @@ def test_unreadable_stored_override_reads_as_unset_and_can_be_repaired(client):
         row.value = legacy
         db.session.commit()
         assert db.get_setting(key) is None
-        assert client.get("/config").status_code == 200
+        assert client.get("/settings/configuration").status_code == 200
         entry = next(s for s in registry.desired_snapshot()["services"] if s["key"] == "reranker")
         assert entry["env"] == {}
         nonce_before = db.get_setting(nonce_setting_key("reranker"))

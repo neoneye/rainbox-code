@@ -39,7 +39,7 @@ history); `proposals/` holds design-time intent and reviews.
   how it compares, where to go next.
 - [settings-design.md](settings-design.md) — typed operator settings: the
   code-owned registry, DB → env → default resolution with provenance, the
-  /config page, Q&A repopulate actions.
+  /settings/configuration page, Q&A repopulate actions.
 - [assistant-design.md](assistant-design.md) — the ReAct loop: capability
   registry, acceptance-criteria step 0, write tiers (log-and-undo /
   confirm), undo ledger, controls, trace, worker-failure recovery, chat
@@ -128,7 +128,7 @@ history); `proposals/` holds design-time intent and reviews.
 - [chat-frontend-rules.md](chat-frontend-rules.md) — the /chat idle-cost
   rules (no polling, SSE, streaming) and template-editing gotchas.
 - [ui-left-panel-tree.md](ui-left-panel-tree.md) — the shared folder-tree
-  pattern (/chat, /cron, /kanban, /git, /bridges) and its porting checklist.
+  pattern (/chat, /cron, /kanban, /git, /settings/bridges) and its porting checklist.
 - [ui-tree-persistence.md](ui-tree-persistence.md) — how a tree page saves:
   the PUT never creates or deletes, create/delete are their own endpoints.
 - [ui-modals.md](ui-modals.md) — the app-wide modal pattern.

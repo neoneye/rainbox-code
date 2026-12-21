@@ -14,7 +14,7 @@ from the `/chat` right-side panel.
 
 The persona applies to **the assistant, in agents rooms** — any room whose
 `room_type` is not `'direct'`. Direct rooms are not touched: they already have
-a complete system-prompt mechanism (free text or a linked `/prompt` version,
+a complete system-prompt mechanism (free text or a linked `/settings/prompt` version,
 `notes/direct-chat.md`), and a third source there would only raise "which one
 wins". The other chat responders (router, query,
 tool_demo, …) carry their own prompts and are not what "who is the assistant"
@@ -242,7 +242,7 @@ second assistant needs no endpoint change, just another row in the response.
   membership row now costs nothing and makes a multi-assistant room an additive
   change — another row in the same response — rather than a migration.
 - **Direct rooms untouched.** They have their own mechanism; a second source
-  would create exactly the ambiguity `/prompt`'s design already warns about.
+  would create exactly the ambiguity `/settings/prompt`'s design already warns about.
 - **A deleted persona sends nothing.** Fail-obvious over fail-soft.
 
 ## Open questions

@@ -619,7 +619,7 @@ class Chatroom(db.Model):
     system_prompt: Mapped[str] = mapped_column(Text, default="")
     model_uuid: Mapped[UUID | None] = mapped_column(default=None)
     # Optional link to a stored system prompt version (prompt.uuid, managed on
-    # the /prompt page). When set it overrides system_prompt: each turn reads
+    # the /settings/prompt page). When set it overrides system_prompt: each turn reads
     # that version's content fresh (deleted version = no system message).
     # Null = the room's free-text system_prompt applies. Plain col, no FK.
     prompt_uuid: Mapped[UUID | None] = mapped_column(default=None)
@@ -1987,7 +1987,7 @@ class Prompt(db.Model):
 
 
 class ProfileFolder(db.Model):
-    """Folder in the /profile person-profile tree. Same structural shape as
+    """Folder in the /settings/profile person-profile tree. Same structural shape as
     PromptFolder: parent pointer, no FK, position-ordered within a parent."""
 
     __tablename__ = "profile_folder"
@@ -2008,7 +2008,7 @@ class ProfileFolder(db.Model):
 
 
 class Profile(db.Model):
-    """A person profile: the structured record of a human, backing /profile.
+    """A person profile: the structured record of a human, backing /settings/profile.
     All person fields live in the sparse `data` JSONB (schema =
     profile_fields.PROFILE_FIELDS; absent key = unset, never ""). `name` is
     the standalone tree label ("Simon", "Germany") — deliberately not derived

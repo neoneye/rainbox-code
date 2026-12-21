@@ -1,4 +1,4 @@
-// /prompt page logic (vanilla JS, no framework). The HTML shell + CSS live in
+// /settings/prompt page logic (vanilla JS, no framework). The HTML shell + CSS live in
 // webapp/prompt_views.py; this file is served at /static/prompt.js with an
 // mtime cache-buster. Tree state hydrates from GET /prompt/api/tree and
 // structural edits save via debounced PUTs; creation and deletion are their
@@ -319,7 +319,7 @@ function promptRenderEditor(){
     basedOn.appendChild(document.createTextNode('(none — this is an original)'));
   } else if (promptByUuid(p.parentUuid)){
     const a = document.createElement('a');
-    a.href = '/prompt?id=' + encodeURIComponent(p.parentUuid);
+    a.href = '/settings/prompt?id=' + encodeURIComponent(p.parentUuid);
     a.textContent = promptByUuid(p.parentUuid).name;
     a.addEventListener('click', e => { e.preventDefault(); promptSelectItem(p.parentUuid); });
     basedOn.appendChild(a);
@@ -581,7 +581,7 @@ function promptFolderLi(f){
   const node = document.createElement('a');
   const selected = (promptSelectedFolder === f.id && !promptSelectedItem);
   node.className = 'prompt-node' + (selected ? ' sel' : '');
-  node.href = '/prompt?id=' + encodeURIComponent(f.id);
+  node.href = '/settings/prompt?id=' + encodeURIComponent(f.id);
   const icon = document.createElement('span');
   icon.className = 'prompt-ficon';
   icon.innerHTML = (expanded && hasKids) ? PROMPT_ICON_FOLDER_OPEN : PROMPT_ICON_FOLDER;
@@ -618,7 +618,7 @@ function promptItemNode(p){
   const n = document.createElement('a');
   const selected = (promptSelectedItem === p.uuid);
   n.className = 'prompt-item-node' + (selected ? ' sel' : '');
-  n.href = '/prompt?id=' + encodeURIComponent(p.uuid);
+  n.href = '/settings/prompt?id=' + encodeURIComponent(p.uuid);
   n.title = p.name;
   // No leaf icon in the tree — every leaf here is a prompt, so an icon is noise.
   const label = document.createElement('span'); label.className = 'prompt-item-label'; label.textContent = p.name;

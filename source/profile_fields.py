@@ -1,4 +1,4 @@
-"""Person-profile field registry — the single source of truth for the /profile
+"""Person-profile field registry — the single source of truth for the /settings/profile
 page's data schema. One row per field; drives server-side validation
 (db/profile.py), the form pane's fieldsets (webapp/profile_views.py), and
 (later) prompt rendering. All person fields live in the profile row's sparse

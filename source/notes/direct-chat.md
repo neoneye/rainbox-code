@@ -79,7 +79,7 @@ Per turn, in order:
    ordered by config and override name. If Ollama has no override, Jan and then
    LM Studio are considered (`db.model_config.default_chat_model_uuid`). So a
    fresh install with at least one override answers direct rooms with zero
-   configuration while preferring Ollama. The /config page edits this key
+   configuration while preferring Ollama. The /settings/configuration page edits this key
    with a model dropdown
    (`db.chat_model_choices` supplies the options).
 3. **Neither resolves** — the agent posts the no-model notice, and the /chat
@@ -100,7 +100,7 @@ never reads an /agentmodel binding, so that page hides it.
 actually sends:
 
 - **Linked stored prompt** — `chatroom.prompt_uuid` names a version on the
-  /prompt page. It wins over free text and its *content is resolved fresh
+  /settings/prompt page. It wins over free text and its *content is resolved fresh
   each turn*, so editing the stored version applies from the next reply in
   every room that links it. If the linked version was deleted, the room
   sends **no** system message (rather than silently reviving stale free

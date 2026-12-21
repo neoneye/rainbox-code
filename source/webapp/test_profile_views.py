@@ -10,7 +10,7 @@ import webapp.profile_views as profile_views
 
 
 def _page() -> str:
-    return app.test_client().get("/profile").get_data(as_text=True)
+    return app.test_client().get("/settings/profile").get_data(as_text=True)
 
 
 def test_profile_page_renders_with_nav():
@@ -79,7 +79,7 @@ def test_page_has_tree_and_modal_markers():
 
 def _body() -> str:
     client = app.test_client()
-    page = client.get("/profile").get_data(as_text=True)
+    page = client.get("/settings/profile").get_data(as_text=True)
     js = client.get("/static/profile.js")
     assert js.status_code == 200  # the shell references it; it must serve
     return page + js.get_data(as_text=True)
@@ -113,9 +113,9 @@ def test_tree_rows_are_real_links():
     # with a real href so CMD/Ctrl click (and middle click) opens the
     # selection in a new tab via its ?id= deep link.
     b = _body()
-    assert "node.href = '/profile?id=' + encodeURIComponent(f.id)" in b
-    assert "n.href = '/profile?id=' + encodeURIComponent(p.uuid)" in b
-    assert '<a class="profile-node" id="profile-all" href="/profile">' in b
+    assert "node.href = '/settings/profile?id=' + encodeURIComponent(f.id)" in b
+    assert "n.href = '/settings/profile?id=' + encodeURIComponent(p.uuid)" in b
+    assert '<a class="profile-node" id="profile-all" href="/settings/profile">' in b
     assert "if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;" in b
     assert "text-decoration:none" in b
 

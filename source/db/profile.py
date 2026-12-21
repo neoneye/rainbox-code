@@ -1,6 +1,6 @@
 """Person-profile tree: folder/profile persistence + data validation.
 
-Backs the /profile page. Saves follow notes/ui-tree-persistence.md — the tree
+Backs the /settings/profile page. Saves follow notes/ui-tree-persistence.md — the tree
 save only ever updates rows that already exist, so a payload that omits or
 invents a row is an error rather than a silent create or delete; creation and
 deletion are their own functions. Also holds the per-profile data operations:
@@ -215,7 +215,7 @@ def profile_load_tree() -> dict[str, Any]:
 def validate_profile_tree(folders: list, profiles: list) -> None:
     """Structural integrity check run before any DB write: well-formed uuids,
     no duplicate/dangling/cyclic folder references, profile folderIds resolve,
-    a profile uuid never collides with a folder id (/profile?id=<uuid> must be
+    a profile uuid never collides with a folder id (/settings/profile?id=<uuid> must be
     unambiguous), and no entry carries the derived `summary` or a built-in
     uuid — built-ins are virtual and read-only, they never ride a save.
     Raises ProfileTreeError on the first problem; does not touch the DB."""

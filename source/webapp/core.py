@@ -89,6 +89,8 @@ from db import (
 )
 import providers
 
+from .settings_shell import SETTINGS_AREAS, SETTINGS_ENDPOINTS, SETTINGS_SHELL_TEMPLATE
+
 _log = logging.getLogger(__name__)
 
 app = make_app()
@@ -104,7 +106,7 @@ def _single_date_header(resp):
     header twice, which RFC 9110 forbids. Chrome tolerates it; Firefox stalls
     the request, and a page whose body is rendered by an external script then
     renders as a blank page that never finishes loading (`/git`, `/cron`,
-    `/kanban`, `/memory`, `/profile`).
+    `/kanban`, `/memory`, `/settings/profile`).
 
     Dropping Flask's copy here leaves the server's, which is always added.
     This hook runs before the server writes, so it cannot remove that one —
@@ -183,6 +185,8 @@ NAV_TEMPLATE = """
           font-size:0.86rem;font-weight:500;white-space:nowrap}
   .pp-nav .pp-dd-menu a:hover{color:#1a1a2e;background:#f1f5f9}
   .pp-nav .pp-dd-menu a.pp-active{color:#1a1a2e;font-weight:600}
+  /* Pushed to the bottom of the sidebar, when there is room for that. */
+  .pp-nav .pp-bottom{margin-top:auto}
   .pp-content{padding:1.5em 24px 2em}
   /* Open from the first frame, for a page reached from the sidebar. */
   .pp-nav.pp-instant,.pp-nav.pp-instant .pp-label,.pp-nav.pp-instant .pp-chev{transition:none}
@@ -248,18 +252,12 @@ NAV_TEMPLATE = """
   <a href="{{ url_for('find_page') }}" class="pp-item {{ 'pp-active' if request.endpoint == 'find_page' }}" title="Paste a uuid to learn what it is and jump to it"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.6-4.6"/></svg><span class="pp-label">Find</span></a>
   <a href="{{ url_for('activity_page') }}" class="pp-item {{ 'pp-active' if request.endpoint == 'activity_page' }}" title="Every model call: how long it took, its tokens, and the cache"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span class="pp-label">Activity</span></a>
   <a href="{{ url_for('demo_multimodal') }}" class="pp-item {{ 'pp-active' if request.endpoint == 'demo_multimodal' }}" title="Try a local model on an image or an audio file"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/></svg><span class="pp-label">Multimodal</span></a>
-  <details class="pp-dd {{ 'pp-active' if request.endpoint in ('profile_page', 'config_page', 'bridges_page', 'prompt_page', 'doctor_page') }}" {{ 'open' if request.endpoint in ('profile_page', 'config_page', 'bridges_page', 'prompt_page', 'doctor_page') }}>
-    <summary class="pp-item" title="Who the people are, how the app is configured, its outside chat services, its system prompts and whether its environment is healthy"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10.2 5.6L10.5 3.1h3l.3 2.5 1.5.7 1.9-1.6 2.1 2.1-1.6 1.9.7 1.5 2.5.3v3l-2.5.3-.7 1.5 1.6 1.9-2.1 2.1-1.9-1.6-1.5.7-.3 2.5h-3l-.3-2.5-1.5-.7-1.9 1.6-2.1-2.1 1.6-1.9-.7-1.5-2.5-.3v-3l2.5-.3.7-1.5-1.6-1.9 2.1-2.1 1.9 1.6z"/><circle cx="12" cy="12" r="3"/></svg><span class="pp-label">Settings</span><svg class="pp-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></summary>
-    <div class="pp-dd-menu">
-      <a href="{{ url_for('profile_page') }}" class="{{ 'pp-active' if request.endpoint == 'profile_page' }}" title="The record of each person: name, language, formats, contact">Profile</a>
-      <a href="{{ url_for('prompt_page') }}" class="{{ 'pp-active' if request.endpoint == 'prompt_page' }}" title="System prompts for the models, kept in versions">Prompt</a>
-      <a href="{{ url_for('bridges_page') }}" class="{{ 'pp-active' if request.endpoint == 'bridges_page' }}" title="Connections between chatrooms and outside chat services">Bridges</a>
-      <a href="{{ url_for('config_page') }}" class="{{ 'pp-active' if request.endpoint == 'config_page' }}" title="The app's configuration, with where each value comes from">Configuration</a>
-      <a href="{{ url_for('doctor_page') }}" class="{{ 'pp-active' if request.endpoint == 'doctor_page' }}" title="Checks whether the app's environment is healthy">Doctor</a>
-    </div>
-  </details>
+  {# Settings is last, at the bottom of the sidebar, as on a Mac. Its areas are
+     listed in a column of their own on a Settings page (settings_shell.py). #}
+  <a href="{{ url_for(settings_areas[0].endpoint) }}" class="pp-item pp-bottom {{ 'pp-active' if request.endpoint in settings_endpoints }}" title="Who the people are, how the app is configured, its outside chat services, its system prompts and whether its environment is healthy"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10.2 5.6L10.5 3.1h3l.3 2.5 1.5.7 1.9-1.6 2.1 2.1-1.6 1.9.7 1.5 2.5.3v3l-2.5.3-.7 1.5 1.6 1.9-2.1 2.1-1.9-1.6-1.5.7-.3 2.5h-3l-.3-2.5-1.5-.7-1.9 1.6-2.1-2.1 1.6-1.9-.7-1.5-2.5-.3v-3l2.5-.3.7-1.5-1.6-1.9 2.1-2.1 1.9 1.6z"/><circle cx="12" cy="12" r="3"/></svg><span class="pp-label">Settings</span></a>
 
 </nav>
+{% if request.endpoint in settings_endpoints %}{% include "_settings.html" %}{% endif %}
 <script>
   // The sidebar opens once the mouse has rested on the rail for a moment, so
   // it does not open for a mouse that only passes over it, and closes when
@@ -317,9 +315,11 @@ NAV_TEMPLATE = """
 </script>
 """
 
+app.jinja_env.globals.update(
+    settings_areas=SETTINGS_AREAS, settings_endpoints=SETTINGS_ENDPOINTS)
 _existing_loader = app.jinja_env.loader
 app.jinja_env.loader = ChoiceLoader(
-    [DictLoader({"_nav.html": NAV_TEMPLATE})]
+    [DictLoader({"_nav.html": NAV_TEMPLATE, "_settings.html": SETTINGS_SHELL_TEMPLATE})]
     + ([_existing_loader] if _existing_loader is not None else [])
 )
 
@@ -428,7 +428,7 @@ class AppSettingView(ModelView):
     # Read-only on purpose: writes must go through db.set_setting() so the
     # registry's coercion/validation runs and value_type/secret/description stay
     # in sync. A raw editable table would let those drift or hold invalid values.
-    # Editing arrives later via a dedicated /config page.
+    # Editing arrives later via a dedicated /settings/configuration page.
     can_create = False
     can_edit = False
     can_delete = False
@@ -1229,15 +1229,15 @@ admin.add_view(GitFolderView(GitFolder, db, category="Git"))
 admin.add_view(GitRepoView(GitRepo, db, category="Git"))
 
 
-# --- chat bridges (connectors, folders, bindings; edited on /bridges) ---------------
+# --- chat bridges (connectors, folders, bindings; edited on /settings/bridges) ---------------
 
 
 def _bridges_open_link(view, context, model, name):
-    """Deep link into the /bridges page for this row."""
+    """Deep link into the /settings/bridges page for this row."""
     uid = getattr(model, "uuid", None)
     if not uid:
         return ""
-    return Markup(f'<a href="/bridges?id={escape(str(uid))}" target="_blank">Open</a>')
+    return Markup(f'<a href="/settings/bridges?id={escape(str(uid))}" target="_blank">Open</a>')
 
 
 def _bridge_connector_label(view, context, model, name):
@@ -1252,7 +1252,7 @@ def _bridge_connector_label(view, context, model, name):
 
 class BridgeConnectorView(ModelView):
     """Read-only: the credential is never here (its variable name is the
-    platform's constant); every write belongs on /bridges, whose API validates
+    platform's constant); every write belongs on /settings/bridges, whose API validates
     addresses and policies, refuses deletes that would orphan rows, rewrites
     the restart nonce, notifies the running bridge, and pushes the launcher.
     An admin write would bypass all of that."""
@@ -1272,7 +1272,7 @@ class BridgeConnectorView(ModelView):
 
 
 class BridgeFolderView(ModelView):
-    can_create = can_edit = can_delete = False   # writes go through /bridges (see BridgeConnectorView)
+    can_create = can_edit = can_delete = False   # writes go through /settings/bridges (see BridgeConnectorView)
     column_list = (
         "bridges_link", "position", "uuid", "name", "connector_uuid", "parent_uuid",
         "enabled", "policy", "created_at", "updated_at",
@@ -1289,7 +1289,7 @@ class BridgeFolderView(ModelView):
 
 
 class BridgeBindingView(ModelView):
-    can_create = can_edit = can_delete = False   # writes go through /bridges (see BridgeConnectorView)
+    can_create = can_edit = can_delete = False   # writes go through /settings/bridges (see BridgeConnectorView)
     column_list = (
         "bridges_link", "position", "uuid", "connector_uuid", "folder_uuid", "room_uuid",
         "address_key", "address", "enabled", "policy", "created_at", "updated_at",
@@ -1322,12 +1322,12 @@ admin.add_view(BridgeFolderView(BridgeFolder, db, category="Bridges"))
 admin.add_view(BridgeBindingView(BridgeBinding, db, category="Bridges"))
 
 
-# System prompt tables backing the /prompt page (folder tree + versioned
+# System prompt tables backing the /settings/prompt page (folder tree + versioned
 # prompts, where each row is one version linked to the one it was cloned from).
 def _prompt_open_link(view, context, model, name):
-    """Virtual column linking to the /prompt page deep-linked to this node, so
+    """Virtual column linking to the /settings/prompt page deep-linked to this node, so
     an operator can jump from the admin row straight to the folder/prompt there."""
-    return Markup(f'<a href="/prompt?id={escape(model.uuid)}">inspect ↗</a>')
+    return Markup(f'<a href="/settings/prompt?id={escape(model.uuid)}">inspect ↗</a>')
 
 
 def _prompt_folder_label(view, context, model, name):
@@ -1379,11 +1379,11 @@ admin.add_view(PromptFolderView(PromptFolder, db, category="Prompt"))
 admin.add_view(PromptView(Prompt, db, category="Prompt"))
 
 
-# Person-profile tables backing the /profile page (folder tree + profiles,
+# Person-profile tables backing the /settings/profile page (folder tree + profiles,
 # where each profile's person fields live in the sparse `data` JSONB).
 def _profile_open_link(view, context, model, name):
-    """Virtual column linking to the /profile page deep-linked to this node."""
-    return Markup(f'<a href="/profile?id={escape(model.uuid)}">inspect ↗</a>')
+    """Virtual column linking to the /settings/profile page deep-linked to this node."""
+    return Markup(f'<a href="/settings/profile?id={escape(model.uuid)}">inspect ↗</a>')
 
 
 def _profile_folder_label(view, context, model, name):

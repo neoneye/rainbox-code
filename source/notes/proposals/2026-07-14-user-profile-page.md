@@ -1,4 +1,4 @@
-# User profile page (`/profile`)
+# User profile page (`/settings/profile`)
 
 **Status: implemented.** A left-panel-tree page where each leaf is a **person
 profile** — the structured record of a human (name, locale, formats, contact),
@@ -19,7 +19,7 @@ the three converge rather than collide:
 |---|---|---|
 | `user_profile/` package | memory-derived prompt block ("about the operator") | `2026-06-20-phase3-user-profile.md` |
 | Operator profiles (lens) | named visibility preset: audiences + shields + ceiling | `2026-07-07-operator-profiles-and-working-context.md` |
-| **Person profile (this)** | **editable structured record of a human** | `/profile` page, `profile` table |
+| **Person profile (this)** | **editable structured record of a human** | `/settings/profile` page, `profile` table |
 
 Convergence path (all future, none required now): the lens JSON gains a
 `profile_uuid` pointing at a person profile, so "who is at the keyboard"
@@ -43,10 +43,10 @@ future identity join explicit without adding a premature nullable pointer now.
 
 ## Page structure
 
-A rule-for-rule port of the `/prompt` page (the tree-with-editor-pane
+A rule-for-rule port of the `/settings/prompt` page (the tree-with-editor-pane
 variant): left panel is the standard folder tree
 ([`ui-left-panel-tree.md`](../ui-left-panel-tree.md)), right pane is the
-selected profile's **form** (where `/prompt` has a textarea). Everything the
+selected profile's **form** (where `/settings/prompt` has a textarea). Everything the
 tree doc mandates applies verbatim and is not re-specified here: flat
 arrays + parent pointers, whole-tree PUT with version guard and `deletes`
 counter, recursive render with the shared Lucide folder icons, select-first/
@@ -77,7 +77,7 @@ folder detail table.
 - **Kebab on a profile:** Rename, **Duplicate**, Delete (type-to-confirm).
   Duplicate copies the whole `data` blob into a new row named "<name> copy",
   placed in the same folder right after a user-owned source — the one-action
-  way to mint a friend's account from an archetype. (Same shape as `/prompt`'s
+  way to mint a friend's account from an archetype. (Same shape as `/settings/prompt`'s
   clone, minus the version lineage: no `parent_uuid`, duplication is a
   convenience, not ancestry.) A built-in source instead produces a real row at
   the end of the user-owned top level, immediately before the virtual
@@ -253,10 +253,10 @@ snapshot is acknowledged; if the operator deliberately confirms leaving, the
 UI makes clear that the pending edit may be lost. In-page profile selection
 does not cancel another profile's timer. These lifecycle rules make the
 remaining risk visible instead of claiming that debounce alone eliminates
-unsaved state. Last acknowledged write wins per profile, same as `/prompt`
+unsaved state. Last acknowledged write wins per profile, same as `/settings/prompt`
 content.
 
-Like `/prompt`'s content, the **full `data` blob stays out of the tree payload
+Like `/settings/prompt`'s content, the **full `data` blob stays out of the tree payload
 and the version hash**. The small derived `summary` below may ride on GET rows,
 but the hash still covers structural fields only (uuid, name, description,
 parent, folder, position). Data saves use their own per-profile PUT, so
@@ -296,7 +296,7 @@ Mirrors `webapp/prompt_api.py`:
   the source exists and the duplicate cannot invalidate a queued stale tree
   PUT. For a user-owned source it then cancels the data debounce and awaits the
   newest data PUT. Failure of either flush aborts duplication visibly. After a
-  successful POST it reloads the tree, matching `/prompt` clone's version
+  successful POST it reloads the tree, matching `/settings/prompt` clone's version
   discipline.
 
 `db/profile.py` supplies `profile_load_tree` / `profile_save_tree` /
@@ -431,7 +431,7 @@ adjust.
 ## Phasing
 
 1. **The page.** Tables, `db/profile.py`, API, views + JS (tree ported from
-   `/prompt`, pane replaced by the registry-driven form), rename/duplicate/
+   `/settings/prompt`, pane replaced by the registry-driven form), rename/duplicate/
    delete, autosave, datetime preview, built-in templates, nav entry.
    *Acceptance:* tree behaviours verified in a real browser per the tree
    doc's §8 process rule (drag to root strip, kebab on selected row,
@@ -452,7 +452,7 @@ adjust.
 
 ## Tests
 
-The automated suites are ported from `/prompt` plus registry-specific cases;
+The automated suites are ported from `/settings/prompt` plus registry-specific cases;
 they are deterministic, use no live LLM, and require no browser. The explicit
 real-browser acceptance checks remain in Phase 1 above.
 
@@ -525,7 +525,7 @@ real-browser acceptance checks remain in Phase 1 above.
 ## See also
 
 - [`../ui-left-panel-tree.md`](../ui-left-panel-tree.md) — the tree pattern;
-  `/prompt` is the reference port (editor-pane variant, content out of tree).
+  `/settings/prompt` is the reference port (editor-pane variant, content out of tree).
 - [`../ui-modal-rename.md`](../ui-modal-rename.md),
   [`../ui-modals.md`](../ui-modals.md) — rename + dialog mechanics.
 - [`2026-07-07-operator-profiles-and-working-context.md`](2026-07-07-operator-profiles-and-working-context.md)

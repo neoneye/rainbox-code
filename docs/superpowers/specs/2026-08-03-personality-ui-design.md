@@ -23,7 +23,7 @@ A **personality** is one row with one uuid that never changes, addressable at
 `/personality?id=<uuid>`. Its text lives in `content`; every saved state of
 that text is kept in `personality_revision`.
 
-This is deliberately **not** `/prompt`'s model. On `/prompt`, each version is
+This is deliberately **not** `/settings/prompt`'s model. On `/settings/prompt`, each version is
 its own row with its own uuid, cloning is the only way to make a version, and
 an in-place edit genuinely rewrites the text. That gives history exactly when
 the operator remembers to ask for it, and a future binding (a chat room, an
@@ -54,7 +54,7 @@ Personalities invert both:
   keeping everything is the entire point of the feature. A retention cap is a
   separate decision if it ever bites.
 
-## Architecture — a port of `/prompt` (notes/ui-left-panel-tree.md §9)
+## Architecture — a port of `/settings/prompt` (notes/ui-left-panel-tree.md §9)
 
 | piece | file | mirrors |
 |---|---|---|
@@ -173,7 +173,7 @@ against a stranger's text.
 Layout and behavior follow `notes/ui-left-panel-tree.md` (tree),
 `notes/ui-tree-persistence.md` (saving), `notes/ui-modals.md`,
 `notes/ui-kebab-menu.md` and `notes/ui-modal-rename.md`. The CSS is diffed
-rule-by-rule against `/prompt`'s rather than eyeballed — §8 of the tree doc
+rule-by-rule against `/settings/prompt`'s rather than eyeballed — §8 of the tree doc
 lists what that catches (block-flow tree panel so the root-drop strip stays
 under the tree, `/cron`'s exact node padding and icon sizes, the kebab
 rendered on every row at `visibility:hidden`, 16px main-pane padding).
@@ -201,7 +201,7 @@ rendered on every row at `visibility:hidden`, 16px main-pane padding).
   only while the text is unchanged (`notes/ui-modals.md` dirty guard).
 - **History view** replaces the editor: one row per revision — Saved at /
   Size / first line of the text — newest labeled *current*, each with **Diff**
-  and **Restore**. Diff renders the unified diff inline with `/prompt`'s
+  and **Restore**. Diff renders the unified diff inline with `/settings/prompt`'s
   add/del/hunk colors. Restore is confirmed in a modal that states plainly
   that it appends a new revision rather than deleting anything.
 - **Deep-linking:** `?id=<uuid>` selects a folder or a personality on load and
@@ -237,7 +237,7 @@ rendered on every row at `visibility:hidden`, 16px main-pane padding).
 ## Deliberate tradeoffs
 
 - **A revision per save, not per clone.** The operator asked for a safety net,
-  not a discipline. The cost is a busier history list than `/prompt`'s
+  not a discipline. The cost is a busier history list than `/settings/prompt`'s
   ancestor chain; the benefit is that no edit is ever unrecoverable.
 - **Full snapshots, not deltas.** Simplest correct thing at this size, and no
   chain to corrupt.
@@ -246,7 +246,7 @@ rendered on every row at `visibility:hidden`, 16px main-pane padding).
   keeps it honest is enforced in one function.
 - **Restore appends.** Non-destructive throughout — the history is a log, and
   nothing in the UI can rewrite it.
-- **Separate page and tables from `/prompt`.** The two have genuinely
+- **Separate page and tables from `/settings/prompt`.** The two have genuinely
   different version semantics; merging them would put two history models in
   one JS file. Separate from the file-backed *persona* (`agents/persona.py`,
   `agent_profiles/personas.jsonl`) too: that is a set of runnable conversation

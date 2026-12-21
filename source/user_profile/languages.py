@@ -2,7 +2,7 @@
 
 The rows a profile declares under `languages.rows` are the candidate set the
 response-language classifier scores. Rendering them lives here rather than on
-the classifier's agent so the /profile export and the prompt read the same
+the classifier's agent so the /settings/profile export and the prompt read the same
 function — a second implementation would let the export claim a prompt shape
 the assistant does not actually send.
 """

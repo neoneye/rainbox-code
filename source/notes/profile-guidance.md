@@ -48,7 +48,7 @@ response-language classifier and delivered as `reply_language_markdown`
 (see `assistant-design.md`); the declared language rows reach the
 classifier through its own `user_settings_languages_json` block.
 Knowledge calibration is the operator's per-topic declaration (level, stance,
-depth, note), edited on `/profile` and injected under a shared 2 700-char
+depth, note), edited on `/settings/profile` and injected under a shared 2 700-char
 budget with an honest degrade-then-drop ladder (the guide's comments are
 admitted first, calibration takes the remainder). Explicit requests in the
 current message always override both. Switching `profile.current` changes
@@ -129,7 +129,7 @@ the marker semantics, prompt assembly order, and every gate rule.
 
 ### 2. Browser check — the calibration editor
 
-Start the app, open `/profile`:
+Start the app, open `/settings/profile`:
 
 - Open the **US** template → the *Knowledge calibration* fieldset shows the
   two shipped fixture rows (Python, JavaScript), read-only, under the
@@ -148,7 +148,7 @@ Start the app, open `/profile`:
 
 This is the direct proof the assistant actually carries the blocks:
 
-1. On `/config`: set `profile.current` to a profile (e.g. your duplicated
+1. On `/settings/configuration`: set `profile.current` to a profile (e.g. your duplicated
    copy).
 2. In a chat room with the assistant, ask anything ("how far is 100 km?").
 3. Open `/assistant`, select the newest run, and inspect any step's **user
@@ -172,7 +172,7 @@ This is the direct proof the assistant actually carries the blocks:
 
 If a block or the comments are missing when expected, expand the step's collapsed **log**
 (above the model request) first — it records the active profile (with a
-`/profile` deep link) and both switch states for that exact turn. Then
+`/settings/profile` deep link) and both switch states for that exact turn. Then
 check: is the switch on; is `profile.current` set (unset = no blocks at
 all); does the profile have the relevant fields/topics; and the supervisor
 log — a renderer failure logs a warning and empties only its own block,

@@ -1,7 +1,7 @@
 """JSON API for chat-bridge configuration (design:
 docs/superpowers/specs/2026-09-09-bridge-settings-design.md).
 
-The /bridges page's tree follows notes/ui-tree-persistence.md: the tree PUT
+The /settings/bridges page's tree follows notes/ui-tree-persistence.md: the tree PUT
 only moves/renames/reorders rows that exist (400 otherwise), and creation and
 deletion are their own endpoints, each returning the new tree `version`.
 Enabled flags and policies are per-item content with their own PUT.

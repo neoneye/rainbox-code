@@ -504,7 +504,7 @@ function ppRememberModel() {
 
 // The catalog prompt the System prompt was filled from, with the text it had
 // then; null while the System prompt is written here. The text is fetched
-// fresh on every pick and page load, so an edit saved in /prompt shows up.
+// fresh on every pick and page load, so an edit saved in /settings/prompt shows up.
 let ppPrompt = {{ picked_state | tojson }};
 if (ppPrompt) document.getElementById('system').value = ppPrompt.content;
 
@@ -523,7 +523,7 @@ function ppShowPrompt(uuid, name) {
     if (a.getAttribute('data-uuid') === uuid) a.classList.add('selected');
   });
   const edit = document.getElementById('pp-prompt-edit');
-  if (uuid) { edit.href = '/prompt?id=' + encodeURIComponent(uuid); edit.style.display = ''; }
+  if (uuid) { edit.href = '/settings/prompt?id=' + encodeURIComponent(uuid); edit.style.display = ''; }
   else { edit.style.display = 'none'; }
   // The server reads this cookie to open the page with the same prompt.
   document.cookie = {{ prompt_cookie | tojson }} + '='
@@ -558,7 +558,7 @@ document.getElementById('system').addEventListener('input', ppPromptEdited);
 // restores form fields after the scripts ran); say so if it differs.
 window.addEventListener('pageshow', ppPromptEdited);
 
-// Back from editing the prompt in /prompt: take its saved text, unless the
+// Back from editing the prompt in /settings/prompt: take its saved text, unless the
 // System prompt was changed here in the meantime.
 window.addEventListener('focus', function() {
   if (!ppPrompt || document.getElementById('system').value !== ppPrompt.content) return;

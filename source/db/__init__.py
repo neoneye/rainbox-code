@@ -131,7 +131,7 @@ def _migrate_profile_preferred_name() -> None:
     `address_as` enum and the name is `given_name`. Idempotent — a row
     without the old key is untouched; a row that already has `given_name`
     keeps it and drops the old key. Nothing else is written: the addressing
-    policy is the operator's to set on /profile."""
+    policy is the operator's to set on /settings/profile."""
     changed = False
     for row in db.session.query(Profile):
         data = dict(row.data or {})

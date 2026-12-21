@@ -197,25 +197,25 @@ def _git_folder(row: Any) -> dict:
 
 
 def _prompt(row: Any) -> dict:
-    return {"name": row.name, "url": f"/prompt?id={row.uuid}",
+    return {"name": row.name, "url": f"/settings/prompt?id={row.uuid}",
             "parents": _folder_chain(PromptFolder, "prompt folder",
                                      row.folder_uuid)}
 
 
 def _prompt_folder(row: Any) -> dict:
-    return {"name": row.name, "url": f"/prompt?id={row.uuid}",
+    return {"name": row.name, "url": f"/settings/prompt?id={row.uuid}",
             "parents": _folder_chain(PromptFolder, "prompt folder",
                                      row.parent_uuid)}
 
 
 def _profile(row: Any) -> dict:
-    return {"name": row.name, "url": f"/profile?id={row.uuid}",
+    return {"name": row.name, "url": f"/settings/profile?id={row.uuid}",
             "parents": _folder_chain(ProfileFolder, "profile folder",
                                      row.folder_uuid)}
 
 
 def _profile_folder(row: Any) -> dict:
-    return {"name": row.name, "url": f"/profile?id={row.uuid}",
+    return {"name": row.name, "url": f"/settings/profile?id={row.uuid}",
             "parents": _folder_chain(ProfileFolder, "profile folder",
                                      row.parent_uuid)}
 

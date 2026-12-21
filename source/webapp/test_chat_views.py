@@ -138,7 +138,7 @@ def test_the_sidebar_is_always_shown_and_its_picker_is_its_title():
 
 
 def test_direct_room_prompt_picker():
-    """The Settings sidebar links a room to a stored /prompt version via a
+    """The Settings sidebar links a room to a stored /settings/prompt version via a
     modal showing the prompt folder tree."""
     body = _body()
     assert 'id="chat-prompt-modal"' in body

@@ -1,6 +1,6 @@
 """Serialize a profile's prompt blocks for side-by-side inspection.
 
-The /profile page's Export dialog exists to answer one question: what does
+The /settings/profile page's Export dialog exists to answer one question: what does
 this profile actually put in front of the assistant? So every format here is
 derived from the strings the production builders emit — `format_identity_block`,
 `declared_language_candidates`, `format_calibration` — parsed back into data

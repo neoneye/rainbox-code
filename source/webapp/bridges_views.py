@@ -1,4 +1,4 @@
-"""The /bridges page (HTML shell + CSS; the page logic lives in static/bridges.js).
+"""The /settings/bridges page (HTML shell + CSS; the page logic lives in static/bridges.js).
 
 Chat-bridge connectors, their folders, and room-to-remote-address bindings in
 a left-panel tree (notes/ui-left-panel-tree.md), ported rule-for-rule from
@@ -123,7 +123,7 @@ BRIDGES_TEMPLATE = """
 <style>.pp-nav{margin-bottom:0}</style>
 <div class="br-split" id="br-split">
   <div class="br-tree" id="br-tree">
-    <a class="br-node" id="br-all" href="/bridges">All bridges</a>
+    <a class="br-node" id="br-all" href="/settings/bridges">All bridges</a>
     <hr class="br-tree-sep">
     <div class="br-actions">
       <button onclick="brAddConnector()">+ Connector</button>
@@ -236,6 +236,6 @@ BRIDGES_TEMPLATE = """
 """
 
 
-@app.route("/bridges")
+@app.route("/settings/bridges")
 def bridges_page() -> str:
     return render_template_string(BRIDGES_TEMPLATE, bridges_js_v=_bridges_js_version())

@@ -96,7 +96,7 @@ runbook), `notes/profile-design.md`, `notes/assistant-design.md`,
 |---|---|---|
 | Phase 0 — live baseline harness | **Implemented** | `evals/profile_guidance.py`: seeded versioned case inventory, four variants, three repetitions at production sampling, per-repetition records for the gate. |
 | Phase 1 — formatting guide | **Implemented** | `user_profile/formatting.py` + `number_format`, injected behind `assistant.formatting_guide` (default off). |
-| Phase 2 — knowledge calibration | **Implemented** | `db/profile_calibration.py` storage/API, `/profile` fieldset editor, `user_profile/calibration.py` renderer with the degrade-then-drop ladder, behind `assistant.knowledge_calibration` (default off). |
+| Phase 2 — knowledge calibration | **Implemented** | `db/profile_calibration.py` storage/API, `/settings/profile` fieldset editor, `user_profile/calibration.py` renderer with the degrade-then-drop ladder, behind `assistant.knowledge_calibration` (default off). |
 | Phase 3 — measure and decide | **Tooled, not run** | The gate (`evals/profile_gate.py`) enforces the Resolved-decisions contract and records a durable `profile-gate` verdict; no verdict has been produced yet. Runbook: `notes/profile-guidance.md` §4–5. |
 | Phase 4 — chat-agent parity | **Not started** | `agents/chat_context.py` still injects no identity/formatting/calibration; gated on a positive Phase 3 result. |
 | Declarative-forms follow-up | **Needs its own proposal** | Not yet written. Schema/migration plan and completed disclosure review. |
@@ -520,7 +520,7 @@ There is deliberately **no revision counter and no compare-and-swap**. An
 earlier draft carried `base_revision` + `409` conflict handling + a
 conflict-resolution UI; that machinery is sized for concurrent editors, and
 this is a single-operator preference list. The repository already made this
-call for the same shape of data: `/prompt` content and the flat profile
+call for the same shape of data: `/settings/prompt` content and the flat profile
 fields are last-acknowledged-write-wins, and a calibration fieldset is not
 more contended than they are. If the operator races themself from two tabs,
 the last save wins — a lost tweak to a preference row is re-typed in
@@ -550,7 +550,7 @@ Do not put calibration through the flat registry-field PUT.
   rows.
 - `PUT /profile/api/profiles/<uuid>/calibration` accepts a complete topic
   snapshot. Last acknowledged write wins, matching the flat fields and
-  `/prompt` content.
+  `/settings/prompt` content.
 - Built-in profiles are read-only. Duplicating one copies its calibration data
   into the new editable profile.
 
@@ -1082,7 +1082,7 @@ Implementation contract for the marker:
   rolls the whole transaction back on failure;
 - "omitted from the settings editor" needs a mechanism that does not exist
   yet: the `Setting` registry dataclass gains `internal: bool = False`, and
-  `all_settings()` gains `include_internal=False` so the `/config` page
+  `all_settings()` gains `include_internal=False` so the `/settings/configuration` page
   never lists internal keys, while `get_setting`/`set_setting` treat them
   normally. `profile.current_changed_at` registers as a string setting,
   default `None`, `internal=True`. (The existing `secret` flag is wrong for

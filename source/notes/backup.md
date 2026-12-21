@@ -60,7 +60,7 @@ in the DB would land in cleartext inside every dump. Chat-bridge bot tokens
 (`bridge_credential`) are the exception that keeps the rule's point: they
 are stored sealed (AES-GCM under a key derived from `RAINBOX_CREDENTIAL_KEY`
 in `.env`), so a dump carries only ciphertext — and a restore needs that
-`.env` line, or the tokens must be pasted again on `/bridges`.
+`.env` line, or the tokens must be pasted again on `/settings/bridges`.
 
 **What deduplication reveals.** Contents stay encrypted, but anyone who can
 read the backup repo sees which dump files changed on which night and how big
@@ -263,7 +263,7 @@ time — no restart):
 | `backup.git_push`     | bool   | `RAINBOX_BACKUP_GIT_PUSH`       |
 
 Resolution is **DB value → env var → default**; an empty string is treated as
-unset (falls through). Edit them on the **`/config`** page (typed inputs,
+unset (falls through). Edit them on the **`/settings/configuration`** page (typed inputs,
 shows whether each value comes from DB/env/default, with a Clear button to drop
 the DB value and fall back); they're also visible read-only in Flask-Admin under
 **Config → App settings**. `RAINBOX_BACKUP_AGE_RECIPIENTS_FILE` has no setting —

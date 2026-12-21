@@ -236,7 +236,7 @@ def set_chatroom_settings(
 
 def resolve_room_system_prompt(room: Chatroom) -> str:
     """The system prompt a direct-room turn actually sends. A linked stored
-    prompt (room.prompt_uuid → prompt.uuid, the /prompt page) wins and is read
+    prompt (room.prompt_uuid → prompt.uuid, the /settings/prompt page) wins and is read
     fresh each turn, so editing that version applies from the next reply. If
     the linked version was deleted the room sends no system message (empty)
     rather than silently reviving stale free text. Unlinked rooms use their

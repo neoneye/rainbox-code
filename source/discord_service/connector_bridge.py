@@ -5,7 +5,7 @@ Selected by `BRIDGE_CONNECTOR=<connector-uuid>` (bridge.py dispatches here).
 Deployment facts still come from the environment (`RAINBOX_URL`, the state
 file path in `DISCORD_STATE_FILE`, and the bot token under the variable the
 connector row NAMES as `token_env`); everything the operator edits on
-`/bridges` — bindings, allowlists, forwarding policy, enabled flags — comes
+`/settings/bridges` — bindings, allowlists, forwarding policy, enabled flags — comes
 from `GET /bridge/api/connectors/<uuid>/config`, fetched exactly when it can
 have changed: once per SSE (re)connect and on every `bridge_config` event
 naming this connector. Nothing polls for configuration.
@@ -976,7 +976,7 @@ def run(env: Mapping[str, str] = os.environ) -> None:
 
     connector_uuid = (env.get("BRIDGE_CONNECTOR") or "").strip().lower()
     if not _UUID_RE.match(connector_uuid):
-        logger.error("BRIDGE_CONNECTOR must be the connector's uuid (from /bridges); got %r", connector_uuid)
+        logger.error("BRIDGE_CONNECTOR must be the connector's uuid (from /settings/bridges); got %r", connector_uuid)
         raise SystemExit(EXIT_CONFIG_REJECTED)
     rainbox_url = (env.get("RAINBOX_URL") or "http://127.0.0.1:5000").strip()
     state_file = Path(env.get("DISCORD_STATE_FILE") or f"bridge-{connector_uuid}.json")
@@ -1009,7 +1009,7 @@ def run(env: Mapping[str, str] = os.environ) -> None:
     token = (env.get(startup.token_env) or "").strip()
     if not token:
         logger.error("credential variable %s (the connector's token_env) is not set in this process's "
-                     "environment; under the launcher save the token on the connector's /bridges pane, "
+                     "environment; under the launcher save the token on the connector's /settings/bridges pane, "
                      "for a manual run export it before starting", startup.token_env)
         raise SystemExit(EXIT_CONFIG_REJECTED)
     bridge.token = token

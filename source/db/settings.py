@@ -60,10 +60,10 @@ class Setting:
     dynamic_default: Callable[[], object] | None = None
     # The only values this setting accepts, for a setting whose domain is a
     # fixed set rather than a range. Enforced on write and rendered by the
-    # /config page as a dropdown instead of a free-text field, so a choice
+    # /settings/configuration page as a dropdown instead of a free-text field, so a choice
     # cannot be mistyped into a key that reads as unset.
     choices: tuple[str, ...] | None = None
-    # Machine-owned bookkeeping keys (event stamps) that the /config page
+    # Machine-owned bookkeeping keys (event stamps) that the /settings/configuration page
     # must not list. get_setting/set_setting treat them normally. Distinct
     # from `secret`: secrets are redacted but still listed and env-managed;
     # internal keys are ordinary DB values that are simply not operator-facing.
@@ -104,7 +104,7 @@ def _validate_chat_default_model(value: object) -> None:
 
 def _validate_profile_current(value: object) -> None:
     """Must be the uuid of an existing profile (user-owned or built-in
-    template) on the /profile page."""
+    template) on the /settings/profile page."""
     from uuid import UUID
 
     import db.profile as profile
@@ -217,7 +217,7 @@ SETTINGS: dict[str, Setting] = {
     "profile.current": Setting(
         "profile.current", None, "string", None,
         validate=_validate_profile_current,
-        description="The profile (from /profile) that IS the operator — the "
+        description="The profile (from /settings/profile) that IS the operator — the "
                     "current 'account'. The assistant injects this profile's "
                     "filled-in fields into every turn as <user_settings_yaml>, "
                     "so it knows who it is talking to. Unset = no identity "
@@ -395,7 +395,7 @@ def _service_settings() -> dict[str, Setting]:
     out[BRIDGES_AUTOSTART_KEY] = Setting(
         BRIDGES_AUTOSTART_KEY, None, "bool", True,
         description="Let the launcher start every enabled chat-bridge connector "
-                    "(/bridges) whose launch mode is 'launcher'. Off = you run "
+                    "(/settings/bridges) whose launch mode is 'launcher'. Off = you run "
                     "bridges by hand; connectors keep their settings.",
     )
     return out
@@ -440,7 +440,7 @@ def _stored_is_readable(spec: Setting, text: str | None) -> bool:
     """Whether a stored/env text is set AND parses as the declared type. A
     value that does not parse (a key retyped after it was saved, or a row
     edited by hand) is treated as unset — with a warning — instead of making
-    every reader of the registry raise; the /config page and the launcher's
+    every reader of the registry raise; the /settings/configuration page and the launcher's
     desired-state endpoint must keep working so the operator can repair it,
     and a repair writes over the row without needing to read it first."""
     if _is_unset(spec, text):
@@ -450,7 +450,7 @@ def _stored_is_readable(spec: Setting, text: str | None) -> bool:
     except (ValueError, TypeError):
         logger.warning(
             "setting %s holds a value that is not a valid %s; treating it as "
-            "unset until it is corrected on /config", spec.key, spec.type)
+            "unset until it is corrected on /settings/configuration", spec.key, spec.type)
         return False
     return True
 
@@ -673,7 +673,7 @@ def _source(spec: Setting) -> str:
 def all_settings(include_internal: bool = False) -> list[dict]:
     """Every registry setting with its effective value, type, secret flag,
     description, and provenance (db/env/default). Secrets are redacted; internal
-    bookkeeping keys are omitted unless include_internal is set (the /config
+    bookkeeping keys are omitted unless include_internal is set (the /settings/configuration
     page never lists them). Metadata comes from the registry, never the row, so
     it can't drift. App context required."""
     out = []

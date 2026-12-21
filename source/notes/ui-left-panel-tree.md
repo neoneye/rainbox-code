@@ -3,8 +3,8 @@
 Several pages have a left panel that shows a **tree of folders** (which nest
 arbitrarily deep) containing **leaf items**. `/chat` (folders → chatrooms),
 `/cron` (folders → jobs), `/kanban` (folders → boards), `/git`
-(folders → repos), `/prompt` (folders → system prompts), `/profile`
-(folders → person profiles), and `/bridges` (connectors → folders → bindings)
+(folders → repos), `/settings/prompt` (folders → system prompts), `/settings/profile`
+(folders → person profiles), and `/settings/bridges` (connectors → folders → bindings)
 all implement it;
 this doc describes the shared pattern and the reference implementations.
 `/kanban` is the placement-only variant whose tree layer (folders + board
@@ -13,17 +13,17 @@ placement) is kept separate from board contents: `webapp/kanban_views.py`
 `db/kanban.py` (`kanban_load_tree`/`kanban_save_tree`/`kanban_tree_version`/
 `validate_kanban_tree`, folder create + reparenting delete). `/git` follows
 the same split (`webapp/git_views.py`, `static/git.js`, `webapp/git_api.py`,
-`db/git.py`) — its build produced the CSS/layout gotchas in §8. `/prompt`
+`db/git.py`) — its build produced the CSS/layout gotchas in §8. `/settings/prompt`
 (`webapp/prompt_views.py`, `static/prompt.js`, `webapp/prompt_api.py`,
 `db/prompt.py`) is a rule-for-rule port of `/git` whose leaf detail pane is an
 editor: leaf content stays out of the tree payload and version hash, saved via
-a separate per-item PUT, so saving content never 409s an open tree. `/profile`
+a separate per-item PUT, so saving content never 409s an open tree. `/settings/profile`
 (`webapp/profile_views.py`, `static/profile.js`, `webapp/profile_api.py`,
 `db/profile.py`) is the same split with a **form** pane over a JSONB `data`
 blob (autosaved per-profile; a derived read-only `summary` rides on tree rows
 for the folder table but stays out of the version hash), plus virtual
 read-only built-in rows merged into the tree GET from a shipped file.
-`/bridges` (`webapp/bridges_views.py`, `static/bridges.js`,
+`/settings/bridges` (`webapp/bridges_views.py`, `static/bridges.js`,
 `webapp/bridges_api.py`, `db/bridges.py`) is the `/git` port with a third
 node kind: connectors are the roots, folders and bindings never leave their
 connector (drag targets check it), enabled flags and policies are per-item
@@ -229,7 +229,7 @@ is the nicer UX; do that on new pages.
     dragging moves the row, not the link's URL (`roomNode`,
     `chat_template.py`).
   - All folder nodes and the other pages' leaves (`/cron` jobs, `/kanban`
-    boards, `/git` repos, `/prompt` prompts, `/profile` profiles, `/memory`
+    boards, `/git` repos, `/settings/prompt` prompts, `/settings/profile` profiles, `/memory`
     claims): the node
     element **is** the anchor (drag source and kebab host in one). The kebab
     and its menu are then nested inside the anchor, so their click handlers
@@ -239,7 +239,7 @@ is the nicer UX; do that on new pages.
     `static/kanban.js`; `gitMakeKebab`, `static/git.js`; `promptMakeKebab`,
     `static/prompt.js`; `profileMakeKebab`, `static/profile.js`; `claimLi`'s
     inline kebab branch, `static/memory.js`). A row that must NOT drag (e.g.
-    `/profile`'s read-only built-ins) needs an explicit `draggable = false` —
+    `/settings/profile`'s read-only built-ins) needs an explicit `draggable = false` —
     anchors are natively draggable, so merely skipping the dragstart wiring
     still lets the browser pick the row up as a link drag.
 

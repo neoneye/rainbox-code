@@ -26,7 +26,7 @@ noun (`repos`, `prompts`, `personas`, …).
 | `DELETE /<page>/api/folders/<uuid>` | Delete one folder (cascades its subtree) |
 | `DELETE /<page>/api/<item>s/<uuid>` | Delete one item (cascades what it owns) |
 
-A page may add **more** create endpoints — `/prompt`'s clone, `/profile`'s and
+A page may add **more** create endpoints — `/settings/prompt`'s clone, `/settings/profile`'s and
 `/kanban`'s duplicate, `/cron`'s two duplicates. Each is a create like any
 other: it mints the row server-side and returns the new `version`. What a page
 may never add is a second way to *delete*, or a create smuggled into the PUT.
@@ -148,7 +148,7 @@ payload implied.
 ## Where the pages stand
 
 Every left-panel tree is on this standard: `/chat`, `/cron`, `/git`,
-`/kanban`, `/persona`, `/profile`, `/prompt`. None of their tree saves can
+`/kanban`, `/persona`, `/settings/profile`, `/settings/prompt`. None of their tree saves can
 create or delete a row, and none of them has a `deletes` counter.
 
 Two deliberate departures, both narrower than the rule rather than looser:
@@ -156,7 +156,7 @@ Two deliberate departures, both narrower than the rule rather than looser:
 - **`/kanban` folder delete reparents instead of cascading.** Its child
   folders and boards move up one level. A board owns tasks, and losing a
   folder must never be a way to lose them.
-- **`/profile` built-ins are virtual.** The shipped locale templates and the
+- **`/settings/profile` built-ins are virtual.** The shipped locale templates and the
   folder holding them are not DB rows; the validator rejects their uuids in
   every save, and create/delete refuse them outright.
 

@@ -9,7 +9,7 @@ one and restore it — by appending, never by rewinding. Persistence follows
 notes/ui-tree-persistence.md: the tree PUT only updates existing rows, while
 creation and deletion are their own endpoints (webapp/persona_api.py →
 db/persona.py). Text is read-only until an explicit Edit → Save.
-Mirrors the /prompt page; desktop-first.
+Mirrors the /settings/prompt page; desktop-first.
 """
 from pathlib import Path
 

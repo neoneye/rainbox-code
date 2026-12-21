@@ -1,18 +1,18 @@
-# System prompt manager (`/prompt`) — design
+# System prompt manager (`/settings/prompt`) — design
 
 ## Problem
 
 Direct chat rooms (`/chat`) each hold a `system_prompt` textarea. Switching
 between personas means re-pasting prompt text; there is no library of prompts,
 no history, and no way to see how a prompt evolved. This feature adds a
-standalone prompt manager at `/prompt`. The `/chat` page is **not** touched in
+standalone prompt manager at `/settings/prompt`. The `/chat` page is **not** touched in
 this iteration — the manager must mature first; wiring rooms to stored prompts
 is a later feature.
 
 ## Concept: every prompt row is a version
 
 A "system prompt" is an immutable-ish lineage of rows. Each row has its own
-uuid and is addressable at `/prompt?id=<uuid>`.
+uuid and is addressable at `/settings/prompt?id=<uuid>`.
 
 - **New prompt** ("+ Prompt" button): a fresh row, empty content,
   `parent_uuid = null` (a lineage root).
@@ -25,7 +25,7 @@ uuid and is addressable at `/prompt?id=<uuid>`.
   chain is the history, and rolling back = opening (or re-cloning) an
   ancestor.
 - **Based-on link**: the editor pane shows "Based on: <parent name>" linking
-  to `/prompt?id=<parent uuid>`. Roots show "(none)"; a deleted parent shows
+  to `/settings/prompt?id=<parent uuid>`. Roots show "(none)"; a deleted parent shows
   "(deleted)".
 - **Diff**: a 2-way line diff of an ancestor's content → the open prompt's
   content, default against the immediate parent, with a dropdown listing the
@@ -120,7 +120,7 @@ State/tree/drag-drop/modals/save-plumbing are a rename-port of `git.js`
   missing parent).
 - `webapp/test_prompt_api.py` — endpoint status codes: tree GET/PUT (409 on
   stale version, 400 on undeclared deletes), prompt GET/PUT, clone, diff.
-- `webapp/test_prompt_views.py` — `/prompt` renders, key markers present
+- `webapp/test_prompt_views.py` — `/settings/prompt` renders, key markers present
   (tree ids, modal ids, script tag), nav contains the link.
 
 Layout/CSS is copied rule-for-rule from `git_views.py` per the hard-won §8

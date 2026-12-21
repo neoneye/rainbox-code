@@ -1,4 +1,4 @@
-"""Tests for the /config page and its JSON API.
+"""Tests for the /settings/configuration page and its JSON API.
 
 Hits the live local Postgres via the Flask test client. Any setting a test
 writes is reset to NULL in teardown so the shared app_setting rows are left as
@@ -30,7 +30,7 @@ def client():
 
 
 def test_page_renders_registry_rows(client):
-    body = client.get("/config").get_data(as_text=True)
+    body = client.get("/settings/configuration").get_data(as_text=True)
     assert "<h1>Configuration</h1>" in body
     for key in ("backup.repo", "backup.age_recipient", "backup.git_push"):
         assert key in body
@@ -39,7 +39,7 @@ def test_page_renders_registry_rows(client):
 
 
 def test_page_uses_edit_overlay_not_inline_save(client):
-    body = client.get("/config").get_data(as_text=True)
+    body = client.get("/settings/configuration").get_data(as_text=True)
     # Edit-button + overlay UX (Save gated on change, Cancel to back out).
     assert "data-edit=" in body
     assert 'id="s-modal"' in body and 'id="s-save"' in body and 'id="s-cancel"' in body
@@ -50,7 +50,7 @@ def test_page_uses_edit_overlay_not_inline_save(client):
 
 
 def test_page_explains_source_badges(client):
-    body = client.get("/config").get_data(as_text=True)
+    body = client.get("/settings/configuration").get_data(as_text=True)
     # A legend explains from db / env / default so the operator needn't remember.
     assert 's-legend' in body
     assert "stored in the database" in body         # 'from db' meaning
@@ -120,7 +120,7 @@ def test_secret_rendered_readonly_on_page(client, monkeypatch):
                                default=None, secret=True)
     monkeypatch.setitem(db_settings.SETTINGS, "test.secret", spec)
     monkeypatch.setenv("TEST_SECRET", "supersecret")
-    body = client.get("/config").get_data(as_text=True)
+    body = client.get("/settings/configuration").get_data(as_text=True)
     assert "supersecret" not in body            # redacted, never sent to the browser
     assert db_settings.REDACTED in body
 
@@ -180,7 +180,7 @@ def test_rebuild_memory_endpoint_failure_is_502(client, monkeypatch):
 
 def test_repopulate_button_rendered_for_customize_dir(client):
     """The page's JS renders both memory buttons only on the customize.dir card."""
-    body = client.get("/config").get_data(as_text=True)
+    body = client.get("/settings/configuration").get_data(as_text=True)
     assert "repopulate_memory" in body
     assert "Repopulate Q&A memory" in body
     assert "rebuild_memory" in body
@@ -215,7 +215,7 @@ def test_page_injects_available_shields(client, monkeypatch):
     import memory.seed_memory as kb
     monkeypatch.setattr(kb, "available_qa_shields",
                         lambda: ["alice.travel", "bob.notes"])
-    body = client.get("/config").get_data(as_text=True)
+    body = client.get("/settings/configuration").get_data(as_text=True)
     assert "const QA_SHIELDS =" in body
     assert "alice.travel" in body and "bob.notes" in body
     # The special-case checklist container is rendered for the shields key.
@@ -225,7 +225,7 @@ def test_page_injects_available_shields(client, monkeypatch):
 def test_default_model_picker_offers_available_models_only(client):
     """The chat.default_model picker hides unavailable models, keeping only the
     uuid the setting already holds so the select can't show a different one."""
-    body = client.get("/config").get_data(as_text=True)
+    body = client.get("/settings/configuration").get_data(as_text=True)
     assert "MODELS.filter(m => m.available || held.has(m.uuid))" in body
 
 
@@ -317,7 +317,7 @@ def test_rebuild_stamps_facts_invalidated(client, monkeypatch):
 def test_a_choice_setting_renders_as_a_dropdown(client):
     """The recall-filter backend is a fixed set of values, and a free-text
     field would let a typo read as 'unset' — which silently keeps the LLM."""
-    body = client.get("/config").get_data(as_text=True)
+    body = client.get("/settings/configuration").get_data(as_text=True)
     assert "memory.recall_filter_backend" in body
     assert "reranker:jina-reranker-v2-base-multilingual" in body
     # The generic branch: any registry setting carrying choices gets a select.
@@ -344,7 +344,7 @@ def test_api_accepts_a_reranker_backend(client):
 def test_config_page_shows_launcher_status_and_restart(client):
     """Service toggles carry the launcher's observed state and a Restart
     action; the launcher card says whether this core is managed at all."""
-    body = client.get("/config").get_data(as_text=True)
+    body = client.get("/settings/configuration").get_data(as_text=True)
     assert 'data-restart="core"' in body
     assert "/services/api/status" in body
     assert "/services/api/restart/" in body

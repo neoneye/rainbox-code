@@ -1,6 +1,6 @@
 """Chat-bridge configuration: connectors, folders, bindings.
 
-Backs the /bridges page, the per-connector config snapshot a bridge fetches,
+Backs the /settings/bridges page, the per-connector config snapshot a bridge fetches,
 and the launcher's dynamic desired entries. Design:
 docs/superpowers/specs/2026-09-09-bridge-settings-design.md.
 

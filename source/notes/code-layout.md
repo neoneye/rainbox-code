@@ -6,7 +6,7 @@ Which package and which file holds what. Paths are relative to `source/`.
 
 | Package | What lives there |
 |---|---|
-| `main.py`, `services/` | the launcher: starts `core.py` and the side services enabled on /config as siblings; `services/` is the data-only catalogue both sides read (`docs/superpowers/specs/2026-09-10-launcher-design.md`) |
+| `main.py`, `services/` | the launcher: starts `core.py` and the side services enabled on /settings/configuration as siblings; `services/` is the data-only catalogue both sides read (`docs/superpowers/specs/2026-09-10-launcher-design.md`) |
 | `core.py` | the core: webserver + supervisor + signal handling |
 | `agents/` | the agent child process (`python -m agents`), base class hierarchy, and every role implementation |
 | `db/` | Flask-SQLAlchemy models and all Postgres helpers (`import db` is the facade) |
@@ -20,7 +20,7 @@ Which package and which file holds what. Paths are relative to `source/`.
 | `providers/` | Ollama-first provider registry, with Jan and LM Studio support |
 | `tools/` | the no-LLM workspace_shell command runner |
 | `data/` | the base Q&A knowledge file (`question_answer.jsonl`) |
-| `voice_tts_kokoro/`, `voice_stt_whisper/`, `reranker/`, `telegram_service/`, `discord_service/` | standalone processes with their own venvs (TTS, STT, cross-encoder reranking, Telegram and Discord bridges) — the core talks to/with them over HTTP only; the Discord bridge runs one process per connector configured on `/bridges` (`db/bridges.py`, `webapp/bridges_api.py`), started by the launcher |
+| `voice_tts_kokoro/`, `voice_stt_whisper/`, `reranker/`, `telegram_service/`, `discord_service/` | standalone processes with their own venvs (TTS, STT, cross-encoder reranking, Telegram and Discord bridges) — the core talks to/with them over HTTP only; the Discord bridge runs one process per connector configured on `/settings/bridges` (`db/bridges.py`, `webapp/bridges_api.py`), started by the launcher |
 
 Tests are colocated inside each package next to the modules they test (`<pkg>/test_*.py`); the root `conftest.py` pins every pytest run to the `rainbox_claude` database and loads `tools/pytest_rainbox.py` (progress bar with ETA, a guard that refuses live-model connections, LLM KPIs in the summary — see `notes/testing.md`).
 

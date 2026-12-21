@@ -9,7 +9,7 @@ server-owned stable ids (rename/reorder/diff stay unambiguous) and an
 change — reordering restamps nothing.
 
 Writes are last-acknowledged-write-wins WITHIN the subtree (a single-operator
-preference list, same call the flat fields and /prompt content already made);
+preference list, same call the flat fields and /settings/prompt content already made);
 ACROSS subtrees every write goes through db.profile.profile_mutate_data's row
 lock so a flat autosave can never race a calibration commit and resurrect an
 old subtree. Not routed through the flat registry-field PUT.

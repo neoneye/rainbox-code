@@ -1,4 +1,4 @@
-"""The /config page + its JSON API.
+"""The /settings/configuration page + its JSON API.
 
 Operator-editable configuration backed by the `db_settings` registry (the source
 of truth) and the `app_setting` table (persisted values). The page renders one
@@ -499,7 +499,7 @@ render();
 """
 
 
-@app.route("/config")
+@app.route("/settings/configuration")
 def config_page() -> str:
     import json
 

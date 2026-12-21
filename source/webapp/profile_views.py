@@ -1,4 +1,4 @@
-"""The /profile page (HTML shell + CSS; the page logic lives in static/profile.js).
+"""The /settings/profile page (HTML shell + CSS; the page logic lives in static/profile.js).
 
 Manages person profiles — the structured record of a human (name, locale,
 formats, contact) — as a folder tree whose leaf detail pane is a form. The
@@ -8,7 +8,7 @@ browser-side state hydrates from GET /profile/api/tree and saves placement,
 order and names back through PUT; creation and deletion are their own
 endpoints, per notes/ui-tree-persistence.md (webapp/profile_api.py →
 db/profile.py). Field edits autosave through a per-profile PUT. The built-in
-locale templates render read-only from the same tree GET. Mirrors the /prompt
+locale templates render read-only from the same tree GET. Mirrors the /settings/prompt
 page; desktop-first.
 """
 from pathlib import Path
@@ -252,7 +252,7 @@ PROFILE_TEMPLATE = """
 <style>.pp-nav{margin-bottom:0}</style>
 <div class="profile-split" id="profile-split">
   <div class="profile-tree" id="profile-tree">
-    <a class="profile-node" id="profile-all" href="/profile">All profiles</a>
+    <a class="profile-node" id="profile-all" href="/settings/profile">All profiles</a>
     <hr class="profile-tree-sep">
     <div class="profile-actions">
       <button onclick="profileAddFolder(false)">+ Folder</button>
@@ -403,7 +403,7 @@ PROFILE_TEMPLATE = """
 """
 
 
-@app.route("/profile")
+@app.route("/settings/profile")
 def profile_page() -> str:
     return render_template_string(PROFILE_TEMPLATE,
                                   profile_js_v=_profile_js_version(),

@@ -2,7 +2,7 @@
 `profile.current` that writes the pointer and `profile.current_changed_at`
 atomically on an actual change while leaving `qa.facts_invalidated_at`
 independent — plus the `internal` registry flag that keeps the stamp off the
-/config page.
+/settings/configuration page.
 
 Hits the live local Postgres (rainbox_claude via conftest); the three touched
 settings are saved and restored around every test.
@@ -236,7 +236,7 @@ def test_internal_setting_hidden_from_listing_but_readable(app_ctx):
 
 
 def test_settings_endpoint_routes_profile_current_through_helper(app_ctx):
-    """A /config page write of profile.current must fire the stamps — the
+    """A /settings/configuration page write of profile.current must fire the stamps — the
     endpoint routing, not just the helper."""
     import webapp.core as webapp_core
 

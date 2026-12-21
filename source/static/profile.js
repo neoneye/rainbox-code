@@ -1,4 +1,4 @@
-// /profile page logic (vanilla JS, no framework). The HTML shell + CSS live in
+// /settings/profile page logic (vanilla JS, no framework). The HTML shell + CSS live in
 // webapp/profile_views.py; this file is served at /static/profile.js with an
 // mtime cache-buster. Tree state hydrates from GET /profile/api/tree and
 // structural edits save via debounced PUTs (projected to structural keys with
@@ -320,7 +320,7 @@ function profileFolderLi(f){
   const node = document.createElement('a');
   const selected = (profileSelectedFolder === f.id && !profileSelectedItem);
   node.className = 'profile-node' + (selected ? ' sel' : '');
-  node.href = '/profile?id=' + encodeURIComponent(f.id);
+  node.href = '/settings/profile?id=' + encodeURIComponent(f.id);
   const icon = document.createElement('span');
   icon.className = 'profile-ficon';
   icon.innerHTML = (expanded && hasKids) ? PROFILE_ICON_FOLDER_OPEN : PROFILE_ICON_FOLDER;
@@ -363,7 +363,7 @@ function profileItemNode(p){
   const n = document.createElement('a');
   const selected = (profileSelectedItem === p.uuid);
   n.className = 'profile-item-node' + (selected ? ' sel' : '');
-  n.href = '/profile?id=' + encodeURIComponent(p.uuid);
+  n.href = '/settings/profile?id=' + encodeURIComponent(p.uuid);
   n.title = p.name;
   // No leaf icon in the tree — every leaf here is a profile, so an icon is
   // noise. Built-in leaves carry no tag either: the Templates folder above

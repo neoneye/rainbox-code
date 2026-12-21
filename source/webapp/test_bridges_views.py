@@ -1,6 +1,6 @@
 """Tests for webapp/bridges_views.py + static/bridges.js.
 
-The /bridges page is frontend-only: the route renders the HTML shell (+ inline
+The /settings/bridges page is frontend-only: the route renders the HTML shell (+ inline
 CSS) and all interactivity lives in static/bridges.js. `_body()` returns the
 page concatenated with the served JS so marker assertions cover both.
 """
@@ -9,14 +9,14 @@ from webapp.core import app
 
 def _body() -> str:
     client = app.test_client()
-    page = client.get("/bridges").get_data(as_text=True)
+    page = client.get("/settings/bridges").get_data(as_text=True)
     js = client.get("/static/bridges.js")
     assert js.status_code == 200  # the shell references it; it must serve
     return page + js.get_data(as_text=True)
 
 
 def test_bridges_page_renders_with_nav():
-    body = app.test_client().get("/bridges").get_data(as_text=True)
+    body = app.test_client().get("/settings/bridges").get_data(as_text=True)
     assert 'class="br-split"' in body        # the page layout
     assert "pp-nav" in body                  # shared nav included
     assert "/static/bridges.js?v=" in body   # JS pulled in with a cache-buster
@@ -35,10 +35,10 @@ def test_js_has_core_markers():
 
 def test_tree_rows_are_real_links():
     body = _body()
-    assert "node.href = '/bridges?id=' + encodeURIComponent(c.uuid)" in body
-    assert "node.href = '/bridges?id=' + encodeURIComponent(f.id)" in body
-    assert "n.href = '/bridges?id=' + encodeURIComponent(b.uuid)" in body
-    assert '<a class="br-node" id="br-all" href="/bridges">' in body
+    assert "node.href = '/settings/bridges?id=' + encodeURIComponent(c.uuid)" in body
+    assert "node.href = '/settings/bridges?id=' + encodeURIComponent(f.id)" in body
+    assert "n.href = '/settings/bridges?id=' + encodeURIComponent(b.uuid)" in body
+    assert '<a class="br-node" id="br-all" href="/settings/bridges">' in body
     assert "if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;" in body
     assert "text-decoration:none" in body
 
@@ -77,7 +77,7 @@ def test_credentials_never_appear_in_the_page_or_command():
 
 
 def test_admin_views_for_bridge_rows_are_read_only():
-    """Every bridge write goes through /bridges (validation, ownership
+    """Every bridge write goes through /settings/bridges (validation, ownership
     guards, restart nonce, bridge_config notify, launcher push); an admin
     edit or delete would bypass all of it."""
     from webapp.core import BridgeBindingView, BridgeConnectorView, BridgeFolderView

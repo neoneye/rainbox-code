@@ -133,7 +133,7 @@ CHAT_TEMPLATE: str = """
   .room-sidebar .ds-prompt-mode a.gone{color:#b91c1c}
   .room-sidebar .ds-prompt-mode button{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;padding:0.15em 0.55em;font:inherit;font-size:0.78rem;cursor:pointer}
   .room-sidebar .ds-prompt-mode button:hover{border-color:#2563eb;color:#2563eb}
-  /* Stored-prompt picker modal: a read-only render of the /prompt folder tree. */
+  /* Stored-prompt picker modal: a read-only render of the /settings/prompt folder tree. */
   .ui-modal .prompt-pick-tree{max-height:45vh;overflow:auto;border:1px solid #e5e7eb;border-radius:6px;padding:6px;margin:0.6em 0;font-size:0.9rem;background:#fbfbfb}
   .prompt-pick-tree ul{list-style:none;margin:0;padding:0}
   .prompt-pick-tree ul ul{margin-left:0.85em;border-left:1px solid #e5e7eb;padding-left:0.35em}
@@ -636,7 +636,7 @@ CHAT_TEMPLATE: str = """
     <h3>Choose system prompt</h3>
     <div class="prompt-pick-tree" id="chat-prompt-tree"></div>
     <p class="prompt-pick-hint">Stored prompts are managed on the
-      <a href="/prompt" target="_blank">Prompt</a> page. Click one to link it
+      <a href="/settings/prompt" target="_blank">Prompt</a> page. Click one to link it
       to this chat; its current content is used from the next reply on.</p>
     <div class="modal-actions">
       <button type="button" class="btn-cancel" id="chat-prompt-cancel">Cancel</button>
@@ -3002,7 +3002,7 @@ function fmtCount(n){ return Number(n).toLocaleString(); }
 function bridgeBlockerText(preview){
   const names = (preview.bindings || []).map(b => b.connector_name + ' (' + b.address_key + ')');
   return 'Cannot delete: ' + (names.length === 1 ? 'a chat bridge binding' : names.length + ' chat bridge bindings') +
-    ' on /bridges still reference' + (names.length === 1 ? 's' : '') + ' ' +
+    ' on /settings/bridges still reference' + (names.length === 1 ? 's' : '') + ' ' +
     (preview.room_count != null ? 'rooms in this folder' : 'this room') + ': ' + names.join(', ') +
     '. Remove the binding' + (names.length === 1 ? '' : 's') + ' first.';
 }
@@ -3784,7 +3784,7 @@ async function renderToolsSection(room){
   foot.className = 'ds-tools-foot';
   foot.append('Switches apply to this room only. A tool turned off in ');
   const a = document.createElement('a');
-  a.href = '/config';
+  a.href = '/settings/configuration';
   a.target = '_blank';
   a.textContent = 'Settings';
   foot.append(a, ' stays off in every room.');
@@ -4010,7 +4010,7 @@ async function renderDirectSettings(){
   const none = document.createElement('option');
   none.value = '';
   // No per-room model means the global default (chat.default_model on
-  // /config) answers; say which one so the blank state isn't alarming.
+  // /settings/configuration) answers; say which one so the blank state isn't alarming.
   const dfltModel = settings.default_model_uuid
     ? models.find(mm => mm.uuid === settings.default_model_uuid) : null;
   none.textContent = dfltModel ? '(default — ' + dfltModel.label + ')' : '(no model)';
@@ -4060,7 +4060,7 @@ async function renderDirectSettings(){
   promptLabel.className = 'ds-label';
   promptLabel.textContent = 'System prompt';
   sidebarEl.appendChild(promptLabel);
-  // The prompt is either a LINKED stored version (picked from the /prompt
+  // The prompt is either a LINKED stored version (picked from the /settings/prompt
   // tree; its content is resolved fresh each turn) or the room's own free
   // text. Linking keeps the free text around, so Unlink restores it.
   const modeRow = document.createElement('div');
@@ -4089,7 +4089,7 @@ async function renderDirectSettings(){
     modeRow.innerHTML = '';
     if (linked){
       const a = document.createElement('a');
-      a.href = '/prompt?id=' + encodeURIComponent(linked.uuid);
+      a.href = '/settings/prompt?id=' + encodeURIComponent(linked.uuid);
       a.target = '_blank';
       if (linked.exists){
         a.textContent = linked.name || 'stored prompt';
@@ -5105,7 +5105,7 @@ async function openDictateMenu(){
   if (!DICTATE_LANGUAGES.length){
     const link = document.createElement('a');
     link.className = 'item';
-    link.href = '/profile';
+    link.href = '/settings/profile';
     link.textContent = 'Declare languages on the profile…';
     menu.appendChild(link);
   }
@@ -5157,7 +5157,7 @@ async function loadRoomPersonaLine(){
   try { persona = (await getJSON('/chat/api/new-room-defaults')).persona; }
   catch (e) { el.textContent = 'Could not read the default persona.'; return; }
   const link = document.createElement('a');
-  link.href = '/config';
+  link.href = '/settings/configuration';
   link.target = '_blank';
   if (persona){
     el.append('Speaks as ' + persona.name + ' (the default persona in ');
@@ -5225,7 +5225,7 @@ document.getElementById('chat-room-input').addEventListener('keydown', e => {
   if (e.key === 'Enter'){ e.preventDefault(); confirmRoomModal(); }
 });
 
-// ---- stored-prompt picker (Settings sidebar): the /prompt folder tree in a
+// ---- stored-prompt picker (Settings sidebar): the /settings/prompt folder tree in a
 // modal. Read-only: folders expand/collapse on click (default expanded),
 // clicking a prompt hands {uuid, name} to the opener and closes. The pick is
 // pending sidebar state until the Save button persists it.
@@ -5255,7 +5255,7 @@ function renderPromptPicker(folders, prompts){
   const treeEl = document.getElementById('chat-prompt-tree');
   if (!folders.length && !prompts.length){
     treeEl.innerHTML = '<div class="prompt-pick-empty">No stored prompts yet — ' +
-      'create some on the <a href="/prompt" target="_blank">Prompt</a> page.</div>';
+      'create some on the <a href="/settings/prompt" target="_blank">Prompt</a> page.</div>';
     return;
   }
   const childFolders = pid => folders.filter(f => (f.parentId || null) === pid);

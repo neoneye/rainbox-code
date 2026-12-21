@@ -813,11 +813,11 @@ def test_bridge_entry_appears_runs_with_its_credential_and_state_file_then_vanis
         push(l, core, desired_with_bridge(bridge_entry(env={"TEST_MODE": "print", "TEST_OUT": str(out)})))
         rec = l.services[key]
         assert rec.state == "credential missing" and rec.proc is None
-        assert "BOT_TOKEN" in (rec.message or "") and "/bridges" in (rec.message or "")
+        assert "BOT_TOKEN" in (rec.message or "") and "/settings/bridges" in (rec.message or "")
         status = core.drain()[-1]["services"][key]
         assert status["state"] == "credential missing" and status["label"] == "Main Bot"
         assert "credential" not in status and not out.exists()
-        # The operator saves the token on /bridges: the core sends it with the
+        # The operator saves the token on /settings/bridges: the core sends it with the
         # entry and a new nonce; nothing on disk changes.
         push(l, core, desired_with_bridge(bridge_entry(nonce="b2", credential="from-db",
                                                        env={"TEST_MODE": "print", "TEST_OUT": str(out)})))

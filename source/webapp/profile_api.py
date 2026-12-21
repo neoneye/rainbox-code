@@ -1,4 +1,4 @@
-"""JSON API backing the /profile page's persistence.
+"""JSON API backing the /settings/profile page's persistence.
 
 Save shape per notes/ui-tree-persistence.md: the tree PUT only updates rows that
 already exist (a payload that omits or invents one is a 400), and creation and
@@ -226,7 +226,7 @@ def profile_calibration(profile_uuid: str) -> tuple[Response, int] | Response:
     flat registry-field PUT). GET: the canonical topic rows. PUT {topics}: a
     complete snapshot — existing rows carry their id, new rows omit it,
     `updated_at` is server-owned; last acknowledged write wins, matching the
-    flat fields and /prompt content. A successful PUT answers the complete
+    flat fields and /settings/prompt content. A successful PUT answers the complete
     canonical snapshot because the client needs server-assigned ids and
     stamps before its next edit."""
     pu = _parse_uuid(profile_uuid)

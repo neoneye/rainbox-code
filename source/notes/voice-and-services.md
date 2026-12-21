@@ -10,7 +10,7 @@ backend instead of a side service.
 Why separate processes: the voice models need their own dependency worlds
 (faster-whisper's CTranslate2; Kokoro's torch — neither belongs in the main
 venv), and the Telegram bridge holds a network credential the core app never
-sees. The launcher (`main.py`) starts whichever of them are enabled on `/config`,
+sees. The launcher (`main.py`) starts whichever of them are enabled on `/settings/configuration`,
 as sibling processes of the core (`docs/superpowers/specs/2026-09-10-launcher-design.md`);
 each can still be started by hand, and the core discovers them via an env var
 either way. All demo pages degrade gracefully when a
@@ -85,7 +85,7 @@ API: `GET /health` → `{status, model_loaded, voices, device}`;
 
 A two-way bridge between Discord text channels and rainbox chatrooms
 (`bridge.py`; deps: `requests` only). In **connector mode** the process
-serves one `bridge_connector` row edited on `/bridges`: its bindings
+serves one `bridge_connector` row edited on `/settings/bridges`: its bindings
 (chatroom ↔ channel), allowlists, and forwarding policy come from
 `GET /bridge/api/connectors/<uuid>/config`, fetched when its `/chat/stream`
 connection opens and on every `bridge_config` event for that connector —

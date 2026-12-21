@@ -1,6 +1,6 @@
 """System prompt tree: folder/prompt persistence + version lineage helpers.
 
-Backs the /prompt page. Saves follow notes/ui-tree-persistence.md — the tree
+Backs the /settings/prompt page. Saves follow notes/ui-tree-persistence.md — the tree
 save only ever updates rows that already exist, so a payload that omits or
 invents a row is an error rather than a silent create or delete; creation and
 deletion are their own functions. Also holds the version-lineage operations:
@@ -111,7 +111,7 @@ def validate_prompt_tree(folders: list, prompts: list) -> None:
     """Structural integrity check run before any DB write: well-formed uuids,
     no duplicate/dangling/cyclic folder references, prompt folderIds resolve,
     and a prompt uuid never collides with a folder id (a node is identified
-    globally by uuid, so /prompt?id=<uuid> must be unambiguous). A prompt's
+    globally by uuid, so /settings/prompt?id=<uuid> must be unambiguous). A prompt's
     parentUuid (its cloned-from version) is NOT checked — it may legitimately
     dangle after the parent version is deleted. Raises PromptTreeError on the
     first problem; does not touch the DB."""

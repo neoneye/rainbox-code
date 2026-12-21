@@ -1,4 +1,4 @@
-"""The /doctor page renders the health checks + a copy-paste report."""
+"""The /settings/doctor page renders the health checks + a copy-paste report."""
 
 import pytest
 
@@ -27,7 +27,7 @@ def client():
 
 
 def test_doctor_page_renders_checks_and_copy_block(app_ctx, client):
-    resp = client.get("/doctor")
+    resp = client.get("/settings/doctor")
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert "Doctor" in body
@@ -40,9 +40,9 @@ def test_doctor_page_renders_checks_and_copy_block(app_ctx, client):
 
 
 def test_doctor_nav_link_present(app_ctx, client):
-    """The nav (shared _nav.html) carries a Doctor link to /doctor."""
-    body = client.get("/doctor").get_data(as_text=True)
-    assert 'href="/doctor"' in body and ">Doctor<" in body
+    """The nav (shared _nav.html) carries a Doctor link to /settings/doctor."""
+    body = client.get("/settings/doctor").get_data(as_text=True)
+    assert 'href="/settings/doctor"' in body and ">Doctor<" in body
 
 
 def test_the_copy_button_reports_what_the_browser_did(app_ctx, client):
@@ -52,7 +52,7 @@ def test_the_copy_button_reports_what_the_browser_did(app_ctx, client):
     the browser's `copy` event, which fires only on a real copy, and not from
     document.execCommand's return value (an extension can proxy the call,
     return true, and copy nothing)."""
-    body = client.get("/doctor").get_data(as_text=True)
+    body = client.get("/settings/doctor").get_data(as_text=True)
     assert "document.addEventListener('copy', witness, true)" in body
     assert "return claimed ? 'blocked' : 'unavailable';" in body
     assert "'Copy failed'" in body

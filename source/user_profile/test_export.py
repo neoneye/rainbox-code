@@ -1,4 +1,4 @@
-"""Tests for the /profile Export serialization.
+"""Tests for the /settings/profile Export serialization.
 
 The export exists to answer "what does this profile put in the prompt?", so
 the tests that matter are the ones proving it cannot answer differently from

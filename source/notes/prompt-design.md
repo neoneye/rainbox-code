@@ -1,6 +1,6 @@
 # Prompt — design (frontend + backend)
 
-**Status:** **Built and running.** The `/prompt` page persists a folder tree of versioned system prompts to Postgres; direct chat rooms link to a prompt version and resolve its content fresh on every model turn. Page at `GET /prompt`.
+**Status:** **Built and running.** The `/settings/prompt` page persists a folder tree of versioned system prompts to Postgres; direct chat rooms link to a prompt version and resolve its content fresh on every model turn. Page at `GET /settings/prompt`.
 **Date:** 2026-07-12
 **UI scope:** **Desktop-first**, same as the other tree pages.
 
@@ -81,7 +81,7 @@ saving a prompt's text never invalidates an open page's tree.
 Validation (`validate_prompt_tree`, before any mutation): well-formed uuids,
 no duplicate ids, no dangling/cyclic folder parents, prompt `folderId` must
 resolve, and a prompt uuid must never collide with a folder id — a node is
-identified globally by uuid (`/prompt?id=<uuid>`), so a collision would make
+identified globally by uuid (`/settings/prompt?id=<uuid>`), so a collision would make
 the deep link ambiguous. `parentUuid` (lineage) is exempt: it may dangle.
 
 Two fields the tree save never touches. **`content`**: new rows start empty,
@@ -180,22 +180,22 @@ kebab menus (`notes/ui-kebab-menu.md`), and modal-confirmed rename
 A direct room (`Chatroom.room_type = 'direct'`, see `notes/direct-chat.md`)
 has two mutually exclusive system-prompt sources on its row:
 
-- **`prompt_uuid`** — a link to a `/prompt` version, or
+- **`prompt_uuid`** — a link to a `/settings/prompt` version, or
 - **`system_prompt`** — the room's own free text.
 
 ### Linking (the /chat Settings sidebar)
 
 The direct room's Settings sidebar shows the prompt source: either "Custom
 text" with an editable textarea, or the linked prompt's name (linking to
-`/prompt?id=<uuid>`) with the textarea as a **read-only preview** of that
+`/settings/prompt?id=<uuid>`) with the textarea as a **read-only preview** of that
 version's current content. "Choose stored prompt…" opens a picker modal that
-renders the /prompt folder tree (read-only, fetched from the same tree API);
+renders the /settings/prompt folder tree (read-only, fetched from the same tree API);
 clicking a prompt links it. **Unlink** returns to the room's own free text —
 linking never destroys it, the free text is kept on the row. The PUT to
 `/chat/api/rooms/<uuid>/settings` validates that `prompt_uuid` names a real
 stored prompt.
 
-The /prompt page's **New chat** toolbar button runs the same flow from the
+The /settings/prompt page's **New chat** toolbar button runs the same flow from the
 other side: it creates a direct room named after the prompt, links the version
 via the settings PUT, and navigates to `/chat?id=<room>`.
 
@@ -205,7 +205,7 @@ When the direct-chat responder handles a turn (`agents/direct_chat.py`), it
 calls `db.resolve_room_system_prompt(room)`:
 
 1. If `prompt_uuid` is set, the linked version's `content` is read **fresh
-   from the DB at that moment** — editing the version on /prompt applies from
+   from the DB at that moment** — editing the version on /settings/prompt applies from
    the room's next reply, with no re-linking step. If the linked version was
    **deleted**, the room sends **no system message** (empty) rather than
    silently reviving the stale free text.
@@ -249,7 +249,7 @@ Two consequences worth knowing:
 ## Open questions
 
 - **Usage back-references.** The Settings sidebar links room → prompt; the
-  /prompt page has no "which rooms link this version?" view yet, so deleting
+  /settings/prompt page has no "which rooms link this version?" view yet, so deleting
   a version doesn't warn about rooms that would lose their system message.
 - **Non-chat consumers.** Only direct chat resolves stored prompts today;
   every other agent carries its system prompt as a module constant.

@@ -1,0 +1,65 @@
+"""Settings: one gear at the bottom of the sidebar, and a column that lists
+every area of Settings on each of their pages, served at /settings/<slug>."""
+
+import re
+
+import webapp  # noqa: F401 — registers all views on the app
+from webapp.core import app
+from webapp.settings_shell import SETTINGS_AREAS
+
+
+def _client():
+    app.config.update(TESTING=True)
+    return app.test_client()
+
+
+def test_every_area_is_served_under_settings():
+    assert [a.slug for a in SETTINGS_AREAS][0] == "general"
+    with app.test_request_context():
+        from flask import url_for
+        for area in SETTINGS_AREAS:
+            assert url_for(area.endpoint) == f"/settings/{area.slug}"
+
+
+def test_settings_opens_general():
+    resp = _client().get("/settings")
+    assert resp.status_code == 302 and resp.headers["Location"].endswith("/settings/general")
+
+
+def test_an_area_page_has_the_column_and_the_bar():
+    body = _client().get("/settings/general").get_data(as_text=True)
+    col = body[body.index('<nav class="pp-set-col"'):]
+    col = col[:col.index("</nav>")]
+    assert re.findall(r'>([^<>]+)</a>', col) == [a.title for a in SETTINGS_AREAS]
+    assert col.count("pp-active") == 1 and 'href="/settings/general" class="pp-active"' in col
+    head = body[body.index('<header class="pp-set-head"'):body.index("</header>")]
+    assert 'href="/settings/general">Settings</a>' in head and "<span>General</span>" in head
+    # General lists the other areas, each with its line.
+    main = body[body.index('<main class="pp-set-general"'):]
+    for area in SETTINGS_AREAS[1:]:
+        assert f'href="/settings/{area.slug}"' in main and area.hint.replace("'", "&#39;") in main
+
+
+def test_the_gear_is_one_item_at_the_bottom_and_lit_on_every_area():
+    client = _client()
+    for path in ("/settings/general", "/settings/bridges", "/settings/prompt"):
+        body = client.get(path).get_data(as_text=True)
+        nav = body[body.index('<nav class="pp-nav"'):body.index("</nav>")]
+        gear = re.search(r'<a [^>]*class="pp-item pp-bottom ([^"]*)"[^>]*>.*?</a>', nav).group(0)
+        assert "pp-active" in gear and '<span class="pp-label">Settings</span>' in gear
+        assert nav.rstrip().endswith(gear)   # last in the sidebar
+        assert "pp-dd-menu" not in gear
+
+
+def test_a_page_outside_settings_has_no_column():
+    body = _client().get("/memory").get_data(as_text=True)
+    assert "pp-set-col" not in body and "pp-set-head" not in body
+
+
+def test_a_former_path_still_reaches_its_page_with_its_query():
+    client = _client()
+    for old, new in (("/profile", "/settings/profile"), ("/prompt", "/settings/prompt"),
+                     ("/bridges", "/settings/bridges"), ("/config", "/settings/configuration"),
+                     ("/doctor", "/settings/doctor")):
+        resp = client.get(old + "?id=abc")
+        assert resp.status_code == 302 and resp.headers["Location"].endswith(new + "?id=abc")

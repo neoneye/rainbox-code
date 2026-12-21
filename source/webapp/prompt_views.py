@@ -1,8 +1,8 @@
-"""The /prompt page (HTML shell + CSS; the page logic lives in static/prompt.js).
+"""The /settings/prompt page (HTML shell + CSS; the page logic lives in static/prompt.js).
 
 Manages system prompts for LLM personas as a folder tree of versioned prompts.
 Every prompt row is one version with its own uuid (deep-linkable via
-/prompt?id=<uuid>); cloning is the only way to make a new version, and each
+/settings/prompt?id=<uuid>); cloning is the only way to make a new version, and each
 clone links back to the prompt it was based on, so the ancestor chain is the
 edit history and the editor pane can 2-way diff against any ancestor.
 Persistence is real: the browser-side state (promptFolders / promptItems)
@@ -151,7 +151,7 @@ PROMPT_TEMPLATE = """
 <style>.pp-nav{margin-bottom:0}</style>
 <div class="prompt-split" id="prompt-split">
   <div class="prompt-tree" id="prompt-tree">
-    <a class="prompt-node" id="prompt-all" href="/prompt">All prompts</a>
+    <a class="prompt-node" id="prompt-all" href="/settings/prompt">All prompts</a>
     <hr class="prompt-tree-sep">
     <div class="prompt-actions">
       <button onclick="promptAddFolder(false)">+ Folder</button>
@@ -250,6 +250,6 @@ PROMPT_TEMPLATE = """
 """
 
 
-@app.route("/prompt")
+@app.route("/settings/prompt")
 def prompt_page() -> str:
     return render_template_string(PROMPT_TEMPLATE, prompt_js_v=_prompt_js_version())

@@ -265,7 +265,7 @@ def test_steps_record_the_debug_log(room):
         by_label = {e["label"]: e for e in step.log}
         assert by_label["profile"]["text"] == "Germany"
         assert by_label["profile"]["uuid"] == _germany_uuid()
-        assert by_label["profile"]["href"] == f"/profile?id={_germany_uuid()}"
+        assert by_label["profile"]["href"] == f"/settings/profile?id={_germany_uuid()}"
         # No persona is linked in this room, so the entry is the placeholder.
         assert by_label["persona"]["text"] == "(none)"
         # The gate switch is off in this room, so the classifier ran.

@@ -13,7 +13,7 @@ saved state of that text is kept in `persona_revision`, an append-only log
 behind every save that actually changes the text. Personas are organized
 in a folder tree (the app-wide left-panel pattern).
 
-This is deliberately **not** `/prompt`'s model. On `/prompt`, each version is
+This is deliberately **not** `/settings/prompt`'s model. On `/settings/prompt`, each version is
 its own row with its own uuid, cloning is the only way to make a version, and
 an in-place edit genuinely rewrites the text — history exists exactly when the
 operator remembers to clone. A persona inverts that: every save that
@@ -174,7 +174,7 @@ Layout and behavior follow `notes/ui-left-panel-tree.md` (tree),
 ## Deliberate tradeoffs
 
 - **A revision per save, not per clone.** The cost is a busier history list
-  than `/prompt`'s ancestor chain; the benefit is that no edit is ever
+  than `/settings/prompt`'s ancestor chain; the benefit is that no edit is ever
   unrecoverable without the operator having to think to protect it.
 - **Full snapshots, not deltas.** Simplest correct thing at this size, and no
   chain to corrupt.
@@ -185,7 +185,7 @@ Layout and behavior follow `notes/ui-left-panel-tree.md` (tree),
   nothing in the UI can rewrite it.
 - **Uuid-stable identity, not version-stable.** A future binding points at the
   persona, not a point-in-time text, so editing never requires re-linking
-  — the tradeoff `/prompt` deliberately did not make, because its consumers
+  — the tradeoff `/settings/prompt` deliberately did not make, because its consumers
   want to freeze a specific version.
 - **No seeded default.** The store ships empty; what the assistant should be
   is the operator's to write.
@@ -195,7 +195,7 @@ Layout and behavior follow `notes/ui-left-panel-tree.md` (tree),
   second-opinion and reply-audit excerpts are head-truncated — the persona
   carries no bound at all. The operator authors this text on `/persona` and
   sees its size right there as they write it. Its sibling mechanism, a room
-  linked to a stored `/prompt` version (`db.resolve_room_system_prompt`), is
+  linked to a stored `/settings/prompt` version (`db.resolve_room_system_prompt`), is
   likewise unbounded, so capping only the persona would be an inconsistency
   with no principled reason behind it. And silently truncating a character
   description is a worse failure than the other blocks' truncation: it would
@@ -262,7 +262,7 @@ they keep their own model + system-prompt Settings panel, no persona section.
 An **assistant room** (`room_type='assistant'`, the New-chatroom modal's
 default "Assistant" choice) is the operator and the assistant, members fixed,
 and is born with a persona: `POST /chat/api/rooms` copies the
-`chat.default_persona` setting (a persona uuid, picked on `/config`) into
+`chat.default_persona` setting (a persona uuid, picked on `/settings/configuration`) into
 the assistant member's binding, following the newest revision — the same
 binding the picker writes, so the room's Settings show it and can change it.
 The copy happens once, at creation: changing the default later re-voices no

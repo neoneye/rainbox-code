@@ -46,7 +46,7 @@ A stored `preferred_name` becomes `given_name` (unless `given_name` is
 already set, in which case it is dropped): an idempotent data migration in
 `db/__init__.py` over every profile row, in the style of the cron-target
 migration. `address_as` and `mention_as` are not written by the migration: both are
-the operator's to declare on `/profile`. The built-in templates rename the key in
+the operator's to declare on `/settings/profile`. The built-in templates rename the key in
 `data/profile_templates.json`.
 
 ## Form

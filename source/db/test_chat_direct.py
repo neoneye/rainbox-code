@@ -100,7 +100,7 @@ def test_set_chatroom_settings_roundtrip(direct_room):
 
 @pytest.fixture
 def stored_prompt(app_ctx):
-    """One /prompt row to link rooms to."""
+    """One /settings/prompt row to link rooms to."""
     from db.models import Prompt
     row = Prompt(uuid=uuid4(), name="Pirate", content="You are a pirate.")
     db.session.add(row)

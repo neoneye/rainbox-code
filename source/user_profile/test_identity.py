@@ -1,5 +1,5 @@
 """Tests for the operator identity block: the profile.current setting selects
-a /profile person profile, and its filled-in fields render into the
+a /settings/profile person profile, and its filled-in fields render into the
 <user_settings_yaml> prompt block as a bare YAML mapping — with the
 formatting guide's comments on the lines of the fields they derive from.
 

@@ -1,6 +1,6 @@
 """Tests for webapp/prompt_views.py + static/prompt.js.
 
-The /prompt page is frontend-only: the route renders the HTML shell (+ inline
+The /settings/prompt page is frontend-only: the route renders the HTML shell (+ inline
 CSS) and all interactivity lives in static/prompt.js. `_body()` returns the
 page concatenated with the served JS so marker assertions cover both.
 """
@@ -9,27 +9,27 @@ from webapp.core import app
 
 def _body() -> str:
     client = app.test_client()
-    page = client.get("/prompt").get_data(as_text=True)
+    page = client.get("/settings/prompt").get_data(as_text=True)
     js = client.get("/static/prompt.js")
     assert js.status_code == 200  # the shell references it; it must serve
     return page + js.get_data(as_text=True)
 
 
 def test_prompt_page_renders_with_nav():
-    body = app.test_client().get("/prompt").get_data(as_text=True)
+    body = app.test_client().get("/settings/prompt").get_data(as_text=True)
     assert 'class="prompt-split"' in body   # the prompt page layout
     assert "pp-nav" in body                 # shared nav included
     assert "/static/prompt.js?v=" in body   # JS pulled in with a cache-buster
 
 
 def test_nav_has_prompts_link():
-    body = app.test_client().get("/prompt").get_data(as_text=True)
+    body = app.test_client().get("/settings/prompt").get_data(as_text=True)
     assert ">Prompt<" in body
     assert "pp-active" in body
 
 
 def test_page_has_editor_markers():
-    body = app.test_client().get("/prompt").get_data(as_text=True)
+    body = app.test_client().get("/settings/prompt").get_data(as_text=True)
     for marker in ['id="prompt-content"', 'id="prompt-diff"',
                    'id="prompt-based-on"', 'id="prompt-diff-against"',
                    'id="prompt-new-modal"', 'id="prompt-delete-modal"']:
@@ -71,7 +71,7 @@ def test_editor_is_codemirror():
     assert "function promptInitEditor" in b
     assert "lineNumbers: true" in b
     assert "lineWrapping: true" in b
-    assert 'content:"⏎"' in app.test_client().get("/prompt").get_data(as_text=True)
+    assert 'content:"⏎"' in app.test_client().get("/settings/prompt").get_data(as_text=True)
 
 
 def test_new_chat_button():
@@ -104,9 +104,9 @@ def test_tree_rows_are_real_links():
     # selection in a new tab via its ?id= deep link. Plain clicks are still
     # intercepted for in-page selection; modified clicks pass through.
     body = _body()
-    assert "node.href = '/prompt?id=' + encodeURIComponent(f.id)" in body
-    assert "n.href = '/prompt?id=' + encodeURIComponent(p.uuid)" in body
-    assert '<a class="prompt-node" id="prompt-all" href="/prompt">' in body
+    assert "node.href = '/settings/prompt?id=' + encodeURIComponent(f.id)" in body
+    assert "n.href = '/settings/prompt?id=' + encodeURIComponent(p.uuid)" in body
+    assert '<a class="prompt-node" id="prompt-all" href="/settings/prompt">' in body
     assert "if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;" in body
     assert "text-decoration:none" in body
 

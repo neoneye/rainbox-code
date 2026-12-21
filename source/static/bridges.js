@@ -1,4 +1,4 @@
-// /bridges page logic (vanilla JS, no framework). The HTML shell + CSS live in
+// /settings/bridges page logic (vanilla JS, no framework). The HTML shell + CSS live in
 // webapp/bridges_views.py; this file is served at /static/bridges.js with an
 // mtime cache-buster. State hydrates from GET /bridges/api/tree and
 // structural edits (names, placement, order) save via debounced PUTs;
@@ -329,7 +329,7 @@ function brRenderDetail(){
   } else if (sel.kind === 'folder'){
     const c = brConnectorByUuid(n.connectorId);
     html +=
-      '<dl class="br-kv"><dt>Connector</dt><dd><a href="/bridges?id=' + brEscapeHtml(n.connectorId) + '" class="br-link" data-open-connector="' + brEscapeHtml(n.connectorId) + '">' + brEscapeHtml(c ? c.name : n.connectorId) + '</a></dd>' +
+      '<dl class="br-kv"><dt>Connector</dt><dd><a href="/settings/bridges?id=' + brEscapeHtml(n.connectorId) + '" class="br-link" data-open-connector="' + brEscapeHtml(n.connectorId) + '">' + brEscapeHtml(c ? c.name : n.connectorId) + '</a></dd>' +
       '<dt>Folder id</dt><dd><code>' + brEscapeHtml(n.id) + '</code> <button class="br-btn" id="br-copy-id">Copy ID</button></dd></dl>' +
       '<div class="br-section"><h4>Desired state</h4>' + brEnabledRow('folder', n.id, n) +
       '<div class="muted" style="margin-top:4px">Folders are organisation, not an access boundary: a folder policy can broaden or narrow what its bindings inherit.</div></div>' +
@@ -340,7 +340,7 @@ function brRenderDetail(){
     const addr = n.address || {};
     html +=
       '<dl class="br-kv">' +
-      '<dt>Connector</dt><dd><a href="/bridges?id=' + brEscapeHtml(n.connectorId) + '" data-open-connector="' + brEscapeHtml(n.connectorId) + '">' + brEscapeHtml(c ? c.name : n.connectorId) + '</a>' +
+      '<dt>Connector</dt><dd><a href="/settings/bridges?id=' + brEscapeHtml(n.connectorId) + '" data-open-connector="' + brEscapeHtml(n.connectorId) + '">' + brEscapeHtml(c ? c.name : n.connectorId) + '</a>' +
         (chain.length ? ' <span class="muted">/ ' + chain.map(f => brEscapeHtml(f.name)).join(' / ') + '</span>' : '') + '</dd>' +
       '<dt>Chatroom</dt><dd>' + (n.roomName ? '<a href="/chat?id=' + brEscapeHtml(n.roomUuid) + '">' + brEscapeHtml(n.roomName) + '</a>' : '<span class="br-err">room missing</span>') + ' <code class="muted">' + brEscapeHtml(n.roomUuid) + '</code></dd>' +
       '<dt>Remote address</dt><dd>' + Object.keys(addr).map(k => '<code>' + brEscapeHtml(k) + '=' + brEscapeHtml(addr[k]) + '</code>').join(' ') + ' <span class="muted">fixed after creation; delete and re-create to change it</span></dd>' +
@@ -653,7 +653,7 @@ function brConnectorLi(c){
   const expanded = brIsExpanded(c.uuid);
   const node = document.createElement('a');
   node.className = 'br-node br-connector' + (brIsSel('connector', c.uuid) ? ' sel' : '') + (c.enabled ? '' : ' br-off');
-  node.href = '/bridges?id=' + encodeURIComponent(c.uuid);
+  node.href = '/settings/bridges?id=' + encodeURIComponent(c.uuid);
   node.title = brPlatformOf(c.uuid).label;
   const icon = document.createElement('span'); icon.className = 'br-ficon'; icon.innerHTML = BR_ICON_PLUG;
   const label = document.createElement('span'); label.className = 'br-folder-label'; label.textContent = c.name;
@@ -687,7 +687,7 @@ function brFolderLi(f){
   const expanded = brIsExpanded(f.id);
   const node = document.createElement('a');
   node.className = 'br-node' + (brIsSel('folder', f.id) ? ' sel' : '') + (brEffectiveEnabled('folder', f.id) ? '' : ' br-off');
-  node.href = '/bridges?id=' + encodeURIComponent(f.id);
+  node.href = '/settings/bridges?id=' + encodeURIComponent(f.id);
   const icon = document.createElement('span'); icon.className = 'br-ficon';
   icon.innerHTML = (expanded && hasKids) ? BR_ICON_FOLDER_OPEN : BR_ICON_FOLDER;
   const label = document.createElement('span'); label.className = 'br-folder-label'; label.textContent = f.name;
@@ -716,7 +716,7 @@ function brFolderLi(f){
 function brBindingNode(b){
   const n = document.createElement('a');
   n.className = 'br-leaf-node' + (brIsSel('binding', b.uuid) ? ' sel' : '') + (brEffectiveEnabled('binding', b.uuid) ? '' : ' br-off');
-  n.href = '/bridges?id=' + encodeURIComponent(b.uuid);
+  n.href = '/settings/bridges?id=' + encodeURIComponent(b.uuid);
   n.title = (b.roomName || '(room missing)') + ' ↔ ' + b.addressKey;
   const label = document.createElement('span'); label.className = 'br-leaf-label'; label.textContent = b.roomName || '(room missing)';
   const addr = document.createElement('span'); addr.className = 'br-leaf-addr'; addr.textContent = b.addressKey;

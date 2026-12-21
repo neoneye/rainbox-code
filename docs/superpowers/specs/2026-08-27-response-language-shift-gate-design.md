@@ -329,11 +329,11 @@ naming one of them is caught only if it also reads as a language shift.
 
 ## The trigger neither the shift test nor the name check can see
 
-The classifier's prompt carries the operator's declared `/profile` languages
+The classifier's prompt carries the operator's declared `/settings/profile` languages
 (`user_settings_languages_json`), and its result is reconciled against the
 profile's declared variants (`_reconcile_response_language_profile_variants`),
 so a classification is a function of the profile as well as of the messages.
-An operator who edits their declared reply languages on `/profile` and keeps
+An operator who edits their declared reply languages on `/settings/profile` and keeps
 writing in the language they always have produces no shift and names nothing —
 both signals the gate already has read the turn as unchanged, yet the
 classification a skip would reuse was resolved against the profile as it stood
@@ -556,7 +556,7 @@ disagreement corpus for those paths.
 
 A profile-language edit is different, and is the one wrong-skip path that does
 not repair itself on its own. If the operator changes their declared reply
-languages on `/profile` and then keeps writing in the language they already
+languages on `/settings/profile` and then keeps writing in the language they already
 were, there is nothing for the shift test to see and nothing for the name
 check to match — without trigger 3 that skip would recur on every later turn,
 because a stale classification does not become fresher by being reused again.

@@ -1,4 +1,4 @@
-"""JSON API backing the /prompt page's persistence + version lineage.
+"""JSON API backing the /settings/prompt page's persistence + version lineage.
 
 Save shape per notes/ui-tree-persistence.md: the tree PUT only updates rows that
 already exist (a payload that omits or invents one is a 400), and creation and

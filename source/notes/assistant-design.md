@@ -897,7 +897,7 @@ block, not at the end of the enum.
 
 The operator can turn capabilities off at runtime via the
 `assistant.disabled_capabilities` setting (a JSON list of names, editable on
-`/config`); `capability_report()` exposes the effective set for inspection.
+`/settings/configuration`); `capability_report()` exposes the effective set for inspection.
 
 In a chat room, the sidebar's Settings mode lists the assistant's tools under
 **Tools** (`room_tools(room_uuid)`, served at `/chat/api/rooms/<room>/tools`),
@@ -1210,7 +1210,7 @@ Every run is durable in `assistant_run` / `assistant_step` (see
   "action" time.
 - Each step also stores an operator-facing debug **`log`** (JSONB list of
   `{label, text, uuid?, href?}` entries): the active profile that drove the
-  declared blocks (name, uuid, `/profile` deep link) and both block switch
+  declared blocks (name, uuid, `/settings/profile` deep link) and both block switch
   states — the first questions when troubleshooting a weird reply. The
   inspector renders it as a collapsed "log" block placed before the model
   request (mirrored in the markdown export); the list is extensible for
