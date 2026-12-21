@@ -1115,12 +1115,12 @@
 
   // What the help sheet says: three tabs, from the keys that are enough to
   // get around to all of them, and a fourth with the keys the Commander
-  // cannot use, and why. A tab has a letter, which is its key in the
+  // cannot use, and why. A tab has a digit, which is its key in the
   // sheet, a name, and sections; a section has rows, each with the keys as
   // they are printed on them and a sentence on what they do.
   const KEY_HELP = [
     {
-      key: 'a', name: 'basic',
+      key: '1', name: 'basic',
       about: 'Enough to get around: two panels, each lists a directory.',
       sections: [
         { title: null, rows: [
@@ -1133,7 +1133,7 @@
       ],
     },
     {
-      key: 'b', name: 'medium',
+      key: '2', name: 'medium',
       about: 'Doing something with items: select them, then choose an action.',
       sections: [
         { title: null, rows: [
@@ -1150,7 +1150,7 @@
       ],
     },
     {
-      key: 'c', name: 'advanced',
+      key: '3', name: 'advanced',
       about: 'Every other key.',
       sections: [
         { title: 'Moving', rows: [
@@ -1190,7 +1190,7 @@
       ],
     },
     {
-      key: 'd', name: 'unavailable',
+      key: '4', name: 'unavailable',
       about: 'Keys the Commander cannot use, and why: the browser or the system takes them, or a keyboard does not have them.',
       sections: [
         { title: 'Taken by the browser', rows: [
@@ -1217,11 +1217,11 @@
   ];
 
   // The tab of the help sheet that a key chooses, counted from the tab that
-  // is shown: its letter, or an arrow to the one beside it. Null for a key
+  // is shown: its digit, or an arrow to the one beside it. Null for a key
   // that chooses none.
   function helpTabOfKey(key, shown) {
-    const byLetter = KEY_HELP.findIndex(tab => tab.key === String(key).toLowerCase());
-    if (byLetter >= 0) return byLetter;
+    const byDigit = KEY_HELP.findIndex(tab => tab.key === key);
+    if (byDigit >= 0) return byDigit;
     if (key === 'ArrowLeft') return Math.max(0, shown - 1);
     if (key === 'ArrowRight') return Math.min(KEY_HELP.length - 1, shown + 1);
     return null;
@@ -5225,7 +5225,7 @@
     const tabButtons = KEY_HELP.map((tab, index) => {
       const button = helpPart('button', '');
       button.type = 'button';
-      button.append(helpPart('kbd', '', tab.key.toUpperCase()), tab.name);
+      button.append(helpPart('kbd', '', tab.key), tab.name);
       button.addEventListener('click', () => showHelpTab(index));
       tabs.append(button);
       return button;
@@ -5235,8 +5235,8 @@
     const body = helpPart('div', 'cmd-help-body');
     const foot = helpPart('div', 'cmd-help-foot');
     const hint = helpPart('span', '');
-    const letters = KEY_HELP.map(tab => tab.key.toUpperCase()).join(' ');
-    hint.append(helpPart('kbd', '', letters), ' or ', helpPart('kbd', '', '← →'), ' choose a tab, ',
+    const digits = KEY_HELP.map(tab => tab.key).join(' ');
+    hint.append(helpPart('kbd', '', digits), ' or ', helpPart('kbd', '', '← →'), ' choose a tab, ',
       helpPart('kbd', '', '↑ ↓'), ' scroll, ', helpPart('kbd', '', 'Esc'), ' closes');
     const close = helpPart('button', '', 'Close');
     close.type = 'button';

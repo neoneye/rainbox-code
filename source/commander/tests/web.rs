@@ -2485,7 +2485,7 @@ fn the_help_sheet_explains_the_keys_in_its_tabs() {
     assert_eq!(
         value,
         json!([
-            ["a basic", "b medium", "c advanced", "d unavailable"],
+            ["1 basic", "2 medium", "3 advanced", "4 unavailable"],
             ["Tab", "\u{2191}", "\u{2193}", "Enter", "Backspace", "Space"],
             true,
             true,
@@ -2500,11 +2500,14 @@ fn the_help_sheet_explains_the_keys_in_its_tabs() {
 fn a_key_of_the_help_sheet_chooses_a_tab() {
     let Some(value) = node_value(
         "commander.js",
-        "[['a', 2], ['B', 0], ['c', 0], ['ArrowLeft', 2], ['ArrowLeft', 0], ['ArrowRight', 0], \
-          ['ArrowRight', 2], ['ArrowRight', 3], ['d', 1], ['e', 1], ['Enter', 1], [' ', 1]] \
+        "[['1', 2], ['2', 0], ['3', 0], ['ArrowLeft', 2], ['ArrowLeft', 0], ['ArrowRight', 0], \
+          ['ArrowRight', 2], ['ArrowRight', 3], ['4', 1], ['5', 1], ['a', 1], ['Enter', 1], [' ', 1]] \
            .map(([key, shown]) => m.helpTabOfKey(key, shown))",
     ) else {
         return;
     };
-    assert_eq!(value, json!([0, 1, 2, 1, 0, 1, 3, 3, 3, null, null, null]));
+    assert_eq!(
+        value,
+        json!([0, 1, 2, 1, 0, 1, 3, 3, 3, null, null, null, null])
+    );
 }

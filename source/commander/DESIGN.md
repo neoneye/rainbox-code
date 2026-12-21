@@ -149,12 +149,13 @@ of a long read until that worker's next write.
 
 **The help sheet.** A button at the end of the line under the panels,
 *keybindings*, and the key ? show a sheet over both panels that explains
-every key, in four tabs: **A basic** has the keys that are enough to get
-around (Tab, ↑ ↓, Enter, Backspace, Space), **B medium** has selecting and
-Shift + Space with the keys of the Action wizard, **C advanced** has all
+every key, in four tabs: **1 basic** has the keys that are enough to get
+around (Tab, ↑ ↓, Enter, Backspace, Space), **2 medium** has selecting and
+Shift + Space with the keys of the Action wizard, **3 advanced** has all
 the others: the faster ways to move, what Esc does where, the keys of the
-inspector and of an edit, and **D unavailable** has the keys the Commander
-cannot use, each with who takes it. In the sheet A, B, C and D or ← → choose a tab, ↑ ↓
+inspector and of an edit, and **4 unavailable** has the keys the Commander
+cannot use, each with who takes it. In the sheet 1, 2, 3 and 4, keys that
+lie beside one another, or ← → choose a tab, ↑ ↓
 PageUp PageDown Home End scroll it, and Esc, ?, the Close button or a click
 beside the sheet close it. While it is shown it takes every key, so nothing
 happens behind it, and its clicks do not move the keyboard: a file that is
