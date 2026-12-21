@@ -461,6 +461,41 @@
     return seconds === null ? read : read + ' \u00b7 ' + timeLeftInWords(seconds);
   }
 
+  // The lines of a text that comes in parts. `so` is what was counted of the
+  // parts before: { breaks, open }, the line breaks, and whether there is
+  // text after the last of them, which is a line too. `text` is the next
+  // part. A text that has not begun is { breaks: 0, open: false }.
+  function linesCounted(so, text) {
+    if (!text) return so;
+    let breaks = so.breaks;
+    for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) breaks++;
+    return { breaks, open: !text.endsWith('\n') };
+  }
+
+  // How many lines were counted: one for each line break, and one more for
+  // text that no line break ends.
+  function lineCount(counted) {
+    return counted.breaks + (counted.open ? 1 : 0);
+  }
+
+  // How much of a file is above the lower edge of what is seen of its text,
+  // from 0 to 1: 1 when the end of the file is in sight. `seenTo` is how far
+  // down the shown text that edge is, in pixels, and `height` how tall the
+  // shown text is. The shown text is the first `loaded` of the file's `size`
+  // bytes, so with more to come the end of what is shown is not the end.
+  function shareScrolled(seenTo, height, loaded, size) {
+    if (!size || !height) return 1;
+    // A pixel short of the end is the end: browsers round where they scroll.
+    const ofShown = seenTo >= height - 1 ? 1 : Math.max(0, seenTo / height);
+    return ofShown * Math.min(1, loaded / size);
+  }
+
+  // "38%" for a share from 0 to 1. Only the very end is 100%: a share just
+  // under it is 99%, so that 100% says the end of the file is in sight.
+  function percentInWords(share) {
+    return Math.floor(100 * Math.max(0, Math.min(1, share))) + '%';
+  }
+
   // Whether a page of the wizard is that of an action that is over and did
   // all it was asked to: nothing went wrong, it was not stopped, and no item
   // stayed behind. Such a page has nothing on it but what was done, and any
@@ -1613,7 +1648,7 @@
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       downloadable, downloadedInWords, uploadPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
-      archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses,
+      archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses, linesCounted, lineCount, shareScrolled, percentInWords,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
@@ -2813,6 +2848,7 @@
       pre.className = 'cmd-text ' + mode;
       it.el.body.replaceChildren(pre);
       it.decoder = new TextDecoder();
+      it.lines = { breaks: 0, open: false };
       let offset = 0;
       it.parts.forEach(bytes => { appendPart(it, bytes, offset); offset += bytes.length; });
     }
@@ -2867,11 +2903,55 @@
   }
 
   // Raw and hex grow at the end. The decoder keeps a character that is split
-  // between two parts until the second one comes.
+  // between two parts until the second one comes. The lines of raw text are
+  // counted as they come, for the foot.
   function appendPart(it, bytes, offset) {
-    it.el.body.firstChild.append(it.mode === 'hex'
-      ? hexRows(bytes, offset)
-      : it.decoder.decode(bytes, { stream: offset + bytes.length < it.size }));
+    if (it.mode === 'hex') {
+      it.el.body.firstChild.append(hexRows(bytes, offset));
+      return;
+    }
+    const decoded = it.decoder.decode(bytes, { stream: offset + bytes.length < it.size });
+    it.lines = linesCounted(it.lines, decoded);
+    it.el.body.firstChild.append(decoded);
+  }
+
+  // The element with the text of raw, or null when `it` does not show raw
+  // text: in another mode, and for a file that is empty or cannot be read.
+  function rawText(it) {
+    const pre = it.el.body.firstChild;
+    return it.mode === 'raw' && pre && pre.classList && pre.classList.contains('raw') ? pre : null;
+  }
+
+  // Marks where a file ends in raw, once all of it is shown: a line under
+  // its last line, and grey from there to the bottom of the view. Without
+  // it a short file and the top of a long one look the same, and so do the
+  // empty lines a file ends with and the room under it. While more of the
+  // file is to come there is no mark: what is shown does not end there.
+  function markEndOfRaw(it) {
+    const pre = rawText(it);
+    if (!pre || it.loaded < it.size || pre.nextSibling) return;
+    const end = document.createElement('div');
+    end.className = 'cmd-end-of-file';
+    end.setAttribute('role', 'separator');
+    end.setAttribute('aria-label', 'End of file');
+    it.el.body.append(end);
+  }
+
+  // Says at the right of the foot how far raw is scrolled: the share of the
+  // file that is above the lower edge of what is seen, 100% when its end is
+  // in sight. It is said again when the view is scrolled, and when more of
+  // the file is shown.
+  function showPlaceInRaw(it) {
+    const place = it.el.itemFoot.querySelector('.cmd-foot-place');
+    const pre = rawText(it);
+    if (!place || !pre) return;
+    const text = pre.getBoundingClientRect(), view = it.el.body.getBoundingClientRect();
+    place.textContent = percentInWords(shareScrolled(view.bottom - text.top, text.height, it.loaded, it.size));
+  }
+
+  // When the inspector's view is scrolled or gets another size.
+  function rawScrolled() {
+    if (item) showPlaceInRaw(item);
   }
 
   function afterRender(it) {
@@ -2879,12 +2959,26 @@
     // A hex view that is edited has a foot of its own.
     if (it.hexEdit) { showHexFoot(it); loadMoreIfNeeded(); return; }
     const paged = !readByBrowser(it.mode);
-    it.el.itemFoot.textContent = formatSize(it.size) +
+    // Raw says how many lines the file has, or has so far while more of it is
+    // to come, and how far it is scrolled.
+    const raw = rawText(it);
+    const lines = !raw ? '' : ' — ' + plural(lineCount(it.lines), 'line', 'lines') + (it.loaded < it.size ? ' so far' : '');
+    it.el.itemFoot.textContent = formatSize(it.size) + lines +
       (it.mode === 'html' ? ' — scripts are off, and nothing is loaded from the web' : '') +
       (it.mode === 'markdown' && !window.hljs ? ' — code is not coloured: its library could not be loaded' : '') +
       (paged && it.loaded < it.size ? ' — the first ' + formatSize(it.loaded) + ' is shown; scroll to the end for more' : '') +
       (it.row.mtime ? ' — modified ' + formatTime(it.row.mtime) : '');
+    if (raw) {
+      // Before the text of the foot, so that it keeps its place at the right
+      // when that text is too long for the foot.
+      const place = document.createElement('span');
+      place.className = 'cmd-foot-place';
+      place.title = 'How much of the file is above the lower edge of what is seen';
+      it.el.itemFoot.prepend(place);
+      markEndOfRaw(it);
+    }
     carryScroll(it);
+    showPlaceInRaw(it);
     loadMoreIfNeeded();
     if (editWantedFor === it) { editWantedFor = null; beginEdit(it); }
   }
@@ -6133,6 +6227,8 @@
   const helpButton = root.querySelector('.cmd-keys-help');
   helpButton.addEventListener('mousedown', event => event.preventDefault());
   helpButton.addEventListener('click', () => { if (help) closeHelp(); else openHelp(); });
+  // A view of another height shows another share of the file.
+  window.addEventListener('resize', rawScrolled);
   // A click in a running page is seen here only as the keyboard going there.
   window.addEventListener('blur', () => {
     if (inspecting() && panels[inspectorSide].el.body.contains(document.activeElement)) setActive(inspectorSide);
@@ -6174,6 +6270,7 @@
     });
     p.el.body.addEventListener('scroll', loadMoreIfNeeded);
     p.el.body.addEventListener('scroll', followScrolled);
+    p.el.body.addEventListener('scroll', rawScrolled);
     p.el.body.addEventListener('mousedown', hexEditMouseDown);
     // The filter bar: the ways of looking for the typed name, one button
     // each. A click on the bar must not take the keyboard from the field,
