@@ -65,14 +65,14 @@ The server never touches the disk it shows. Whatever is done there, a read or
 a change, is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are twenty-five operations: list a directory, read part of a
-file, read a file whole as text to be edited, follow what is added to a file, measure a directory, search below a directory for a text, tell an item's permissions and who owns it, check whether a file is a page that may run, send a
+worker writes. There are twenty-six operations: list a directory, read part of a
+file, read a file whole as text to be edited, follow what is added to a file, measure a directory, search below a directory for a text, tell an item's permissions and who owns it, read a file through for its checksums and what it is made of, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
 manager, ask which apps open an item, open an item with one, assess what a
 delete would take, survey what a copy or a move would
 meet, move items to the Trash, rename an item, duplicate an item, make a new
 directory or file, copy or move items, save a text as the content of a file, write bytes over bytes of a file, receive a file that is uploaded, whose bytes follow the operation's line on the worker's standard input, unpack an archive, and pack items into an archive. Only the last ten change the disk. The worker answers in lines of JSON
-(a listing, an error, progress, a find, a step of a following, a text, a tree), or with a header line followed by raw
+(a listing, an error, progress, a find, a step of a following, a text, a tree, an insight), or with a header line followed by raw
 bytes.
 
 The reason is that work on a disk can hang for good: a network volume that has
@@ -147,6 +147,7 @@ of a long read until that worker's next write.
 | 1 2 3 4 5 6 | info, raw, hex, markdown, html, run (while inspecting a file) | the same |
 | 7 | image, audio or video, for a file that is one | the same |
 | 8 | follow: the end of a file, and what is added to it as it is written | the same |
+| 9 | insight: a file read through, for its checksums, what it really is, and what it is made of | the same |
 | E | edit what is shown: the text of a file in `raw`, its bytes in `hex` | the same |
 | Cmd + S or Ctrl + S | save, while a file is edited | the same |
 | 1 2 | info, treemap (while inspecting a directory) | the same |
@@ -1258,7 +1259,10 @@ a page that needs them: there it asks for itself.
 The modes of an inspected item are of two sorts, and a line stands between
 their buttons. `info`, the first, tells about the item: its name, what it is,
 its times and who may do what with it. The modes after it show what is in the
-item: the content of a file, and for a directory the treemap.
+item: the content of a file, and for a directory the treemap. `insight`, the
+last of them, shows no content but what reading all of it tells. The buttons
+stand in one row, and go on in a second one where the inspector is too narrow
+for them all.
 
 The browser keeps the reader's last choice, one for files and one for
 directories (`commander.fileInspectionMode` and `commander.dirInspectionMode`
@@ -1270,7 +1274,8 @@ move down a listing looking at the same thing in every item.
   on stops the measuring. The row of the directory above always opens as
   `info`: the cursor is on it whenever a directory is entered, and it holds
   far more than the reader is looking at.
-- For a file the kept mode is `info`, `raw`, `hex` or `preview`. `raw` and
+- For a file the kept mode is `info`, `insight`, `raw`, `hex` or `preview`.
+  `insight` is described under its own heading. `raw` and
   `hex` show every file as its bytes. `preview` shows each file as what it is,
   the mode it opens in by itself: an image as an image, a sound or a video
   with its player, a page as html with its scripts off, markdown formatted,
@@ -1319,6 +1324,81 @@ from what the item is, not found out by trying, because the Commander reads
 the content of regular files only. A symlink that points at nothing says where
 it points and that nothing is there. So every item has `info` under the key 1,
 whatever it is.
+
+## Insight
+
+`insight`, key 9, reads a file through and says what that tells about it. It
+is the one mode that is made of all of a file's content: `info` tells what the
+disk knows about the file without reading it, and the other modes show the
+content. The view has these sections:
+
+- **Checksums**: CRC-32, MD5, SHA-1, SHA-256 and SHA-512, in hexadecimal, each
+  with a button that copies it. They are for setting a file against the
+  checksum its publisher gives, and for telling whether two files are the same.
+  The button says for a moment whether the copy is on the clipboard.
+- **What it is**: what the file begins like, by its first 512 bytes (a PNG
+  image, a zip archive, a Mach-O program), whatever it is called. Beside it,
+  whether the name ends as the names of such files usually do; a name that says
+  another kind is drawn as something to look at ("ends in .jpg; such files
+  usually end in .png, .apng"). A kind whose files are named any way (a
+  program, a script, an SQLite database) is not held against the name. Two
+  letters at the start that are the mark of a kind (`BM`, `MZ`) say nothing
+  about a file that reads as text. Then how the bytes read as text: ASCII,
+  UTF-8 with or without a byte-order mark, UTF-16 or UTF-32 by their mark, an
+  encoding older than UTF-8 (bytes that are no UTF-8 and hold none of the
+  control characters that text does not have), or no text. For a text, how its
+  lines end (LF, CRLF, CR, or how many of each when they are mixed) and
+  whether it ends with a line break.
+- **Text**, for ASCII and UTF-8: lines, words, characters, the longest line,
+  blank lines, lines with a space or a tab at their end, what the lines are
+  indented with, characters beyond ASCII, and control characters other than
+  tab and the line breaks. A line is counted as the other views count it: a
+  text has one line more than it has line feeds, unless it ends with one. The
+  carriage return of a CRLF is no part of its line, and a byte-order mark no
+  character of the text.
+- **Bytes**: the entropy in bits per byte, with what bytes that hold so much
+  usually are (near 8, compressed or encrypted; around 4 to 5, text); how many
+  of the 256 values occur; how many bytes are zero and how many printable; and
+  a drawing of how often each value occurs, 256 bars from 00 to ff, their
+  heights by the square root of the counts so that rare values show.
+- **Strings**, for bytes that are no text: how many runs of 6 or more
+  printable characters of ASCII there are, and the first 40 of them, each cut
+  at 120 characters.
+
+An empty file has its checksums, those of no bytes, and nothing else.
+
+A file under 1 MB (1,000,000 bytes, where the listing begins to say "1.0 MB")
+is read as soon as the mode shows it. A larger one is read when the reader
+asks: the view says that insight reads the whole file and how large the file
+is, with the button "Analyze this file"; Enter is that button while the
+inspector has the keyboard. While the file is read the view says how far the
+reading is and about how long is left ("Reading big.iso … 120.0 MB of 2.1 GB ·
+about 12 s left"), with a Stop button; Esc stops too, and the worker is killed.
+What was found is kept with the inspected item, so going to another mode and
+back does not read the file again; inspecting the file anew reads it anew.
+`insight` is a mode that is kept for the files that follow, as `info` is: a
+small file under the cursor is read without being asked for, and a large one
+shows its button.
+
+`GET /api/insight?path=P` runs the operation `Insight`, at a lower priority as
+a measuring is. The worker refuses what is no regular file before it opens it,
+so a named pipe cannot make it wait. It reads the file once, 1 MiB at a time,
+and counts everything as the pieces come; nothing of the file is held but the
+piece at hand, its first 512 bytes and the first strings. For each piece the
+five checksums are worked out beside each other and beside the counting, each
+on a thread of its own, since they are most of the work. A character of UTF-8
+that the end of a piece cuts is ended with the next piece. Five times a second
+a `progress` line says how many bytes are read, and writing it is how the
+worker finds out that nobody reads any more. The last line, `insight`, holds
+everything; the words are made in the page (`insightSections`).
+
+The checksums are written out in the Commander (`src/checksum.rs`), after
+their standards: RFC 1321 for MD5, FIPS 180-4 for SHA-1, SHA-256 and SHA-512,
+and the CRC-32 that zip, gzip and PNG use. Tests set them against the
+published values, and against `shasum` and `md5sum` where the machine has
+them. The kinds of file are a table of first bytes in
+`src/worker/file_kind.rs`; the containers RIFF and IFF and the files of the
+MPEG-4 family say what they hold a little further in, and are read there.
 
 ## Follow
 
@@ -1679,6 +1759,8 @@ function. `Cargo.lock` is committed and builds use
 matching done by ripgrep when it is installed, and by the system's grep
 otherwise, so nothing needs installing for it. There is no crate for archives
 either: Extract and Compress have `unzip`, `zip`, `tar` and `gzip` do the
-work. The page's three libraries are copied into `web/vendor/`, so the
+work. And there is none for checksums: the five that Insight gives are written
+out in `src/checksum.rs`, so they need no program of the system either, and
+are the same on every machine. The page's three libraries are copied into `web/vendor/`, so the
 page needs no network; `VERSIONS` records where each came from and its SHA-256,
 and a test checks them.

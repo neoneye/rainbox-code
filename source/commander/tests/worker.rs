@@ -615,6 +615,106 @@ fn file_is_read_in_parts() {
     assert!(data.is_empty());
 }
 
+/// The checksum a program of the system gives for `file`: the first word it writes.
+fn checksum_by(program: &str, arguments: &[&str], file: &Path) -> Option<String> {
+    let output = Command::new(program)
+        .args(arguments)
+        .arg(file)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.split_whitespace().next().map(str::to_string)
+}
+
+#[test]
+fn a_file_is_read_through_for_its_insight() {
+    let directory = fresh_directory("insight");
+    // Larger than the worker reads at a time, so it comes in pieces, with a text line cut
+    // by the end of a piece.
+    let line = "søde ord, and plain ones\r\n";
+    let text = line.repeat(60_000);
+    let file = directory.join("words.txt");
+    fs::write(&file, &text).unwrap();
+    let lines = run_worker(&Operation::Insight {
+        file: absolute(&file),
+    });
+    // Nothing but lines that say how far the reading is comes before the answer.
+    let (answer, before) = lines.split_last().unwrap();
+    for line in before {
+        match line {
+            Line::Progress { items: 0, bytes } => assert!(*bytes <= text.len() as u64),
+            other => panic!("not a progress line: {other:?}"),
+        }
+    }
+    let Line::Insight { size, insight, .. } = answer else {
+        panic!("not an insight: {answer:?}");
+    };
+    assert_eq!(*size, text.len() as u64);
+    assert_eq!(insight.kind, None);
+    assert_eq!(insight.strings, None);
+    let facts = insight.text.as_ref().expect("it is text");
+    assert_eq!(facts.lines, 60_000);
+    assert_eq!(facts.words, 5 * 60_000);
+    assert_eq!(facts.characters, line.chars().count() as u64 * 60_000);
+    assert_eq!(facts.beyond_ascii, 60_000);
+    assert_eq!(facts.longest_line, 24);
+    assert_eq!(
+        (facts.line_endings.lf, facts.line_endings.crlf),
+        (0, 60_000)
+    );
+    assert!(facts.ends_with_line_break);
+    assert_eq!(insight.bytes.zeros, 0);
+    assert_eq!(
+        insight.bytes.histogram.iter().sum::<u64>(),
+        text.len() as u64
+    );
+    // The checksums are those the system's own programs give, where it has them.
+    let by_the_system = [
+        ("shasum", vec!["-a", "1"], &insight.checksums.sha1),
+        ("shasum", vec!["-a", "256"], &insight.checksums.sha256),
+        ("shasum", vec!["-a", "512"], &insight.checksums.sha512),
+        ("md5sum", vec![], &insight.checksums.md5),
+    ];
+    for (program, arguments, ours) in by_the_system {
+        if let Some(theirs) = checksum_by(program, &arguments, &file) {
+            assert_eq!(&theirs, ours, "{program} {arguments:?}");
+        }
+    }
+}
+
+#[test]
+fn only_a_regular_file_is_read_through() {
+    let directory = fresh_directory("insight-irregular");
+    let pipe = directory.join("pipe");
+    let status = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(status.success());
+    for target in [directory.to_path_buf(), pipe] {
+        let started = Instant::now();
+        let (kind, _) = failure_of(&Operation::Insight {
+            file: absolute(&target),
+        });
+        assert_eq!(kind, FailureKind::NotARegularFile);
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+    // An empty file has checksums, and nothing else to say.
+    let empty = directory.join("empty");
+    fs::write(&empty, "").unwrap();
+    let lines = run_worker(&Operation::Insight {
+        file: absolute(&empty),
+    });
+    match lines.last() {
+        Some(Line::Insight { size, insight, .. }) => {
+            assert_eq!(*size, 0);
+            assert_eq!(insight.checksums.md5, "d41d8cd98f00b204e9800998ecf8427e");
+            assert_eq!(insight.checksums.crc32, "00000000");
+        }
+        other => panic!("not an insight: {other:?}"),
+    }
+}
+
 #[test]
 fn only_regular_files_are_read() {
     let directory = fresh_directory("read-irregular");

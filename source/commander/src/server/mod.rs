@@ -260,6 +260,7 @@ fn route(request: IncomingRequest, shared: &Shared) {
         Route::ApiSave => answer_save(&shared.operations, request, &shared.home),
         Route::ApiPatch => answer_patch(&shared.operations, request, &shared.home),
         Route::ApiPermissions => api_permissions(request, shared),
+        Route::ApiInsight => api_insight(request, shared),
         Route::ApiRun => answer_run(
             &shared.operations,
             &shared.run_folders,
@@ -407,6 +408,18 @@ fn api_permissions(request: IncomingRequest, shared: &Shared) {
     };
     match AbsolutePath::from_request(&text, &shared.home) {
         Ok(path) => run(request, shared, Operation::Permissions { path }),
+        Err(refusal) => bad_request(request, &refusal.to_string()),
+    }
+}
+
+/// `/api/insight?path=P`: what reading the file through tells about it, after lines that say
+/// how far the reading is; the path is required, and an empty path is no path.
+fn api_insight(request: IncomingRequest, shared: &Shared) {
+    let Some(text) = request.query_value("path").filter(|text| !text.is_empty()) else {
+        return bad_request(request, "a path is required");
+    };
+    match AbsolutePath::from_request(&text, &shared.home) {
+        Ok(file) => run(request, shared, Operation::Insight { file }),
         Err(refusal) => bad_request(request, &refusal.to_string()),
     }
 }

@@ -46,6 +46,9 @@ pub enum Operation {
     Reveal { path: AbsolutePath },
     /// Who may do what with the item at `path`, and who owns it. It only reads.
     Permissions { path: AbsolutePath },
+    /// What reading every byte of a regular file tells about it: its checksums, what it is
+    /// by its content, and what its text and its bytes are made of. It only reads.
+    Insight { file: AbsolutePath },
     /// Which applications the desktop has for the item at `path`. It asks the desktop and
     /// changes nothing.
     Openers { path: AbsolutePath },
@@ -436,6 +439,126 @@ fn is_zero(count: &u64) -> bool {
     *count == 0
 }
 
+/// The checksums of a file's bytes, each as hex digits in lower case.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checksums {
+    /// CRC-32 as zip, gzip and PNG count it.
+    pub crc32: String,
+    pub md5: String,
+    pub sha1: String,
+    pub sha256: String,
+    pub sha512: String,
+}
+
+/// What a file is, by the bytes it begins with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContentKind {
+    /// In words that follow "It begins like": "a PNG image".
+    pub what: String,
+    /// What the names of such files usually end in, without the dot and in lower case.
+    /// Empty for a kind whose files are named any way.
+    pub usual_endings: Vec<String>,
+    /// Whether the name of this file ends in one of them. `None` when there are none.
+    pub name_fits: Option<bool>,
+}
+
+/// How the bytes of a file read as text, as far as the bytes say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Encoding {
+    /// Every byte is a character of ASCII.
+    Ascii,
+    /// UTF-8, with characters beyond ASCII.
+    Utf8,
+    /// UTF-8 that begins with a byte-order mark.
+    Utf8WithMark,
+    /// By their byte-order mark; the bytes after it are not looked at as text.
+    Utf16LittleEndian,
+    Utf16BigEndian,
+    Utf32LittleEndian,
+    Utf32BigEndian,
+    /// No UTF-8, and none of the bytes that text does not hold: text in an older encoding of
+    /// one byte for a character, by the look of it.
+    EightBit,
+    /// Bytes that are no text.
+    NoText,
+}
+
+/// How the lines of a text end: how many with a line feed alone, how many with a carriage
+/// return and a line feed, and how many carriage returns stand alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineEndings {
+    pub lf: u64,
+    pub crlf: u64,
+    pub cr: u64,
+}
+
+/// What a text is made of. A line ends at a line feed, and text after the last one is a line
+/// too; the carriage return before a line feed is not part of the line.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextFacts {
+    pub lines: u64,
+    /// Runs of characters between white space.
+    pub words: u64,
+    /// Characters of Unicode, line breaks among them.
+    pub characters: u64,
+    /// The characters of the longest line.
+    pub longest_line: u64,
+    /// Lines of nothing but white space.
+    pub blank_lines: u64,
+    /// Lines that end in a space or a tab.
+    pub lines_ending_in_space: u64,
+    /// Lines that begin with a tab, and lines that begin with a space.
+    pub lines_beginning_with_tab: u64,
+    pub lines_beginning_with_space: u64,
+    /// Characters beyond ASCII.
+    pub beyond_ascii: u64,
+    /// Control characters other than tab, line feed and carriage return.
+    pub control_characters: u64,
+    pub line_endings: LineEndings,
+    /// Whether the last character is a line feed.
+    pub ends_with_line_break: bool,
+}
+
+/// What the bytes of a file are made of, whatever they mean.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ByteFacts {
+    /// How many bits of information a byte holds, from 0 (every byte the same) to 8 (every
+    /// value as often as any other), by how often each value occurs.
+    pub entropy: f64,
+    /// How many bytes are zero.
+    pub zeros: u64,
+    /// How many bytes are printable characters of ASCII, tabs or line breaks.
+    pub printable: u64,
+    /// How many of the 256 values a byte can have occur.
+    pub different: u16,
+    /// How often each value occurs: 256 counts, that of the value 0 first.
+    pub histogram: Vec<u64>,
+}
+
+/// The runs of printable characters in bytes that are no text.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Strings {
+    /// How many runs there are.
+    pub count: u64,
+    /// The first of them, each cut where it gets long.
+    pub first: Vec<String>,
+}
+
+/// What `Insight` found in a file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FileInsight {
+    pub checksums: Checksums,
+    /// `None` when the file begins like nothing the Commander knows.
+    pub kind: Option<ContentKind>,
+    pub encoding: Encoding,
+    /// For text in ASCII or UTF-8.
+    pub text: Option<TextFacts>,
+    pub bytes: ByteFacts,
+    /// For bytes that are no text.
+    pub strings: Option<Strings>,
+}
+
 /// A node of the size tree that `Measure` answers with. A node's bytes are what it takes on
 /// the disk, and for a file whose content is in the cloud, which takes no room here, the
 /// file's size; `cloud_bytes` says how many of the bytes are of that second kind.
@@ -493,7 +616,7 @@ pub enum Line {
     /// From the server, while the worker has said nothing.
     Waiting { seconds: f64 },
     /// From `Measure`, `Assess` and `Survey`, several times a second: what was counted so
-    /// far. From `Duplicate` and `Transfer`, as often: what was copied so far. From `Trash`,
+    /// far. From `Insight`, as often: no items, and the bytes of the file read so far. From `Duplicate` and `Transfer`, as often: what was copied so far. From `Trash`,
     /// after each item: how many items were dealt with, and no bytes. From `Extract` and
     /// `Compress`, as often as from a copy: how far the unpacking or the packing is, counted
     /// as their `Total` line counts.
@@ -544,6 +667,14 @@ pub enum Line {
         /// The tree, whose bytes are `bytes` and `cloud_bytes` together. Boxed, so that a
         /// line stays small to hand around.
         root: Box<TreeNode>,
+    },
+    /// The answer of `Insight`. `size` is how many bytes were read, which is the size of the
+    /// file unless it was written to meanwhile.
+    Insight {
+        path: AbsolutePath,
+        size: u64,
+        /// Boxed, so that a line stays small to hand around.
+        insight: Box<FileInsight>,
     },
     /// From ResolvePage; the server answers the page with RunAddress instead.
     Page { folder: AbsolutePath, name: String },
@@ -796,6 +927,7 @@ impl Operation {
             | Operation::ResolvePage { file, .. }
             | Operation::SendFile { file, .. }
             | Operation::ReadText { file }
+            | Operation::Insight { file }
             | Operation::Save { file, .. }
             | Operation::Patch { file, .. }
             | Operation::Follow { file } => file.parent().unwrap_or_else(|| file.clone()),
@@ -919,6 +1051,9 @@ mod tests {
             },
             Operation::Measure {
                 directory: path("/a"),
+            },
+            Operation::Insight {
+                file: path("/a/b.txt"),
             },
             Operation::ResolvePage {
                 file: path("/a/p.html"),
@@ -1081,6 +1216,56 @@ mod tests {
         }
     }
 
+    /// An `Insight` line, of a text of three bytes.
+    fn an_insight_line() -> Line {
+        let mut histogram = vec![0u64; 256];
+        histogram[usize::from(b'a')] = 2;
+        histogram[usize::from(b'\n')] = 1;
+        Line::Insight {
+            path: path("/a/b.txt"),
+            size: 3,
+            insight: Box::new(FileInsight {
+                checksums: Checksums {
+                    crc32: "0f3d2a1b".into(),
+                    md5: "0".repeat(32),
+                    sha1: "1".repeat(40),
+                    sha256: "2".repeat(64),
+                    sha512: "3".repeat(128),
+                },
+                kind: Some(ContentKind {
+                    what: "a PNG image".into(),
+                    usual_endings: vec!["png".into()],
+                    name_fits: Some(false),
+                }),
+                encoding: Encoding::Utf8WithMark,
+                text: Some(TextFacts {
+                    lines: 1,
+                    words: 1,
+                    characters: 3,
+                    longest_line: 2,
+                    line_endings: LineEndings {
+                        lf: 1,
+                        crlf: 0,
+                        cr: 0,
+                    },
+                    ends_with_line_break: true,
+                    ..TextFacts::default()
+                }),
+                bytes: ByteFacts {
+                    entropy: 0.5,
+                    zeros: 0,
+                    printable: 3,
+                    different: 2,
+                    histogram,
+                },
+                strings: Some(Strings {
+                    count: 1,
+                    first: vec!["a string".into()],
+                }),
+            }),
+        }
+    }
+
     #[test]
     fn every_line_survives_json() {
         let tree = TreeNode::Directory {
@@ -1146,6 +1331,7 @@ mod tests {
                 unreadable: 1,
                 root: Box::new(tree),
             },
+            an_insight_line(),
             Line::Page {
                 folder: path("/a"),
                 name: "p.html".into(),
@@ -1521,6 +1707,7 @@ mod tests {
                 },
                 true,
             ),
+            (an_insight_line(), true),
         ];
         for (line, is_last) in lines {
             let value = serde_json::to_value(&line).unwrap();

@@ -9,7 +9,9 @@ mod create;
 pub mod desktop;
 pub mod duplicate;
 pub mod extract;
+mod file_kind;
 pub mod follow;
+mod insight;
 mod items;
 mod list;
 mod measure;
@@ -97,6 +99,7 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             range,
         } => return send_file::send_run_file(&folder, &url_path, range, output),
         Operation::Measure { directory } => return measure::measure(&directory, output),
+        Operation::Insight { file } => return insight::insight(&file, output),
         Operation::Search {
             directory,
             text,

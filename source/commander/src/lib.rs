@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod base64;
+pub mod checksum;
 pub mod content_type;
 pub mod locking;
 pub mod path;

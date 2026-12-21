@@ -164,12 +164,13 @@
   // The inspection mode the browser keeps for files, and the one it keeps for
   // directories: the reader's last choice, which the next item opens in.
   //
-  // For a directory that is info or treemap. For a file it is one of four.
-  // Info shows what is known about the file, the others its content: raw and
-  // hex show every file that way, and preview shows each file as what it is,
-  // the mode it opens in by itself (an image as an image, a page as html,
-  // markdown formatted, text raw, bytes that are no text as hex).
-  const FILE_MODES_KEPT = ['info', 'raw', 'hex', 'preview'];
+  // For a directory that is info or treemap. For a file it is one of five.
+  // Info shows what is known about the file and insight what reading it
+  // through tells, the others its content: raw and hex show every file that
+  // way, and preview shows each file as what it is, the mode it opens in by
+  // itself (an image as an image, a page as html, markdown formatted, text
+  // raw, bytes that are no text as hex).
+  const FILE_MODES_KEPT = ['info', 'insight', 'raw', 'hex', 'preview'];
   const DIR_MODES_KEPT = ['info', 'treemap'];
 
   // What is kept when the reader chooses `mode` for a file that opens by
@@ -183,7 +184,7 @@
   // because of it.
   function fileModeToKeep(mode, usual) {
     if (mode === 'follow' || mode === 'edit') return null;
-    if (mode === 'info') return 'info';
+    if (mode === 'info' || mode === 'insight') return mode;
     if ((mode === 'raw' || mode === 'hex') && mode !== usual) return mode;
     return 'preview';
   }
@@ -191,7 +192,7 @@
   // The mode a file that opens by itself as `usual` is shown in when `kept`
   // is the kept mode for files.
   function fileModeToShow(kept, usual) {
-    return kept === 'info' || kept === 'raw' || kept === 'hex' ? kept : usual;
+    return ['info', 'insight', 'raw', 'hex'].includes(kept) ? kept : usual;
   }
 
   // The mode an item that is no file is shown in when `kept` is the kept mode
@@ -464,6 +465,174 @@
     if (!total.bytes) return packing;
     const read = packing + ' ' + formatSize(Math.min(done.bytes, total.bytes)) + ' of ' + formatSize(total.bytes);
     return seconds === null ? read : read + ' \u00b7 ' + timeLeftInWords(seconds);
+  }
+
+  // ---- insight: what reading a file through tells about it ----
+
+  // A file smaller than this many bytes has its insight worked out as soon as
+  // the mode shows it. A larger one takes time to read through, so it waits
+  // until the reader asks for it.
+  const INSIGHT_AT_ONCE_BELOW = 1000000;
+  function insightStartsAtOnce(size) {
+    return size < INSIGHT_AT_ONCE_BELOW;
+  }
+
+  // How far the reading of a file for its insight is: "Reading big.iso …
+  // 120.0 MB of 2.1 GB · about 12 s left". `seconds` is what secondsLeft
+  // gave, null while that cannot be said.
+  function analyzingInWords(name, bytes, size, seconds) {
+    const read = 'Reading ' + name + ' \u2026 ' + formatSize(Math.min(bytes, size)) + ' of ' + formatSize(size);
+    return seconds === null ? read : read + ' \u00b7 ' + timeLeftInWords(seconds);
+  }
+
+  // "1,204 (12.3%)": how many of `all` bytes, and what share of them that is.
+  // A share that rounds to nothing or to everything is said to be under or
+  // over, so that 0.0% and 100.0% are not said of some and of nearly all.
+  function countWithShare(count, all) {
+    if (!count) return 'none';
+    const percent = count / all * 100;
+    let share = percent.toFixed(1);
+    if (count === all) share = '100';
+    else if (percent < 0.1) share = 'under 0.1';
+    else if (percent > 99.9) share = 'over 99.9';
+    return count.toLocaleString('en-US') + ' (' + share + '%)';
+  }
+
+  // How the bytes of a file read as text, in words, by what the Commander
+  // calls it.
+  function encodingInWords(encoding) {
+    const byMark = ', by the byte-order mark at its start';
+    return {
+      ascii: 'Text in ASCII',
+      utf8: 'Text in UTF-8',
+      utf8_with_mark: 'Text in UTF-8, with a byte-order mark at its start',
+      utf16_little_endian: 'Text in UTF-16, little-endian' + byMark,
+      utf16_big_endian: 'Text in UTF-16, big-endian' + byMark,
+      utf32_little_endian: 'Text in UTF-32, little-endian' + byMark,
+      utf32_big_endian: 'Text in UTF-32, big-endian' + byMark,
+      eight_bit: 'Text in an encoding older than UTF-8, such as Latin-1 or Windows-1252, by the look of it',
+      no_text: 'No text',
+    }[encoding] || encoding;
+  }
+
+  // How the lines of a text end. `endings` counts the line feeds that stand
+  // alone (lf), the carriage returns followed by a line feed (crlf), and the
+  // carriage returns that stand alone (cr).
+  function lineEndingsInWords(endings) {
+    const kinds = [
+      ['LF', endings.lf, 'as on Unix and macOS'],
+      ['CRLF', endings.crlf, 'as on Windows'],
+      ['CR', endings.cr, 'as on the classic Mac'],
+    ].filter(kind => kind[1] > 0);
+    if (!kinds.length) return 'none: it is one line';
+    if (kinds.length === 1) return kinds[0][0] + ', ' + kinds[0][2];
+    return 'mixed: ' + kinds.map(kind => kind[1].toLocaleString('en-US') + ' ' + kind[0]).join(', ');
+  }
+
+  // What the lines of a text are indented with, by how many of them begin
+  // with a tab and how many with a space.
+  function indentationInWords(text) {
+    const tabs = text.lines_beginning_with_tab, spaces = text.lines_beginning_with_space;
+    if (!tabs && !spaces) return 'none';
+    if (tabs && spaces) {
+      return 'mixed: ' + plural(tabs, 'line begins', 'lines begin') + ' with a tab, ' +
+        spaces.toLocaleString('en-US') + ' with a space';
+    }
+    return tabs ? 'tabs, on ' + plural(tabs, 'line', 'lines') : 'spaces, on ' + plural(spaces, 'line', 'lines');
+  }
+
+  // How much a byte of the file holds, from 0 to 8 bits, and what bytes that
+  // hold so much usually are.
+  function entropyInWords(bits) {
+    const said = bits.toFixed(2) + ' bits per byte';
+    if (bits === 0) return said + ': every byte is the same';
+    if (bits >= 7.5) return said + ', close to the 8 a byte can hold: compressed or encrypted, by the look of it';
+    if (bits >= 6) return said + ': dense, as a program or packed data is';
+    if (bits >= 3.5) return said + ': as text has, and data that is not packed';
+    return said + ': few different bytes, or the same ones over and over';
+  }
+
+  // What a name ends in after its last dot, in lower case, or null: for a
+  // name without a dot, and for one whose only dot is its first character.
+  function endingOfName(name) {
+    const dot = name.lastIndexOf('.');
+    return dot <= 0 || dot === name.length - 1 ? null : name.slice(dot + 1).toLowerCase();
+  }
+
+  // Whether the name of a file ends as the names of files of its `kind` do,
+  // in words that follow "Its name"; null for a kind whose files are named
+  // any way. `kind` is what the Commander found the file to be by its first
+  // bytes.
+  function nameFitInWords(name, kind) {
+    if (kind.name_fits === null || kind.name_fits === undefined) return null;
+    const ending = endingOfName(name);
+    if (kind.name_fits) return 'ends in .' + ending + ', as the names of such files do';
+    const shown = kind.usual_endings.slice(0, 4).map(usual => '.' + usual);
+    const usual = shown.join(', ') + (kind.usual_endings.length > shown.length ? ' and others' : '');
+    return (ending ? 'ends in .' + ending : 'has no ending') + '; such files usually end in ' + usual;
+  }
+
+  // What the insight view shows of a file called `name` that has `size`
+  // bytes: its sections in order, each with a title and its facts, a fact
+  // being a label, what is said, and when it is drawn in a way of its own
+  // how ('copy': with a button that copies it; 'warning': as something to
+  // look at). The section of the bytes has the counts for its drawing, and
+  // that of the strings the strings. `found` is what the Commander found.
+  function insightSections(name, size, found) {
+    const count = number => number.toLocaleString('en-US');
+    const orNone = (number, one, many) => number ? plural(number, one, many) : 'none';
+    const sums = found.checksums;
+    const sections = [{ title: 'Checksums', facts: [
+      ['CRC-32', sums.crc32, 'copy'],
+      ['MD5', sums.md5, 'copy'],
+      ['SHA-1', sums.sha1, 'copy'],
+      ['SHA-256', sums.sha256, 'copy'],
+      ['SHA-512', sums.sha512, 'copy'],
+    ] }];
+    if (size === 0) {
+      sections.push({ title: 'What it is', facts: [['Content', 'none: the file is empty, and these are the checksums of no bytes']] });
+      return sections;
+    }
+    const what = [['Begins like', found.kind ? found.kind.what : 'nothing the Commander knows by its first bytes']];
+    const fit = found.kind ? nameFitInWords(name, found.kind) : null;
+    if (fit) what.push(found.kind.name_fits ? ['Its name', fit] : ['Its name', fit, 'warning']);
+    what.push(['Reads as', encodingInWords(found.encoding)]);
+    const text = found.text;
+    if (text) {
+      what.push(['Line endings', lineEndingsInWords(text.line_endings)]);
+      what.push(['Ends with', text.ends_with_line_break ? 'a line break' : 'no line break']);
+    }
+    sections.push({ title: 'What it is', facts: what });
+    if (text) {
+      sections.push({ title: 'Text', facts: [
+        ['Lines', count(text.lines)],
+        ['Words', count(text.words)],
+        ['Characters', count(text.characters)],
+        ['Longest line', plural(text.longest_line, 'character', 'characters')],
+        ['Blank lines', text.blank_lines ? count(text.blank_lines) : 'none'],
+        ['Space at line ends', text.lines_ending_in_space ? 'on ' + plural(text.lines_ending_in_space, 'line', 'lines') : 'none'],
+        ['Indentation', indentationInWords(text)],
+        ['Beyond ASCII', orNone(text.beyond_ascii, 'character', 'characters')],
+        ['Control characters', orNone(text.control_characters, 'character', 'characters')],
+      ] });
+    }
+    const bytes = found.bytes;
+    sections.push({ title: 'Bytes', histogram: bytes.histogram, facts: [
+      ['Entropy', entropyInWords(bytes.entropy)],
+      ['Different values', bytes.different + ' of 256'],
+      ['Zero bytes', countWithShare(bytes.zeros, size)],
+      ['Printable', countWithShare(bytes.printable, size)],
+    ] });
+    if (found.strings) {
+      const strings = found.strings;
+      sections.push({ title: 'Strings', strings: strings.first, facts: [
+        ['Runs', strings.count
+          ? plural(strings.count, 'run', 'runs') + ' of 6 or more printable characters' +
+            (strings.count > strings.first.length ? '; the first ' + strings.first.length + ' are shown' : '')
+          : 'none of 6 or more printable characters'],
+      ] });
+    }
+    return sections;
   }
 
   // The lines of a text that comes in parts. `so` is what was counted of the
@@ -1533,6 +1702,7 @@
           { keys: ['4', '5', '6'], does: 'Markdown, html with its scripts off, and run, the page with its scripts.' },
           { keys: ['7'], does: 'The image, the sound or the video, for a file that is one.' },
           { keys: ['8'], does: 'Follow: the end of the file, and what is added to it as it is written.' },
+          { keys: ['9'], does: 'Insight: the file read through, for its checksums, what it really is, and what its text and its bytes are made of. A file of 1 MB or more is read when you ask: with its button, or Enter here.' },
           { keys: ['P'], does: 'Play or pause a sound or a video.' },
           { keys: ['Backspace'], does: 'Zoom out of the treemap.' },
         ] },
@@ -1674,6 +1844,8 @@
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       downloadable, downloadedInWords, uploadPlan, carriesFiles, droppedPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
       archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses, linesCounted, lineCount, shareScrolled, percentInWords, rowsOfHex,
+      insightStartsAtOnce, analyzingInWords, countWithShare, encodingInWords, lineEndingsInWords, indentationInWords,
+      entropyInWords, endingOfName, nameFitInWords, insightSections,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
@@ -1739,6 +1911,7 @@
               <button type="button" data-mode="html" title="Show as a web page, with its scripts off (5)"><kbd>5</kbd>html</button>
               <button type="button" data-mode="run" title="Show as a web page and run its scripts (6). They can use the web, and read the files in the page's folder."><kbd>6</kbd>run</button>
               <button type="button" data-mode="follow" title="Show the end of the file, and what is added to it as it is written (8)"><kbd>8</kbd>follow</button>
+              <button type="button" data-mode="insight" title="Read the file through: its checksums, what it really is, and what it is made of (9)"><kbd>9</kbd>insight</button>
               <button type="button" data-mode="edit" title="Change the file and save it: its text in raw, its bytes in hex (E)" disabled><kbd>E</kbd>edit</button>
             </span>
           </div>
@@ -2517,6 +2690,9 @@
       noContent: null,
       // The mode a file opens in by itself, known when its first part is read.
       usual: null,
+      // What the Commander found when it read the file through, for insight,
+      // and whether insight offers to read it.
+      insight: null, insightOffered: false,
     };
     // The foot may still be marked as an error's, from a save that failed.
     el.itemFoot.classList.remove('err');
@@ -2697,6 +2873,143 @@
     return n;
   }
 
+  // ---- the insight view ----
+  //
+  // Insight is made of the file's content, all of it: the Commander reads the
+  // file through once and answers with its checksums, what it is by its
+  // first bytes and how it reads as text, what its text is made of, and what
+  // its bytes are made of. A small file is read as soon as the mode shows
+  // it; a larger one when the reader presses "Analyze this file", or Enter
+  // while the inspector has the keyboard. What was found is kept with the
+  // item, so that going to another mode and back does not read it again.
+
+  // Shows `it` in insight: what was found before, the reading, or the offer
+  // to read.
+  function showInsight(it) {
+    const { row, el } = it;
+    el.itemFoot.textContent = formatSize(it.size) + (row.mtime ? ' \u2014 modified ' + formatTime(row.mtime) : '');
+    it.insightOffered = false;
+    if (it.insight) return drawInsight(it);
+    if (insightStartsAtOnce(it.size)) return analyze(it);
+    const box = document.createElement('div');
+    box.className = 'cmd-scan';
+    box.append(
+      note('Insight reads the whole file, for its checksums, what it really is, and what it is made of. ' +
+        'This file is ' + formatSize(it.size) + ', so that waits until you ask for it.'),
+      againButton('Analyze this file', () => { if (item === it && it.mode === 'insight') analyze(it); }));
+    el.body.replaceChildren(box);
+    it.insightOffered = true;
+  }
+
+  // Has the Commander read the file of `it` through, and shows what it
+  // found. While it reads, the view says how far it is, with a button that
+  // stops it; Esc stops it too.
+  async function analyze(it) {
+    const ticket = ++inspector.asked;
+    // Moments of the reading, for judging how long is left: those of the last
+    // seconds, so that the judging follows the speed it has now.
+    const samples = [];
+    let bytes = 0;
+    it.insightOffered = false;
+    it.el.body.replaceChildren();
+    const options = {
+      what: it.row.name,
+      onLine: line => {
+        if (line.type !== 'progress') return;
+        bytes = line.bytes;
+        const now = performance.now();
+        samples.push({ at: now, bytes });
+        while (samples.length > 2 && samples[0].at < now - 5000) samples.shift();
+      },
+      text: () => analyzingInWords(it.row.name, bytes, it.size, secondsLeft(samples, it.size)),
+    };
+    // A file the reader asked for says at once that it is read; a small one
+    // that is read by itself only when that takes a moment.
+    if (!insightStartsAtOnce(it.size)) options.after = 0;
+    const answer = await ask('insight', { path: it.row.path }, inspector, options);
+    if (ticket !== inspector.asked || item !== it || it.mode !== 'insight') return;
+    if (answer.type !== 'insight') {
+      startAgain(it, answer.type === 'error' ? answer.error : 'the reading ended early',
+        () => { if (it.mode === 'insight') analyze(it); });
+      return;
+    }
+    it.insight = answer;
+    drawInsight(it);
+  }
+
+  // A checksum with the button that copies it. The button says for a moment
+  // whether the copy is on the clipboard.
+  function copyable(value) {
+    const shown = span('cmd-insight-sum', value);
+    const button = againButton('Copy', async () => {
+      const copied = await copyToClipboard(value);
+      button.textContent = copied ? 'Copied' : 'Could not copy';
+      setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+    });
+    button.title = 'Copy this checksum';
+    return [shown, button];
+  }
+
+  // The drawing of how often each value of a byte occurs: 256 bars, that of
+  // the value 00 at the left. The heights go by the square root of the
+  // counts, so that a value that is rare beside the others still shows.
+  function histogramOf(counts) {
+    const most = Math.max(1, ...counts);
+    const bars = document.createElement('div');
+    bars.className = 'cmd-histogram';
+    bars.setAttribute('role', 'img');
+    bars.setAttribute('aria-label', 'How often each value of a byte occurs');
+    counts.forEach((count, value) => {
+      const bar = document.createElement('i');
+      // A value that occurs at all is drawn at least a little.
+      bar.style.height = count ? Math.max(2, Math.sqrt(count / most) * 100) + '%' : '0';
+      const character = value >= 0x20 && value < 0x7f ? ' (' + String.fromCharCode(value) + ')' : '';
+      bar.title = value.toString(16).padStart(2, '0') + character + ': ' + plural(count, 'time', 'times');
+      bars.append(bar);
+    });
+    const axis = document.createElement('div');
+    axis.className = 'cmd-histogram-axis';
+    ['00', '40', '80', 'c0', 'ff'].forEach(value => axis.append(span('', value)));
+    const says = note('How often each value of a byte occurs, from 00 at the left to ff at the right. ' +
+      'The heights go by the square root of the counts, so that rare values show.');
+    const box = document.createElement('div');
+    box.append(bars, axis, says);
+    return box;
+  }
+
+  // Draws what was found in the file of `it`.
+  function drawInsight(it) {
+    const box = document.createElement('div');
+    box.className = 'cmd-insight';
+    insightSections(it.row.name, it.insight.size, it.insight.insight).forEach(section => {
+      const title = document.createElement('h3');
+      title.textContent = section.title;
+      const dl = document.createElement('dl');
+      dl.className = 'cmd-info';
+      section.facts.forEach(([label, value, drawnAs]) => {
+        const dt = document.createElement('dt'), dd = document.createElement('dd');
+        dt.textContent = label;
+        if (drawnAs === 'copy') {
+          dd.className = 'copy';
+          dd.append(...copyable(value));
+        } else {
+          if (drawnAs) dd.className = drawnAs;
+          dd.textContent = value;
+        }
+        dl.append(dt, dd);
+      });
+      box.append(title, dl);
+      if (section.histogram) box.append(histogramOf(section.histogram));
+      if (section.strings && section.strings.length) {
+        const strings = document.createElement('pre');
+        strings.className = 'cmd-insight-strings';
+        strings.textContent = section.strings.join('\n');
+        box.append(strings);
+      }
+    });
+    it.el.body.replaceChildren(box);
+  }
+
   // A directory, or something else that has no content to show.
   async function showInfo(it) {
     const { row, el } = it;
@@ -2847,6 +3160,19 @@
       it.el.body.classList.remove('framed');
       it.el.itemFoot.textContent = '';
       showUnread(it);
+      return;
+    }
+    // Insight is made by the Commander of the whole file, not here of the
+    // parts that were read, so the reading of a next part is given up as it
+    // is for the info.
+    if (mode === 'insight') {
+      if (!it || !it.ready) return;
+      stop(inspector);
+      it.mode = mode;
+      lightModes(it);
+      it.el.body.scrollTop = 0;
+      it.el.body.classList.remove('framed');
+      showInsight(it);
       return;
     }
     if (!it || !it.parts.length || (mode === 'run' && !isPage(it.row))) return;
@@ -3122,7 +3448,7 @@
   // Read the next part of the file when the end of what is shown is near.
   async function loadMoreIfNeeded() {
     const it = item;
-    if (!it || !it.mode || it.mode === 'info' || it.mode === 'follow' || it.mode === 'edit' || isDir(it.row) || readByBrowser(it.mode) || it.loading || it.loaded >= it.size) return;
+    if (!it || !it.mode || it.mode === 'info' || it.mode === 'insight' || it.mode === 'follow' || it.mode === 'edit' || isDir(it.row) || readByBrowser(it.mode) || it.loading || it.loaded >= it.size) return;
     const b = it.el.body;
     if (b.scrollTop + b.clientHeight < b.scrollHeight - 400) return;
     it.loading = true;
@@ -3137,7 +3463,7 @@
     if (ticket !== inspector.asked || item !== it) return;
     if (d.type === 'error') { it.el.itemFoot.textContent = d.error; return; }
     addPart(it, d);
-    if (readByBrowser(it.mode) || it.mode === 'info') return;   // switched while the part was read
+    if (readByBrowser(it.mode) || it.mode === 'info' || it.mode === 'insight') return;   // switched while the part was read
     if (it.mode === 'markdown') renderMarkdown(it);
     else appendPart(it, it.parts[it.parts.length - 1], offset);
     afterRender(it);
@@ -6047,7 +6373,7 @@
 
   // The keys of a file's views. Info has the key it has for a directory. Key
   // 7 is the one of image, audio or video, whichever the file is.
-  const MODES = { 1: 'info', 2: 'raw', 3: 'hex', 4: 'markdown', 5: 'html', 6: 'run', 8: 'follow' };
+  const MODES = { 1: 'info', 2: 'raw', 3: 'hex', 4: 'markdown', 5: 'html', 6: 'run', 8: 'follow', 9: 'insight' };
   const MEDIA_KEY = '7';
   const DIR_MODES = { 1: 'info', 2: 'treemap' };
 
@@ -6072,6 +6398,8 @@
     // would stop the reading of the file that follows.
     else if (e.key === 'Escape' && inspector.waiting) { if (!e.repeat) stop(inspector); }
     else if (e.key === 'Backspace') { if (item && item.treemap) item.treemap.zoomOut(); }
+    // Enter is the button "Analyze this file", while insight offers it.
+    else if (e.key === 'Enter' && item && item.mode === 'insight' && item.insightOffered) { if (!e.repeat) analyze(item); }
     else return false;
     return true;
   }

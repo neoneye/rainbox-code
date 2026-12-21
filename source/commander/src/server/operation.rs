@@ -268,8 +268,9 @@ impl Operations {
         content: Option<Receiver<Vec<u8>>>,
     ) -> Result<(u32, Receiver<Vec<u8>>), Line> {
         let mut command = match operation {
-            // Reading a whole tree is long work, and gives way to everything else.
-            Operation::Measure { .. } | Operation::Search { .. } => {
+            // Reading a whole tree is long work, and so is reading a large file through: they
+            // give way to everything else.
+            Operation::Measure { .. } | Operation::Search { .. } | Operation::Insight { .. } => {
                 let mut command = Command::new("nice");
                 command.args(["-n", "10"]).arg(&self.worker_program);
                 command

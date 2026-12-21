@@ -3092,6 +3092,305 @@ fn hex_has_a_row_for_every_sixteen_bytes() {
 }
 
 #[test]
+fn a_file_under_a_megabyte_has_its_insight_at_once() {
+    let Some(at_once) = node_value(
+        "commander.js",
+        "[0, 999999, 1000000, 5000000].map(m.insightStartsAtOnce)",
+    ) else {
+        return;
+    };
+    assert_eq!(at_once, json!([true, true, false, false]));
+    let Some(reading) = node_value(
+        "commander.js",
+        "[m.analyzingInWords('big.iso', 120000000, 2100000000, null), \
+          m.analyzingInWords('big.iso', 3000000000, 2100000000, 0)]",
+    ) else {
+        return;
+    };
+    // More bytes than the file had when it was listed are not said to be read of it.
+    assert_eq!(
+        reading,
+        json!([
+            "Reading big.iso \u{2026} 120.0 MB of 2.1 GB",
+            "Reading big.iso \u{2026} 2.1 GB of 2.1 GB \u{b7} a few seconds left"
+        ])
+    );
+}
+
+#[test]
+fn an_insight_says_what_was_counted_in_words() {
+    let Some(shares) = node_value(
+        "commander.js",
+        "[[0, 10], [5, 10], [10, 10], [1, 100000], [99999, 100000], [1234, 10000]]\
+         .map(pair => m.countWithShare(pair[0], pair[1]))",
+    ) else {
+        return;
+    };
+    // Some is not said to be 0.0%, and nearly all not to be 100.0%.
+    assert_eq!(
+        shares,
+        json!([
+            "none",
+            "5 (50.0%)",
+            "10 (100%)",
+            "1 (under 0.1%)",
+            "99,999 (over 99.9%)",
+            "1,234 (12.3%)"
+        ])
+    );
+    let Some(endings) = node_value(
+        "commander.js",
+        "[{lf:3,crlf:0,cr:0}, {lf:0,crlf:7,cr:0}, {lf:0,crlf:0,cr:2}, {lf:1200,crlf:2,cr:0}, {lf:0,crlf:0,cr:0}]\
+         .map(m.lineEndingsInWords)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        endings,
+        json!([
+            "LF, as on Unix and macOS",
+            "CRLF, as on Windows",
+            "CR, as on the classic Mac",
+            "mixed: 1,200 LF, 2 CRLF",
+            "none: it is one line"
+        ])
+    );
+    let Some(indentation) = node_value(
+        "commander.js",
+        "[[0, 0], [3, 0], [0, 1], [1, 1200]].map(pair => m.indentationInWords(\
+         {lines_beginning_with_tab: pair[0], lines_beginning_with_space: pair[1]}))",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        indentation,
+        json!([
+            "none",
+            "tabs, on 3 lines",
+            "spaces, on 1 line",
+            "mixed: 1 line begins with a tab, 1,200 with a space"
+        ])
+    );
+    let Some(entropy) = node_value(
+        "commander.js",
+        "[0, 1.5, 4.31, 6.42, 7.99].map(m.entropyInWords)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        entropy,
+        json!([
+            "0.00 bits per byte: every byte is the same",
+            "1.50 bits per byte: few different bytes, or the same ones over and over",
+            "4.31 bits per byte: as text has, and data that is not packed",
+            "6.42 bits per byte: dense, as a program or packed data is",
+            "7.99 bits per byte, close to the 8 a byte can hold: compressed or encrypted, by the look of it"
+        ])
+    );
+    let Some(encodings) = node_value(
+        "commander.js",
+        "['ascii', 'utf8_with_mark', 'utf16_big_endian', 'no_text'].map(m.encodingInWords)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        encodings,
+        json!([
+            "Text in ASCII",
+            "Text in UTF-8, with a byte-order mark at its start",
+            "Text in UTF-16, big-endian, by the byte-order mark at its start",
+            "No text"
+        ])
+    );
+}
+
+#[test]
+fn an_insight_sets_the_name_of_a_file_against_what_its_bytes_say() {
+    let Some(fits) = node_value(
+        "commander.js",
+        "(() => { const png = fits => ({what: 'a PNG image', usual_endings: ['png', 'apng'], name_fits: fits}); \
+         return [m.nameFitInWords('photo.png', png(true)), m.nameFitInWords('photo.jpg', png(false)), \
+         m.nameFitInWords('photo', png(false)), \
+         m.nameFitInWords('run', {what: 'a script', usual_endings: [], name_fits: null}), \
+         m.nameFitInWords('a.bin', {what: 'a zip archive', usual_endings: ['zip', 'docx', 'xlsx', 'pptx', 'odt'], name_fits: false})]; })()",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        fits,
+        json!([
+            "ends in .png, as the names of such files do",
+            "ends in .jpg; such files usually end in .png, .apng",
+            "has no ending; such files usually end in .png, .apng",
+            null,
+            "ends in .bin; such files usually end in .zip, .docx, .xlsx, .pptx and others"
+        ])
+    );
+    let Some(endings) = node_value(
+        "commander.js",
+        "['a.tar.GZ', 'Makefile', '.bashrc', 'odd.'].map(m.endingOfName)",
+    ) else {
+        return;
+    };
+    assert_eq!(endings, json!(["gz", null, null, null]));
+}
+
+/// What `insightSections` shows of a file, with the checksums left out: for each section its
+/// title, its facts, and its strings.
+fn insight_shown(name: &str, size: u64, found: &str) -> Option<Value> {
+    node_value(
+        "commander.js",
+        &format!(
+            "(() => {{ const sums = {{crc32: 'c', md5: 'm', sha1: 's1', sha256: 's256', sha512: 's512'}}; \
+             const bytes = {{entropy: 4.31, zeros: 0, printable: 80, different: 29, histogram: new Array(256).fill(0)}}; \
+             return m.insightSections('{name}', {size}, Object.assign({{checksums: sums, bytes}}, {found})) \
+             .map(section => [section.title, section.facts.filter(fact => fact[2] !== 'copy'), section.strings || null]); }})()"
+        ),
+    )
+}
+
+#[test]
+fn an_insight_shows_the_sections_a_file_has() {
+    // The checksums come first, each with the button that copies it.
+    let Some(sums) = node_value(
+        "commander.js",
+        "m.insightSections('empty', 0, {checksums: {crc32: 'c', md5: 'm', sha1: 's1', sha256: 's256', sha512: 's512'}})[0]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        sums,
+        json!({"title": "Checksums", "facts": [
+            ["CRC-32", "c", "copy"],
+            ["MD5", "m", "copy"],
+            ["SHA-1", "s1", "copy"],
+            ["SHA-256", "s256", "copy"],
+            ["SHA-512", "s512", "copy"]
+        ]})
+    );
+    // An empty file has nothing else to say.
+    let Some(empty) = insight_shown(
+        "empty",
+        0,
+        "{kind: null, encoding: 'ascii', text: null, strings: null}",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        empty,
+        json!([
+            ["Checksums", [], null],
+            [
+                "What it is",
+                [[
+                    "Content",
+                    "none: the file is empty, and these are the checksums of no bytes"
+                ]],
+                null
+            ]
+        ])
+    );
+    // A text has its text counted, and no strings.
+    let Some(text) = insight_shown(
+        "mixed.txt",
+        88,
+        "{kind: null, encoding: 'utf8', strings: null, text: {lines: 6, words: 15, characters: 83, \
+         longest_line: 19, blank_lines: 1, lines_ending_in_space: 1, lines_beginning_with_tab: 1, \
+         lines_beginning_with_space: 1, beyond_ascii: 3, control_characters: 0, \
+         line_endings: {lf: 3, crlf: 2, cr: 0}, ends_with_line_break: false}}",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        text,
+        json!([
+            ["Checksums", [], null],
+            [
+                "What it is",
+                [
+                    [
+                        "Begins like",
+                        "nothing the Commander knows by its first bytes"
+                    ],
+                    ["Reads as", "Text in UTF-8"],
+                    ["Line endings", "mixed: 3 LF, 2 CRLF"],
+                    ["Ends with", "no line break"]
+                ],
+                null
+            ],
+            [
+                "Text",
+                [
+                    ["Lines", "6"],
+                    ["Words", "15"],
+                    ["Characters", "83"],
+                    ["Longest line", "19 characters"],
+                    ["Blank lines", "1"],
+                    ["Space at line ends", "on 1 line"],
+                    [
+                        "Indentation",
+                        "mixed: 1 line begins with a tab, 1 with a space"
+                    ],
+                    ["Beyond ASCII", "3 characters"],
+                    ["Control characters", "none"]
+                ],
+                null
+            ],
+            [
+                "Bytes",
+                [
+                    [
+                        "Entropy",
+                        "4.31 bits per byte: as text has, and data that is not packed"
+                    ],
+                    ["Different values", "29 of 256"],
+                    ["Zero bytes", "none"],
+                    ["Printable", "80 (90.9%)"]
+                ],
+                null
+            ]
+        ])
+    );
+    // Bytes that are no text have their strings, and a name that says another kind than the
+    // bytes is something to look at.
+    let Some(image) = insight_shown(
+        "photo.jpg",
+        350,
+        "{kind: {what: 'a PNG image', usual_endings: ['png', 'apng'], name_fits: false}, \
+         encoding: 'no_text', text: null, strings: {count: 50, first: ['IHDR__', 'second']}}",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        image[1],
+        json!([
+            "What it is",
+            [
+                ["Begins like", "a PNG image"],
+                [
+                    "Its name",
+                    "ends in .jpg; such files usually end in .png, .apng",
+                    "warning"
+                ],
+                ["Reads as", "No text"]
+            ],
+            null
+        ])
+    );
+    assert_eq!(
+        image[3],
+        json!([
+            "Strings",
+            [[
+                "Runs",
+                "50 runs of 6 or more printable characters; the first 2 are shown"
+            ]],
+            ["IHDR__", "second"]
+        ])
+    );
+}
+
+#[test]
 fn of_what_is_dropped_on_a_panel_the_files_are_uploaded() {
     let Some(carried) = node_value(
         "commander.js",

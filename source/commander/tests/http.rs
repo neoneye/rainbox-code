@@ -1779,6 +1779,53 @@ fn a_directory_is_measured_over_http() {
     assert_eq!(server.get("/api/treemap").status, 400);
 }
 
+#[test]
+fn a_file_is_read_through_for_its_insight_over_http() {
+    let directory = common::fresh_directory("insight-over-http");
+    std::fs::write(directory.join("abc.txt"), "abc").expect("write a file");
+    let server = TestServer::start();
+    let answer = server.get(&format!(
+        "/api/insight?path={}",
+        encoded(text_of(&directory.join("abc.txt")))
+    ));
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Insight { size, insight, .. } => {
+            assert_eq!(size, 3);
+            assert_eq!(
+                insight.checksums.sha256,
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            );
+        }
+        other => panic!("not an insight: {other:?}"),
+    }
+    for address in ["/api/insight", "/api/insight?path="] {
+        let answer = server.get(address);
+        assert_eq!(answer.status, 400, "{address}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            "a path is required",
+            "{address}"
+        );
+    }
+    // A directory has no bytes to read through.
+    let answer = server.get(&format!(
+        "/api/insight?path={}",
+        encoded(text_of(&directory))
+    ));
+    assert!(
+        matches!(
+            answer.last_line(),
+            Line::Error {
+                kind: FailureKind::NotARegularFile,
+                ..
+            }
+        ),
+        "{:?}",
+        answer.last_line()
+    );
+}
+
 /// POST /api/reveal for `item`, with `headers`.
 fn reveal_request(server: &TestServer, item: &str, headers: &[(&str, &str)]) -> common::TestAnswer {
     let body = serde_json::json!({ "path": item }).to_string();

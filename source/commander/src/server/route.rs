@@ -28,6 +28,8 @@ pub enum Route {
     ApiPatch,
     /// `/api/permissions`: who may do what with an item, and who owns it.
     ApiPermissions,
+    /// `/api/insight`: what reading a file through tells about it.
+    ApiInsight,
     /// `/api/run`: a page started to run.
     ApiRun,
     /// `/api/reveal`: an item shown in the file manager.
@@ -64,7 +66,7 @@ pub enum Route {
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 27] = [
+    pub const ALL: [Route; 28] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
@@ -76,6 +78,7 @@ impl Route {
         Route::ApiSave,
         Route::ApiPatch,
         Route::ApiPermissions,
+        Route::ApiInsight,
         Route::ApiRun,
         Route::ApiReveal,
         Route::ApiOpeners,
@@ -150,6 +153,7 @@ impl Route {
             ["api", "save"] => Some(Route::ApiSave),
             ["api", "patch"] => Some(Route::ApiPatch),
             ["api", "permissions"] => Some(Route::ApiPermissions),
+            ["api", "insight"] => Some(Route::ApiInsight),
             ["api", "run"] => Some(Route::ApiRun),
             ["api", "reveal"] => Some(Route::ApiReveal),
             ["api", "openers"] => Some(Route::ApiOpeners),
@@ -245,6 +249,10 @@ mod tests {
         assert_eq!(
             Route::find(&names(&["api", "permissions"])),
             Some(Route::ApiPermissions)
+        );
+        assert_eq!(
+            Route::find(&names(&["api", "insight"])),
+            Some(Route::ApiInsight)
         );
         assert_eq!(Route::find(&names(&["api", "run"])), Some(Route::ApiRun));
         assert_eq!(
