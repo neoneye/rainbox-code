@@ -159,6 +159,16 @@ impl IncomingRequest {
         Ok(body)
     }
 
+    /// How many bytes the body has, when the request says so with `Content-Length`.
+    pub fn body_length(&self) -> Option<u64> {
+        self.inner.body_length().map(|length| length as u64)
+    }
+
+    /// Reads the next bytes of the body into `piece`, and gives how many came; 0 at its end.
+    pub fn read_body_piece(&mut self, piece: &mut [u8]) -> std::io::Result<usize> {
+        self.inner.as_reader().read(piece)
+    }
+
     /// Sends the status line and headers at once, and gives the body to write. An answer in
     /// lines that HTTP/1.0 with keep-alive cannot frame is answered with a 505 `Error` line
     /// instead, and the body given drops what is written to it.

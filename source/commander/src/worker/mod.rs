@@ -16,6 +16,7 @@ pub mod permissions;
 mod progress;
 mod read_part;
 pub mod read_text;
+pub mod receive;
 mod rename;
 mod resolve_page;
 pub mod reveal;
@@ -73,6 +74,11 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             name,
             kind,
         } => create::create(&directory, &name, kind),
+        Operation::Receive {
+            directory,
+            name,
+            length,
+        } => receive::receive(&directory, &name, length, input),
         Operation::Openers { path } => open::openers(&path),
         Operation::Open { path, with } => open::open(&path, &with),
         Operation::Rename {

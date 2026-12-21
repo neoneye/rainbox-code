@@ -138,6 +138,33 @@ def test_a_post_is_passed_on_with_its_body(stand_in):
     assert seen["body"] == b'{"path": "/Users/you/p.html"}'
 
 
+def test_an_uploaded_file_is_passed_on_in_pieces(stand_in, monkeypatch):
+    sent = []
+    send = commander_host._UnixConnection.send
+    monkeypatch.setattr(commander_host._UnixConnection, "send",
+                        lambda self, data: (sent.append(len(data)), send(self, data))[1])
+    content = bytes(range(256)) * 3000   # 768,000 bytes: three pieces
+    resp = app.test_client().post(
+        "/commander/api/upload?directory=/Users/you&name=photo.jpg",
+        data=content, content_type="application/octet-stream")
+    assert resp.status_code == 206
+    [seen] = stand_in.seen
+    assert seen["path"] == "/commander/api/upload?directory=/Users/you&name=photo.jpg"
+    assert seen["headers"]["Content-Type"] == "application/octet-stream"
+    assert seen["headers"]["Content-Length"] == str(len(content))
+    assert seen["body"] == content
+    # The head, and then the body in pieces of at most 256 KiB.
+    assert sent[1:] == [262144, 262144, 243712]
+
+
+def test_a_body_that_ends_before_its_length_closes_the_connection(stand_in):
+    import io
+    with pytest.raises(commander_host.BodyCutShort):
+        commander_host.forward("POST", "/commander/api/upload?directory=/Users/you&name=a.bin",
+                               [("Content-Type", "application/octet-stream")],
+                               io.BytesIO(b"only this much"), 1000)
+
+
 def test_an_answer_in_lines_arrives_line_by_line(stand_in):
     resp = app.test_client().get("/commander/api/lines", buffered=False)
     assert resp.status_code == 200

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -37,6 +37,56 @@ const PIECE_SIZE: usize = 64 * 1024;
 /// The most pieces read from a worker and not taken yet; past them the reading thread waits,
 /// and so does the worker, so a slow reader never fills the server's memory.
 const PIECES_AHEAD: usize = 4;
+
+/// The most pieces of a file's content taken from a request and not yet written to the worker
+/// that receives the file; past them the request is not read further, so a slow disk never
+/// fills the server's memory.
+const CONTENT_AHEAD: usize = 4;
+
+/// How often a piece of content that the worker has no room for yet is offered again.
+const OFFERED_EVERY: Duration = Duration::from_millis(1);
+
+/// The way a file's content goes to the worker that receives it: in pieces, after the
+/// operation's line, on the worker's standard input. Dropping it closes that input, which tells
+/// the worker that no more comes.
+pub struct ContentSender {
+    /// The pieces the worker's thread writes to the worker.
+    pieces: SyncSender<Vec<u8>>,
+}
+
+/// What became of a piece of content given to a `ContentSender`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sent {
+    /// It is on its way to the worker.
+    Taken,
+    /// The worker takes no more: it has ended, or closed its input.
+    WorkerEnded,
+    /// The worker had no room for it within the time given.
+    NoRoom,
+}
+
+impl ContentSender {
+    /// Gives the worker the next `piece` of the content, waiting at most `within` for it to
+    /// have room. The wait is in short steps, because the standard library's channel has no
+    /// send that gives up after a while.
+    pub fn send(&self, piece: Vec<u8>, within: Duration) -> Sent {
+        let deadline = Instant::now() + within;
+        let mut piece = piece;
+        loop {
+            match self.pieces.try_send(piece) {
+                Ok(()) => return Sent::Taken,
+                Err(TrySendError::Disconnected(_)) => return Sent::WorkerEnded,
+                Err(TrySendError::Full(back)) => {
+                    if Instant::now() >= deadline {
+                        return Sent::NoRoom;
+                    }
+                    piece = back;
+                    std::thread::sleep(OFFERED_EVERY);
+                }
+            }
+        }
+    }
+}
 
 /// What a wait for a worker's output gave.
 #[derive(Debug, PartialEq, Eq)]
@@ -111,6 +161,27 @@ impl Operations {
     /// are too many stuck workers or open operations, or no thread can be made (`Busy`), or when
     /// the worker cannot be started.
     pub fn start(self: &Arc<Self>, operation: &Operation) -> Result<RunningWorker, Line> {
+        self.start_with_content(operation, None)
+    }
+
+    /// Starts a worker for `operation`, which is a `Receive`, and gives the way the file's
+    /// content goes to it. Refused as `start` refuses.
+    pub fn start_receiving(
+        self: &Arc<Self>,
+        operation: &Operation,
+    ) -> Result<(RunningWorker, ContentSender), Line> {
+        let (pieces, content) = mpsc::sync_channel(CONTENT_AHEAD);
+        let worker = self.start_with_content(operation, Some(content))?;
+        Ok((worker, ContentSender { pieces }))
+    }
+
+    /// Starts a worker for `operation`; with `content`, the pieces that come through it are
+    /// written to the worker after the operation's line.
+    fn start_with_content(
+        self: &Arc<Self>,
+        operation: &Operation,
+        content: Option<Receiver<Vec<u8>>>,
+    ) -> Result<RunningWorker, Line> {
         let place = operation.place();
         {
             let now = Instant::now();
@@ -135,7 +206,7 @@ impl Operations {
             }
             *open += 1;
         }
-        match self.spawn(operation) {
+        match self.spawn(operation, content) {
             Ok((worker_id, pieces)) => Ok(RunningWorker {
                 operations: Arc::clone(self),
                 worker_id,
@@ -187,11 +258,15 @@ impl Operations {
     }
 
     /// Starts the child and notes it as running, then starts the thread that writes the
-    /// operation as one line to the child's standard input, closes it, and reads the child's
-    /// output. Gives the child's process id and the pieces of its output. When the thread
-    /// cannot be made, the child is killed and handed to the reaper, and the operation is
-    /// refused as busy.
-    fn spawn(&self, operation: &Operation) -> Result<(u32, Receiver<Vec<u8>>), Line> {
+    /// operation as one line to the child's standard input, then the pieces of `content` if
+    /// there is one, closes the input, and reads the child's output. Gives the child's process
+    /// id and the pieces of its output. When the thread cannot be made, the child is killed and
+    /// handed to the reaper, and the operation is refused as busy.
+    fn spawn(
+        &self,
+        operation: &Operation,
+        content: Option<Receiver<Vec<u8>>>,
+    ) -> Result<(u32, Receiver<Vec<u8>>), Line> {
         let mut command = match operation {
             // Reading a whole tree is long work, and gives way to everything else.
             Operation::Measure { .. } | Operation::Search { .. } => {
@@ -239,7 +314,7 @@ impl Operations {
         let (sender, pieces) = mpsc::sync_channel(PIECES_AHEAD);
         let made = std::thread::Builder::new().spawn(move || {
             if let Some(input) = input {
-                write_operation(input, &operation_line);
+                write_input(input, &operation_line, content);
             }
             if let Some(output) = output {
                 read_output(output, sender);
@@ -316,10 +391,22 @@ fn reap(operations: Weak<Operations>) {
     }
 }
 
-/// Writes the operation's line to the worker's standard input and closes it. A worker that has
-/// ended or does not read is no error here: its output says what happened.
-fn write_operation(mut input: ChildStdin, operation_line: &[u8]) {
-    let _ = input.write_all(operation_line);
+/// Writes the operation's line to the worker's standard input, then every piece that comes
+/// through `content`, and closes the input. A worker that has ended or does not read is no
+/// error here: its output says what happened. The first piece it does not take ends the
+/// writing, and `content` is dropped, which tells whoever sends the pieces.
+fn write_input(mut input: ChildStdin, operation_line: &[u8], content: Option<Receiver<Vec<u8>>>) {
+    if input.write_all(operation_line).is_err() {
+        return;
+    }
+    let Some(content) = content else {
+        return;
+    };
+    for piece in content {
+        if input.write_all(&piece).is_err() {
+            return;
+        }
+    }
 }
 
 /// Sends the worker's output in pieces as it comes, until the output closes or nobody receives.
@@ -449,6 +536,17 @@ pub fn answer_in_lines(
 ) {
     let started = Instant::now();
     let worker = operations.start(&operation);
+    relay_lines(worker, request, started, change)
+}
+
+/// Answers a request with the lines of `worker`, which was started at `started`, or with the
+/// line it was refused with: what `answer_in_lines` does once the worker is started.
+pub fn relay_lines(
+    worker: Result<RunningWorker, Line>,
+    request: IncomingRequest,
+    started: Instant,
+    change: Option<LineChange>,
+) {
     let head = AnswerHead {
         status: 200,
         headers: vec![

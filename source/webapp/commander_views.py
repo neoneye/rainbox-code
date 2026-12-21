@@ -4,8 +4,8 @@ is asked to the component (source/commander/, run by services/commander_host).
 The page is Rainbox's navigation and the component's three lines: its
 stylesheet, the element it builds its panels in, and its script. Every request
 under /commander/, and every request to a run host (a name ending in
-.localhost), is passed on to the component as it came, and its answer is
-passed back as it arrives. The component decides who may ask by the request's
+.localhost), is passed on to the component as it came, its body in pieces as
+they come, and its answer is passed back as it arrives. The component decides who may ask by the request's
 headers; only the browser's address is out of its sight, so a browser that is
 not on this machine is refused here.
 """
@@ -82,9 +82,14 @@ def _pass_on() -> Response:
         return _plain("The Commander is only for a browser on this computer.", 403)
     if commander_host.state().kind != "ready":
         return _plain("The Commander is not ready yet. Open /commander to see why.", 503)
+    # A body that says its length is passed on in pieces as it comes, so that
+    # an uploaded file is never held whole in memory; one that does not is
+    # read first.
+    length = request.content_length
+    sent = request.stream if length else request.get_data()
     try:
         status, headers, body = commander_host.forward(
-            request.method, _raw_path(), list(request.headers.items()), request.get_data())
+            request.method, _raw_path(), list(request.headers.items()), sent, length or None)
     except ValueError:
         return _plain("The request has a path or a header that cannot be passed on as it is.", 400)
     except OSError as exc:

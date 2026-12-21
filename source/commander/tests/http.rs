@@ -327,6 +327,7 @@ fn a_wrong_method_is_refused() {
         "/api/create",
         "/api/survey",
         "/api/transfer",
+        "/api/upload",
     ] {
         let answer = server.get(address);
         assert_eq!(answer.status, 405, "{address}");
@@ -2925,4 +2926,166 @@ fn a_patch_needs_a_path_and_changes_of_bytes() {
     }
     assert_eq!(server.get("/api/patch").status, 405);
     assert_eq!(std::fs::read(&file).expect("read it"), b"0123456789");
+}
+
+/// The address that uploads a file called `name` into `directory`.
+fn upload_address(directory: &Path, name: &str) -> String {
+    format!(
+        "/api/upload?directory={}&name={}",
+        encoded(text_of(directory)),
+        encoded(name)
+    )
+}
+
+/// Uploads `content` as a file called `name` into `directory`.
+fn upload(server: &TestServer, directory: &Path, name: &str, content: &[u8]) -> common::TestAnswer {
+    let headers = [("Content-Type", "application/octet-stream")];
+    server.request("POST", &upload_address(directory, name), &headers, content)
+}
+
+#[test]
+fn a_file_is_uploaded_over_http() {
+    let directory = common::fresh_directory("upload-http").real();
+    let server = TestServer::start();
+    // Several pieces, and every value a byte can have.
+    let content: Vec<u8> = (0..1_500_000u32).map(|index| (index % 256) as u8).collect();
+
+    let answer = upload(&server, &directory, "my photo \u{e9}.jpg", &content);
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Received { path } => {
+            assert_eq!(path.as_path(), directory.join("my photo \u{e9}.jpg"))
+        }
+        other => panic!("not received: {other:?}"),
+    }
+    assert_eq!(
+        std::fs::read(directory.join("my photo \u{e9}.jpg")).expect("the file is there"),
+        content
+    );
+
+    // A file without content: its length is said all the same, as a browser says it.
+    let empty = [
+        ("Content-Type", "application/octet-stream"),
+        ("Content-Length", "0"),
+    ];
+    let address = upload_address(&directory, "empty.txt");
+    let answer = server.request("POST", &address, &empty, b"");
+    assert!(matches!(answer.last_line(), Line::Received { .. }));
+    assert_eq!(std::fs::read(directory.join("empty.txt")).unwrap(), b"");
+
+    // The same name again: the refusal comes in the worker's words, after the whole body
+    // was read, and what is there stays.
+    let answer = upload(
+        &server,
+        &directory,
+        "my photo \u{e9}.jpg",
+        &content[..1_000_000],
+    );
+    assert_eq!(answer.status, 200);
+    let error = error_text_of(&answer.last_line(), FailureKind::Other);
+    assert!(
+        error.starts_with("there is already an item called my photo \u{e9}.jpg in "),
+        "{error}"
+    );
+    assert_eq!(
+        std::fs::metadata(directory.join("my photo \u{e9}.jpg"))
+            .unwrap()
+            .len(),
+        content.len() as u64
+    );
+}
+
+#[test]
+fn nothing_is_uploaded_for_a_request_that_is_not_the_commanders_own() {
+    let directory = common::fresh_directory("upload-http-refused").real();
+    let server = TestServer::start();
+    let address = upload_address(&directory, "notes.txt");
+
+    // Only a body of type application/octet-stream is an upload; another site can send
+    // the types a form has without asking first.
+    for headers in [
+        vec![("Content-Type", "text/plain")],
+        vec![("Content-Type", "multipart/form-data; boundary=x")],
+        vec![("Content-Type", "application/x-www-form-urlencoded")],
+        vec![],
+    ] {
+        let answer = server.request("POST", &address, &headers, b"hello");
+        assert_eq!(answer.status, 400, "{headers:?}");
+    }
+    let content = [("Content-Type", "application/octet-stream")];
+    // An address that lacks the directory or the name, or names more than one name.
+    let place = encoded(text_of(&directory));
+    for address in [
+        "/api/upload?name=notes.txt".to_string(),
+        format!("/api/upload?directory={place}"),
+        format!("/api/upload?directory={place}&name="),
+        format!("/api/upload?directory={place}&name=..%2Fnotes.txt"),
+        format!("/api/upload?directory={place}&name=a%2Fb"),
+        format!("/api/upload?directory={place}&name=.."),
+    ] {
+        let answer = server.request("POST", &address, &content, b"hello");
+        assert_eq!(answer.status, 400, "{address}");
+    }
+    // A body that does not say how long it is.
+    let answer = server.request("POST", &address, &content, b"");
+    assert_eq!(answer.status, 400);
+    // A request from another site.
+    let from_elsewhere = [
+        ("Content-Type", "application/octet-stream"),
+        ("Sec-Fetch-Site", "cross-site"),
+    ];
+    let answer = server.request("POST", &address, &from_elsewhere, b"hello");
+    assert_eq!(answer.status, 403);
+    assert_eq!(std::fs::read_dir(&*directory).unwrap().count(), 0);
+}
+
+#[test]
+fn an_upload_whose_request_closes_leaves_nothing() {
+    use std::io::Write;
+
+    let directory = common::fresh_directory("upload-http-closed").real();
+    let server = TestServer::start();
+    let head = format!(
+        "POST {} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+         Content-Type: application/octet-stream\r\nContent-Length: 5000000\r\n\r\n",
+        upload_address(&directory, "video.mov")
+    );
+    let mut stream =
+        std::os::unix::net::UnixStream::connect(server.socket_path()).expect("connect");
+    stream.write_all(head.as_bytes()).expect("write the head");
+    stream
+        .write_all(&vec![7; 600_000])
+        .expect("write a part of the body");
+    // The unfinished file is there while the upload goes on.
+    assert!(eventually(Duration::from_secs(5), || directory
+        .join("video.mov.partial")
+        .exists()));
+    drop(stream);
+    assert!(eventually(Duration::from_secs(5), || {
+        std::fs::read_dir(&*directory).unwrap().count() == 0
+    }));
+}
+
+#[test]
+fn a_download_is_the_file_with_the_name_to_save_it_under() {
+    let directory = common::fresh_directory("download-http");
+    std::fs::write(directory.join("my notes \u{e9}.txt"), "hello\n").expect("write the file");
+    let server = TestServer::start();
+    let address = format!(
+        "{}/{}",
+        files_address("", &directory),
+        encoded("my notes \u{e9}.txt")
+    );
+
+    let shown = server.get(&address);
+    assert_eq!(shown.status, 200);
+    assert_eq!(shown.header("content-disposition"), None);
+
+    let saved = server.get(&format!("{address}?download"));
+    assert_eq!(saved.status, 200);
+    assert_eq!(
+        saved.header("content-disposition"),
+        Some("attachment; filename*=UTF-8''my%20notes%20%C3%A9.txt")
+    );
+    assert_eq!(saved.text(), "hello\n");
 }

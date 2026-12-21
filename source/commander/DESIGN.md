@@ -2,13 +2,14 @@
 
 The Commander is a file manager with two panels, driven by the keyboard. It
 lists directories, shows files, searches them and measures what takes up
-space, and it changes the disk in eight ways: **Delete** moves
+space, and it changes the disk in nine ways: **Delete** moves
 items to the Trash, where they can be taken back from, **Rename** gives
 one item another name where it is, **Duplicate** makes a copy of one item
 beside it, **New directory** and **New file** make an empty item in the
 directory a panel lists, **Copy** and **Move** take items to the
-directory of the other panel, and **Edit**, in the inspector, saves
-the text or the bytes of a file that were changed there. Nothing else it offers writes to the disk. Three actions start another
+directory of the other panel, **Upload** writes files that are chosen in the
+browser into the directory a panel lists, and **Edit**, in the inspector, saves
+the text or the bytes of a file that were changed there. Nothing else it offers writes to the disk. **Download** goes the other way: the browser saves files of a panel where it keeps its downloads. Three actions start another
 program: Reveal the desktop's file manager, Open an app that opens an
 item, and Search the program that does its matching, ripgrep or grep. It is a component of its
 own: a Rust program, `commander serve`, that has its page inside it and answers
@@ -33,7 +34,7 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | Starting a worker, relaying its lines, the waiting line, stopping | `src/server/operation.rs`, `src/server/stuck.rs` |
 | Taking a lock that a panicking thread left behind | `src/locking.rs` |
 | A worker's bytes as an HTTP answer, with ranges | `src/server/byte_stream.rs` |
-| `/files/<path>`: a file for the inspector | `src/server/files_route.rs` |
+| `/files/<path>`: a file for the inspector, and for a download | `src/server/files_route.rs` |
 | Run mode, at `run-<token>.localhost` | `src/server/run_host.rs` |
 | What a POST carries, and from whom it is taken | `src/server/posted_path.rs` |
 | `/api/reveal`: an item shown in the file manager | `src/server/reveal.rs` |
@@ -44,8 +45,9 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/duplicate`: a copy of an item, made beside it | `src/server/duplicate.rs` |
 | `/api/create`: a new, empty directory or file | `src/server/create.rs` |
 | `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
+| `/api/upload`: a file the browser sends, handed to a worker piece by piece | `src/server/upload.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`, `receive.rs`; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -59,13 +61,13 @@ The server never touches the disk it shows. Whatever is done there, a read or
 a change, is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are twenty-two operations: list a directory, read part of a
+worker writes. There are twenty-three operations: list a directory, read part of a
 file, read a file whole as text to be edited, follow what is added to a file, measure a directory, search below a directory for a text, tell an item's permissions and who owns it, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
 manager, ask which apps open an item, open an item with one, assess what a
 delete would take, survey what a copy or a move would
 meet, move items to the Trash, rename an item, duplicate an item, make a new
-directory or file, copy or move items, save a text as the content of a file, and write bytes over bytes of a file. Only the last seven change the disk. The worker answers in lines of JSON
+directory or file, copy or move items, save a text as the content of a file, write bytes over bytes of a file, and receive a file that is uploaded, whose bytes follow the operation's line on the worker's standard input. Only the last eight change the disk. The worker answers in lines of JSON
 (a listing, an error, progress, a find, a step of a following, a text, a tree), or with a header line followed by raw
 bytes.
 
@@ -215,7 +217,7 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter and Search, the
+   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter, Search, Download and Upload, the
    first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
@@ -225,13 +227,13 @@ three pages, and its title says where in them the reader is:
    whether the Commander may change its directory (the worker asks the system
    with `test -w`, which counts the permission letters, the access control
    list and a disk that takes no writing), and in a directory that may not be
-   changed Delete, Move, Rename, Duplicate, New directory and New file are
+   changed Delete, Move, Rename, Duplicate, New directory, New file and Upload are
    off, as Copy and Move are when the other panel lists such a directory. A
    directory where only the owner of an item may remove it, as `/tmp`, counts
    as one that may be changed, and what the system refuses there is said
    when it is tried. Swap is about the panels, Sort, Reload and Filter about a
-   panel's list, Go to about where a panel is, and Search about the directory a panel lists, so they are never off. New directory and New file are about
-   the directory a panel lists and need no item.
+   panel's list, Go to about where a panel is, and Search about the directory a panel lists, so they are never off. New directory, New file and Upload are about
+   the directory a panel lists and need no item. Download needs a file among the items.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
    for Copy and Move it looks at everything that would.
@@ -239,7 +241,7 @@ three pages, and its title says where in them the reader is:
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
    is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Filter and Search are
-   started from their second page, and Swap, Copy path and Reload from the list. Open's third page is
+   started from their second page, and Swap, Copy path, Reload, Download and Upload from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
 
@@ -894,6 +896,77 @@ destination, its original is whole, and the rest are untouched. The
 unfinished copy goes to the Trash through Delete, and its name is refused
 until then.
 
+## Download and Upload
+
+The two actions take files between the directory a panel lists and the
+browser. They are the last two of the Action wizard, and neither has a page to
+confirm on: Enter in the list starts them.
+
+**Download** hands the files among the items to the browser, which saves
+them. The browser decides where: a page can neither choose that folder nor
+learn which it is, so the Commander has no setting for it. On macOS a browser
+that was not told otherwise saves to Downloads. Each file is one download: a
+link to `/files/<path>?download` is clicked for it, and with `?download` the
+server adds `Content-Disposition: attachment` with the file's name, in the form
+that takes every character (`filename*=UTF-8''…`), so the browser saves the
+answer instead of showing it. Several files are handed over 300 ms apart, and
+a browser may first ask whether the page may download more than one. Only
+files are downloaded, a link to a file among them: a directory has no bytes of
+its own to send, and the Commander packs nothing. When the items hold
+directories too, the files go and the foot of the panel says how many items
+were left out; with no file among them, Download is off. The wizard closes at
+once, and the foot says what the browser was handed, until the cursor moves.
+
+**Upload** opens the browser's own window for choosing files, which on macOS
+is the system's file picker, and writes the chosen files into the directory
+the wizard was opened on: the one the panel lists, and from the inspector the
+one the inspected item is in. The wizard stays on its list while that window
+is open, and closing the window without a choice changes nothing. With files
+chosen, the page **Action → Upload** shows a bar and a line that say how far
+it is ("Uploaded 12.0 MB of 52.4 MB, 40.4 MB to go · 1 of 3 files · about 20 s
+left"), and Esc stops it. The files go one after another. When all of them
+went, the wizard closes, the panels that list the directory list it again with
+the cursor on the last file, and the foot says what was uploaded. When some
+did not go, the page stays and names each with the reason.
+
+**It never replaces an item.** A file whose name an item of the directory has
+is not sent: the page knows the names, and says so before a byte goes. The
+worker holds to the same, for a request that never looked and for an item
+that appears meanwhile. As a copy does, it writes to `NAME.partial` beside
+where the file will be, made by the one call of the system that makes a file
+only when its name is free, and gives the file its name when every byte has
+come and is on the disk. So a file that is there under its name is whole, and
+an unfinished upload of that name, or an unfinished copy, stands in the way
+until it is deleted.
+
+**One request for each file.** `POST /api/upload?directory=D&name=N` has the
+file's content as its body, sent as `application/octet-stream` with its length
+(`Content-Length`); the name must be one name of an item. The body is never
+held whole anywhere. The browser reads the file from the disk while it sends
+it. The server reads the body in pieces of 256 KiB and hands each to the
+worker, which is the `Receive` operation: the operation's line on its standard
+input, and after it the bytes. At most four pieces wait between the two; past
+them the server reads no further, so a slow disk slows the browser down and
+fills no memory. The answer, the worker's lines, comes when the whole body
+has been read, because a browser reads no answer while it still sends. That
+is why the page is told how far the upload is by the browser, which counts the
+bytes it has sent, and not by lines from the worker.
+
+**Stop.** Closing the request ends the upload. The server then closes the
+worker's input instead of killing it, the worker sees that the content broke
+off, takes `NAME.partial` away and says so; it is given two seconds for that.
+The files that went before are there.
+
+**A disk that hangs.** The server never waits on the disk. A worker that takes
+no piece for as long as a worker may be silent while it sends a file (30 s,
+`COMMANDER_BYTES_LIMIT_MS`) is killed, and the upload is answered as given
+up. A worker that was killed cannot tidy, so `NAME.partial` may be left then.
+A refusal that is known before the body is read to its end (a name that is
+taken, too many operations) is answered after the rest of the body was read
+and let go, for the same reason as above.
+
+Directories are not uploaded: the browser's window gives files.
+
 ## What a listing leaves out
 
 A listing shows everything in a directory, hidden files included, with one
@@ -1354,9 +1427,11 @@ the host allows. Three checks, for every request:
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
 
-Thirteen requests are POSTs, and each must carry a body of type
-`application/json`, which no page elsewhere can send without asking first, a
-question this server never answers. Four of them, `/api/run`, `/api/reveal`,
+Fourteen requests are POSTs. Thirteen of them must carry a body of type
+`application/json`, and the fourteenth, `/api/upload`, a file as
+`application/octet-stream`. No page elsewhere can send either type without
+asking first, a question this server never answers; the types a form can send
+are refused. Four of them, `/api/run`, `/api/reveal`,
 `/api/openers` and `/api/open`, start something on the machine the Commander
 runs on, or tell what is installed there, so they pass one check more: the `Host` name must be one of that machine's own (`localhost`,
 `127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. Two are Delete's:
@@ -1364,11 +1439,11 @@ runs on, or tell what is installed there, so they pass one check more: the `Host
 and Move's: `/api/survey` only reads, and `/api/transfer` copies or moves. The
 other five are `/api/rename`, `/api/duplicate`, `/api/create`, `/api/save`,
 which carries the text of a file, and `/api/patch`, which carries the bytes
-that were changed in one. Seven of the
-thirteen change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
-`/api/create`, `/api/transfer`, `/api/save` and `/api/patch`.
+that were changed in one. Eight of the
+fourteen change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
+`/api/create`, `/api/transfer`, `/api/save`, `/api/patch` and `/api/upload`.
 Whoever is answered may read, delete, rename, duplicate, make new items, copy,
-move and edit through the Commander, wherever the user it runs as may.
+move, upload and edit through the Commander, wherever the user it runs as may.
 
 A refusal is `403`, in one line saying that the Commander answers only a browser
 that its host allows. A name ending in `.localhost` is judged by run
@@ -1380,7 +1455,9 @@ refused.
 A host forwards a prefix to the socket with the path and query unchanged and
 `Host` unchanged (the server tells the Commander's address from a running
 page's by it), does not buffer answers (the waiting lines and Stop depend on
-it), and closes its connection to the server when the browser closes its own,
+it), passes the body of a request on as it comes, without holding it whole
+and without a limit on its size (an upload is as large as its file), and
+closes its connection to the server when the browser closes its own,
 which is what ends a disk operation. It sends `Connection: close`, because an
 answer in lines needs HTTP/1.1, or a connection that closes after the answer;
 HTTP/1.0 with keep-alive is refused with a 505. The README shows nginx. Rainbox

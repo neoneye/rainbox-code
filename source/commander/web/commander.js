@@ -262,6 +262,7 @@
   // `situation`:
   //   where          where it was opened: 'files' or 'inspector'
   //   count          how many items it would act on
+  //   files          how many of them a browser can download (downloadable)
   //   destination    the directory the other panel lists; null when it lists
   //                  none, as when it shows the inspector
   //   sameDirectory  whether that is the directory the items are in
@@ -285,6 +286,11 @@
   // Commander runs on, as Reveal opens its window there. New directory and
   // New file make an empty item in the directory the panel lists, so they
   // need no item, and are there wherever that directory may be changed.
+  // Download has the browser save the files among the items, where the
+  // browser keeps what it downloads. Upload takes files the user chooses in
+  // the browser's own window for that, and writes them into the directory
+  // the panel lists, so it needs no item either. Both come last, so that the
+  // digits of the actions before them stay what they were.
   function actionChoices(situation) {
     const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
     let nowhere = null;
@@ -311,6 +317,12 @@
     }
     const lockedThere = situation.destinationLocked
       ? 'The Commander may not write in the directory of the other panel.' : null;
+    let noFile = null;
+    if (!situation.files) {
+      noFile = situation.count > 1
+        ? 'Only files can be downloaded, and none of these is one.'
+        : 'Only a file can be downloaded, and this is not one.';
+    }
     const choice = (id, label, detail, why, asksFirst, atOnce) =>
       ({ id, label, detail, available: !why, why: why || null, asksFirst, atOnce: !!atOnce });
     const there = 'to ' + (situation.destination || 'the other panel');
@@ -332,7 +344,64 @@
       choice('goto', 'Go to', 'a path you type or paste', null, false),
       choice('filter', 'Filter', 'shows only some of the items', null, false),
       choice('search', 'Search', 'for names, or for text inside files', null, false),
+      choice('download', 'Download',
+        'the browser saves ' + (situation.files > 1 ? 'them' : 'it') + ' in its download folder', nothing || noFile, false, true),
+      choice('upload', 'Upload',
+        'files you choose, into ' + (situation.where === 'inspector' ? 'the directory this item is in' : 'this directory'),
+        lockedHere, false, true),
     ];
+  }
+
+  // Which of `rows` a browser can download: the files, a link to a file
+  // among them. A directory has no bytes of its own to send, and neither has
+  // a link that leads nowhere.
+  function downloadable(rows) {
+    return rows.filter(row => row.kind === 'file' && !row.broken);
+  }
+
+  // What the foot of a panel says once the files called `names` were handed
+  // to the browser to save; `leftOut` is how many of the items were no files.
+  function downloadedInWords(names, leftOut) {
+    const saves = 'The browser saves ' + (names.length === 1 ? names[0] : plural(names.length, 'file', 'files')) +
+      ' in its download folder.';
+    if (!leftOut) return saves;
+    return saves + ' ' + (leftOut === 1 ? '1 item is no file, and was' : leftOut.toLocaleString('en-US') + ' items are no files, and were') + ' left out.';
+  }
+
+  // Which of the files a user chose, called `names`, are sent to a directory
+  // whose items are called `taken`: `goes` has their places in `names`, and
+  // `kept` those that stay behind, each with the reason. An upload never
+  // takes the place of an item, so a file whose name is taken is not sent.
+  // The Commander refuses it too; here it is known before a byte is sent.
+  function uploadPlan(names, taken) {
+    const goes = [], kept = [];
+    names.forEach((name, index) => {
+      if (taken.includes(name)) kept.push({ name, reason: 'an item of that name is here already' });
+      else goes.push(index);
+    });
+    return { goes, kept };
+  }
+
+  // How far an upload is, for the line under its bar: `done` and `total` have
+  // files (`items`) and bytes; `seconds` is what secondsLeft gave. "Uploaded
+  // 12.0 MB of 52.4 MB, 40.4 MB to go · 1 of 3 files · about 20 s left".
+  // Files without content are counted in files alone.
+  function uploadInWords(done, total, seconds) {
+    const files = Math.min(done.items, total.items).toLocaleString('en-US') + ' of ' + plural(total.items, 'file', 'files');
+    if (!total.bytes) return 'Uploaded ' + files;
+    const bytes = Math.min(done.bytes, total.bytes);
+    const parts = [
+      'Uploaded ' + formatSize(bytes) + ' of ' + formatSize(total.bytes) + ', ' + formatSize(total.bytes - bytes) + ' to go',
+      files,
+    ];
+    if (seconds !== null) parts.push(timeLeftInWords(seconds));
+    return parts.join(' \u00b7 ');
+  }
+
+  // What the foot of a panel says after the files called `names` were
+  // uploaded into its directory.
+  function uploadedInWords(names) {
+    return 'Uploaded ' + (names.length === 1 ? names[0] : plural(names.length, 'file', 'files')) + '.';
   }
 
   // What a filter can show of the files in a panel's list, as the page of
@@ -1141,7 +1210,7 @@
           { keys: ['Shift Space'], does: 'Open the Action wizard on what is selected, or on the item under the cursor when nothing is selected. Shift Space again closes it.' },
         ] },
         { title: 'In the Action wizard', rows: [
-          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter, Search.' },
+          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter, Search, Download, Upload.' },
           { keys: ['1 … 9', '0'], does: 'Choose the action with that digit before its name.' },
           { keys: ['letters'], does: 'Type letters of an action’s name to find it.' },
           { keys: ['Enter'], does: 'Go on with the chosen action.' },
@@ -1316,6 +1385,7 @@
       actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
+      downloadable, downloadedInWords, uploadPlan, uploadInWords, uploadedInWords,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
       fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
@@ -1541,7 +1611,8 @@
   // Commander runs on, and what is about the items of a directory. Only
   // `save`, `patch`, `trash`, `rename`, `duplicate`, `create` and `transfer`
   // change the disk. `save` carries the text of a file, and `patch` the bytes
-  // that were changed in it.
+  // that were changed in it. An upload is a POST too, and changes the disk; it
+  // carries a file instead of JSON, so it is sent by sendFile.
   const POSTED = ['save', 'patch', 'run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'create', 'survey', 'transfer'];
 
   async function ask(name, params, holder, options) {
@@ -1608,6 +1679,70 @@
   // Closes the request `holder` has open, if any.
   function stop(holder) {
     if (holder.request) holder.request.abort();
+  }
+
+  // Sends `file`, one the user chose in the browser, to be written into
+  // `directory` under its name, on behalf of `holder`, which holds it as its
+  // one request, so that stop(holder) ends it. `onSent` is told how many
+  // bytes have gone, as they go. Returns what the answer says, as ask does.
+  // The file is the body of the request as it is: the browser reads it from
+  // the disk while it sends, so a large file is never held in memory. This is
+  // the one request made the older way, because fetch does not say how much
+  // of a body it has sent.
+  function sendFile(file, directory, holder, onSent) {
+    return new Promise(resolve => {
+      const request = new XMLHttpRequest();
+      const held = holder.request = { abort: () => request.abort() };
+      const answered = answer => {
+        if (holder.request === held) holder.request = null;
+        resolve(answer);
+      };
+      request.open('POST', BASE + '/api/upload?' + new URLSearchParams({ directory, name: file.name }));
+      // Whatever the file is, it is sent as bytes: the Commander takes an
+      // upload in this type alone.
+      request.setRequestHeader('Content-Type', 'application/octet-stream');
+      request.upload.addEventListener('progress', event => onSent(event.loaded));
+      request.addEventListener('load', () => answered(answerOf(request.status, request.responseText)));
+      request.addEventListener('abort', () => answered({ type: 'error', kind: 'stopped', error: 'Stopped.' }));
+      request.addEventListener('error', () => answered({
+        type: 'error', kind: 'other',
+        error: 'the browser could not read the file, or got ' + NO_ANSWER,
+      }));
+      request.send(file);
+    });
+  }
+
+  // Opens the browser's own window for choosing files, and returns the files
+  // that were chosen there: none when the window was closed without a choice.
+  // A browser opens that window only from a key or a click of the user, so
+  // this is called straight from one. A browser that does not say when the
+  // window is closed without a choice never answers then, which whoever waits
+  // must be able to live with.
+  function chooseFiles() {
+    return new Promise(resolve => {
+      const picker = document.createElement('input');
+      picker.type = 'file';
+      picker.multiple = true;
+      picker.hidden = true;
+      const chosen = files => { picker.remove(); resolve(files); };
+      picker.addEventListener('change', () => chosen(Array.from(picker.files)));
+      picker.addEventListener('cancel', () => chosen([]));
+      // Some browsers open the window only for a field that is on the page.
+      document.body.append(picker);
+      picker.click();
+    });
+  }
+
+  // Has the browser save the file of `row` as a download: a link to its
+  // bytes, marked as one to save, is clicked for it. The page stays as it is.
+  function saveThroughBrowser(row) {
+    const link = document.createElement('a');
+    link.href = fileUrl(row.path) + '?download';
+    link.download = row.name;
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
   }
 
   // The last name of a path, for a waiting line.
@@ -3731,6 +3866,7 @@
     const choices = actionChoices({
       where: fromInspector ? 'inspector' : 'files',
       count: subject.length,
+      files: downloadable(subject).length,
       destination,
       sameDirectory: destination !== null && destination === origin,
       originLocked: !!originPanel.locked,
@@ -3921,7 +4057,7 @@
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.step === 'choose' || !chosen) return false;
     const named = NAME_ACTIONS[chosen.id];
-    return ['sort', 'goto', 'filter', 'search'].includes(chosen.id) || (!!named && !!named.makes);
+    return ['sort', 'goto', 'filter', 'search', 'upload'].includes(chosen.id) || (!!named && !!named.makes);
   }
 
   // Whether the page that is shown is the one of Search.
@@ -4157,6 +4293,20 @@
       buttons.append(
         wizardButton('Esc', 'Cancel', closeWizard),
         wizardButton('Enter', chosen && chosen.atOnce ? chosen.label : 'Next', chosen ? wizardNext : null));
+    } else if (chosen.id === 'upload') {
+      // The page of an upload, which is there once files were chosen. While
+      // it runs, the bar and the line under it say how far it is, and Esc
+      // stops it. Once it has run and files stayed behind, the page says
+      // which, and can only be closed.
+      body.append(wizardPart('div', 'cmd-wizard-what',
+        'Upload ' + plural(wizard.sending, 'file', 'files') + ' into this directory. No item there is replaced.'));
+      if (wizard.result && wizard.result.kept.length) {
+        const done = wizard.result.done, all = wizard.result.chosen;
+        body.append(keptList(done + ' of ' + all + (done === 1 ? ' was' : ' were') + ' uploaded. Not uploaded:', wizard.result.kept));
+      }
+      if (wizard.running && wizard.total.bytes) body.append(wizard.bar);
+      body.append(outcomeOfWizard());
+      buttons.append(wizard.running ? stopIt() : wizardButton('Esc', 'Close', closeWizard));
     } else if (wizard.step === 'review' && chosen.id === 'delete') {
       // What would go is counted here. Next is off until the counting is done
       // and nothing stands in the way; after a counting that failed, the
@@ -4681,6 +4831,8 @@
     if (!chosen) return;
     const steps = stepsOf(chosen);
     const at = steps.indexOf(wizard.step);
+    // The page of an upload is the last one, and Enter starts nothing on it.
+    if (chosen.id === 'upload' && wizard.step !== 'choose') return;
     if (at === steps.length - 1) return wizardRun();
     if (chosen.id === 'delete' && wizard.step === 'review') {
       if (wizard.failure) return wizardAssess();
@@ -4762,8 +4914,8 @@
   }
 
   // Starts the chosen action on its last page: Reveal, Rename, Duplicate,
-  // Sort, Delete, Copy, Move, Open with a chosen app, or Swap, Copy path and
-  // Reload, whose last page is the list.
+  // Sort, Delete, Copy, Move, Open with a chosen app, or Swap, Copy path,
+  // Reload, Download and Upload, whose last page is the list.
   function wizardRun() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.running || wizard.finished) return;
@@ -4789,6 +4941,8 @@
       showFilter(listing, kind);
     }
     else if (chosen.id === 'paths') wizardCopyPaths();
+    else if (chosen.id === 'download') wizardDownload();
+    else if (chosen.id === 'upload') wizardUpload();
     else if (chosen.id === 'reveal') wizardReveal();
     else if (chosen.id === 'open') wizardOpen({ app: wizard.openers.apps[wizard.appChosen].id });
     else if (NAME_ACTIONS[chosen.id]) wizardWithName();
@@ -4857,6 +5011,109 @@
       mine.failure = 'The browser did not copy to the clipboard. An extension that guards the clipboard can be the reason.';
       renderWizard();
     }
+  }
+
+  // How long the browser is given between two downloads it is handed: some
+  // browsers take only the last of several that come in the same moment.
+  const DOWNLOADS_APART = 300;
+
+  // Has the browser save the files among the items, one download each, and
+  // closes the wizard. Where they land is the browser's to decide: the page
+  // can neither choose that folder nor learn which it is. The foot of the
+  // panel that lists the items says what was handed over, until the cursor
+  // moves. For several files a browser may first ask whether this page may
+  // download more than one.
+  function wizardDownload() {
+    const files = downloadable(wizard.subject);
+    const leftOut = wizard.subject.length - files.length;
+    const listing = wizard.listing;
+    closeWizard();
+    files.forEach((row, index) => setTimeout(() => saveThroughBrowser(row), index * DOWNLOADS_APART));
+    showFoot(listing, null, downloadedInWords(files.map(row => row.name), leftOut));
+  }
+
+  // Shows how far the running upload of `ofWizard` is, once `bytes` of its
+  // files have gone: on the bar, and in the line under it.
+  function uploadMoved(ofWizard, bytes) {
+    ofWizard.progress.bytes = bytes;
+    const now = performance.now();
+    ofWizard.samples.push({ at: now, bytes });
+    while (ofWizard.samples.length > 2 && now - ofWizard.samples[0].at > SPEED_JUDGED_OVER) ofWizard.samples.shift();
+    const percent = Math.round(100 * transferFraction(ofWizard.progress, ofWizard.total));
+    ofWizard.bar.firstChild.style.width = percent + '%';
+    ofWizard.bar.setAttribute('aria-valuenow', String(percent));
+    ofWizard.outcome.textContent = uploadInWords(ofWizard.progress, ofWizard.total, secondsLeft(ofWizard.samples, ofWizard.total.bytes));
+  }
+
+  // Opens the browser's window for choosing files, and uploads the chosen
+  // ones into the directory the wizard was opened on, one after another. The
+  // wizard stays on its list while the window is open, and goes to the page
+  // of the upload once files are chosen. A file whose name an item has there
+  // is not sent. When every file went, the wizard closes, and the foot of the
+  // panel says so; when some stayed behind, or it was stopped, the page says
+  // so and can only be closed. Whatever happened, the panels that list the
+  // directory list it again, with the cursor on the last file that went.
+  async function wizardUpload() {
+    const mine = wizard;
+    const ticket = ++mine.asked;
+    const stillMine = () => wizard === mine && ticket === mine.asked;
+    const files = await chooseFiles();
+    if (!stillMine() || files.length === 0) return;   // closed or left meanwhile, or nothing chosen
+    const plan = uploadPlan(files.map(file => file.name), mine.siblings);
+    const sent = plan.goes.map(index => files[index]);
+    const kept = plan.kept.slice();
+    const went = [];
+    let stopped = false;
+    mine.step = 'review';
+    mine.running = true;
+    mine.failure = null;
+    mine.result = null;
+    mine.sending = sent.length;
+    mine.total = { items: sent.length, bytes: sent.reduce((sum, file) => sum + file.size, 0) };
+    mine.progress = { items: 0, bytes: 0 };
+    mine.samples = [];
+    mine.outcome.replaceChildren();   // what a request before left there
+    renderWizard();
+    uploadMoved(mine, 0);
+    // The bytes of the files that went.
+    let before = 0;
+    for (const file of sent) {
+      const bytesBefore = before;
+      const answer = await sendFile(file, mine.origin, mine, bytes => {
+        if (stillMine()) uploadMoved(mine, bytesBefore + bytes);
+      });
+      if (answer.kind === 'stopped') stopped = true;
+      // A wizard that was closed has stopped the request, and sends no more.
+      if (stopped || !stillMine()) break;
+      if (answer.type === 'received') {
+        went.push(file.name);
+        before += file.size;
+        mine.progress.items += 1;
+      } else {
+        kept.push({ name: file.name, reason: answer.type === 'error' ? answer.error : 'it ended early' });
+        // A file that did not go is not to go any more, so the line and the
+        // bar count the others alone.
+        mine.total = { items: mine.total.items - 1, bytes: mine.total.bytes - file.size };
+      }
+      uploadMoved(mine, before);
+    }
+    const everyFileWent = !stopped && kept.length === 0;
+    if (stillMine()) {
+      mine.running = false;
+      if (everyFileWent) {
+        closeWizard();
+      } else {
+        mine.finished = true;
+        mine.result = { done: went.length, chosen: files.length, kept };
+        if (stopped) {
+          mine.failure = 'Stopped. The files uploaded by then are in the directory, and nothing is kept of the one it was at.';
+        }
+        renderWizard();
+      }
+    }
+    const last = went[went.length - 1];
+    await listAgain(mine.origin, last === undefined ? undefined : { on: mine.listing, to: last });
+    if (everyFileWent) showFoot(mine.listing, null, uploadedInWords(went));
   }
 
   // Shows the item in the file manager. The wizard closes when it is done,

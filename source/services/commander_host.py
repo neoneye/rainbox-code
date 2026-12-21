@@ -31,6 +31,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import IO
 
 CRATE = Path(__file__).resolve().parent.parent / "commander"
 BINARY = CRATE / "target" / "release" / "commander"
@@ -46,6 +47,8 @@ _LOOK_AT_SOURCES_EVERY = 2.0
 # something every quarter of a second while a worker is busy, and gives up on
 # a silent worker well within this.
 _SILENT_FOR = 60.0
+# The most bytes of a request's body that are read and sent on in one piece.
+_PIECE_OF_A_BODY = 256 * 1024
 # The end of cargo's output that a failed build shows.
 _BUILD_OUTPUT_TAIL = 2000
 # Headers that belong to one connection, not to the request or the answer.
@@ -308,33 +311,65 @@ class _Body:
         self._connection.close()
 
 
-def forward(method: str, raw_path: str, headers: list[tuple[str, str]], body: bytes
+class BodyCutShort(ConnectionError):
+    """The body of a request ended before its length: the browser stopped
+    sending it."""
+
+
+def forward(method: str, raw_path: str, headers: list[tuple[str, str]],
+            body: bytes | IO[bytes], length: int | None = None,
             ) -> tuple[int, list[tuple[str, str]], Iterator[bytes]]:
     """Sends a request to the ready server: the method, the path and query as
     the browser sent them, the headers as they came (Host included) with
-    `Connection: close`, and the body. Gives the status, the headers and the
-    body of the answer, which is read as the caller reads it; closing the
-    body closes the connection. Raises OSError when no server is ready or it
-    cannot be reached, and ValueError for a path or header that cannot be
-    sent."""
+    `Connection: close`, and the body. The body is its bytes, or something to
+    read it from together with its `length`: that one is sent on in pieces as
+    it is read, so an uploaded file is never held whole in memory. Gives the
+    status, the headers and the body of the answer, which is read as the
+    caller reads it; closing the body closes the connection. Raises OSError
+    when no server is ready, it cannot be reached, or a body that is read
+    ends before its length; and ValueError for a path or header that cannot
+    be sent. Whatever reading the body raises is raised on, with the
+    connection closed, which tells the server that no more comes."""
     path = socket_path()
     if path is None:
         raise ConnectionRefusedError("the Commander is not running")
+    read_in_pieces = not isinstance(body, bytes)
+    if not read_in_pieces:
+        length = len(body)
     connection = _UnixConnection(path)
     try:
         connection.putrequest(method, raw_path, skip_host=True, skip_accept_encoding=True)
         for name, value in headers:
             if name.lower() not in _NOT_PASSED_ON:
                 connection.putheader(name, value)
-        if body or method not in ("GET", "HEAD"):
-            connection.putheader("Content-Length", str(len(body)))
+        if length or method not in ("GET", "HEAD"):
+            connection.putheader("Content-Length", str(length or 0))
         connection.putheader("Connection", "close")
-        connection.endheaders(body or None)
+        if read_in_pieces:
+            connection.endheaders()
+            _send_in_pieces(connection, body, length or 0)
+        else:
+            connection.endheaders(body or None)
         answer = connection.getresponse()
-    except ValueError:
-        connection.close()   # a header or path that cannot be sent as it is
+    except (ValueError, BodyCutShort):
+        # A header or path that cannot be sent as it is, or a body that ended.
+        connection.close()
         raise
     except (OSError, http.client.HTTPException) as exc:
         connection.close()
         raise ConnectionError(f"the Commander did not answer: {exc}") from exc
+    except BaseException:
+        connection.close()   # reading the body raised something of its own
+        raise
     return answer.status, answer.getheaders(), _Body(connection, answer)
+
+
+def _send_in_pieces(connection: _UnixConnection, body: IO[bytes], length: int) -> None:
+    """Reads `length` bytes from `body` and sends each piece on as it is read."""
+    left = length
+    while left > 0:
+        piece = body.read(min(_PIECE_OF_A_BODY, left))
+        if not piece:
+            raise BodyCutShort(f"the body of the request ended {left} bytes before its length")
+        connection.send(piece)
+        left -= len(piece)

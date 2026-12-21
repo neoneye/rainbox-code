@@ -50,13 +50,15 @@ pub enum Route {
     ApiSurvey,
     /// `/api/transfer`: items copied or moved to another directory.
     ApiTransfer,
+    /// `/api/upload`: a file the browser sends, written into a directory.
+    ApiUpload,
     /// `/files/...`: a file's bytes.
     File,
 }
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 23] = [
+    pub const ALL: [Route; 24] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
@@ -79,6 +81,7 @@ impl Route {
         Route::ApiCreate,
         Route::ApiSurvey,
         Route::ApiTransfer,
+        Route::ApiUpload,
         Route::File,
     ];
 
@@ -102,6 +105,7 @@ impl Route {
                 | Route::ApiCreate
                 | Route::ApiSurvey
                 | Route::ApiTransfer
+                | Route::ApiUpload
         )
     }
 
@@ -146,6 +150,7 @@ impl Route {
             ["api", "create"] => Some(Route::ApiCreate),
             ["api", "survey"] => Some(Route::ApiSurvey),
             ["api", "transfer"] => Some(Route::ApiTransfer),
+            ["api", "upload"] => Some(Route::ApiUpload),
             ["files", _, ..] => Some(Route::File),
             _ => None,
         }
@@ -162,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn thirteen_routes_take_a_post_and_the_rest_only_read_with_get() {
+    fn fourteen_routes_take_a_post_and_the_rest_only_read_with_get() {
         let posted: Vec<Route> = Route::ALL
             .into_iter()
             .filter(|route| route.method() == Method::Post)
@@ -182,7 +187,8 @@ mod tests {
                 Route::ApiDuplicate,
                 Route::ApiCreate,
                 Route::ApiSurvey,
-                Route::ApiTransfer
+                Route::ApiTransfer,
+                Route::ApiUpload
             ]
         );
         for route in Route::ALL {

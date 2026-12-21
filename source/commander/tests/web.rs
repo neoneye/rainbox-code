@@ -72,7 +72,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newfile", true],
             ["goto", true],
             ["filter", true],
-            ["search", true]
+            ["search", true],
+            ["download", false],
+            ["upload", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
@@ -95,7 +97,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newfile", true],
             ["goto", true],
             ["filter", true],
-            ["search", true]
+            ["search", true],
+            ["download", false],
+            ["upload", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -117,7 +121,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newfile", true],
             ["goto", true],
             ["filter", true],
-            ["search", true]
+            ["search", true],
+            ["download", false],
+            ["upload", true]
         ]))
     );
     // Both panels list the same directory.
@@ -139,7 +145,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newfile", true],
             ["goto", true],
             ["filter", true],
-            ["search", true]
+            ["search", true],
+            ["download", false],
+            ["upload", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -161,7 +169,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newfile", true],
             ["goto", true],
             ["filter", true],
-            ["search", true]
+            ["search", true],
+            ["download", false],
+            ["upload", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -184,7 +194,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newfile", true],
             ["goto", true],
             ["filter", true],
-            ["search", true]
+            ["search", true],
+            ["download", false],
+            ["upload", true]
         ]))
     );
 }
@@ -219,13 +231,19 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
             ["newfile", false, locked],
             ["goto", true, null],
             ["filter", true, null],
-            ["search", true, null]
+            ["search", true, null],
+            [
+                "download",
+                false,
+                "Only a file can be downloaded, and this is not one."
+            ],
+            ["upload", false, locked]
         ])
     );
     // The other panel lists such a directory: nothing can be transferred to it.
     let there = node_value(
         "commander.js",
-        "m.actionChoices({where:'files',count:1,destination:'/var',sameDirectory:false,onThisMachine:true,\
+        "m.actionChoices({where:'files',count:1,files:1,destination:'/var',sameDirectory:false,onThisMachine:true,\
            originLocked:false,destinationLocked:true})\
            .filter(choice => !choice.available).map(choice => [choice.id, choice.why])",
     )
@@ -521,6 +539,8 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(false),
+            &json!(false),
+            &json!(false),
             &json!(false)
         ]
     );
@@ -673,7 +693,12 @@ fn swap_and_copy_path_are_done_from_the_list() {
             // It is about the panel's list, and asks first what to show of the files.
             ["filter", true, false],
             // It is about the panel's directory, and asks first what to search for.
-            ["search", true, false]
+            ["search", true, false],
+            // It hands the files to the browser at once, and needs a file for it.
+            ["download", false, true],
+            // It is about the panel's directory, and opens the browser's window for
+            // choosing files at once.
+            ["upload", true, true]
         ])
     );
 }
@@ -1356,7 +1381,7 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
         round_trip,
         json!([
             true, true, true, true, true, true, true, true, true, true, false, false, false, false,
-            false, false
+            false, false, false, false
         ])
     );
 }
@@ -1417,13 +1442,15 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
         actions_with_letters("op"),
         Some(json!(["Copy", "Copy path", "Open"]))
     );
-    assert_eq!(actions_with_letters("po"), Some(json!([])));
+    assert_eq!(actions_with_letters("po"), Some(json!(["Upload"])));
+    assert_eq!(actions_with_letters("nepo"), Some(json!([])));
+    assert_eq!(actions_with_letters("dow"), Some(json!(["Download"])));
     assert_eq!(actions_with_letters("OPEN"), Some(json!(["Open"])));
     assert_eq!(actions_with_letters("cpth"), Some(json!(["Copy path"])));
     assert_eq!(actions_with_letters("x"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(16));
+    assert_eq!(all.as_array().map(Vec::len), Some(18));
 }
 
 #[test]
@@ -2536,5 +2563,129 @@ fn the_keys_that_move_a_page_are_told_from_the_browsers() {
     assert_eq!(
         value,
         json!(["up", "down", "up", "down", "down", null, null, null, null, null, null])
+    );
+}
+
+#[test]
+fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
+    // [available, why, detail] of Download and of Upload, the last two choices.
+    let last_two = |situation: &str| {
+        node_value(
+            "commander.js",
+            &format!(
+                "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
+                 .slice(-2).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+            ),
+        )
+    };
+    let Some(one_file) = last_two("where:'files',count:1,files:1") else {
+        return;
+    };
+    assert_eq!(
+        one_file,
+        json!([
+            [
+                "download",
+                true,
+                null,
+                "the browser saves it in its download folder"
+            ],
+            [
+                "upload",
+                true,
+                null,
+                "files you choose, into this directory"
+            ]
+        ])
+    );
+    // Several items of which some are files: those are downloaded.
+    let some_files = last_two("where:'files',count:5,files:3").unwrap();
+    assert_eq!(
+        some_files[0],
+        json!([
+            "download",
+            true,
+            null,
+            "the browser saves them in its download folder"
+        ])
+    );
+    // No file among them, and nothing at all.
+    let no_files = last_two("where:'files',count:2,files:0").unwrap();
+    assert_eq!(
+        no_files[0][2],
+        json!("Only files can be downloaded, and none of these is one.")
+    );
+    let nothing = last_two("where:'files',count:0,files:0").unwrap();
+    assert_eq!(nothing[0][2], json!("Nothing is selected."));
+    // Upload needs no item, and from the inspector it goes where the inspected item is.
+    assert_eq!(nothing[1][1], json!(true));
+    let from_inspector = last_two("where:'inspector',count:1,files:1,originLocked:true").unwrap();
+    assert_eq!(
+        from_inspector[1],
+        json!([
+            "upload",
+            false,
+            "The Commander may not write in the directory this item is in.",
+            "files you choose, into the directory this item is in"
+        ])
+    );
+
+    // Which rows are files a browser can download.
+    let names = node_value(
+        "commander.js",
+        "m.downloadable([{name:'a.txt',kind:'file'},{name:'docs',kind:'dir'},\
+           {name:'link.txt',kind:'file',link:'a.txt'},{name:'gone',kind:'file',link:'x',broken:true},\
+           {name:'pipe',kind:'other'}]).map(row => row.name)",
+    )
+    .unwrap();
+    assert_eq!(names, json!(["a.txt", "link.txt"]));
+    let said = node_value(
+        "commander.js",
+        "[m.downloadedInWords(['a.txt'], 0), m.downloadedInWords(['a.txt', 'b.txt'], 1), \
+          m.downloadedInWords(['a.txt'], 2)]",
+    )
+    .unwrap();
+    assert_eq!(
+        said,
+        json!([
+            "The browser saves a.txt in its download folder.",
+            "The browser saves 2 files in its download folder. 1 item is no file, and was left out.",
+            "The browser saves a.txt in its download folder. 2 items are no files, and were left out."
+        ])
+    );
+}
+
+#[test]
+fn an_upload_sends_only_the_files_whose_names_are_free_and_says_how_far_it_is() {
+    let Some(plan) = node_value(
+        "commander.js",
+        "m.uploadPlan(['a.txt', 'b.txt', 'c.txt'], ['b.txt', 'notes'])",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        plan,
+        json!({
+            "goes": [0, 2],
+            "kept": [{ "name": "b.txt", "reason": "an item of that name is here already" }]
+        })
+    );
+    let words = node_value(
+        "commander.js",
+        "[m.uploadInWords({items:1,bytes:12000000}, {items:3,bytes:52400000}, 20), \
+          m.uploadInWords({items:0,bytes:0}, {items:1,bytes:2000}, null), \
+          m.uploadInWords({items:1,bytes:0}, {items:2,bytes:0}, null), \
+          m.uploadedInWords(['a.txt']), m.uploadedInWords(['a.txt', 'b.txt'])]",
+    )
+    .unwrap();
+    assert_eq!(
+        words,
+        json!([
+            "Uploaded 12.0 MB of 52.4 MB, 40.4 MB to go \u{b7} 1 of 3 files \u{b7} about 20 s left",
+            "Uploaded 0 B of 2.0 kB, 2.0 kB to go \u{b7} 0 of 1 file",
+            "Uploaded 1 of 2 files",
+            "Uploaded a.txt.",
+            "Uploaded 2 files."
+        ])
     );
 }

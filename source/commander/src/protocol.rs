@@ -142,6 +142,15 @@ pub enum Operation {
     /// somebody reads. It only reads, and it never has a result: it ends with an error, or
     /// when nobody reads any more.
     Follow { file: AbsolutePath },
+    /// A new file called `name`, made in `directory` unless an item has that name, with the
+    /// `length` bytes that follow the operation's line on the worker's standard input as its
+    /// content. It changes the disk, and never replaces an item.
+    Receive {
+        directory: AbsolutePath,
+        name: String,
+        /// How many bytes of content follow the line.
+        length: u64,
+    },
 }
 
 /// Where a search looks for its text.
@@ -556,6 +565,8 @@ pub enum Line {
     Duplicated { path: AbsolutePath },
     /// The answer of `Create`: where the new item is.
     Created { path: AbsolutePath },
+    /// The answer of `Receive`: where the new file is.
+    Received { path: AbsolutePath },
     /// The answer of `Survey`. The counts take in the items themselves and everything under
     /// them.
     Survey {
@@ -743,6 +754,7 @@ impl Operation {
             | Operation::Rename { directory, .. }
             | Operation::Duplicate { directory, .. }
             | Operation::Create { directory, .. }
+            | Operation::Receive { directory, .. }
             | Operation::Survey { directory, .. }
             | Operation::Search { directory, .. }
             | Operation::Transfer { directory, .. } => directory.clone(),
@@ -927,6 +939,11 @@ mod tests {
                 directory: path("/a"),
                 name: "notes.txt".into(),
                 kind: NewItem::File,
+            },
+            Operation::Receive {
+                directory: path("/a"),
+                name: "photo.jpg".into(),
+                length: 4096,
             },
             Operation::Survey {
                 directory: path("/a"),
@@ -1149,6 +1166,9 @@ mod tests {
             },
             Line::Created {
                 path: path("/a/drafts"),
+            },
+            Line::Received {
+                path: path("/a/photo.jpg"),
             },
             Line::Survey {
                 directories: 2,

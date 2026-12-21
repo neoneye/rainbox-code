@@ -4304,3 +4304,128 @@ fn a_patch_is_refused_when_the_file_is_another_version_than_expected() {
     ));
     assert_eq!(fs::read(&file).unwrap(), b"A123456789 and more");
 }
+
+/// What `Receive` answers for a new file called `name` in `directory` that is told to have
+/// `length` bytes, when `content` is what comes after the operation's line.
+fn received(directory: &Path, name: &str, length: u64, content: &[u8]) -> Line {
+    let operation = Operation::Receive {
+        directory: absolute(directory),
+        name: name.to_string(),
+        length,
+    };
+    let mut input = serde_json::to_vec(&operation).expect("serialize the operation");
+    input.push(b'\n');
+    input.extend_from_slice(content);
+    let (lines, _) = run_worker_with_input(&input);
+    assert_eq!(lines.len(), 1);
+    lines.into_iter().next().unwrap()
+}
+
+/// The text of a refusal of `Receive`.
+fn refusal_of(line: Line) -> String {
+    match line {
+        Line::Error {
+            kind: FailureKind::Other,
+            error,
+        } => error,
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+#[test]
+fn an_uploaded_file_is_made_with_the_bytes_that_came() {
+    let directory = fresh_directory("receive").real();
+    // More than one piece, and every value a byte can have.
+    let content: Vec<u8> = (0..700_000u32).map(|index| (index % 256) as u8).collect();
+
+    match received(&directory, "my photo.jpg", content.len() as u64, &content) {
+        Line::Received { path } => assert_eq!(path.as_path(), directory.join("my photo.jpg")),
+        other => panic!("not received: {other:?}"),
+    }
+    assert_eq!(fs::read(directory.join("my photo.jpg")).unwrap(), content);
+    assert_eq!(listed_names(&directory), ["my photo.jpg"]);
+
+    // A file without content is a file too.
+    assert!(matches!(
+        received(&directory, "empty.txt", 0, b""),
+        Line::Received { .. }
+    ));
+    assert_eq!(fs::read(directory.join("empty.txt")).unwrap(), b"");
+}
+
+#[test]
+fn an_upload_never_takes_the_place_of_an_item() {
+    let directory = fresh_directory("receive-taken").real();
+    fs::write(directory.join("notes.txt"), "mine\n").unwrap();
+    fs::create_dir(directory.join("drafts")).unwrap();
+    symlink("nowhere", directory.join("link")).unwrap();
+
+    for name in ["notes.txt", "drafts", "link"] {
+        let error = refusal_of(received(&directory, name, 6, b"yours\n"));
+        assert!(
+            error.starts_with(&format!("there is already an item called {name} in ")),
+            "{error}"
+        );
+    }
+    assert_eq!(fs::read(directory.join("notes.txt")).unwrap(), b"mine\n");
+    assert_eq!(listed_names(&directory), ["drafts", "link", "notes.txt"]);
+
+    // An unfinished file of that name is in the way too, and stays as it is.
+    fs::write(directory.join("report.pdf.partial"), "half").unwrap();
+    let error = refusal_of(received(&directory, "report.pdf", 6, b"yours\n"));
+    assert!(
+        error.starts_with("an unfinished upload or copy is in the way, delete it first: "),
+        "{error}"
+    );
+    assert_eq!(
+        fs::read(directory.join("report.pdf.partial")).unwrap(),
+        b"half"
+    );
+    assert!(!directory.join("report.pdf").exists());
+}
+
+#[test]
+fn an_upload_that_breaks_off_leaves_nothing() {
+    let directory = fresh_directory("receive-short").real();
+
+    let error = refusal_of(received(&directory, "video.mov", 1000, b"only this much"));
+    assert_eq!(
+        error,
+        "the upload of video.mov broke off: 14 of its 1000 bytes came, and nothing of it is kept"
+    );
+    assert_eq!(listed_names(&directory), Vec::<String>::new());
+}
+
+#[test]
+fn an_upload_takes_only_its_own_bytes_and_one_name() {
+    let directory = fresh_directory("receive-names").real();
+
+    // What comes after the length is not the file's.
+    assert!(matches!(
+        received(&directory, "short.txt", 5, b"hello and more"),
+        Line::Received { .. }
+    ));
+    assert_eq!(fs::read(directory.join("short.txt")).unwrap(), b"hello");
+
+    for name in ["", ".", "..", "a/b", "../escaped.txt"] {
+        let error = refusal_of(received(&directory, name, 2, b"hi"));
+        assert!(
+            error.starts_with("not a name an item can have: "),
+            "{name:?}: {error}"
+        );
+    }
+    assert_eq!(listed_names(&directory), ["short.txt"]);
+
+    // A directory that is not there.
+    let line = received(&directory.join("missing"), "a.txt", 2, b"hi");
+    assert!(
+        matches!(
+            line,
+            Line::Error {
+                kind: FailureKind::NotFound,
+                ..
+            }
+        ),
+        "{line:?}"
+    );
+}
