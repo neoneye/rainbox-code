@@ -179,7 +179,7 @@ Commander is chosen outside of these:
 | Ctrl + Alt + ← and → | many Linux desktops change workspace |
 | F1 to F12 | the browser has several (F5 reloads, F11 is the full screen, F12 the developer tools, and in Firefox F3 finds and F7 is caret browsing), and on many laptops an F-key needs Fn held down |
 | PageUp, PageDown, Home, End, by themselves | many laptop keyboards have none of their own, only Fn with an arrow. They do what they say where they are, and nothing can be done with them only |
-| `[`, `]` and other punctuation | where it is depends on the layout of the keyboard, and on many European layouts it needs Option or AltGr |
+| `[`, `]`, `{`, `}`, `\` and other punctuation | where it is depends on the layout of the keyboard. On many European layouts it needs Option or AltGr, and some of it a third key as well: the backslash is Shift + Option + 7 on several Mac layouts |
 
 The arrows up and down make a ladder with what is held: by themselves a
 row, with Option (Alt outside of a Mac) a page, with Cmd (Ctrl outside of a

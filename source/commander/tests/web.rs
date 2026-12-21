@@ -2479,7 +2479,7 @@ fn the_help_sheet_explains_the_keys_in_its_tabs() {
                .every(key => keysOf(m.KEY_HELP[2]).includes(key)), \
              rows.every(row => row.keys.length > 0 && row.does.endsWith('.')), \
              m.KEY_HELP.every(tab => tab.about.length > 0), \
-             ['Cmd \u{2190}', 'Alt \u{2190}', 'Ctrl \u{2192}', 'Cmd Space', 'Cmd 1', 'Ctrl 1', 'Win', 'F12', 'PageUp', '['] \
+             ['Cmd \u{2190}', 'Alt \u{2190}', 'Ctrl \u{2192}', 'Cmd Space', 'Cmd 1', 'Ctrl 1', 'Win', 'F12', 'PageUp', '[', '{'] \
                .every(key => keysOf(m.KEY_HELP[3]).includes(key))]; \
          })()",
     ) else {

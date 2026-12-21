@@ -1217,7 +1217,7 @@
         { title: 'Not on every keyboard', rows: [
           { keys: ['PageUp', 'PageDown', 'Home', 'End'], does: 'Many laptop keyboards have no such keys of their own: there they are Fn with an arrow. They work where a keyboard has them, and nothing needs them. A page: Option ↑ and Option ↓ on a Mac, Alt ↑ and Alt ↓ on Windows and Linux. The top and the bottom: Cmd ↑ and Cmd ↓ on a Mac, Ctrl ↑ and Ctrl ↓ on Windows and Linux.' },
           { keys: ['F1 … F12'], does: 'On many laptops an F-key needs Fn held down, and the browser has several of them, so nothing here depends on one.' },
-          { keys: ['[', ']'], does: 'Where the brackets and other punctuation are depends on the layout of the keyboard: on many European layouts they need Option or AltGr. No key of the Commander is one of them.' },
+          { keys: ['[', ']', '{', '}', '\\'], does: 'Where the brackets, the braces, the backslash and other punctuation are depends on the layout of the keyboard. On many European layouts they need Option or AltGr, and some of them a third key as well: the backslash is Shift Option 7 on several Mac layouts. No key of the Commander is one of them.' },
         ] },
       ],
     },
