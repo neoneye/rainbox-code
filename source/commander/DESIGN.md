@@ -144,7 +144,7 @@ of a long read until that worker's next write.
 | Cmd + S or Ctrl + S | save, while a file is edited | the same |
 | 1 2 | info, treemap (while inspecting a directory) | the same |
 | P | play or pause a sound or a video that is inspected | the same |
-| Esc | stop a wait, else clear the selection | stop a wait, else hide the inspector |
+| Esc | stop a wait, else clear the selection | stop a wait; it does not hide the inspector, which Space does |
 
 The page tells each key where it acts: the panels' keys on a line under the
 panels, a mode's key on its button in the inspector's head, and P under a
@@ -1138,7 +1138,7 @@ which go back to `raw`, by another mode, or by hiding the inspector. Leaving
 reads the file again, so `raw` and every other mode show what is on the disk
 after a save and not what the inspector had read before the edit. Leaving
 does not move the keyboard: after Esc it is in the inspector still, where
-the arrows scroll and the next Esc hides the inspector. With
+the arrows scroll, and Space hides the inspector. With
 changes that are not saved, another mode and hiding the inspector are
 refused, the foot saying why, and closing or reloading the page asks first.
 All of this holds for the bytes edited in `hex` too. The request of a save is not one of the inspector's own,

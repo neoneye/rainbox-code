@@ -5051,10 +5051,10 @@
     else if (by) b.scrollTop += by;
     else if (e.key === 'ArrowLeft') b.scrollLeft -= 40;
     else if (e.key === 'ArrowRight') b.scrollLeft += 40;
-    // Not while the key is held down: the Esc that left an edit would hide
-    // the inspector too.
-    else if (e.key === 'Escape' && e.repeat) return true;
-    else if (e.key === 'Escape') { if (inspector.waiting) stop(inspector); else toggleInspector(); }
+    // Esc stops a wait and nothing else: Space is the key that hides the
+    // inspector. Not while the key is held down: the Esc that left an edit
+    // would stop the reading of the file that follows.
+    else if (e.key === 'Escape' && inspector.waiting) { if (!e.repeat) stop(inspector); }
     else if (e.key === 'Backspace') { if (item && item.treemap) item.treemap.zoomOut(); }
     else return false;
     return true;
