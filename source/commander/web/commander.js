@@ -5224,8 +5224,16 @@
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Keybindings');
     // A click must not take the keyboard: the sheet's keys are read by onKey.
-    blocker.addEventListener('mousedown', event => event.preventDefault());
-    blocker.addEventListener('click', event => { if (event.target === blocker) closeHelp(); });
+    // Among the rows the mouse is the browser's, so that their text can be
+    // selected and copied.
+    let pressedBeside = false;
+    blocker.addEventListener('mousedown', event => {
+      pressedBeside = event.target === blocker;
+      if (!event.target.closest('.cmd-help-body')) event.preventDefault();
+    });
+    // A click beside the sheet closes it; a selection that is dragged out of
+    // the sheet and let go there is no such click.
+    blocker.addEventListener('click', event => { if (event.target === blocker && pressedBeside) closeHelp(); });
 
     const head = helpPart('div', 'cmd-help-head');
     head.append(helpPart('span', 'cmd-help-title', 'Keybindings'));
@@ -5256,13 +5264,17 @@
     box.append(head, body, foot);
     blocker.append(box);
     root.append(blocker);
-    help = { blocker, tabButtons, body, shown: 0 };
+    // Where the keyboard is now: selecting text in the sheet takes it from
+    // a field, and closing gives it back.
+    help = { blocker, tabButtons, body, shown: 0, keyboardWasIn: document.activeElement };
     showHelpTab(0);
   }
 
   function closeHelp() {
+    const field = help.keyboardWasIn;
     help.blocker.remove();
     help = null;
+    if (field && field !== document.body && field.isConnected && document.activeElement !== field) field.focus();
   }
 
   // Fills the sheet with the rows of one tab, from its top.

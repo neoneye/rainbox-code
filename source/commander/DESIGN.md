@@ -159,7 +159,9 @@ lie beside one another, or ← → choose a tab, ↑ ↓
 PageUp PageDown Home End scroll it, and Esc, ?, the Close button, which
 has Esc on it, or a click beside the sheet close it. While it is shown it takes every key, so nothing
 happens behind it, and its clicks do not move the keyboard: a file that is
-edited is as it was when the sheet closes. What the sheet says is one table
+edited is as it was when the sheet closes. The text of the rows can be
+selected with the mouse and copied with the browser's own key; a field that
+had the keyboard gets it back when the sheet closes. What the sheet says is one table
 in the page's script (`KEY_HELP`), so a key that is added is explained there.
 
 **Keys that are not given a meaning.** A page in a browser does not get

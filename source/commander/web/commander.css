@@ -206,7 +206,9 @@
 .cmd-help-tabs button.on{background:#1e293b;border-color:#1e293b;color:#fff}
 .cmd-help-tabs button kbd{font-family:inherit;font-weight:600;margin-right:5px;color:#9ca3af}
 .cmd-help-tabs button.on kbd{color:#cbd5e1}
-.cmd-help-body{flex:1;min-height:0;overflow:auto;padding:4px 12px 10px}
+/* The rows are text that can be selected and copied; the head and the foot are not. */
+.cmd-help-body{flex:1;min-height:0;overflow:auto;padding:4px 12px 10px;cursor:auto;-webkit-user-select:text;
+  user-select:text}
 .cmd-help-about{margin:6px 0 8px;color:#6b7280}
 .cmd-help-body h3{margin:14px 0 4px;font-size:0.72rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;
   color:#6b7280}
