@@ -146,6 +146,7 @@ of a long read until that worker's next write.
 | Shift + Space | open the Action wizard on what is selected | open it on the inspected item |
 | 1 2 3 4 5 6 | info, raw, hex, markdown, html, run (while inspecting a file) | the same |
 | 7 | image, audio or video, for a file that is one | the same |
+| 0 | auto: a file as what it is, the way it opens by itself | the same |
 | 8 | follow: the end of a file, and what is added to it as it is written | the same |
 | 9 | insight: a file read through, for its checksums, what it really is, and what it is made of | the same |
 | E | edit what is shown: the text of a file in `raw`, its bytes in `hex` | the same |
@@ -204,8 +205,8 @@ are not all on a Mac.
 The help sheet has these on its last tab.
 
 The page tells each key where it acts: the panels' keys on a line under the
-panels, a mode's key on its button in the inspector's head, and P under a
-player.
+panels, a mode's key on its button in the inspector's head or on its row in
+the picker there, and P under a player.
 
 **Where a list is scrolled.** A panel notes how far the list of a directory
 is scrolled when it leaves it, and shows the list there again when it comes
@@ -1257,12 +1258,32 @@ a page that needs them: there it asks for itself.
 ## Inspection modes
 
 The modes of an inspected item are of two sorts, and a line stands between
-their buttons. `info`, the first, tells about the item: its name, what it is,
-its times and who may do what with it. The modes after it show what is in the
-item: the content of a file, and for a directory the treemap. `insight`, the
-last of them, shows no content but what reading all of it tells. The buttons
-stand in one row, and go on in a second one where the inspector is too narrow
-for them all.
+them in the inspector's head. `info`, the first, tells about the item: its
+name, what it is, its times and who may do what with it. The modes after it
+show what is in the item: the content of a file, and for a directory the
+treemap. `insight`, the last of them, shows no content but what reading all of
+it tells. What stands in the head goes on in a second row where the inspector
+is too narrow for it all.
+
+The ways of showing the content of a file (the image, sound or video, `raw`,
+`hex`, markdown, html and `run`) have no buttons of their own: they are the
+rows of one picker, which stands after `info`. Its button says what is
+chosen, and is lit while the content is what is shown. A click on it opens a
+menu under it, with a row for every way the inspected file can be shown: the
+key of the mode, its name, and a few words on what it shows. The first row is
+`auto`, key 0, which shows the file as what it is, the mode it opens in by
+itself; the button then says so and names that mode (`auto · image`), and
+says the name alone (`hex`) for a mode that was chosen against what the file
+is. A mark stands before the row that is chosen. While something else than
+the content is shown (`info`, `insight`, `follow`), the picker is not lit and
+says what the content would be shown as.
+
+A row is chosen with a click, or with ↑ and ↓ and Enter while the menu is
+open. Esc closes the menu with nothing chosen, and so does a press of the
+mouse beside it. Any other key closes it and does what it does without the
+menu, so the key of a mode chooses that mode whether the menu is open or not.
+The menu goes to the right from the left edge of its button, and to the left
+from its right edge where the inspector has no room for that.
 
 The browser keeps the reader's last choice, one for files and one for
 directories (`commander.fileInspectionMode` and `commander.dirInspectionMode`
@@ -1276,13 +1297,13 @@ move down a listing looking at the same thing in every item.
   far more than the reader is looking at.
 - For a file the kept mode is `info`, `insight`, `raw`, `hex` or `preview`.
   `insight` is described under its own heading. `raw` and
-  `hex` show every file as its bytes. `preview` shows each file as what it is,
-  the mode it opens in by itself: an image as an image, a sound or a video
+  `hex` show every file as its bytes. `preview`, which the picker calls auto,
+  shows each file as what it is, the mode it opens in by itself: an image as an image, a sound or a video
   with its player, a page as html with its scripts off, markdown formatted,
   text as raw, and bytes that are no text as hex. Choosing markdown, html, run
   or the image, sound or video keeps `preview`, and so does choosing the mode
-  a file opens in anyway; `raw` and `hex` are kept as themselves when they are
-  chosen for a file that would open as something else. `run` is never the
+  a file opens in anyway, as choosing auto does; `raw` and `hex` are kept as
+  themselves when they are chosen for a file that would open as something else. `run` is never the
   mode a file opens in, so no script of a page runs without being asked for.
   Choosing `follow` keeps nothing: it is chosen for one file, and the files
   after it open as they did before. Edit is no mode, and keeps nothing either.
@@ -1483,7 +1504,7 @@ The field lays its text out as `raw` does: the same font and padding, and
 lines broken at the same places. So a line stands as far down in the one as
 in the other, and the place that was scrolled to goes along. Opened from
 `raw`, the field shows what `raw` showed, with the caret in the first line
-that is seen. Left for `raw`, by its key or button or by Esc when the file
+that is seen. Left for `raw`, by its key or its row in the picker, or by Esc when the file
 opens as `raw`, the text is scrolled to where the field was; `raw` shows a
 long file a part at a time, and reads on until the place is there. Any other
 mode is laid out in another way and starts at its top.

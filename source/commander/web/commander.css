@@ -32,9 +32,9 @@
 .cmd-modes{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
 .cmd-view[data-view=inspector] .cmd-head{height:auto;min-height:34px;padding-top:4px;padding-bottom:4px}
 .cmd-modes[hidden],.cmd-modes button[hidden]{display:none}
-.cmd-modes button{font:inherit;font-size:0.78rem;padding:1px 8px;border:1px solid #cbd5e1;border-radius:5px;
-  background:#fff;color:#374151;cursor:pointer}
-.cmd-modes button.on{background:#1e293b;border-color:#1e293b;color:#fff}
+.cmd-modes > button,.cmd-picker-button{font:inherit;font-size:0.78rem;padding:1px 8px;border:1px solid #cbd5e1;
+  border-radius:5px;background:#fff;color:#374151;cursor:pointer}
+.cmd-modes > button.on,.cmd-picker-button.on{background:#1e293b;border-color:#1e293b;color:#fff}
 /* Info tells about the item, and the modes after it show what is in it: a line stands between them. */
 .cmd-modes button[data-mode=info]{position:relative;margin-right:11px}
 .cmd-modes button[data-mode=info]::after{content:"";position:absolute;top:1px;bottom:1px;right:-9px;width:1px;
@@ -46,8 +46,32 @@
   background:#cbd5e1}
 .cmd-modes button:disabled{opacity:0.45;cursor:default}
 /* The key of a mode, before its name on the button. */
-.cmd-modes button kbd{font-family:inherit;font-weight:600;margin-right:5px;color:#9ca3af}
-.cmd-modes button.on kbd{color:#cbd5e1}
+.cmd-modes > button kbd{font-family:inherit;font-weight:600;margin-right:5px;color:#9ca3af}
+.cmd-modes > button.on kbd{color:#cbd5e1}
+/* The picker of how the content of a file is shown: one button that says what is chosen, and
+   under it, while it is open, a menu with a row for every choice. The menu lies over the view. */
+.cmd-picker{position:relative;display:inline-flex}
+.cmd-picker-button{white-space:nowrap}
+.cmd-picker-button .arrow{margin-left:6px;font-size:0.85rem;line-height:1;color:#9ca3af}
+.cmd-picker-button.on .arrow{color:#cbd5e1}
+.cmd-picker-menu{position:absolute;top:calc(100% + 3px);left:0;z-index:5;display:flex;flex-direction:column;
+  padding:4px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.18)}
+.cmd-picker-menu[hidden]{display:none}
+/* Where the inspector has no room at the right of the button, the menu goes to the left. */
+.cmd-picker-menu.at-end{left:auto;right:0}
+/* A row: the place of the mark, the key, the name, and what the choice shows. */
+.cmd-picker-menu button{display:grid;grid-template-columns:12px 10px 68px auto;column-gap:7px;align-items:baseline;
+  font:inherit;font-size:0.8rem;padding:3px 12px 3px 6px;border:0;border-radius:4px;background:none;color:#111827;
+  text-align:left;white-space:nowrap;cursor:pointer}
+.cmd-picker-menu button::before{content:""}
+/* The mark stands before the row that is chosen, and the cursor of the menu is a blue row. */
+.cmd-picker-menu button.on::before{content:"\2713";color:#2563eb}
+.cmd-picker-menu button.at{background:#dbeafe}
+.cmd-picker-menu button kbd{font-family:inherit;font-weight:600;color:#9ca3af}
+.cmd-picker-menu button b{font-weight:600}
+.cmd-picker-menu button span{color:#6b7280}
+/* Auto is the choice that goes by the file; a line stands between it and the ways to show one. */
+.cmd-picker-line{height:1px;margin:4px 2px;background:#e5e7eb}
 .cmd-list{flex:1;overflow:auto;min-height:0;position:relative;-webkit-user-select:none;user-select:none;cursor:default}
 .cmd-row{display:grid;grid-template-columns:18px minmax(0,1fr) 80px 130px;gap:6px;align-items:center;
   height:24px;padding:0 10px;box-sizing:border-box;white-space:nowrap}

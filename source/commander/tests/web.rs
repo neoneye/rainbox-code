@@ -1663,6 +1663,53 @@ fn the_kept_mode_for_files_is_info_the_bytes_or_each_file_as_what_it_is() {
 }
 
 #[test]
+fn the_picker_says_auto_for_a_file_shown_as_what_it_is() {
+    // The mode shown, the mode the file opens in by itself, and the kept mode for files.
+    let Some(said) = node_value(
+        "commander.js",
+        "[['image','image','preview'], ['hex','image','hex'], ['raw','raw','preview'], \
+          ['raw','raw','raw'], ['markdown','raw','preview'], ['run','html','preview'], \
+          ['info','image','info'], ['insight','markdown','insight'], ['follow','raw','hex'], \
+          ['follow','raw','preview'], ['raw','raw','insight'], [null,null,'preview'], \
+          [null,null,'hex']]\
+         .map(([mode, usual, kept]) => m.contentChoice(mode, usual, kept))\
+         .map(choice => [choice.auto, m.contentChoiceInWords(choice)])",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        said,
+        json!([
+            [true, "auto · image"],
+            [false, "hex"],
+            [true, "auto · raw"],
+            // Raw is kept, so the next file is shown as text whatever it is: no auto.
+            [false, "raw"],
+            [false, "markdown"],
+            [false, "run"],
+            // Something else than the content is shown: what the content would be shown as.
+            [true, "auto · image"],
+            [true, "auto · markdown"],
+            [false, "hex"],
+            [true, "auto · raw"],
+            // A file that cannot be read is shown in raw, which is what it opens in.
+            [true, "auto · raw"],
+            // Before the file is read.
+            [true, "auto"],
+            [false, "hex"]
+        ])
+    );
+
+    // Every mode of the picker is one the keys know, and info, insight and follow are not
+    // among them.
+    let modes = node_value("commander.js", "m.CONTENT_MODES").unwrap();
+    assert_eq!(
+        modes,
+        json!(["image", "audio", "video", "raw", "hex", "markdown", "html", "run"])
+    );
+}
+
+#[test]
 fn the_kept_mode_for_directories_measures_only_a_directory_of_the_listing() {
     let Some(shown) = node_value(
         "commander.js",

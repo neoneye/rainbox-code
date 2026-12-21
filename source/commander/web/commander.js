@@ -195,6 +195,35 @@
     return ['info', 'insight', 'raw', 'hex'].includes(kept) ? kept : usual;
   }
 
+  // The modes that show the content of a file, in the order the picker in the
+  // inspector's head lists them. Info, insight and follow are not among them:
+  // each has a button of its own.
+  const CONTENT_MODES = ['image', 'audio', 'video', 'raw', 'hex', 'markdown', 'html', 'run'];
+
+  // What the picker says is chosen for the content of a file. `mode` is the
+  // mode the file is shown in, `usual` the one it opens in by itself, and
+  // `kept` the kept mode for files.
+  //
+  // Returns `mode`, the content mode that is chosen, and `auto`, whether it
+  // is chosen because the file is that: auto is the choice that shows each
+  // file as what it is. While something else than the content is shown (the
+  // info, the insight, the end of a file that is followed) the picker says
+  // what the content would be shown as: raw or hex when that is kept, and
+  // otherwise the file as what it is. Before the file is read nothing is known
+  // of what it is, and `mode` is null unless raw or hex is kept.
+  function contentChoice(mode, usual, kept) {
+    const bytesAreKept = kept === 'raw' || kept === 'hex';
+    const chosen = CONTENT_MODES.includes(mode) ? mode : (bytesAreKept ? kept : usual);
+    return { mode: chosen || null, auto: !bytesAreKept && chosen === usual };
+  }
+
+  // What the button of the picker says for a choice: "auto · image" for a
+  // file that is shown as what it is, and the name of the mode otherwise.
+  function contentChoiceInWords(choice) {
+    if (!choice.auto) return choice.mode;
+    return choice.mode ? 'auto · ' + choice.mode : 'auto';
+  }
+
   // The mode an item that is no file is shown in when `kept` is the kept mode
   // for directories; `kind` is the kind of its row. Only a directory of the
   // listing is measured by itself: not the row of the directory above, which
@@ -1701,6 +1730,7 @@
           { keys: ['2', '3'], does: 'Raw, the file as text, and hex, its bytes. For a directory, 2 is the treemap of what takes up the space.' },
           { keys: ['4', '5', '6'], does: 'Markdown, html with its scripts off, and run, the page with its scripts.' },
           { keys: ['7'], does: 'The image, the sound or the video, for a file that is one.' },
+          { keys: ['0'], does: 'Auto: the file as what it is, the way it opens by itself. The picker in the inspector\'s head lists these ways of showing the content, and says which is chosen.' },
           { keys: ['8'], does: 'Follow: the end of the file, and what is added to it as it is written.' },
           { keys: ['9'], does: 'Insight: the file read through, for its checksums, what it really is, and what its text and its bytes are made of. A file of 1 MB or more is read when you ask: with its button, or Enter here.' },
           { keys: ['P'], does: 'Play or pause a sound or a video.' },
@@ -1847,7 +1877,7 @@
       insightStartsAtOnce, analyzingInWords, countWithShare, encodingInWords, lineEndingsInWords, indentationInWords,
       entropyInWords, endingOfName, nameFitInWords, insightSections,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
-      fileModeToKeep, fileModeToShow, dirModeToShow, keptMode,
+      fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, CONTENT_MODES, contentChoice, contentChoiceInWords,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
       lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, pageOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
       kindInWords, whyNoContent, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
@@ -1902,14 +1932,22 @@
             </span>
             <span class="cmd-modes" data-el="modes">
               <button type="button" data-mode="info" title="Show the facts about the file: its size, its times, and who may do what with it (1)"><kbd>1</kbd>info</button>
-              <button type="button" data-mode="image" title="Show the image (7)" hidden><kbd>7</kbd>image</button>
-              <button type="button" data-mode="audio" title="Play the sound (7)" hidden><kbd>7</kbd>audio</button>
-              <button type="button" data-mode="video" title="Play the video (7)" hidden><kbd>7</kbd>video</button>
-              <button type="button" data-mode="raw" title="Show as text (2)"><kbd>2</kbd>raw</button>
-              <button type="button" data-mode="hex" title="Show the bytes (3)"><kbd>3</kbd>hex</button>
-              <button type="button" data-mode="markdown" title="Show as formatted markdown (4)"><kbd>4</kbd>markdown</button>
-              <button type="button" data-mode="html" title="Show as a web page, with its scripts off (5)"><kbd>5</kbd>html</button>
-              <button type="button" data-mode="run" title="Show as a web page and run its scripts (6). They can use the web, and read the files in the page's folder."><kbd>6</kbd>run</button>
+              <span class="cmd-picker">
+                <button type="button" class="cmd-picker-button" data-el="pickerButton" aria-haspopup="true" aria-expanded="false"
+                  title="Choose how the content of the file is shown"><span data-el="pickerLabel">auto</span><span class="arrow" aria-hidden="true">▾</span></button>
+                <span class="cmd-picker-menu" data-el="pickerMenu" hidden>
+                  <button type="button" data-mode="auto" title="Show the file as what it is (0)"><kbd>0</kbd><b>auto</b><span data-el="pickerAuto"></span></button>
+                  <span class="cmd-picker-line"></span>
+                  <button type="button" data-mode="image" title="Show the image (7)" hidden><kbd>7</kbd><b>image</b><span>the image</span></button>
+                  <button type="button" data-mode="audio" title="Play the sound (7)" hidden><kbd>7</kbd><b>audio</b><span>the sound, with its player</span></button>
+                  <button type="button" data-mode="video" title="Play the video (7)" hidden><kbd>7</kbd><b>video</b><span>the video, with its player</span></button>
+                  <button type="button" data-mode="raw" title="Show as text (2)"><kbd>2</kbd><b>raw</b><span>the file as text</span></button>
+                  <button type="button" data-mode="hex" title="Show the bytes (3)"><kbd>3</kbd><b>hex</b><span>its bytes</span></button>
+                  <button type="button" data-mode="markdown" title="Show as formatted markdown (4)"><kbd>4</kbd><b>markdown</b><span>formatted markdown</span></button>
+                  <button type="button" data-mode="html" title="Show as a web page, with its scripts off (5)"><kbd>5</kbd><b>html</b><span>a web page, with its scripts off</span></button>
+                  <button type="button" data-mode="run" title="Show as a web page and run its scripts (6). They can use the web, and read the files in the page's folder."><kbd>6</kbd><b>run</b><span>a web page, with its scripts running</span></button>
+                </span>
+              </span>
               <button type="button" data-mode="follow" title="Show the end of the file, and what is added to it as it is written (8)"><kbd>8</kbd>follow</button>
               <button type="button" data-mode="insight" title="Read the file through: its checksums, what it really is, and what it is made of (9)"><kbd>9</kbd>insight</button>
               <button type="button" data-mode="edit" title="Change the file and save it: its text in raw, its bytes in hex (E)" disabled><kbd>E</kbd>edit</button>
@@ -2710,6 +2748,8 @@
       el.modes.querySelector('[data-mode=' + m + ']').hidden = mediaKind(row.name) !== m;
     });
     el.dirModes.hidden = !isDir(row);
+    closePicker();
+    showPicker(it);
     if (isDir(row)) {
       it.ready = true;
       const wanted = takeWantedMode(it);
@@ -2747,8 +2787,10 @@
   // in raw when the reader keeps a mode that shows content.
   function showWithoutContent(it, wanted) {
     it.usual = 'raw';
+    // Of the picker that leaves its button and two rows: auto, which is raw
+    // here, and raw.
     it.el.modes.querySelectorAll('button').forEach(button => {
-      button.hidden = !['info', 'raw'].includes(button.dataset.mode);
+      button.hidden = button !== it.el.pickerButton && !['info', 'auto', 'raw'].includes(button.dataset.mode);
     });
     if (wanted && chooseMode(wanted)) return;
     setMode(keptModes.file === 'info' ? 'info' : 'raw');
@@ -2767,6 +2809,9 @@
   // items after this one, one for files and one for directories. Returns
   // whether the item has such a mode; a choice it does not have keeps nothing.
   function chooseMode(mode) {
+    // Auto is the file as what it is: the mode it opens in by itself.
+    if (mode === 'auto') mode = item ? item.usual : null;
+    if (!mode) return false;
     if (mode === 'edit') { toggleEdit(); return false; }
     if (item && item.edit) {
       if (!keptByUnsavedEdit()) leaveEditFor(item, mode);
@@ -2786,6 +2831,8 @@
         keptModes.file = toKeep;
         try { localStorage.setItem(FILE_MODE_KEY, keptModes.file); } catch (e) {}
       }
+      // The picker says what is kept as well as what is shown.
+      showPicker(it);
     } else {
       keptModes.dir = mode;
       try { localStorage.setItem(DIR_MODE_KEY, keptModes.dir); } catch (e) {}
@@ -2796,6 +2843,7 @@
   // The mode a key asks for in the item `it`, or null when it has none such.
   function modeOfKey(it, key) {
     if (isDir(it.row)) return DIR_MODES[key] || null;
+    if (key === AUTO_KEY) return 'auto';
     const mode = key === MEDIA_KEY ? mediaKind(it.row.name) : MODES[key];
     return !mode || (mode === 'run' && !isPage(it.row)) ? null : mode;
   }
@@ -3404,17 +3452,95 @@
     return it.mode === 'raw' || (it.mode === 'hex' && it.loaded > 0);
   }
 
-  // Lights the button of the mode `it` shows. The Edit button is lit beside
-  // it while the file is edited, and grayed out in a mode that has no edit.
+  // Lights the button of the mode `it` shows: its own button, or the picker
+  // for a mode that shows the content. The Edit button is lit beside it while
+  // the file is edited, and grayed out in a mode that has no edit.
   function lightModes(it) {
     const editing = !!(it.edit || it.hexEdit);
     // The text is edited over raw.
     const shown = it.mode === 'edit' ? 'raw' : it.mode;
-    it.el.modes.querySelectorAll('button').forEach(button => {
+    it.el.modes.querySelectorAll(':scope > button').forEach(button => {
       const isEdit = button.dataset.mode === 'edit';
       button.classList.toggle('on', isEdit ? editing : button.dataset.mode === shown);
       if (isEdit) button.disabled = !(editing || canEdit(it));
     });
+    showPicker(it);
+  }
+
+  // ---- the picker of how a file's content is shown ----
+
+  // The picker stands in the inspector's head, between info and the modes
+  // that have a button of their own. It is one button, which says what is
+  // chosen, and a menu under it with a row for auto and one for every way the
+  // file can be shown. A row is chosen with a click, with its key whether the
+  // menu is open or not, or with the arrows and Enter while it is open.
+
+  // Says in the picker what is chosen for the content of `it`: on its button,
+  // which is lit while the content is what is shown, and with the mark before
+  // one row of its menu.
+  function showPicker(it) {
+    const shown = it.mode === 'edit' ? 'raw' : it.mode;
+    const choice = contentChoice(shown, it.usual, keptModes.file);
+    it.el.pickerLabel.textContent = contentChoiceInWords(choice);
+    it.el.pickerButton.classList.toggle('on', CONTENT_MODES.includes(shown));
+    it.el.pickerAuto.textContent = it.usual ? 'the file as what it is: ' + it.usual : 'the file as what it is';
+    const marked = choice.auto ? 'auto' : choice.mode;
+    it.el.pickerMenu.querySelectorAll('button').forEach(row => {
+      row.classList.toggle('on', row.dataset.mode === marked);
+    });
+  }
+
+  // The rows of a picker's menu that the inspected file has.
+  const pickerRows = menu => Array.from(menu.querySelectorAll('button')).filter(row => !row.hidden);
+
+  // Whether the menu of the picker is open.
+  const pickerIsOpen = () => !!item && !item.el.pickerMenu.hidden;
+
+  // Puts the cursor of the menu on `row`, and takes it off the others.
+  function pointAtPickerRow(menu, row) {
+    menu.querySelectorAll('button').forEach(other => other.classList.toggle('at', other === row));
+  }
+
+  // Opens the menu under the picker's button, with its cursor on the row
+  // that is chosen. The menu goes to the right from the button's left edge
+  // and, where the inspector has no room for that, to the left from its
+  // right edge.
+  function openPicker() {
+    if (!item || isDir(item.row)) return;
+    const menu = item.el.pickerMenu;
+    menu.hidden = false;
+    menu.classList.remove('at-end');
+    const view = menu.closest('.cmd-view').getBoundingClientRect();
+    menu.classList.toggle('at-end', menu.getBoundingClientRect().right > view.right);
+    item.el.pickerButton.setAttribute('aria-expanded', 'true');
+    const rows = pickerRows(menu);
+    pointAtPickerRow(menu, rows.find(row => row.classList.contains('on')) || rows[0]);
+  }
+
+  // Closes the menu of the picker, in whichever panel it is open.
+  function closePicker() {
+    panels.forEach(p => {
+      p.el.pickerMenu.hidden = true;
+      p.el.pickerButton.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  // A key pressed while the menu of the picker is open. Returns whether the
+  // menu used it: the arrows move its cursor, Enter chooses the row under it,
+  // and Esc closes the menu with nothing chosen.
+  function pickerKey(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    const menu = item.el.pickerMenu;
+    const rows = pickerRows(menu);
+    const at = rows.findIndex(row => row.classList.contains('at'));
+    if (e.key === 'Escape') closePicker();
+    else if (e.key === 'ArrowDown') pointAtPickerRow(menu, rows[Math.min(at + 1, rows.length - 1)]);
+    else if (e.key === 'ArrowUp') pointAtPickerRow(menu, rows[Math.max(at - 1, 0)]);
+    else if (e.key === 'Enter') {
+      closePicker();
+      if (rows[at]) chooseMode(rows[at].dataset.mode);
+    } else return false;
+    return true;
   }
 
   // Edits the file as it is shown: its text in raw, its bytes in hex.
@@ -4409,7 +4535,7 @@
       const doc = frame.contentDocument;
       if (!doc) return;
       doc.addEventListener('keydown', onKey);
-      doc.addEventListener('mousedown', () => { if (inspecting()) setActive(inspectorSide); });
+      doc.addEventListener('mousedown', () => { closePicker(); if (inspecting()) setActive(inspectorSide); });
       doc.addEventListener('click', e => {
         const a = e.target.closest && e.target.closest('a, area');
         const href = a && (a.getAttribute('href') || a.getAttribute('xlink:href'));
@@ -6375,6 +6501,8 @@
   // 7 is the one of image, audio or video, whichever the file is.
   const MODES = { 1: 'info', 2: 'raw', 3: 'hex', 4: 'markdown', 5: 'html', 6: 'run', 8: 'follow', 9: 'insight' };
   const MEDIA_KEY = '7';
+  // The key of auto: the file as what it is, whichever mode that is.
+  const AUTO_KEY = '0';
   const DIR_MODES = { 1: 'info', 2: 'treemap' };
 
   // Which end of a panel a key goes to: the keys of `endOfKey`, and Home and
@@ -6551,6 +6679,14 @@
       if (!keyIsTheHosts(e) && helpKey(e)) e.preventDefault();
       return;
     }
+    // The menu of the picker takes the keys that move in it, choose from it
+    // and close it. Any other key closes it and then does what it does
+    // without the menu, so the key of a mode chooses that mode. A modifier
+    // that is pressed by itself is no key yet, and leaves the menu open.
+    if (pickerIsOpen() && !keyIsTheHosts(e)) {
+      if (pickerKey(e)) { e.preventDefault(); return; }
+      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) closePicker();
+    }
     // The field of a file that is edited takes what is typed, and a few keys
     // are read from it; one of them, the key that saves, has a modifier.
     if (item && item.edit && e.target === item.edit.field) {
@@ -6594,7 +6730,7 @@
     else if (e.key === 'Tab') setActive(other(active));
     else if (e.key === ' ' && e.shiftKey) { if (!e.repeat) openWizard(); }
     else if (e.key === ' ') { if (!e.repeat) toggleInspector(); }
-    else if ((MODES[e.key] || e.key === MEDIA_KEY) && inspecting()) modeKey(e.key);
+    else if ((MODES[e.key] || e.key === MEDIA_KEY || e.key === AUTO_KEY) && inspecting()) modeKey(e.key);
     else if (e.key.toLowerCase() === 'e' && inspecting()) { if (!e.repeat) startEdit(); }
     else if (e.key.toLowerCase() === 'p') { if (!e.repeat) playPause(); }
     else if (e.key === '?') { if (!e.repeat) openHelp(); }
@@ -6602,6 +6738,13 @@
     if (used) e.preventDefault();
   }
   document.addEventListener('keydown', onKey);
+  // A press of the mouse beside the picker closes its menu. So does the
+  // keyboard leaving the page, which is all that is seen here of a press in
+  // a page that runs in the inspector.
+  document.addEventListener('mousedown', e => {
+    if (!(e.target.closest && e.target.closest('.cmd-picker'))) closePicker();
+  });
+  window.addEventListener('blur', closePicker);
   // The button of the help sheet, on the line of keys under the panels. Its
   // click does not take the keyboard from where it is.
   const helpButton = root.querySelector('.cmd-keys-help');
@@ -6745,8 +6888,20 @@
       modes.addEventListener('mousedown', e => e.preventDefault());
       modes.addEventListener('click', e => {
         const b = e.target.closest('button');
-        if (b) chooseMode(b.dataset.mode);
+        if (!b) return;
+        // The button of the picker opens its menu, and closes it again.
+        if (b === p.el.pickerButton) {
+          if (pickerIsOpen()) closePicker(); else openPicker();
+          return;
+        }
+        closePicker();
+        chooseMode(b.dataset.mode);
       });
+    });
+    // The cursor of the picker's menu follows the mouse over its rows.
+    p.el.pickerMenu.addEventListener('mouseover', e => {
+      const row = e.target.closest('button');
+      if (row) pointAtPickerRow(p.el.pickerMenu, row);
     });
     p.el.body.addEventListener('scroll', loadMoreIfNeeded);
     p.el.body.addEventListener('scroll', followScrolled);
