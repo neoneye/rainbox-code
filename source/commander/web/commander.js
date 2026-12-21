@@ -195,32 +195,39 @@
     return ['info', 'insight', 'raw', 'hex'].includes(kept) ? kept : usual;
   }
 
-  // The modes that show the content of a file, in the order the picker in the
-  // inspector's head lists them. Follow is the last of them: it shows the end
-  // of the content, and what is added to it. Info and insight are not among
-  // them: each has a button of its own.
-  const CONTENT_MODES = ['image', 'audio', 'video', 'raw', 'hex', 'markdown', 'html', 'run', 'follow'];
+  // The modes of a file that the picker in the inspector's head lists, in the
+  // order of its rows: the ways of showing the content first, then follow,
+  // which shows the end of the content and what is added to it, and insight,
+  // which shows what reading all of it tells. Info is not among them: it has
+  // a button of its own.
+  const PICKER_MODES = ['image', 'audio', 'video', 'raw', 'hex', 'markdown', 'html', 'run', 'follow', 'insight'];
 
-  // What the picker says is chosen for the content of a file. `mode` is the
-  // mode the file is shown in, `usual` the one it opens in by itself, and
-  // `kept` the kept mode for files.
+  // The kept modes for files that show every file the same way, whatever it
+  // is. With one of them kept, no file is shown as what it is.
+  const KEPT_AS_THEMSELVES = ['raw', 'hex', 'insight'];
+
+  // What the picker says is chosen for a file. `mode` is the mode the file is
+  // shown in, `usual` the one it opens in by itself, and `kept` the kept mode
+  // for files.
   //
-  // Returns `mode`, the content mode that is chosen, and `auto`, whether it
-  // is chosen because the file is that: auto is the choice that shows each
-  // file as what it is. No file is followed by itself, so follow is never
-  // auto. While something else than the content is shown (the info, the
-  // insight) the picker says what the content would be shown as: raw or hex
-  // when that is kept, and otherwise the file as what it is. Before the file is read nothing is known
-  // of what it is, and `mode` is null unless raw or hex is kept.
-  function contentChoice(mode, usual, kept) {
-    const bytesAreKept = kept === 'raw' || kept === 'hex';
-    const chosen = CONTENT_MODES.includes(mode) ? mode : (bytesAreKept ? kept : usual);
-    return { mode: chosen || null, auto: !bytesAreKept && chosen === usual };
+  // Returns `mode`, the mode of the picker that is chosen, and `auto`,
+  // whether it is chosen because the file is that: auto is the choice that
+  // shows each file as what it is. No file is followed or read through for
+  // its insight by itself, so those are never auto. While the info is shown,
+  // which is no mode of the picker, and before the file is read, the picker
+  // says what the file would be shown as: raw, hex or insight when that is
+  // kept, and otherwise the file as what it is. Before the file is read
+  // nothing is known of what it is, and `mode` is then null unless one of
+  // those three is kept.
+  function pickerChoice(mode, usual, kept) {
+    const keptAsItself = KEPT_AS_THEMSELVES.includes(kept);
+    const chosen = PICKER_MODES.includes(mode) ? mode : (keptAsItself ? kept : usual);
+    return { mode: chosen || null, auto: !keptAsItself && chosen === usual };
   }
 
   // What the button of the picker says for a choice: "auto · image" for a
   // file that is shown as what it is, and the name of the mode otherwise.
-  function contentChoiceInWords(choice) {
+  function pickerChoiceInWords(choice) {
     if (!choice.auto) return choice.mode;
     return choice.mode ? 'auto · ' + choice.mode : 'auto';
   }
@@ -1878,7 +1885,7 @@
       insightStartsAtOnce, analyzingInWords, countWithShare, encodingInWords, lineEndingsInWords, indentationInWords,
       entropyInWords, endingOfName, nameFitInWords, insightSections,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
-      fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, CONTENT_MODES, contentChoice, contentChoiceInWords,
+      fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, PICKER_MODES, pickerChoice, pickerChoiceInWords,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
       lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, pageOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
       kindInWords, whyNoContent, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
@@ -1948,9 +1955,9 @@
                   <button type="button" data-mode="html" title="Show as a web page, with its scripts off (5)"><kbd>5</kbd><b>html</b><span>a web page, with its scripts off</span></button>
                   <button type="button" data-mode="run" title="Show as a web page and run its scripts (6). They can use the web, and read the files in the page's folder."><kbd>6</kbd><b>run</b><span>a web page, with its scripts running</span></button>
                   <button type="button" data-mode="follow" title="Show the end of the file, and what is added to it as it is written (8)"><kbd>8</kbd><b>follow</b><span>its end, and what is added to it</span></button>
+                  <button type="button" data-mode="insight" title="Read the file through: its checksums, what it really is, and what it is made of (9)"><kbd>9</kbd><b>insight</b><span>its checksums, and what it is made of</span></button>
                 </span>
               </span>
-              <button type="button" data-mode="insight" title="Read the file through: its checksums, what it really is, and what it is made of (9)"><kbd>9</kbd>insight</button>
               <button type="button" data-mode="edit" title="Change the file and save it: its text in raw, its bytes in hex (E)" disabled><kbd>E</kbd>edit</button>
             </span>
           </div>
@@ -3453,8 +3460,8 @@
     return it.mode === 'raw' || (it.mode === 'hex' && it.loaded > 0);
   }
 
-  // Lights the button of the mode `it` shows: its own button, or the picker
-  // for a mode that shows the content. The Edit button is lit beside it while
+  // Lights the button of the mode `it` shows: the one of info, or the picker
+  // for a mode that is a row of it. The Edit button is lit beside it while
   // the file is edited, and grayed out in a mode that has no edit.
   function lightModes(it) {
     const editing = !!(it.edit || it.hexEdit);
@@ -3468,22 +3475,21 @@
     showPicker(it);
   }
 
-  // ---- the picker of how a file's content is shown ----
+  // ---- the picker of how a file is shown ----
 
-  // The picker stands in the inspector's head, between info and insight,
-  // which have buttons of their own. It is one button, which says what is
-  // chosen, and a menu under it with a row for auto and one for every way the
-  // file can be shown. A row is chosen with a click, with its key whether the
+  // The picker stands in the inspector's head, between the buttons of info
+  // and edit. It is one button, which says what is chosen, and a menu under
+  // it with a row for auto and one for every way the file can be shown. A row is chosen with a click, with its key whether the
   // menu is open or not, or with the arrows and Enter while it is open.
 
-  // Says in the picker what is chosen for the content of `it`: on its button,
-  // which is lit while the content is what is shown, and with the mark before
-  // one row of its menu.
+  // Says in the picker what is chosen for `it`: on its button, which is lit
+  // while a mode of the picker is what is shown, and with the mark before one
+  // row of its menu.
   function showPicker(it) {
     const shown = it.mode === 'edit' ? 'raw' : it.mode;
-    const choice = contentChoice(shown, it.usual, keptModes.file);
-    it.el.pickerLabel.textContent = contentChoiceInWords(choice);
-    it.el.pickerButton.classList.toggle('on', CONTENT_MODES.includes(shown));
+    const choice = pickerChoice(shown, it.usual, keptModes.file);
+    it.el.pickerLabel.textContent = pickerChoiceInWords(choice);
+    it.el.pickerButton.classList.toggle('on', PICKER_MODES.includes(shown));
     it.el.pickerAuto.textContent = it.usual ? 'the file as what it is: ' + it.usual : 'the file as what it is';
     const marked = choice.auto ? 'auto' : choice.mode;
     it.el.pickerMenu.querySelectorAll('button').forEach(row => {

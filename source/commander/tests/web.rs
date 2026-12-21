@@ -1670,10 +1670,10 @@ fn the_picker_says_auto_for_a_file_shown_as_what_it_is() {
         "[['image','image','preview'], ['hex','image','hex'], ['raw','raw','preview'], \
           ['raw','raw','raw'], ['markdown','raw','preview'], ['run','html','preview'], \
           ['info','image','info'], ['insight','markdown','insight'], ['follow','raw','hex'], \
-          ['follow','raw','preview'], ['raw','raw','insight'], [null,null,'preview'], \
-          [null,null,'hex']]\
-         .map(([mode, usual, kept]) => m.contentChoice(mode, usual, kept))\
-         .map(choice => [choice.auto, m.contentChoiceInWords(choice)])",
+          ['follow','raw','preview'], ['insight','image','insight'], ['raw','raw','insight'], \
+          [null,null,'preview'], [null,null,'hex'], [null,null,'insight'], [null,null,'info']]\
+         .map(([mode, usual, kept]) => m.pickerChoice(mode, usual, kept))\
+         .map(choice => [choice.auto, m.pickerChoiceInWords(choice)])",
     ) else {
         return;
     };
@@ -1687,26 +1687,32 @@ fn the_picker_says_auto_for_a_file_shown_as_what_it_is() {
             [false, "raw"],
             [false, "markdown"],
             [false, "run"],
-            // Something else than the content is shown: what the content would be shown as.
+            // The info is shown, which is no row of the picker: what the file would be shown as.
             [true, "auto · image"],
-            [true, "auto · markdown"],
-            // Follow is a row of the picker, and never what a file opens in by itself.
+            // Follow and insight are rows of the picker, and never what a file opens in by
+            // itself.
+            [false, "insight"],
             [false, "follow"],
             [false, "follow"],
-            // A file that cannot be read is shown in raw, which is what it opens in.
-            [true, "auto · raw"],
+            [false, "insight"],
+            // A file that cannot be read is shown in raw while insight is kept: no auto.
+            [false, "raw"],
             // Before the file is read.
             [true, "auto"],
-            [false, "hex"]
+            [false, "hex"],
+            [false, "insight"],
+            [true, "auto"]
         ])
     );
 
-    // Every mode of the picker is one the keys know, follow the last of them, and info and
-    // insight are not among them.
-    let modes = node_value("commander.js", "m.CONTENT_MODES").unwrap();
+    // Every mode of the picker is one the keys know, follow and insight the last of them,
+    // and info is not among them.
+    let modes = node_value("commander.js", "m.PICKER_MODES").unwrap();
     assert_eq!(
         modes,
-        json!(["image", "audio", "video", "raw", "hex", "markdown", "html", "run", "follow"])
+        json!([
+            "image", "audio", "video", "raw", "hex", "markdown", "html", "run", "follow", "insight"
+        ])
     );
 }
 

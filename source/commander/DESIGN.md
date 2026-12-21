@@ -1265,19 +1265,20 @@ treemap. `insight`, the last of them, shows no content but what reading all of
 it tells. What stands in the head goes on in a second row where the inspector
 is too narrow for it all.
 
-The ways of showing the content of a file (the image, sound or video, `raw`,
-`hex`, markdown, html, `run` and `follow`) have no buttons of their own: they
-are the rows of one picker, which stands between `info` and `insight`. Its button says what is
-chosen, and is lit while the content is what is shown. A click on it opens a
+The modes of a file after `info` (the image, sound or video, `raw`, `hex`,
+markdown, html, `run`, `follow` and `insight`) have no buttons of their own:
+they are the rows of one picker, which stands between the buttons of `info`
+and edit. Its button says what is chosen, and is lit while one of them is
+what is shown. A click on it opens a
 menu under it, with a row for every way the inspected file can be shown: the
 key of the mode, its name, and a few words on what it shows. The first row is
 `auto`, key 0, which shows the file as what it is, the mode it opens in by
 itself; the button then says so and names that mode (`auto · image`), and
 says the name alone (`hex`) for a mode that was chosen against what the file
-is. `follow` is the last row, and is never what auto shows: no file is
-followed by itself. A mark stands before the row that is chosen. While
-something else than the content is shown (`info`, `insight`), the picker is
-not lit and says what the content would be shown as.
+is. `follow` and `insight` are the last rows, and are never what auto shows:
+no file is followed or read through by itself. A mark stands before the row
+that is chosen. While `info` is shown, the picker is not lit and says what
+the file would be shown as.
 
 A row is chosen with a click, or with ↑ and ↓ and Enter while the menu is
 open. Esc closes the menu with nothing chosen, and so does a press of the
