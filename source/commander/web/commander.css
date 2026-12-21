@@ -110,8 +110,11 @@
 .cmd-body pre.hex{white-space:pre}
 /* Where a file ends in raw: a line under its last line, and grey from there to the bottom of
    the view, at least a few lines of it when the text is longer than the view. The view lays
-   its two parts out one under the other, so that the grey takes the room the text leaves. */
-.cmd-body:has(> .cmd-end-of-file){display:flex;flex-direction:column;padding-bottom:0}
+   its two parts out one under the other, so that the grey takes the room the text leaves.
+   A trackpad scrolls a view a little past its end and lets it spring back, which would show
+   a white band under the grey, as if there were something after the end: this view stops
+   where it ends. */
+.cmd-body:has(> .cmd-end-of-file){display:flex;flex-direction:column;padding-bottom:0;overscroll-behavior:none}
 .cmd-body:has(> .cmd-end-of-file) > pre{flex:none}
 .cmd-end-of-file{flex:1 0 4rem;margin:10px -10px 0;border-top:2px solid #9ca3af;
   background:repeating-linear-gradient(135deg,#e5e7eb 0 6px,#f3f4f6 6px 12px)}

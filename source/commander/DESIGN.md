@@ -1184,7 +1184,10 @@ at a time as the reader scrolls to the end. A directory shows what it contains.
 the same: text, and then room under it. So raw marks the end of a file once
 all of it is shown: a line under its last line, and grey from there to the
 bottom of the view, a strip of it when the text is longer than the view. The
-empty lines a file ends with are above the line, and are the file's. While
+empty lines a file ends with are above the line, and are the file's. The view
+does not spring past its end as a trackpad makes a view do
+(`overscroll-behavior: none`), which would show a band of white under the
+grey. While
 more of the file is to come there is no mark, since what is shown does not
 end there. The foot says how many lines the file has ("11,000 lines"; "10,083
 lines so far" while more is to come), counted as the parts are shown: a line
