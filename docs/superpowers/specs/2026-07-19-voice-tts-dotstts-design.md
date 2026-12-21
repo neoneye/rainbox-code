@@ -5,7 +5,7 @@
 A second TTS subproject alongside `voice_tts_kokoro/`: wrap
 [rednote-hilab/dots.tts-soar](https://huggingface.co/rednote-hilab/dots.tts-soar)
 (2B-param zero-shot voice-cloning TTS, Apache-2.0, 48 kHz output) in a
-standalone REST service, plus a `/demo_tts_dotstts` page in the main app that
+standalone REST service, plus a `/settings/developer/voice/clone` page in the main app that
 mirrors the Kokoro demo page's look and feel. All Python — no bash helpers.
 
 ## Architecture
@@ -80,7 +80,7 @@ The model loads with `optimize=True` — the flow-matching vocoder dominates
 synthesis time and its cached/compiled solver path is ~5x faster on MPS with
 identical output. (Verified on an M1 Max: warm synthesis ~2.5-3x real-time.)
 
-## Demo page `/demo_tts_dotstts`
+## Demo page `/settings/developer/voice/clone`
 
 Proxy routes (mirroring `tts_kokoro_views.py`): `…/health` (3 s timeout),
 `…/voices` GET/POST, `…/voices/<id>` DELETE (60 s), `…/synthesize` POST

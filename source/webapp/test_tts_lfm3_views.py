@@ -57,7 +57,7 @@ SHOW = {"capabilities": ["completion", "audio", "speech"],
 
 
 def test_page_renders_with_nav_model_and_ollama_url():
-    resp = app.test_client().get("/demo_tts_lfm3")
+    resp = app.test_client().get("/settings/developer/voice/tts-lfm3")
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "LFM3" in body

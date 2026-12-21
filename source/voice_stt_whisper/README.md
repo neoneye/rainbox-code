@@ -3,7 +3,7 @@
 A standalone REST service that transcribes speech to text with
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (CTranslate2). Kept
 separate from the main project so its heavy dependency (`ctranslate2` and
-friends) never enters the main venv. The main app's `/demo_stt_whisper` page
+friends) never enters the main venv. The main app's `/settings/developer/voice/stt-whisper` page
 talks to it over HTTP.
 
 Defaults to `small.en` — the accuracy/latency sweet spot for real mic input

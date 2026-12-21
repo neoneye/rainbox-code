@@ -371,7 +371,7 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
 """
 
 
-@app.route("/demo_stt_whisper")
+@app.route("/settings/developer/voice/stt-whisper")
 def demo_stt_whisper() -> str:
     return render_template_string(STT_TEMPLATE, service_url=_service_url())
 

@@ -145,12 +145,12 @@ agents.
 The browser never talks to a service directly (no CORS); each page proxies
 same-origin through the web app:
 
-- **`/demo_stt_whisper`** (`webapp/stt_whisper_views.py`) — mic recording
+- **`/settings/developer/voice/stt-whisper`** (`webapp/stt_whisper_views.py`) — mic recording
   with device picker + level meter, live rolling transcription (~2.5s
   interim re-transcribes of the growing buffer), final authoritative pass on
   stop. Proxies: `/demo_stt_whisper/health`, `/demo_stt_whisper/transcribe`
   (120s timeout).
-- **`/demo_stt_gemma4`** (`webapp/stt_gemma4_views.py`) — speech-to-text
+- **`/settings/developer/voice/stt-gemma4`** (`webapp/stt_gemma4_views.py`) — speech-to-text
   with gemma4 on Ollama, no side service. gemma4's audio capability is input
   only (it hears a clip and answers in text; it cannot speak), so this is the
   Whisper page's counterpart, not a TTS one. Mic recording or an audio file.
@@ -181,8 +181,8 @@ same-origin through the web app:
   model). Every call, live passes included, is recorded on `/activity` under
   caller `demo_stt_gemma4` (`record_direct_call`, since it bypasses
   LlamaIndex). A 66-second clip transcribed whole.
-- **`/demo_stt_lfm3`** (`webapp/stt_lfm3_views.py`) — speech-to-text with
-  LFM3-Audio on Ollama, no side service. The same page as `/demo_stt_gemma4`:
+- **`/settings/developer/voice/stt-lfm3`** (`webapp/stt_lfm3_views.py`) — speech-to-text with
+  LFM3-Audio on Ollama, no side service. The same page as `/settings/developer/voice/stt-gemma4`:
   it renders that module's `STT_TEMPLATE` with its own title, intro,
   instruction default, download name and proxy URLs, so mic picker, live
   passes, file upload and the WAV re-encode are shared. The instruction field
@@ -197,10 +197,10 @@ same-origin through the web app:
   `{"error": {"message": …}}`) come back as `{"error": "…"}`. Every call is
   recorded on `/activity` under caller `demo_stt_lfm3`; a plain
   transcription's prompt reads `[transcription]` plus the clip line.
-- **`/demo_tts_kokoro`** (`webapp/tts_kokoro_views.py`) — text, voice
+- **`/settings/developer/voice/tts-kokoro`** (`webapp/tts_kokoro_views.py`) — text, voice
   dropdown (populated from the service), speed slider, synthesize + download
   WAV. Proxies: `…/health`, `…/voices`, `…/synthesize` (60s timeout).
-- **`/demo_tts_lfm3`** (`webapp/tts_lfm3_views.py`) — text-to-speech with
+- **`/settings/developer/voice/tts-lfm3`** (`webapp/tts_lfm3_views.py`) — text-to-speech with
   LFM3-Audio on Ollama, no side service. Text, voice dropdown, synthesize +
   download WAV, and a line with the clip length and synthesis time. The
   voices are the `voices` list of Ollama's `/api/show` for the model
@@ -224,14 +224,14 @@ same-origin through the web app:
   timeout — the first call may load the model). Every synthesis is recorded
   on `/activity` under caller `demo_tts_lfm3`, the response describing the
   clip instead of carrying it.
-- **`/demo_tts_dotstts`** (`webapp/tts_dotstts_views.py`) — voice cloning:
+- **`/settings/developer/voice/clone`** (`webapp/tts_dotstts_views.py`) — voice cloning:
   a Kokoro-style synthesize section (voice dropdown, text, download WAV) plus
   an add-voice section that records via the mic (or accepts an upload),
   re-encodes to WAV client-side with the Web Audio API, and can auto-fill the
   transcript through the Whisper proxy. Proxies: `…/health`, `…/voices`
   (GET/POST), `…/voices/<id>` (DELETE), `…/synthesize` (300s timeout —
   cloning is slow off-GPU and the first request also downloads the model).
-- **`/demo_voice_echo`** (`webapp/voice_echo_views.py`) — the round trip:
+- **`/settings/developer/voice/echo`** (`webapp/voice_echo_views.py`) — the round trip:
   record → transcribe → speak the transcript back, with per-leg latency.
   "Listen with" picks Whisper, gemma4 or LFM3; "Speak with" picks Kokoro or
   LFM3. Adds no endpoints of its own; it calls the picked engines' STT and
@@ -303,7 +303,7 @@ on the row. The row then shows the name the operator gave that model, like
 every other call on it, and links to its `/settings/models/configs` page. A model with no
 config shows the provider's name for it.
 
-## Multimodal demo (`/demo/multimodal`)
+## Multimodal demo (`/settings/developer/multimodal`)
 
 `webapp/multimodal_demo_views.py` — a deliberately thin page for probing
 what a local model does with **image and audio input**, streaming the

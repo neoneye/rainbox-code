@@ -162,7 +162,7 @@ ppVoices();
 """
 
 
-@app.route("/demo_tts_kokoro")
+@app.route("/settings/developer/voice/tts-kokoro")
 def demo_tts_kokoro() -> str:
     return render_template_string(TTS_TEMPLATE, service_url=_service_url())
 

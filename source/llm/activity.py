@@ -701,8 +701,8 @@ def record_direct_call(
 ) -> bool:
     """Record one call that went to a provider without LlamaIndex.
 
-    The demo pages that send audio and images (/demo_stt_gemma4,
-    /demo/multimodal) post straight to the backend, so no dispatcher event
+    The demo pages that send audio and images (/settings/developer/voice/stt-gemma4,
+    /settings/developer/multimodal) post straight to the backend, so no dispatcher event
     ever fires for them; this is how they still get a row. `raw` is whatever
     usage the provider returned — native Ollama's flat dict with its
     nanosecond timings, or an OpenAI-compatible `usage` under a "usage" key.

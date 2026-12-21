@@ -23,7 +23,7 @@ class FakeResponse:
 
 def test_page_renders_with_nav_and_service_url():
     client = app.test_client()
-    resp = client.get("/demo_tts_kokoro")
+    resp = client.get("/settings/developer/voice/tts-kokoro")
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "Kokoro" in body
@@ -96,7 +96,7 @@ def test_synthesize_proxy_handles_unreachable():
 
 def test_nav_has_tts_link():
     client = app.test_client()
-    resp = client.get("/demo_tts_kokoro")
+    resp = client.get("/settings/developer/voice/tts-kokoro")
     body = resp.get_data(as_text=True)
     # The shared nav links to the TTS page and marks it active on this page.
     assert ">TTS kokoro<" in body

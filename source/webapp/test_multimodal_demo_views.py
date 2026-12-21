@@ -144,7 +144,7 @@ def test_image_heic_transcoded_to_png(mime):
 
 
 def test_page_accepts_heic_files(seeded_model):
-    html = app.test_client().get(f"/demo/multimodal?id={seeded_model}").get_data(as_text=True)
+    html = app.test_client().get(f"/settings/developer/multimodal?id={seeded_model}").get_data(as_text=True)
     assert ".heic" in html and ".heif" in html
 
 
@@ -212,7 +212,7 @@ def seeded_model():
 
 def test_page_renders_with_model_name(seeded_model):
     client = app.test_client()
-    resp = client.get(f"/demo/multimodal?id={seeded_model}")
+    resp = client.get(f"/settings/developer/multimodal?id={seeded_model}")
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "pp-nav" in body                       # shared nav included
@@ -241,7 +241,7 @@ def test_a_copy_is_reported_from_what_the_browser_did(seeded_model):
     second: its promise resolves the same way whether the write landed or was
     intercepted."""
     client = app.test_client()
-    body = client.get(f"/demo/multimodal?id={seeded_model}").get_data(as_text=True)
+    body = client.get(f"/settings/developer/multimodal?id={seeded_model}").get_data(as_text=True)
     assert "document.addEventListener('copy', witness, true);" in body
     assert "return claimed ? 'blocked' : 'unavailable';" in body
     assert "'Copy failed'" in body
@@ -252,7 +252,7 @@ def test_a_copy_is_reported_from_what_the_browser_did(seeded_model):
 def test_page_renders_not_found_for_unknown_id():
     client = app.test_client()
     # A well-formed but absent UUID.
-    resp = client.get("/demo/multimodal?id=00000000-0000-0000-0000-000000000000")
+    resp = client.get("/settings/developer/multimodal?id=00000000-0000-0000-0000-000000000000")
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "not found" in body.lower()
@@ -588,7 +588,7 @@ def seeded_config_with_override():
 def test_picker_tree_renders_configs_and_overrides(seeded_config_with_override):
     cfg_uid, ov_uid = seeded_config_with_override
     client = app.test_client()
-    resp = client.get(f"/demo/multimodal?id={cfg_uid}")
+    resp = client.get(f"/settings/developer/multimodal?id={cfg_uid}")
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "gemma-picker-test" in body
@@ -600,7 +600,7 @@ def test_picker_tree_renders_configs_and_overrides(seeded_config_with_override):
 def test_selecting_override_renders_it_as_target(seeded_config_with_override):
     _cfg_uid, ov_uid = seeded_config_with_override
     client = app.test_client()
-    resp = client.get(f"/demo/multimodal?id={ov_uid}")
+    resp = client.get(f"/settings/developer/multimodal?id={ov_uid}")
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200
     # This fragment is only emitted inside the `{% if target %}` block, and
@@ -613,8 +613,8 @@ def test_selecting_override_renders_it_as_target(seeded_config_with_override):
 def test_the_last_picked_model_opens_without_an_id(seeded_config_with_override):
     _cfg_uid, ov_uid = seeded_config_with_override
     client = app.test_client()
-    client.set_cookie("pp_mm_model", ov_uid, path="/demo/multimodal")
-    body = client.get("/demo/multimodal").get_data(as_text=True)
+    client.set_cookie("pp_mm_model", ov_uid, path="/settings/developer/multimodal")
+    body = client.get("/settings/developer/multimodal").get_data(as_text=True)
     assert '<b id="pp-model-name">Picker override</b>' in body
     assert "ppRememberModel();" in body             # picking a model saves it
 
@@ -622,16 +622,16 @@ def test_the_last_picked_model_opens_without_an_id(seeded_config_with_override):
 def test_an_id_in_the_url_wins_over_the_remembered_model(seeded_config_with_override):
     cfg_uid, ov_uid = seeded_config_with_override
     client = app.test_client()
-    client.set_cookie("pp_mm_model", ov_uid, path="/demo/multimodal")
-    body = client.get(f"/demo/multimodal?id={cfg_uid}").get_data(as_text=True)
+    client.set_cookie("pp_mm_model", ov_uid, path="/settings/developer/multimodal")
+    body = client.get(f"/settings/developer/multimodal?id={cfg_uid}").get_data(as_text=True)
     assert '<b id="pp-model-name">Gemma (picker test)</b>' in body
 
 
 def test_a_remembered_model_that_is_gone_falls_back_to_the_default():
     client = app.test_client()
     client.set_cookie("pp_mm_model", "00000000-0000-0000-0000-000000000000",
-                      path="/demo/multimodal")
-    body = client.get("/demo/multimodal").get_data(as_text=True)
+                      path="/settings/developer/multimodal")
+    body = client.get("/settings/developer/multimodal").get_data(as_text=True)
     assert "00ea3152-ff12-40e1-a63b-8f572de49edf" in body
 
 
@@ -639,7 +639,7 @@ def test_picker_hides_a_model_without_vision_and_its_override(seeded_config_with
     cfg_uid, ov_uid = seeded_config_with_override
     with patch("webapp.multimodal_demo_views.VisionCheck",
                return_value=lambda provider, model_name, arguments: False):
-        body = app.test_client().get("/demo/multimodal").get_data(as_text=True)
+        body = app.test_client().get("/settings/developer/multimodal").get_data(as_text=True)
     assert f"id={cfg_uid}" not in body and f"id={ov_uid}" not in body
 
 
@@ -662,7 +662,7 @@ def test_picker_hides_unavailable_config_and_its_override():
         )
         cfg_uid, ov_uid = str(cfg.uuid), str(ov.uuid)
         try:
-            body = app.test_client().get("/demo/multimodal").get_data(as_text=True)
+            body = app.test_client().get("/settings/developer/multimodal").get_data(as_text=True)
             assert "gone-model-picker-test" not in body       # config hidden
             assert "Gone override picker test" not in body     # its override hidden too
             assert f"id={cfg_uid}" not in body and f"id={ov_uid}" not in body
@@ -940,7 +940,7 @@ def seeded_catalog_prompt():
 
 
 def test_the_prompt_catalog_is_offered_beside_the_system_prompt(seeded_model, seeded_catalog_prompt):
-    body = app.test_client().get(f"/demo/multimodal?id={seeded_model}").get_data(as_text=True)
+    body = app.test_client().get(f"/settings/developer/multimodal?id={seeded_model}").get_data(as_text=True)
     assert 'id="pp-prompt-picker"' in body
     assert "Demo pitches" in body
     assert f'data-uuid="{seeded_catalog_prompt}"' in body
@@ -950,8 +950,8 @@ def test_the_prompt_catalog_is_offered_beside_the_system_prompt(seeded_model, se
 
 def test_the_last_picked_prompt_opens_filled_in(seeded_model, seeded_catalog_prompt):
     client = app.test_client()
-    client.set_cookie("pp_mm_prompt", seeded_catalog_prompt, path="/demo/multimodal")
-    body = client.get(f"/demo/multimodal?id={seeded_model}").get_data(as_text=True)
+    client.set_cookie("pp_mm_prompt", seeded_catalog_prompt, path="/settings/developer/multimodal")
+    body = client.get(f"/settings/developer/multimodal?id={seeded_model}").get_data(as_text=True)
     assert '<b id="pp-prompt-summary">Pitch &lt;v2&gt;</b>' in body
     assert ">You sell &lt;things&gt; &amp; more.</textarea>" in body
     assert f'href="/settings/prompt?id={seeded_catalog_prompt}"' in body
@@ -959,7 +959,7 @@ def test_the_last_picked_prompt_opens_filled_in(seeded_model, seeded_catalog_pro
 
 def test_a_remembered_prompt_that_is_gone_leaves_the_system_prompt_empty(seeded_model):
     client = app.test_client()
-    client.set_cookie("pp_mm_prompt", "0f0f0f0f-0000-4000-8000-000000000000", path="/demo/multimodal")
-    body = client.get(f"/demo/multimodal?id={seeded_model}").get_data(as_text=True)
+    client.set_cookie("pp_mm_prompt", "0f0f0f0f-0000-4000-8000-000000000000", path="/settings/developer/multimodal")
+    body = client.get(f"/settings/developer/multimodal?id={seeded_model}").get_data(as_text=True)
     assert '<b id="pp-prompt-summary">(none)</b>' in body
     assert 'placeholder="(optional)"></textarea>' in body

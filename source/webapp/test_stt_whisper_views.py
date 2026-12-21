@@ -27,7 +27,7 @@ def _audio_upload(data=b"RIFFfakeaudio"):
 
 def test_page_renders_with_nav_and_service_url():
     client = app.test_client()
-    resp = client.get("/demo_stt_whisper")
+    resp = client.get("/settings/developer/voice/stt-whisper")
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "Whisper" in body
@@ -102,7 +102,7 @@ def test_transcribe_proxy_handles_unreachable():
 
 def test_nav_has_stt_link():
     client = app.test_client()
-    resp = client.get("/demo_stt_whisper")
+    resp = client.get("/settings/developer/voice/stt-whisper")
     body = resp.get_data(as_text=True)
     # The shared nav links to the STT page and marks it active on this page.
     assert ">STT whisper<" in body

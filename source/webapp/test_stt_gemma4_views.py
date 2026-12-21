@@ -50,7 +50,7 @@ def _upload(data, **form):
 
 
 def test_page_renders_with_nav_model_and_prompt():
-    body = app.test_client().get("/demo_stt_gemma4").get_data(as_text=True)
+    body = app.test_client().get("/settings/developer/voice/stt-gemma4").get_data(as_text=True)
     assert "gemma4 STT" in body
     assert "pp-nav" in body
     assert "gemma4:e4b-mlx" in body
@@ -60,7 +60,7 @@ def test_page_renders_with_nav_model_and_prompt():
 
 
 def test_the_mic_picker_lists_tests_and_names_the_mic_used():
-    body = app.test_client().get("/demo_stt_gemma4").get_data(as_text=True)
+    body = app.test_client().get("/settings/developer/voice/stt-gemma4").get_data(as_text=True)
     assert 'id="mics"' in body                      # one row per microphone
     assert "ppAllowMics()" in body                  # names need mic permission first
     assert "ppTestToggle()" in body                 # a level bar on every mic at once
@@ -72,7 +72,7 @@ def test_the_mic_picker_lists_tests_and_names_the_mic_used():
 def test_model_and_server_come_from_the_environment(monkeypatch):
     monkeypatch.setenv("GEMMA4_STT_MODEL", "gemma4:e2b")
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:9999/")
-    body = app.test_client().get("/demo_stt_gemma4").get_data(as_text=True)
+    body = app.test_client().get("/settings/developer/voice/stt-gemma4").get_data(as_text=True)
     assert "gemma4:e2b" in body
     assert "http://127.0.0.1:9999 " in body
 
@@ -180,7 +180,7 @@ def test_transcribe_handles_unreachable():
 
 
 def test_recording_transcribes_live_and_a_late_pass_cannot_land():
-    body = app.test_client().get("/demo_stt_gemma4").get_data(as_text=True)
+    body = app.test_client().get("/settings/developer/voice/stt-gemma4").get_data(as_text=True)
     assert 'id="live" checked' in body               # live is on by default
     assert "setInterval(ppInterim, INTERIM_MS)" in body
     assert "mediaRecorder.start(1000)" in body       # chunks so far stay decodable

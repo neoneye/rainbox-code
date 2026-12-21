@@ -61,7 +61,7 @@ def _wav_seconds(raw: bytes) -> float | None:
         return None
 
 
-# The browser-side WAV encoder, shared with /demo_voice_echo: Ollama decodes
+# The browser-side WAV encoder, shared with /settings/developer/voice/echo: Ollama decodes
 # WAV only, so every page that sends a clip to Ollama re-encodes it first.
 TO_WAV_JS = """
 const WAV_RATE = 16000;   // what the model's audio encoder works at
@@ -95,7 +95,7 @@ async function ppToWav(blob) {
 }
 """
 
-# The page is shared: /demo_stt_lfm3 renders this same template with its own
+# The page is shared: /settings/developer/voice/stt-lfm3 renders this same template with its own
 # title, intro, instruction default, download name and proxy URLs. The proxy
 # answers {"text", "duration", "prompt_tokens"?} or {"error"}.
 INTRO = ("Transcribes speech with <code>{model}</code> on Ollama. gemma4 hears "
@@ -561,7 +561,7 @@ if (navigator.permissions && navigator.permissions.query) {
 """
 
 
-@app.route("/demo_stt_gemma4")
+@app.route("/settings/developer/voice/stt-gemma4")
 def demo_stt_gemma4() -> str:
     model = _model()
     return render_template_string(

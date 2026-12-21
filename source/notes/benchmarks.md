@@ -477,7 +477,7 @@ It does not reuse `BenchmarkRunner`, for three reasons:
   `thinking`, `temperature`, `context_window` and `max_tokens` mean what they
   mean in chat, and the reply carries exact load, prefill and decode
   durations. Other providers get the OpenAI-compatible stream with
-  `include_usage`, as `/demo/multimodal` sends it, and take timings from a
+  `include_usage`, as `/settings/developer/multimodal` sends it, and take timings from a
   llama.cpp `timings` object when one comes back.
 - **What is measured.** The grid of the other suites holds one tally per
   cell. Here each answer has its own figures, and the answer text is what

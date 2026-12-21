@@ -464,7 +464,7 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
 """
 
 
-@app.route("/demo_tts_dotstts")
+@app.route("/settings/developer/voice/clone")
 def demo_tts_dotstts() -> str:
     return render_template_string(TTS_TEMPLATE, service_url=_service_url())
 

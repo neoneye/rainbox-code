@@ -65,7 +65,7 @@ def _error_message(r: requests.Response, what: str) -> str:
     return err or f"{what} failed ({r.status_code})"
 
 
-@app.route("/demo_stt_lfm3")
+@app.route("/settings/developer/voice/stt-lfm3")
 def demo_stt_lfm3() -> str:
     model = _model()
     return render_template_string(

@@ -29,7 +29,7 @@ Two transports, picked by provider:
   `context_window` and `max_tokens` mean here what they mean in a chat; and it
   reports exact load, prefill and decode durations.
 - **Everything else** — the OpenAI-compatible `/chat/completions` stream with
-  `include_usage`, the request /demo/multimodal sends. Durations come from a
+  `include_usage`, the request /settings/developer/multimodal sends. Durations come from a
   llama.cpp-style `timings` object when the backend sends one.
 
 Neither reports reasoning tokens on their own, only the output total. The

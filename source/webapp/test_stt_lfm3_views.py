@@ -52,7 +52,7 @@ def _post(prompt: str = "", raw: bytes | None = None):
 
 
 def test_page_renders_the_shared_stt_page_with_its_own_proxies():
-    body = app.test_client().get("/demo_stt_lfm3").get_data(as_text=True)
+    body = app.test_client().get("/settings/developer/voice/stt-lfm3").get_data(as_text=True)
     assert "<h1>LFM3-Audio STT</h1>" in body
     assert "lfm3-audio:2b-mlx-bf16" in body
     assert "/demo_stt_lfm3/health" in body
@@ -66,7 +66,7 @@ def test_page_renders_the_shared_stt_page_with_its_own_proxies():
 
 
 def test_gemma4_page_still_renders_its_own():
-    body = app.test_client().get("/demo_stt_gemma4").get_data(as_text=True)
+    body = app.test_client().get("/settings/developer/voice/stt-gemma4").get_data(as_text=True)
     assert "<h1>gemma4 STT</h1>" in body
     assert "/demo_stt_gemma4/transcribe" in body
     assert "Transcribe this audio exactly.</textarea>" in body

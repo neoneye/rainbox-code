@@ -498,7 +498,7 @@ function ppSelectModel(event, el) {
 // the last model used, across restarts too.
 function ppRememberModel() {
   document.cookie = {{ model_cookie | tojson }} + '=' + encodeURIComponent(ppModelId)
-    + '; path=/demo/multimodal; max-age=31536000; samesite=lax';
+    + '; path=/settings/developer/multimodal; max-age=31536000; samesite=lax';
 }
 {% if target %}ppRememberModel();{% endif %}
 
@@ -528,7 +528,7 @@ function ppShowPrompt(uuid, name) {
   // The server reads this cookie to open the page with the same prompt.
   document.cookie = {{ prompt_cookie | tojson }} + '='
     + (uuid ? encodeURIComponent(uuid) + '; max-age=31536000' : '; max-age=0')
-    + '; path=/demo/multimodal; samesite=lax';
+    + '; path=/settings/developer/multimodal; samesite=lax';
   ppPromptEdited();
 }
 
@@ -792,7 +792,7 @@ async function ppSend() {
 """
 
 
-@app.route("/demo/multimodal")
+@app.route("/settings/developer/multimodal")
 def demo_multimodal() -> str:
     explicit = request.args.get("id")
     target = _resolve_target(explicit)

@@ -9,8 +9,13 @@ An area may belong to a group, such as Models or Benchmark: the column lists
 a group's areas under its name, and the bar names it too ("Settings › Models
 › Groups"). A group is only a heading; it has no page of its own.
 
+Within a group, areas may share a fold, as the Voice pages of the Developer
+group do: the column shows the fold's name, which opens on a click to its
+pages and is open already while one of them is shown.
+
 Every area is served at /settings/<slug>, and an area of a group at
-/settings/<group slug>/<slug>. To add one: append it to
+/settings/<group slug>/<slug> (with the fold's slug between them if it is in
+one). To add one: append it to
 `SETTINGS_AREAS` and register its view at that path with the endpoint named
 here. The shared nav (`_nav.html`) puts the frame on any page whose endpoint
 is in this list, so the page itself only includes `_nav.html` as every page
@@ -31,6 +36,7 @@ class SettingsArea:
     title: str
     hint: str       # a line on what it is for
     group: str = ""  # the heading it is listed under; "" for none
+    fold: str = ""   # the fold within its group it is listed in; "" for none
 
 
 SETTINGS_AREAS: tuple[SettingsArea, ...] = (
@@ -65,9 +71,59 @@ SETTINGS_AREAS: tuple[SettingsArea, ...] = (
                  "Editing a document as instructed", "Benchmark"),
     SettingsArea("benchmark/vision", "benchmark_vision_page", "Vision",
                  "Questions about images", "Benchmark"),
+    # A fold's areas follow one another too.
+    SettingsArea("developer/voice/tts-kokoro", "demo_tts_kokoro", "TTS kokoro",
+                 "Text to speech with Kokoro", "Developer", "Voice"),
+    SettingsArea("developer/voice/tts-lfm3", "demo_tts_lfm3", "TTS lfm3",
+                 "Text to speech with LFM3", "Developer", "Voice"),
+    SettingsArea("developer/voice/stt-whisper", "demo_stt_whisper", "STT whisper",
+                 "Speech to text with Whisper", "Developer", "Voice"),
+    SettingsArea("developer/voice/stt-gemma4", "demo_stt_gemma4", "STT gemma4",
+                 "Speech to text with Gemma 4", "Developer", "Voice"),
+    SettingsArea("developer/voice/stt-lfm3", "demo_stt_lfm3", "STT lfm3",
+                 "Speech to text with LFM3", "Developer", "Voice"),
+    SettingsArea("developer/voice/echo", "demo_voice_echo", "Echo",
+                 "Speak, and hear it said back: speech to text, then text to speech",
+                 "Developer", "Voice"),
+    SettingsArea("developer/voice/clone", "demo_tts_dotstts", "Clone",
+                 "Text to speech in a cloned voice", "Developer", "Voice"),
+    SettingsArea("developer/multimodal", "demo_multimodal", "Multimodal",
+                 "Try a local model on an image or an audio file", "Developer"),
 )
 
 SETTINGS_ENDPOINTS: frozenset[str] = frozenset(a.endpoint for a in SETTINGS_AREAS)
+
+
+@dataclass(frozen=True)
+class SettingsFold:
+    title: str
+    areas: tuple[SettingsArea, ...]
+
+    @property
+    def endpoints(self) -> frozenset[str]:
+        return frozenset(a.endpoint for a in self.areas)
+
+
+def column_sections(
+    areas: tuple[SettingsArea, ...] = SETTINGS_AREAS,
+) -> list[tuple[str, list[SettingsArea | SettingsFold]]]:
+    """The column as it is drawn: (group, entries) in the order listed, an
+    entry being an area or a fold of areas."""
+    sections: list[tuple[str, list[SettingsArea | SettingsFold]]] = []
+    for area in areas:
+        if not sections or sections[-1][0] != area.group:
+            sections.append((area.group, []))
+        entries = sections[-1][1]
+        if not area.fold:
+            entries.append(area)
+        elif entries and isinstance(entries[-1], SettingsFold) and entries[-1].title == area.fold:
+            entries[-1] = SettingsFold(area.fold, entries[-1].areas + (area,))
+        else:
+            entries.append(SettingsFold(area.fold, (area,)))
+    return sections
+
+
+SETTINGS_SECTIONS = column_sections()
 
 
 # Widths are the sidebar's rail (52px, from _nav.html) and this column.
@@ -89,12 +145,30 @@ SETTINGS_SHELL_TEMPLATE = """
   .pp-set-col{position:fixed;top:52px;left:52px;bottom:0;width:220px;z-index:900;box-sizing:border-box;
           display:flex;flex-direction:column;gap:2px;padding:10px 8px;overflow-y:auto;
           background:#fbfbfb;border-right:1px solid #e5e7eb;font-family:system-ui,sans-serif}
+  /* Its rows keep their height when the column overflows and scrolls. */
+  .pp-set-col>*{flex:0 0 auto}
   .pp-set-col a{display:block;padding:7px 12px;border-radius:8px;color:#374151;text-decoration:none;
           font-size:0.92rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pp-set-col a:hover{color:#1a1a2e;background:#f1f5f9}
   .pp-set-col a.pp-active{color:#1a1a2e;font-weight:600;background:#eef2ff}
-  .pp-set-col .pp-set-group{margin:14px 12px 4px;color:#9ca3af;font-size:0.75rem;font-weight:600;
+  /* A group begins below a line, with its name. */
+  .pp-set-col .pp-set-group{margin:10px 4px 0;padding:12px 8px 4px;border-top:1px solid #e5e7eb;
+          color:#9ca3af;font-size:0.75rem;font-weight:600;
           text-transform:uppercase;letter-spacing:0.04em;white-space:nowrap}
+  .pp-set-col details.pp-set-fold>summary{display:flex;align-items:center;justify-content:space-between;
+          padding:7px 12px;border-radius:8px;color:#374151;font-size:0.92rem;font-weight:500;
+          cursor:pointer;list-style:none;-webkit-user-select:none;user-select:none}
+  .pp-set-col details.pp-set-fold>summary::-webkit-details-marker{display:none}
+  .pp-set-col details.pp-set-fold>summary:hover{color:#1a1a2e;background:#f1f5f9}
+  .pp-set-col details.pp-set-fold>summary svg{fill:none;stroke:currentColor;stroke-width:1.7;
+          stroke-linecap:round;stroke-linejoin:round;opacity:0.7;transition:transform 0.15s ease}
+  .pp-set-col details.pp-set-fold[open]>summary svg{transform:rotate(90deg)}
+  /* A fold's pages, under it, as a group's pages are in the sidebar. */
+  .pp-set-col .pp-set-fold-menu{display:flex;flex-direction:column;gap:1px;margin:2px 0 4px 14px;
+          padding-left:8px;border-left:1px solid #e5e7eb}
+  @media (prefers-reduced-motion: reduce){
+    .pp-set-col details.pp-set-fold>summary svg{transition:none}
+  }
 </style>
 {% set pp_set_here = settings_areas | selectattr('endpoint', 'equalto', request.endpoint) | first %}
 <header class="pp-set-head">
@@ -102,12 +176,35 @@ SETTINGS_SHELL_TEMPLATE = """
   <span class="pp-set-sep" aria-hidden="true">›</span>
   {% if pp_set_here.group %}<span class="pp-set-grp">{{ pp_set_here.group }}</span>
   <span class="pp-set-sep" aria-hidden="true">›</span>{% endif %}
+  {% if pp_set_here.fold %}<span class="pp-set-grp">{{ pp_set_here.fold }}</span>
+  <span class="pp-set-sep" aria-hidden="true">›</span>{% endif %}
   <span>{{ pp_set_here.title }}</span>
 </header>
 <nav class="pp-set-col" aria-label="Settings">
-  {% for area in settings_areas %}
-  {% if area.group and (loop.first or loop.previtem.group != area.group) %}<div class="pp-set-group">{{ area.group }}</div>{% endif %}
-  <a href="{{ url_for(area.endpoint) }}" class="{{ 'pp-active' if area.endpoint == request.endpoint }}" title="{{ area.hint }}">{{ area.title }}</a>
+  {% macro pp_set_link(area) %}<a href="{{ url_for(area.endpoint) }}" class="{{ 'pp-active' if area.endpoint == request.endpoint }}" title="{{ area.hint }}">{{ area.title }}</a>{% endmacro %}
+  {% for group, entries in settings_sections %}
+  {% if group %}<div class="pp-set-group">{{ group }}</div>{% endif %}
+  {% for entry in entries %}
+  {% if entry.areas is defined %}
+  <details class="pp-set-fold" {{ 'open' if request.endpoint in entry.endpoints }}>
+    <summary>{{ entry.title }}<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></summary>
+    <div class="pp-set-fold-menu">
+      {% for area in entry.areas %}{{ pp_set_link(area) }}
+      {% endfor %}
+    </div>
+  </details>
+  {% else %}
+  {{ pp_set_link(entry) }}
+  {% endif %}
+  {% endfor %}
   {% endfor %}
 </nav>
+<script>
+  // The page that is shown is in sight in the column, also when it is far
+  // down a column that scrolls.
+  (function () {
+    var here = document.querySelector('.pp-set-col a.pp-active');
+    if (here) { here.scrollIntoView({block: 'nearest'}); }
+  })();
+</script>
 """

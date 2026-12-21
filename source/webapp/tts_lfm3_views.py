@@ -303,7 +303,7 @@ def _show() -> dict | tuple[Response, int]:
     return body
 
 
-@app.route("/demo_tts_lfm3")
+@app.route("/settings/developer/voice/tts-lfm3")
 def demo_tts_lfm3() -> str:
     return render_template_string(TTS_TEMPLATE, ollama_url=_ollama_url(), model=_model(),
                                   speed_min=SPEED_MIN, speed_max=SPEED_MAX)

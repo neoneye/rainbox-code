@@ -3,7 +3,7 @@
 A standalone REST service that synthesizes speech with
 [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M). Kept separate
 from the main project so its heavy dependencies (`torch`, `kokoro`) never enter
-the main venv. The main app's `/demo_tts_kokoro` page talks to it over HTTP.
+the main venv. The main app's `/settings/developer/voice/tts-kokoro` page talks to it over HTTP.
 
 ## Setup
 

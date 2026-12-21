@@ -59,7 +59,7 @@ proxy returns HTTP 404 with a JSON error (no traceback).
 
 ## Routes
 
-### `GET /demo/multimodal` → `demo_multimodal`
+### `GET /settings/developer/multimodal` → `demo_multimodal`
 
 Renders the self-contained HTML/CSS/JS page. Shows the resolved model's
 `effective_display_name` (or the not-found message).

@@ -25,7 +25,7 @@ class FakeResponse:
 
 def test_page_renders_with_nav_and_service_url():
     client = app.test_client()
-    resp = client.get("/demo_tts_dotstts")
+    resp = client.get("/settings/developer/voice/clone")
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "dots.tts" in body
@@ -35,7 +35,7 @@ def test_page_renders_with_nav_and_service_url():
 
 def test_page_has_advanced_tuning_controls():
     client = app.test_client()
-    body = client.get("/demo_tts_dotstts").get_data(as_text=True)
+    body = client.get("/settings/developer/voice/clone").get_data(as_text=True)
     assert 'id="spkscale"' in body
     assert 'id="seed"' in body
 
@@ -140,7 +140,7 @@ def test_synthesize_proxy_handles_unreachable():
 
 def test_nav_has_clone_link():
     client = app.test_client()
-    resp = client.get("/demo_tts_dotstts")
+    resp = client.get("/settings/developer/voice/clone")
     body = resp.get_data(as_text=True)
     # The shared nav links to this page and marks it active.
     assert ">Clone<" in body

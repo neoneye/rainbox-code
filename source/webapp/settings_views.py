@@ -34,7 +34,7 @@ GENERAL_TEMPLATE = """
   {% if group %}<h2>{{ group }}</h2>{% endif %}
   <div class="pp-set-cards">
     {% for area in areas if area.group == group %}
-    <a href="{{ url_for(area.endpoint) }}"><span class="t">{{ area.title }}</span><span class="h">{{ area.hint }}</span><span class="c" aria-hidden="true">›</span></a>
+    <a href="{{ url_for(area.endpoint) }}"><span class="t">{{ area.fold ~ ' › ' if area.fold }}{{ area.title }}</span><span class="h">{{ area.hint }}</span><span class="c" aria-hidden="true">›</span></a>
     {% endfor %}
   </div>
   {% endfor %}
@@ -74,6 +74,14 @@ _FORMER_PATHS = {
     "/benchmark_story": "benchmark_story_page",
     "/benchmark_editdocument": "benchmark_editdocument_page",
     "/benchmark_vision": "benchmark_vision_page",
+    "/demo_tts_kokoro": "demo_tts_kokoro",
+    "/demo_tts_lfm3": "demo_tts_lfm3",
+    "/demo_stt_whisper": "demo_stt_whisper",
+    "/demo_stt_gemma4": "demo_stt_gemma4",
+    "/demo_stt_lfm3": "demo_stt_lfm3",
+    "/demo_voice_echo": "demo_voice_echo",
+    "/demo_tts_dotstts": "demo_tts_dotstts",
+    "/demo/multimodal": "demo_multimodal",
 }
 
 

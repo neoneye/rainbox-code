@@ -56,7 +56,7 @@ def test_models_and_benchmark_are_groups_in_the_column():
     body = _client().get("/settings/models/groups").get_data(as_text=True)
     col = body[body.index('<nav class="pp-set-col"'):]
     col = col[:col.index("</nav>")]
-    assert re.findall(r'class="pp-set-group">([^<]+)<', col) == ["Models", "Benchmark"]
+    assert re.findall(r'class="pp-set-group">([^<]+)<', col)[:2] == ["Models", "Benchmark"]
     models = col[col.index(">Models<"):col.index(">Benchmark<")]
     assert re.findall(r'>([^<>]+)</a>', models) == ["Configs", "Groups", "Agent models"]
     assert 'href="/settings/models/groups" class="pp-active"' in models
@@ -67,7 +67,36 @@ def test_models_and_benchmark_are_groups_in_the_column():
     assert ">Models<" not in nav and ">Benchmark<" not in nav
     # General lists them under their headings.
     general = _client().get("/settings/general").get_data(as_text=True)
-    assert re.findall(r"<h2>([^<]+)</h2>", general) == ["Models", "Benchmark"]
+    assert re.findall(r"<h2>([^<]+)</h2>", general) == ["Models", "Benchmark", "Developer"]
+    assert "Voice › Echo" in general
+
+
+def test_developer_is_a_group_with_voice_as_a_fold():
+    client = _client()
+    body = client.get("/settings/developer/voice/echo").get_data(as_text=True)
+    col = body[body.index('<nav class="pp-set-col"'):]
+    col = col[:col.index("</nav>")]
+    assert re.findall(r'class="pp-set-group">([^<]+)<', col) == ["Models", "Benchmark", "Developer"]
+    dev = col[col.index(">Developer<"):]
+    # The fold is open on one of its pages, with every page of it.
+    fold = dev[dev.index('<details class="pp-set-fold"'):dev.index("</details>")]
+    assert '<details class="pp-set-fold" open>' in fold and "<summary>Voice<svg" in fold
+    assert re.findall(r'>([^<>]+)</a>', fold) == [
+        "TTS kokoro", "TTS lfm3", "STT whisper", "STT gemma4", "STT lfm3", "Echo", "Clone"]
+    assert 'href="/settings/developer/voice/echo" class="pp-active"' in fold
+    # Multimodal follows the fold, in the group itself.
+    after = dev[dev.index("</details>"):]
+    assert re.findall(r'>([^<>]+)</a>', after) == ["Multimodal"]
+    head = body[body.index('<header class="pp-set-head"'):body.index("</header>")]
+    assert re.sub(r"<[^>]+>|\s+", " ", head).split() == [
+        "Settings", "›", "Developer", "›", "Voice", "›", "Echo"]
+    # Closed on a page outside it.
+    other = client.get("/settings/developer/multimodal").get_data(as_text=True)
+    assert '<details class="pp-set-fold" >' in other
+    assert 'href="/settings/developer/multimodal" class="pp-active"' in other
+    # The sidebar has no Voice or Multimodal of its own any more.
+    nav = body[body.index('<nav class="pp-nav"'):body.index("</nav>")]
+    assert ">Voice<" not in nav and ">Multimodal<" not in nav
 
 
 def test_a_page_outside_settings_has_no_column():
@@ -84,6 +113,9 @@ def test_a_former_path_still_reaches_its_page_with_its_query():
                      ("/modelgroup", "/settings/models/groups"),
                      ("/agentmodel", "/settings/models/agent-models"),
                      ("/benchmark_basic", "/settings/benchmark/basic"),
-                     ("/benchmark_editdocument", "/settings/benchmark/edit-document")):
+                     ("/benchmark_editdocument", "/settings/benchmark/edit-document"),
+                     ("/demo_voice_echo", "/settings/developer/voice/echo"),
+                     ("/demo_tts_dotstts", "/settings/developer/voice/clone"),
+                     ("/demo/multimodal", "/settings/developer/multimodal")):
         resp = client.get(old + "?id=abc")
         assert resp.status_code == 302 and resp.headers["Location"].endswith(new + "?id=abc")

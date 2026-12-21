@@ -450,7 +450,7 @@ def _tts_engines() -> list[dict]:
     ]
 
 
-@app.route("/demo_voice_echo")
+@app.route("/settings/developer/voice/echo")
 def demo_voice_echo() -> str:
     return render_template_string(ECHO_TEMPLATE, stt_engines=_stt_engines(),
                                   tts_engines=_tts_engines())

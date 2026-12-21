@@ -4,7 +4,7 @@ A standalone REST service that clones voices with
 [rednote-hilab/dots.tts-soar](https://huggingface.co/rednote-hilab/dots.tts-soar)
 (2B-param zero-shot TTS, 48 kHz output). Kept separate from the main project so
 its heavy dependencies (`torch`, `dots.tts`) never enter the main venv. The
-main app's `/demo_tts_dotstts` page talks to it over HTTP.
+main app's `/settings/developer/voice/clone` page talks to it over HTTP.
 
 A voice is a reference audio sample (~8-12 s of clean speech) plus the exact
 transcript of that sample. Voices are stored under `voices_data/` (gitignored),
