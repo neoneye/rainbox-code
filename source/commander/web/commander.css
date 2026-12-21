@@ -108,8 +108,9 @@
 .cmd-body pre.cmd-text{margin:0;font-family:ui-monospace,monospace;font-size:0.8rem;line-height:1.45}
 .cmd-body pre.raw{white-space:pre-wrap;overflow-wrap:anywhere}
 .cmd-body pre.hex{white-space:pre}
-/* Where a file ends in raw and in hex: a line under its last line, and grey from there to
-   the bottom of the view, at least a few lines of it when the text is longer than the view.
+/* Where a file ends in raw, hex and markdown: a line under its last line, and grey from
+   there to the bottom of the view, at least a few lines of it when the text is longer than
+   the view.
    The view lays its two parts out one under the other, so that the grey takes the room the
    text leaves. The grey stays under what is seen when rows that are wider than the view are
    scrolled sideways.
@@ -120,7 +121,12 @@
 .cmd-body:has(> .cmd-end-of-file) > pre{flex:none}
 .cmd-end-of-file{flex:1 0 4rem;margin:10px -10px 0;position:sticky;left:0;border-top:2px solid #9ca3af;
   background:repeating-linear-gradient(135deg,#e5e7eb 0 6px,#f3f4f6 6px 12px)}
-/* How far raw or hex is scrolled, at the right of the foot. */
+/* Markdown over its end mark: the column keeps its width, which a view that lays its parts
+   out one under the other would shrink to the widest line (the 52px are the column's own
+   padding at its sides), and the room under its last paragraph goes, since the mark is
+   what comes after it. */
+.cmd-body:has(> .cmd-end-of-file) > .cmd-md{width:calc(100% - 52px);padding-bottom:6px}
+/* How far raw, hex or markdown is scrolled, at the right of the foot. */
 .cmd-foot .cmd-foot-place{float:right;margin-left:12px;font-variant-numeric:tabular-nums;color:#374151}
 .cmd-follow-line{display:block;color:#6b7280}
 /* The field of a file that is edited lays its text out as raw does (the same font, the same

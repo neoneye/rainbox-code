@@ -2920,17 +2920,21 @@
     it.el.body.firstChild.append(decoded);
   }
 
-  // The element with the text of raw or the rows of hex, or null when `it`
-  // shows neither: in another mode, and for a file that is empty or cannot
-  // be read.
+  // The modes that show a file from its top to its end, a part at a time,
+  // and the class of the element each of them shows it in.
+  const CLASS_OF_TEXT = { raw: 'raw', hex: 'hex', markdown: 'cmd-md' };
+
+  // The element with the text of raw, the rows of hex or the formatted
+  // markdown, or null when `it` shows none of them: in another mode, and for
+  // a file that is empty or cannot be shown.
   function textOfFile(it) {
-    const pre = it.el.body.firstChild;
-    const shows = it.mode === 'raw' || it.mode === 'hex';
-    return shows && pre && pre.classList && pre.classList.contains(it.mode) ? pre : null;
+    const text = it.el.body.firstChild, name = CLASS_OF_TEXT[it.mode];
+    return name && text && text.classList && text.classList.contains(name) ? text : null;
   }
 
-  // Marks where a file ends in raw and in hex, once all of it is shown: a
-  // line under its last line, and grey from there to the bottom of the view.
+  // Marks where a file ends in raw, hex and markdown, once all of it is
+  // shown: a line under its last line, and grey from there to the bottom of
+  // the view.
   // Without it a short file and the top of a long one look the same, and so
   // do the empty lines a file ends with and the room under it. While more
   // of the file is to come there is no mark: what is shown does not end
@@ -2946,10 +2950,11 @@
     textOfFile(it).after(end);
   }
 
-  // Says at the right of the foot how far raw or hex is scrolled: 0% at the
-  // top of the file, 100% at its end, and 100% for a file that fits in the
-  // view. It is said again when the view is scrolled, and when more of the
-  // file is shown.
+  // Says at the right of the foot how far raw, hex or markdown is scrolled:
+  // 0% at the top of the file, 100% at its end, and 100% for a file that
+  // fits in the view. It is said again when the view is scrolled, when more
+  // of the file is shown, and when an image in markdown has come and made
+  // the text taller.
   function showPlaceInFile(it) {
     const place = it.el.itemFoot.querySelector('.cmd-foot-place');
     const body = it.el.body;
@@ -2967,9 +2972,10 @@
     // A hex view that is edited has a foot of its own.
     if (it.hexEdit) { showHexFoot(it); loadMoreIfNeeded(); return; }
     const paged = !readByBrowser(it.mode);
-    // Raw says how many lines the file has and hex how many rows, or how
-    // many so far while more of the file is to come, and both say how far
-    // they are scrolled.
+    // Raw and markdown say how many lines the file has and hex how many
+    // rows, or how many so far while more of the file is to come, and all
+    // three say how far they are scrolled. The lines of markdown are those
+    // of the file, not of what is drawn of it.
     const shown = textOfFile(it);
     const counted = () => it.mode === 'hex'
       ? plural(rowsOfHex(it.loaded), 'row', 'rows')
@@ -3916,6 +3922,8 @@
   function renderMarkdown(it) {
     const decoder = new TextDecoder();
     const text = it.parts.map(b => decoder.decode(b, { stream: true })).join('') + decoder.decode();
+    // The lines of the file, for the foot.
+    it.lines = linesCounted({ breaks: 0, open: false }, text);
     if (!window.marked || !window.DOMPurify) {
       it.el.body.replaceChildren(note('The markdown viewer could not be loaded. Use raw.'));
       return;
@@ -3933,6 +3941,8 @@
       if (src) {
         img.setAttribute('src', src);
         img.addEventListener('error', () => img.replaceWith(span('cmd-note', name)));
+        // An image that has come makes the text taller.
+        img.addEventListener('load', fileScrolled);
       } else {
         img.replaceWith(span('cmd-note', name));
       }
