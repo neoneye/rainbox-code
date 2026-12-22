@@ -9,7 +9,7 @@ files.
 | `texts/notes.txt` | a short text: raw and hex |
 | `texts/page.md` | markdown with code, a table, and a script tag that must not run |
 | `texts/long.txt` | 286 kB of lines, more than one part: scrolling to the end reads the next part |
-| `texts/nested/` | a directory to enter with Enter and leave with Backspace |
+| `texts/nested/` | a directory to enter with Enter and leave with Shift + Backspace |
 | `media/red.png` | a 16 × 16 picture: image mode |
 | `media/tone.wav` | one second of a soft tone: audio mode, P, auto-play |
 | `site/index.html` | a page with a script: html mode leaves its heading, run mode changes it |

@@ -94,6 +94,14 @@
 .cmd-picker-menu button kbd{font-family:inherit;font-weight:600;color:#9ca3af}
 .cmd-picker-menu button b{font-weight:600}
 .cmd-picker-menu button span{color:#6b7280}
+/* A menu whose rows have no key: the place of the mark, the name, and what the choice does. */
+.cmd-picker-menu.no-keys button{grid-template-columns:14px 36px auto}
+/* The picker of when a list is filtered, at the right of the panel's head. Its button says
+   "Filter auto"; while the filter is off the word is struck out, and while it is on the button is lit. */
+.cmd-filter-use{flex:none}
+.cmd-filter-use .how{margin-left:5px;color:#6b7280}
+.cmd-filter-use .how:empty{display:none}
+.cmd-filter-use.off .word{text-decoration:line-through;color:#9ca3af}
 /* Auto is the choice that goes by the file; a line stands between it and the ways to show one. */
 .cmd-picker-line{height:1px;margin:5px 2px;background:var(--cmd-line)}
 /* A row of a list goes from one edge of the list to the other and has square corners, so the

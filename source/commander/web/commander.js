@@ -927,6 +927,30 @@
     { id: 'suffix', label: 'Suffix', title: 'The name ends with what is typed' },
   ];
 
+  // When a panel filters its list, as the picker in the panel's head has it.
+  // `label` is the word after "Filter" on the picker's button.
+  const FILTER_USES = [
+    { id: 'auto', label: 'auto', does: 'filters as letters are typed in the list' },
+    { id: 'off', label: 'off', does: 'never filters' },
+    { id: 'on', label: 'on', does: 'keeps the filter bar over the list' },
+  ];
+
+  // `stored` when it is an id of FILTER_USES, and auto when it is not: what
+  // the browser kept may be from another version of the page, or nothing.
+  function filterUseKept(stored) {
+    return FILTER_USES.some(use => use.id === stored) ? stored : 'auto';
+  }
+
+  // The name a list is filtered by after `key` is pressed in the list, where
+  // `typed` is the name before: a letter, of any alphabet, is added at its
+  // end, and Backspace takes its last character away. null when the key does
+  // not change the name: any other key, and Backspace when nothing is typed.
+  function nameAfterKey(typed, key) {
+    if (isLetterKey(key)) return typed + key;
+    if (key === 'Backspace' && typed !== '') return Array.from(typed).slice(0, -1).join('');
+    return null;
+  }
+
   // The endings of the names of the typical files of text, and the names
   // some of them have without an ending.
   const TEXT_ENDINGS = new RegExp('\\.(' + [
@@ -1771,7 +1795,8 @@
           { keys: ['Tab'], does: 'Switch to the other panel.' },
           { keys: ['↑', '↓'], does: 'Move the cursor one row up or down.' },
           { keys: ['Enter'], does: 'Open the directory under the cursor.' },
-          { keys: ['Backspace'], does: 'Go to the parent directory. The cursor lands on the directory that was left.' },
+          { keys: ['Shift Backspace'], does: 'Go to the parent directory. The cursor lands on the directory that was left.' },
+          { keys: ['a … z'], does: 'Filter the list by a name: only the items that have the typed letters are shown. Backspace takes a letter back, and Esc all of them. This is while the picker Filter in the head of the panel is on auto.' },
           { keys: ['Space'], does: 'Inspect the item under the cursor: the other panel shows what is in it. Space again hides the inspector.' },
         ] },
       ],
@@ -1813,6 +1838,7 @@
           { keys: ['Esc'], does: 'Stop a wait: a directory, a file or an action that takes its time.' },
           { keys: ['Esc'], does: 'In a file panel that waits for nothing: clear the selection.' },
           { keys: ['Esc'], does: 'In an edit: go back to the view. With changes that are not saved, the first Esc says so and the second discards them.' },
+          { keys: ['Esc'], does: 'In a list that is filtered by typed letters: show every item again.' },
           { keys: ['Esc'], does: 'In the field of a filter: hide the filter.' },
         ] },
         { title: 'In the inspector', rows: [
@@ -1960,7 +1986,7 @@
       selectRange, hexRows, byteAsCharacter, HEX_ROW_LENGTH, hexColumnOf, textColumnOf, byteAtHexColumn, withNibble,
       runsOfBytes, sameVersion, hexEditFoot, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
       SEARCH_PLACES, SEARCH_READINGS, choiceAfter, pathBelow, searchingInWords, searchInWords,
-      actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
+      actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, FILTER_USES, filterUseKept, nameAfterKey, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       downloadable, downloadedInWords, uploadPlan, carriesFiles, droppedPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
@@ -2014,7 +2040,14 @@
             <input type="text" data-el="filterField" aria-label="Name to filter by" placeholder="Type letters of a name"
               spellcheck="false" autocomplete="off" autocapitalize="off">
           </div>
-          <div class="cmd-head"><span class="cmd-path"><bdi data-el="path"></bdi></span></div>
+          <div class="cmd-head">
+            <span class="cmd-path"><bdi data-el="path"></bdi></span>
+            <span class="cmd-picker">
+              <button type="button" class="cmd-picker-button cmd-filter-use" data-el="filterUseButton" aria-haspopup="true" aria-expanded="false"
+                title="Choose when this list is filtered by a typed name"><span class="word">Filter</span><span class="how" data-el="filterUseLabel"></span><span class="arrow" aria-hidden="true">▾</span></button>
+              <span class="cmd-picker-menu at-end no-keys" data-el="filterUseMenu" hidden></span>
+            </span>
+          </div>
           <div class="cmd-list" data-el="list"></div>
           <div class="cmd-foot" data-el="foot"></div>
         </div>
@@ -2096,6 +2129,7 @@
   const STORE_KEY = 'commander.paths';
   const AUTOPLAY_KEY = 'commander.autoplay';
   const SORT_KEY = 'commander.sort';
+  const FILTER_USE_KEY = 'commander.filterUse';
   const FILE_MODE_KEY = 'commander.fileInspectionMode';
   const DIR_MODE_KEY = 'commander.dirInspectionMode';
 
@@ -2113,6 +2147,9 @@
       listed: [],        // the items as the Commander listed them, in name order
       sort: 'name',      // the order the rows are in, an id of SORT_ORDERS
       filter: null,      // {kind, mode, text} while the filter bar is shown (filterLetsThrough)
+      filterUse: 'auto', // when the list is filtered, an id of FILTER_USES
+      filterUseBefore: 'auto', // what filterUse was before it was put on: auto or off
+      filterMatch: 'fuzzy',    // the way a typed name is looked for, an id of FILTER_MODES, kept while no bar is shown
       leftAt: new Map(), // how each directory was left: its path -> {scrollTop, at} (scrollOnShowing)
       cursor: 0,
       marks: new Set(),  // names of the selected items
@@ -2139,6 +2176,15 @@
     const saved = JSON.parse(localStorage.getItem(SORT_KEY));
     panels.forEach((panel, index) => {
       if (SORT_ORDERS.some(order => order.id === saved[index])) panel.sort = saved[index];
+    });
+  } catch (e) {}
+  // And each filters its list when it did then. A panel whose filter was on
+  // starts with the bar over its list.
+  try {
+    const saved = JSON.parse(localStorage.getItem(FILTER_USE_KEY));
+    panels.forEach((panel, index) => {
+      panel.filterUse = filterUseKept(saved[index]);
+      if (panel.filterUse === 'on') panel.filter = { kind: 'all', mode: panel.filterMatch, text: '' };
     });
   } catch (e) {}
   let active = 0;           // the panel with the keyboard
@@ -2423,6 +2469,11 @@
   // called `cursorName`, or on the first row when there is no such item.
   function showListing(p, d, cursorName) {
     rememberScroll(p);
+    // A name typed in the list was for the directory it was typed in.
+    if (p.filterUse === 'auto' && p.filter && d.path !== p.path) {
+      p.filter = null;
+      renderFilterBar(p);
+    }
     p.path = d.path;
     p.parent = d.parent;
     // Whether the Commander may not change the directory. Only a plain no
@@ -2501,24 +2552,98 @@
   }
 
   // Shows the filter bar of a panel, keeping its files to `kind` (an id of
-  // FILTER_KINDS), and gives its field the keyboard. A bar that is shown
-  // keeps the name typed into it and the way that name is looked for. The
-  // filter is the panel's and not the directory's: it stays as it is, with
-  // the typed name, in every directory the panel goes to, until it is hidden.
+  // FILTER_KINDS), and gives its field the keyboard: the panel's filter is on
+  // from here. A bar that is shown keeps the name typed into it and the way
+  // that name is looked for. While it is on, the filter is the panel's and
+  // not the directory's: it stays as it is, with the typed name, in every
+  // directory the panel goes to, until it is hidden.
   function showFilter(p, kind) {
     if (p.filter) p.filter.kind = kind;
-    else p.filter = { kind, mode: 'fuzzy', text: '' };
-    renderFilterBar(p);
-    applyFilter(p);
-    p.el.filterField.focus();
+    else p.filter = { kind, mode: p.filterMatch, text: '' };
+    setFilterUse(p, 'on');
   }
 
-  // Takes the filter bar of a panel away: every item is shown again.
+  // Takes the filter bar of a panel away: every item is shown again. A
+  // filter that was on is as it was before it was put on, auto or off.
   function hideFilter(p) {
     p.filter = null;
-    p.el.filterField.blur();
+    setFilterUse(p, p.filterUse === 'on' ? p.filterUseBefore : p.filterUse);
+  }
+
+  // ---- when a panel filters its list ----
+
+  // The picker stands at the right of a panel's head. It is one button,
+  // which says when the panel filters its list, and a menu under it with a
+  // row for each of FILTER_USES:
+  //
+  //   auto  A letter typed in the list filters it: the bar comes when the
+  //         first is typed and goes when the last is taken back.
+  //   off   The list is never filtered. The word on the button is struck out.
+  //   on    The bar stays over the list, with nothing typed too. The button
+  //         is lit.
+
+  // Says on the picker of a panel when its list is filtered, and puts the
+  // mark before that row of the menu.
+  function showFilterUse(p) {
+    const button = p.el.filterUseButton;
+    button.classList.toggle('on', p.filterUse === 'on');
+    button.classList.toggle('off', p.filterUse === 'off');
+    p.el.filterUseLabel.textContent = p.filterUse === 'auto' ? 'auto' : '';
+    button.setAttribute('aria-label', 'Filter: ' + p.filterUse);
+    p.el.filterUseMenu.querySelectorAll('button').forEach(row => {
+      row.classList.toggle('on', row.dataset.use === p.filterUse);
+    });
+  }
+
+  // Has a panel filter its list as `use` says (an id of FILTER_USES), which
+  // the browser keeps for the next visit. Put on, the bar is shown and its
+  // field gets the keyboard. Taken off, the bar and what it filtered by are
+  // gone. On auto a bar stays only while it has a name typed into it.
+  function setFilterUse(p, use) {
+    if (use === 'on' && p.filterUse !== 'on') p.filterUseBefore = p.filterUse;
+    p.filterUse = use;
+    try { localStorage.setItem(FILTER_USE_KEY, JSON.stringify(panels.map(panel => panel.filterUse))); } catch (e) {}
+    if (use === 'on' && !p.filter) p.filter = { kind: 'all', mode: p.filterMatch, text: '' };
+    if (use === 'off' || (use === 'auto' && p.filter && p.filter.text === '')) p.filter = null;
+    showFilterUse(p);
     renderFilterBar(p);
     applyFilter(p);
+    if (use === 'on') p.el.filterField.focus();
+    else if (!p.filter) p.el.filterField.blur();
+  }
+
+  // A key that types a name was pressed in the list of a panel whose filter
+  // is on auto (nameAfterKey): the list is filtered by the name as it is
+  // now. The keyboard stays in the list, so the arrows and Enter go on from
+  // what the letters left.
+  function typeInList(p, key) {
+    const typed = nameAfterKey(p.filter ? p.filter.text : '', key);
+    if (typed === '') { hideFilter(p); return; }
+    if (p.filter) p.filter.text = typed;
+    else p.filter = { kind: 'all', mode: p.filterMatch, text: typed };
+    renderFilterBar(p);
+    applyFilter(p);
+  }
+
+  // Whether a key that is pressed in the list of panel `p` types a name
+  // there: a letter or Backspace, while the panel's filter is on auto.
+  // Shift + Backspace is the key of the parent directory.
+  function typesInList(event, p) {
+    if (p.filterUse !== 'auto' || (event.key === 'Backspace' && event.shiftKey)) return false;
+    return nameAfterKey(p.filter ? p.filter.text : '', event.key) !== null;
+  }
+
+  // The panel whose picker of the filter has its menu open, or undefined.
+  const filterUseChoosing = () => panels.find(p => !p.el.filterUseMenu.hidden);
+
+  // Opens the menu under the picker of a panel, with its cursor on the row
+  // that is chosen.
+  function openFilterUsePicker(p) {
+    closePicker();
+    const menu = p.el.filterUseMenu;
+    menu.hidden = false;
+    p.el.filterUseButton.setAttribute('aria-expanded', 'true');
+    pointAtPickerRow(menu, menu.querySelector('button.on'));
   }
 
   // The keys the field of a filter bar does not take as typing. The field is
@@ -3610,6 +3735,7 @@
   // right edge.
   function openPicker() {
     if (!item || isDir(item.row)) return;
+    closePicker();
     const menu = item.el.pickerMenu;
     menu.hidden = false;
     menu.classList.remove('at-end');
@@ -3620,20 +3746,22 @@
     pointAtPickerRow(menu, rows.find(row => row.classList.contains('on')) || rows[0]);
   }
 
-  // Closes the menu of the picker, in whichever panel it is open.
+  // Closes the menu of a picker, in whichever panel one is open: the one of
+  // how a file is shown, and the one of when a list is filtered.
   function closePicker() {
     panels.forEach(p => {
       p.el.pickerMenu.hidden = true;
       p.el.pickerButton.setAttribute('aria-expanded', 'false');
+      p.el.filterUseMenu.hidden = true;
+      p.el.filterUseButton.setAttribute('aria-expanded', 'false');
     });
   }
 
-  // A key pressed while the menu of the picker is open. Returns whether the
-  // menu used it: the arrows move its cursor, Enter chooses the row under it,
-  // and Esc closes the menu with nothing chosen.
-  function pickerKey(e) {
+  // A key pressed while the `menu` of a picker is open. Returns whether the
+  // menu used it: the arrows move its cursor, Enter gives the row under it
+  // to `choose`, and Esc closes the menu with nothing chosen.
+  function pickerKey(e, menu, choose) {
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
-    const menu = item.el.pickerMenu;
     const rows = pickerRows(menu);
     const at = rows.findIndex(row => row.classList.contains('at'));
     if (e.key === 'Escape') closePicker();
@@ -3641,7 +3769,7 @@
     else if (e.key === 'ArrowUp') pointAtPickerRow(menu, rows[Math.max(at - 1, 0)]);
     else if (e.key === 'Enter') {
       closePicker();
-      if (rows[at]) chooseMode(rows[at].dataset.mode);
+      if (rows[at]) choose(rows[at]);
     } else return false;
     return true;
   }
@@ -6891,8 +7019,13 @@
     else if (by) moveCursor(p, p.cursor + by, e.shiftKey ? 'passed' : false);
     else if (e.key === 'Enter' && e.shiftKey) enterDirInOther(p);
     else if (e.key === 'Enter') enterDir(p);
-    else if (e.key === 'Backspace') goUp(p);
+    else if (e.key === 'Backspace' && e.shiftKey) goUp(p);
+    // Backspace by itself takes back a letter typed in the list, which is
+    // done before the key gets here, and does nothing else.
+    else if (e.key === 'Backspace') { /* nothing to take back */ }
     else if (e.key === 'Escape' && p.waiting) stop(p);
+    // Esc shows every item again in a list that typed letters filter.
+    else if (e.key === 'Escape' && p.filterUse === 'auto' && p.filter) hideFilter(p);
     else if (e.key === 'Escape') { p.marks = new Set(); p.gesture = null; renderState(p); }
     else return false;
     return true;
@@ -7030,9 +7163,16 @@
     // and close it. Any other key closes it and then does what it does
     // without the menu, so the key of a mode chooses that mode. A modifier
     // that is pressed by itself is no key yet, and leaves the menu open.
+    const modifierAlone = ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key);
     if (pickerIsOpen() && !keyIsTheHosts(e)) {
-      if (pickerKey(e)) { e.preventDefault(); return; }
-      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) closePicker();
+      if (pickerKey(e, item.el.pickerMenu, row => chooseMode(row.dataset.mode))) { e.preventDefault(); return; }
+      if (!modifierAlone) closePicker();
+    }
+    // So does the menu of the picker of when a list is filtered.
+    const choosing = filterUseChoosing();
+    if (choosing && !keyIsTheHosts(e)) {
+      if (pickerKey(e, choosing.el.filterUseMenu, row => setFilterUse(choosing, row.dataset.use))) { e.preventDefault(); return; }
+      if (!modifierAlone) closePicker();
     }
     // The field of a file that is edited takes what is typed, and a few keys
     // are read from it; one of them, the key that saves, has a modifier.
@@ -7077,6 +7217,10 @@
     else if (e.key === 'Tab') setActive(other(active));
     else if (e.key === ' ' && e.shiftKey) { if (!e.repeat) openWizard(); }
     else if (e.key === ' ') { if (!e.repeat) toggleInspector(); }
+    // A letter typed in a list whose filter is on auto is of a name to filter
+    // by, also a letter that is a key of the inspector beside the list. Those
+    // keys reach the inspector while it has the keyboard.
+    else if (inspectorSide !== active && typesInList(e, panels[active])) typeInList(panels[active], e.key);
     else if ((MODES[e.key] || e.key === MEDIA_KEY || e.key === AUTO_KEY) && inspecting()) modeKey(e.key);
     else if (e.key.toLowerCase() === 'e' && inspecting()) { if (!e.repeat) startEdit(); }
     else if (e.key.toLowerCase() === 'p') { if (!e.repeat) playPause(); }
@@ -7271,7 +7415,7 @@
     p.el.filterModes.addEventListener('click', e => {
       const button = e.target.closest('button');
       if (!button || !p.filter) return;
-      p.filter.mode = button.dataset.match;
+      p.filter.mode = p.filterMatch = button.dataset.match;
       renderFilterBar(p);
       applyFilter(p);
     });
@@ -7280,8 +7424,39 @@
     p.el.filterField.addEventListener('input', () => {
       if (!p.filter) return;
       p.filter.text = p.el.filterField.value;
-      applyFilter(p);
+      // On auto a bar with nothing typed into it goes.
+      if (p.filterUse === 'auto' && p.filter.text === '') hideFilter(p);
+      else applyFilter(p);
     });
+    // The picker of when the list is filtered: a row of its menu for each
+    // choice. A click on it must not take the keyboard from where it is.
+    FILTER_USES.forEach(use => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.dataset.use = use.id;
+      const name = document.createElement('b'), does = document.createElement('span');
+      name.textContent = use.label;
+      does.textContent = use.does;
+      row.append(name, does);
+      p.el.filterUseMenu.append(row);
+    });
+    const filterUsePicker = p.el.filterUseButton.parentElement;
+    filterUsePicker.addEventListener('mousedown', e => e.preventDefault());
+    p.el.filterUseButton.addEventListener('click', () => {
+      if (p.el.filterUseMenu.hidden) openFilterUsePicker(p); else closePicker();
+    });
+    p.el.filterUseMenu.addEventListener('click', e => {
+      const row = e.target.closest('button');
+      if (!row) return;
+      closePicker();
+      setFilterUse(p, row.dataset.use);
+    });
+    p.el.filterUseMenu.addEventListener('mousemove', e => {
+      const row = e.target.closest('button');
+      if (row) pointAtPickerRow(p.el.filterUseMenu, row);
+    });
+    showFilterUse(p);
+    renderFilterBar(p);
   });
 
   // ---- start --------------------------------------------------------------

@@ -141,7 +141,9 @@ of a long read until that worker's next write.
 | Shift + those | select the rows the cursor leaves, one at a press of ↑ or ↓ | scroll |
 | Enter | open the directory | — |
 | Shift + Enter | list the directory in the other panel; the keyboard and the cursor stay, and an inspector there is hidden | — |
-| Backspace | parent directory, cursor on the one just left | zoom out of the treemap |
+| Shift + Backspace | parent directory, cursor on the one just left | — |
+| Backspace | take back the last letter typed in the list (see the filter picker, under Filter); with nothing typed, nothing | zoom out of the treemap |
+| a letter, of any alphabet | filter the list by a typed name, while the panel's filter is on auto | — |
 | Space | inspect the item in the opposite panel | hide the inspector |
 | Shift + Space | open the Action wizard on what is selected | open it on the inspected item |
 | 1 2 3 4 5 6 | info, raw, hex, markdown, html, run (while inspecting a file) | the same |
@@ -149,17 +151,17 @@ of a long read until that worker's next write.
 | 0 | auto: a file as what it is, the way it opens by itself | the same |
 | 8 | follow: the end of a file, and what is added to it as it is written | the same |
 | 9 | insight: a file read through, for its checksums, what it really is, and what it is made of | the same |
-| E | edit what is shown: the text of a file in `raw`, its bytes in `hex` | the same |
+| E | edit what is shown: the text of a file in `raw`, its bytes in `hex`; in a list whose filter is on auto it is a letter of a name | edit what is shown |
 | Cmd + S or Ctrl + S | save, while a file is edited | the same |
 | 1 2 | info, treemap (while inspecting a directory) | the same |
-| P | play or pause a sound or a video that is inspected | the same |
-| Esc | stop a wait, else clear the selection | stop a wait; it does not hide the inspector, which Space does |
+| P | play or pause a sound or a video that is inspected; in a list whose filter is on auto it is a letter of a name | play or pause |
+| Esc | stop a wait, else show every item again in a list that typed letters filter, else clear the selection | stop a wait; it does not hide the inspector, which Space does |
 | ? | show the help sheet of the keys | the same |
 
 **The help sheet.** The button *keybindings*, which is all that stands on
 the line under the panels, and the key ? show a sheet over both panels that explains
 every key, in four tabs: **1 basic** has the keys that are enough to get
-around (Tab, ↑ ↓, Enter, Backspace, Space), **2 medium** has selecting and
+around (Tab, ↑ ↓, Enter, Shift + Backspace, the letters that filter a list, Space), **2 medium** has selecting and
 Shift + Space with the keys of the Action wizard, **3 advanced** has all
 the others: the faster ways to move, what Esc does where, the keys of the
 inspector and of an edit, and **4 unavailable** has the keys the Commander
@@ -551,9 +553,47 @@ the button Hide filter does, Tab goes to the other panel, and Shift + Space
 opens the wizard; Space is a space of a name there. The filter is the panel's
 and not the directory's: in every directory the panel goes to the bar stays as
 it is, with the typed name, until it is hidden, so the way back shows the list
-as it was left. The filter is on the page only: it is not kept over a
-reload, and the Commander lists the whole directory as before. Filter has no
-digit as its key: typing `fi` chooses it.
+as it was left. What a filter shows and the name typed into it are on the
+page only: they are not kept over a reload, and the Commander lists the whole
+directory as before. Filter has no digit as its key: typing `fi` chooses it.
+
+**The filter picker.** At the right of a panel's head stands a picker that says when the panel
+filters its list. It is one button and, under it, a menu with three rows,
+which work as the rows of the inspector's picker do: a click, or ↑ ↓ and Enter
+while the menu is open, and Esc or a press beside it closes it.
+
+| Choice | The button | What it does |
+|---|---|---|
+| auto | Filter auto | A letter typed in the list filters it. The bar comes when the first letter is typed and goes when the last is taken back. |
+| off | Filter, struck out | The list is never filtered, and a letter typed in it does nothing. |
+| on | Filter, lit | The bar stays over the list, with nothing typed into it too, and typing is done in its field. This is what the wizard's Filter puts up. |
+
+A panel starts on **auto**. There the keyboard stays in the list while a name
+is typed, so the arrows and Enter go on from what the letters left: `no`,
+Enter opens a directory named notes. A letter of any alphabet is added to the
+name, Backspace takes the last one back, and Esc takes them all back. The bar
+that comes is the one described above, and all of it works: the ways of
+looking for the name, the field, which ↑ on the first row reaches, and Hide
+filter. Only letters are typed from the list, since a digit is a key of the
+inspector, Space opens it, and the other keys move in the list; with Fuzzy
+the letters of a name find it without what stands between them. A name typed
+in the list is for the directory it was typed in: it is dropped when the panel
+lists another one, which is where auto differs from on. The way of looking
+that was chosen last is the panel's, and the next typed name is looked for in
+that way.
+
+While the inspector is shown, the letters E and P are keys of it. In a list
+whose filter is on auto they are letters of a name like any other, so that a
+name is typed the same whether the inspector is shown or not, and so that no
+typed name starts an edit; they reach the inspector while it has the
+keyboard, and from the list while the filter is off or on.
+
+Putting the filter on, with the picker or with the wizard, gives the field the
+keyboard. Hiding the bar of a filter that is on, with Esc in the field or with
+Hide filter, puts the picker back where it was before: on auto or off. Going
+from on to auto keeps a bar that has a name typed into it. The browser keeps
+the choice of each panel (`commander.filterUse` in its local storage), and a
+panel whose filter was on starts with the bar over its list.
 
 **Search** looks through everything under the directory of one panel: the
 panel with the keyboard, or the one beside the inspector when the wizard is
@@ -1772,10 +1812,11 @@ name.
 Both directories are in the URL (`?left=…&right=…`), replaced as the reader
 moves, so Back leaves the page in one step. Without them the page opens the
 directories last shown in this browser, or home. The order each panel lists in
-is kept in the browser's storage too, and is not in the URL. So are the mode
-the inspector last showed a file in, the one it last showed a directory in,
-and whether a sound or a video plays by itself. The rest is kept on the page
-only, and a reload forgets it: a panel's filter, where its lists were
+is kept in the browser's storage too, and is not in the URL. So are when each
+panel filters its list (auto, off or on), the mode the inspector last showed a
+file in, the one it last showed a directory in, and whether a sound or a video
+plays by itself. The rest is kept on the page only, and a reload forgets it:
+what a panel's filter shows and the name typed into it, where its lists were
 scrolled, the text and the choices of the last search, and the text of a
 file that is edited, which is why a reload asks first while it is not saved.
 

@@ -2682,7 +2682,15 @@ fn the_help_sheet_explains_the_keys_in_its_tabs() {
         value,
         json!([
             ["1 basic", "2 medium", "3 advanced", "4 unavailable"],
-            ["Tab", "\u{2191}", "\u{2193}", "Enter", "Backspace", "Space"],
+            [
+                "Tab",
+                "\u{2191}",
+                "\u{2193}",
+                "Enter",
+                "Shift Backspace",
+                "a \u{2026} z",
+                "Space"
+            ],
             true,
             true,
             true,
@@ -3699,6 +3707,51 @@ fn the_arrows_move_the_choice_among_the_favorites_that_are_shown() {
             3, // Music is not shown for "d", so it is passed over
             1, 0,  // from one that is not shown: the first that is
             -1  // nothing is shown
+        ])
+    );
+}
+
+#[test]
+fn a_panel_filters_its_list_on_auto_unless_the_browser_kept_another_choice() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[m.FILTER_USES.map(use => use.id), \
+          ['auto', 'off', 'on', 'never', '', null, undefined, 3].map(m.filterUseKept)]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            ["auto", "off", "on"],
+            ["auto", "off", "on", "auto", "auto", "auto", "auto", "auto"]
+        ])
+    );
+}
+
+#[test]
+fn letters_typed_in_a_list_make_the_name_it_is_filtered_by() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[['', 'a'], ['a', 'B'], ['ab', 'æ'], ['ab', 'я'], ['ab', 'Backspace'], ['a', 'Backspace'], \
+          ['', 'Backspace'], ['ab', '1'], ['ab', ' '], ['ab', '.'], ['ab', 'Enter'], ['ab', 'ArrowDown'], \
+          ['ab', 'Shift'], ['a\u{1F600}', 'Backspace']] \
+           .map(([typed, key]) => m.nameAfterKey(typed, key))",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            "a", "aB", "abæ", "abя", "a",
+            // The last letter taken back leaves no name, which hides the bar.
+            "", // With nothing typed Backspace takes nothing back.
+            null,
+            // Only letters are typed from the list: a digit is a key of the inspector,
+            // Space opens it, and the others move in the list.
+            null, null, null, null, null, null,
+            // A character of two code units is taken back whole.
+            "a"
         ])
     );
 }
