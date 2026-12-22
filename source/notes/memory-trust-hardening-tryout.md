@@ -22,7 +22,7 @@ What you can verify here:
 Ad-hoc Python and REPL sessions default to **`rainbox_production`** (your real
 data). For everything in this guide, target the sandbox **`rainbox_claude`** by
 setting `DATABASE_URL`. The test suite is already forced onto `rainbox_claude` by
-`conftest.py`. (See `source/CLAUDE.md`.)
+`conftest.py`. (See `AGENTS.md` in the repository root.)
 
 All commands below run from the `source/` directory:
 

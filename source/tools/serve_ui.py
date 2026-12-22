@@ -6,7 +6,7 @@ differences from `core.py`:
 
 - **Port 5055, not 5000**, so this never collides with the operator's own
   instance and neither process has to be stopped to run the other.
-- **`rainbox_claude`, not `rainbox_production`** (the CLAUDE.md rule for
+- **`rainbox_claude`, not `rainbox_production`** (the AGENTS.md rule for
   ad-hoc work). Rows created while clicking around are throwaway by
   construction, so a verification pass can't touch the operator's data.
 

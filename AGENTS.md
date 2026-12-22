@@ -33,7 +33,9 @@ DATABASE_URL=postgresql+psycopg://localhost/rainbox_claude venv/bin/python -c "i
 - Touch production only when the operator asks for it, and never drop, truncate or
   mass-update there without confirmation. If a command reaches it by mistake, say so
   at once and list what changed.
-- Pytest is safe: `source/conftest.py` forces it onto the sandbox.
+- Pytest is safe: `source/conftest.py` forces it onto the sandbox. Tests once ran
+  against the live database and silently wiped the operator's backup settings; the
+  two databases exist so that can't happen again.
 - Recorded data stays as it was written, empty fields included. Fix the code that
   writes new rows; don't backfill or recompute old ones.
 

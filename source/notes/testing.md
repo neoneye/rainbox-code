@@ -72,7 +72,7 @@ with `createdb rainbox_claude`; override with `RAINBOX_TEST_DATABASE_URL`
 (e.g. a throwaway CI database).
 
 This guarantee covers pytest only. Ad-hoc scripts and REPLs default to
-`rainbox_production` — see `CLAUDE.md` for the rules there.
+`rainbox_production` — see `AGENTS.md` in the repository root for the rules there.
 
 In sandboxed/containerized runs, localhost Postgres may be blocked at the
 network layer; rerun with the normal approval path so the process can reach
@@ -162,7 +162,7 @@ it a real request does.
 
 ## See also
 
-- `CLAUDE.md` — the production-vs-sandbox database rules for ad-hoc work.
+- `AGENTS.md` in the repository root — the production-vs-sandbox database rules for ad-hoc work.
 - `memory-trust-hardening-tryout.md` — hands-on verification of the memory
   trust guarantees, including its targeted test list.
 - `eval-playbook.md` — the eval loop, which is separate from pytest.
