@@ -226,7 +226,7 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter, Search, Download, Upload, Extract, Compress and Favorites, the
+   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress and Favorites, the
    first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
@@ -240,7 +240,7 @@ three pages, and its title says where in them the reader is:
    off, as Copy and Move are when the other panel lists such a directory. A
    directory where only the owner of an item may remove it, as `/tmp`, counts
    as one that may be changed, and what the system refuses there is said
-   when it is tried. Swap is about the panels, Sort, Reload and Filter about a
+   when it is tried. Swap is about the panels, Sort and Reload about a
    panel's list, Go to about where a panel is, and Search about the directory a panel lists, so they are never off. New directory, New file and Upload are about
    the directory a panel lists and need no item. Download needs a file among the items, and Extract a file whose name says an archive.
    Favorites is about where a panel is, as Go to is, and is off only on a page whose host keeps no favorites.
@@ -250,7 +250,7 @@ three pages, and its title says where in them the reader is:
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
-   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Filter, Search, Extract, Compress and Favorites are
+   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Search, Extract, Compress and Favorites are
    started from their second page, and Swap, Copy path, Reload, Download and Upload from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
@@ -265,8 +265,8 @@ Letters narrow the list instead: it shows the actions whose name has the typed
 letters in their order, with whatever else between them, in either case. So
 `eee` leaves Delete alone, as the pattern `e.*e.*e` would, and `op` leaves
 Copy, Copy path and Open. A row keeps its digit while the list is narrowed, and
-the choice goes to the first row whose name begins with the letters, so `fi`
-is Filter though New file has the letters too; when no name begins with them
+the choice goes to the first row whose name begins with the letters, so `do`
+is Download though New directory has the letters too; when no name begins with them
 it goes to the first row that is left and can be chosen, unless the chosen one
 is still there. Under the list a line shows the letters; Backspace
 takes the last one back, and Esc all of them, before the next Esc closes the
@@ -518,9 +518,17 @@ the host says where its favorites are edited, the page links there. Favorites
 is the last action and has no digit as its key: it is reached with ↑ ↓, or by
 typing `fa`.
 
-**Filter** shows only some of the items of one panel: the panel with the
-keyboard, or the one beside the inspector when the wizard is opened there. Its
-page lists what to show of the files, chosen with ↑ ↓ or 1 2 3:
+**Filter** shows only some of the items of one panel. It is no action of the
+wizard: the picker in the panel's head, described below, says when the panel
+filters its list, and the **filter bar** over the list says how. The bar has a
+picker of what to show of the files, a field for a name, and four ways to look
+for what is typed there.
+
+The picker of the bar is a button that names what is shown and, under it, a
+menu with a row for each choice. It works as the rows of the inspector's
+picker do: a click, or ↑ ↓ and Enter while the menu is open, and Esc or a
+press beside it closes it. The keyboard stays where it was, in the field or
+in the list.
 
 | Choice | Shows |
 |---|---|
@@ -530,9 +538,11 @@ page lists what to show of the files, chosen with ↑ ↓ or 1 2 3:
 
 Directories stay in the list whatever is chosen, so the way on stays open, and
 an item that is neither a file nor a directory is shown only among all files.
-Enter, Show filter, puts the **filter bar** over the panel's list and gives its
-field the keyboard. The bar says what it shows, and has a field for a name and
-four ways to look for what is typed there, in either case:
+A bar starts with all files, and the choice lasts as long as the bar does: the
+bar of a filter on auto goes when the typed name is taken back, and the next
+one shows all files again.
+
+The name in the field is looked for in one of four ways, in either case:
 
 | Way | A name is shown when |
 |---|---|
@@ -555,7 +565,7 @@ and not the directory's: in every directory the panel goes to the bar stays as
 it is, with the typed name, until it is hidden, so the way back shows the list
 as it was left. What a filter shows and the name typed into it are on the
 page only: they are not kept over a reload, and the Commander lists the whole
-directory as before. Filter has no digit as its key: typing `fi` chooses it.
+directory as before.
 
 **The filter picker.** At the right of a panel's head stands a picker that says when the panel
 filters its list. It is one button and, under it, a menu with three rows,
@@ -566,7 +576,7 @@ while the menu is open, and Esc or a press beside it closes it.
 |---|---|---|
 | auto | Filter auto | A letter, a digit or a sign of names typed in the list filters it. The bar comes when the first is typed and goes when the last is taken back. |
 | off | Filter, struck out | The list is never filtered, and what is typed in it does nothing. |
-| on | Filter, lit | The bar stays over the list, with nothing typed into it too, and typing is done in its field. This is what the wizard's Filter puts up. |
+| on | Filter, lit | The bar stays over the list, with nothing typed into it too, and typing is done in its field. |
 
 A panel starts on **auto**. There the keyboard stays in the list while a name
 is typed, so the arrows and Enter go on from what the name left: `no`,
@@ -595,7 +605,7 @@ other, so that a name is typed the same whether the inspector is shown or
 not, and so that no typed name starts an edit; they reach the inspector while
 it has the keyboard, and from the list while the filter is off or on.
 
-Putting the filter on, with the picker or with the wizard, gives the field the
+Putting the filter on with the picker gives the field the
 keyboard. Hiding the bar of a filter that is on, with Esc in the field or with
 Hide filter, puts the picker back where it was before: on auto or off. Going
 from on to auto keeps a bar that has a name typed into it. The browser keeps

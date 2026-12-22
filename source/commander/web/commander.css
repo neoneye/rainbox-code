@@ -23,20 +23,24 @@
   border-bottom:1px solid var(--cmd-line);background:var(--cmd-chrome);color:var(--cmd-muted)}
 .cmd-side.active .cmd-head{background:var(--cmd-accent-soft);border-bottom-color:var(--cmd-accent);
   box-shadow:inset 0 -1px 0 var(--cmd-accent)}
-/* The filter bar, over the head of a panel's list: what it shows, the ways of looking for the typed name,
-   and under them the field for the name. */
+/* The filter bar, over the head of a panel's list: a picker of what it shows of the files, the ways of
+   looking for the typed name, and under them the field for the name. */
 .cmd-filter{flex:none;padding:7px 12px 9px;border-bottom:1px solid var(--cmd-line);background:var(--cmd-chrome);color:#374151}
 .cmd-filter[hidden]{display:none}
 .cmd-filter-top{display:flex;align-items:center;gap:10px;min-width:0}
 .cmd-filter-top .what{font-weight:600;color:#1f2937}
-.cmd-filter-top .shows{color:#6b7280;white-space:nowrap}
 .cmd-filter-modes{display:flex;gap:2px}
 .cmd-filter button{font:inherit;font-size:0.875rem;padding:1px 9px;border:1px solid transparent;border-radius:var(--cmd-radius);
   background:none;color:#374151;cursor:pointer}
 .cmd-filter button:hover:not(.on){background:var(--cmd-hover)}
 .cmd-filter-modes button.on{background:#1f2937;border-color:#1f2937;color:#fff}
-.cmd-filter button.hide{margin-left:auto;border-color:var(--cmd-line-strong);background:#fff;white-space:nowrap;
+.cmd-filter button.hide,.cmd-filter button.cmd-filter-kind{border-color:var(--cmd-line-strong);background:#fff;white-space:nowrap;
   box-shadow:var(--cmd-shadow-button)}
+.cmd-filter button.hide{margin-left:auto}
+/* The rows of the picker's menu are drawn as the rows of every picker's menu are. */
+.cmd-filter .cmd-picker-menu button{padding:4px 14px 4px 7px;border:0;border-radius:5px}
+.cmd-filter .cmd-picker-menu button:hover{background:none}
+.cmd-filter .cmd-picker-menu button.at{background:var(--cmd-accent-tint)}
 .cmd-filter input{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:3px 6px;font:inherit;
   border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#111827}
 .cmd-filter input:focus{outline:2px solid #2563eb;outline-offset:-1px}
@@ -96,6 +100,7 @@
 .cmd-picker-menu button span{color:#6b7280}
 /* A menu whose rows have no key: the place of the mark, the name, and what the choice does. */
 .cmd-picker-menu.no-keys button{grid-template-columns:14px 36px auto}
+.cmd-picker-menu.no-keys.kinds button{grid-template-columns:14px 64px auto}
 /* The picker of when a list is filtered, at the right of the panel's head. Its button says
    "Filter auto"; while the filter is off the word is struck out, and while it is on the button is lit. */
 .cmd-filter-use{flex:none}

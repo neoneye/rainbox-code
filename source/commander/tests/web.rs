@@ -71,7 +71,6 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true],
             ["search", true],
             ["download", false],
             ["upload", true],
@@ -99,7 +98,6 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true],
             ["search", true],
             ["download", false],
             ["upload", true],
@@ -126,7 +124,6 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true],
             ["search", true],
             ["download", false],
             ["upload", true],
@@ -153,7 +150,6 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true],
             ["search", true],
             ["download", false],
             ["upload", true],
@@ -180,7 +176,6 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true],
             ["search", true],
             ["download", false],
             ["upload", true],
@@ -208,7 +203,6 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["newdir", true],
             ["newfile", true],
             ["goto", true],
-            ["filter", true],
             ["search", true],
             ["download", false],
             ["upload", true],
@@ -248,7 +242,6 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
             ["newdir", false, locked],
             ["newfile", false, locked],
             ["goto", true, null],
-            ["filter", true, null],
             ["search", true, null],
             [
                 "download",
@@ -478,7 +471,7 @@ fn a_filter_keeps_the_files_to_a_kind_and_the_names_to_what_is_typed() {
         shown("{kind:'all',mode:'infix',text:'zzz'}"),
         Some(json!([".."]))
     );
-    // The page of Filter lists the three kinds in this order.
+    // The picker of the filter bar lists the three kinds in this order.
     assert_eq!(
         node_value("commander.js", "m.FILTER_KINDS.map(kind => kind.id)"),
         Some(json!(["all", "images", "text"]))
@@ -564,7 +557,6 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(true),
-            &json!(false),
             &json!(false),
             &json!(false),
             &json!(false),
@@ -722,8 +714,6 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["newfile", true, false],
             // It is about the panel's directory too, and asks for a path first.
             ["goto", true, false],
-            // It is about the panel's list, and asks first what to show of the files.
-            ["filter", true, false],
             // It is about the panel's directory, and asks first what to search for.
             ["search", true, false],
             // It hands the files to the browser at once, and needs a file for it.
@@ -1437,7 +1427,7 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
         round_trip,
         json!([
             true, true, true, true, true, true, true, true, true, true, false, false, false, false,
-            false, false, false, false, false, false, false
+            false, false, false, false, false, false
         ])
     );
 }
@@ -1474,7 +1464,6 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
             "Open",
             "New directory",
             "New file",
-            "Filter",
             "Search",
             "Extract",
             "Compress",
@@ -1510,7 +1499,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     assert_eq!(actions_with_letters("q"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(21));
+    assert_eq!(all.as_array().map(Vec::len), Some(20));
 }
 
 #[test]
@@ -3781,4 +3770,19 @@ fn the_signs_of_names_are_typed_in_a_list_and_the_keys_of_the_commander_are_not(
             "."
         ])
     );
+}
+
+// What a filter shows of the files is chosen in the filter bar, so the wizard
+// has no action for it, whatever the wizard is opened on.
+#[test]
+fn the_wizard_has_no_action_that_filters() {
+    let Some(value) = node_value(
+        "commander.js",
+        "['files', 'inspector'].map(where => \
+           m.actionChoices({where, count:1, destination:'/a', sameDirectory:false}) \
+            .some(choice => choice.id === 'filter' || choice.label === 'Filter'))",
+    ) else {
+        return;
+    };
+    assert_eq!(value, json!([false, false]));
 }

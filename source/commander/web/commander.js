@@ -404,7 +404,6 @@
       choice('newdir', 'New directory', 'makes an empty directory here', lockedHere, false),
       choice('newfile', 'New file', 'makes an empty file here', lockedHere, false),
       choice('goto', 'Go to', 'a path you type or paste', null, false),
-      choice('filter', 'Filter', 'shows only some of the items', null, false),
       choice('search', 'Search', 'for names, or for text inside files', null, false),
       choice('download', 'Download',
         'the browser saves ' + (situation.files > 1 ? 'them' : 'it') + ' in its download folder', nothing || noFile, false, true),
@@ -911,8 +910,8 @@
     return so;
   }
 
-  // What a filter can show of the files in a panel's list, as the page of
-  // Filter lists it. `shows` is how the filter bar names it.
+  // What a filter can show of the files in a panel's list, as the picker of
+  // the filter bar lists it. `shows` is what the picker's button says.
   const FILTER_KINDS = [
     { id: 'all', label: 'All files', shows: 'all files', detail: 'whatever they are' },
     { id: 'images', label: 'Images', shows: 'images', detail: 'png, jpg, gif, svg, heic and other pictures' },
@@ -1822,7 +1821,7 @@
           { keys: ['Shift Space'], does: 'Open the Action wizard on what is selected, or on the item under the cursor when nothing is selected. Shift Space again closes it.' },
         ] },
         { title: 'In the Action wizard', rows: [
-          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter, Search, Download, Upload.' },
+          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload.' },
           { keys: ['1 … 9', '0'], does: 'Choose the action with that digit before its name.' },
           { keys: ['letters'], does: 'Type letters of an action’s name to find it.' },
           { keys: ['fav', 'Enter'], does: 'Favorites: the directories kept as favorites, where this page keeps any. Choose one as an action is chosen, with ↑ ↓, its digit or letters of its name, and Enter lists it in the panel.' },
@@ -2046,7 +2045,11 @@
           <div class="cmd-filter" data-el="filterBar" hidden>
             <div class="cmd-filter-top">
               <span class="what">Filter</span>
-              <span class="shows" data-el="filterShows"></span>
+              <span class="cmd-picker">
+                <button type="button" class="cmd-picker-button cmd-filter-kind" data-el="filterKindButton" aria-haspopup="true" aria-expanded="false"
+                  title="Choose what the filter shows of the files"><span data-el="filterShows"></span><span class="arrow" aria-hidden="true">▾</span></button>
+                <span class="cmd-picker-menu no-keys kinds" data-el="filterKindMenu" hidden></span>
+              </span>
               <span class="cmd-filter-modes" data-el="filterModes"></span>
               <button type="button" class="hide" data-el="filterHide" title="Show every item again (Esc in the field)">Hide filter</button>
             </div>
@@ -2541,6 +2544,9 @@
     p.el.filterBar.hidden = !filter;
     if (!filter) return;
     p.el.filterShows.textContent = FILTER_KINDS.find(kind => kind.id === filter.kind).shows;
+    p.el.filterKindMenu.querySelectorAll('button').forEach(row => {
+      row.classList.toggle('on', row.dataset.kind === filter.kind);
+    });
     p.el.filterModes.querySelectorAll('button').forEach(button => {
       button.classList.toggle('on', button.dataset.match === filter.mode);
     });
@@ -2564,16 +2570,16 @@
     inspectCurrent();
   }
 
-  // Shows the filter bar of a panel, keeping its files to `kind` (an id of
-  // FILTER_KINDS), and gives its field the keyboard: the panel's filter is on
-  // from here. A bar that is shown keeps the name typed into it and the way
-  // that name is looked for. While it is on, the filter is the panel's and
-  // not the directory's: it stays as it is, with the typed name, in every
-  // directory the panel goes to, until it is hidden.
-  function showFilter(p, kind) {
-    if (p.filter) p.filter.kind = kind;
-    else p.filter = { kind, mode: p.filterMatch, text: '' };
-    setFilterUse(p, 'on');
+  // Keeps the files of a panel's filter to `kind` (an id of FILTER_KINDS),
+  // which the picker of its bar chooses. Directories stay in the list
+  // whatever is chosen. The kind is the bar's: a bar that goes, as the one of
+  // a filter on auto does when the typed name is taken back, comes again
+  // showing all files.
+  function setFilterKind(p, kind) {
+    if (!p.filter) return;
+    p.filter.kind = kind;
+    renderFilterBar(p);
+    applyFilter(p);
   }
 
   // Takes the filter bar of a panel away: every item is shown again. A
@@ -2611,7 +2617,10 @@
   // Has a panel filter its list as `use` says (an id of FILTER_USES), which
   // the browser keeps for the next visit. Put on, the bar is shown and its
   // field gets the keyboard. Taken off, the bar and what it filtered by are
-  // gone. On auto a bar stays only while it has a name typed into it.
+  // gone. On auto a bar stays only while it has a name typed into it. While
+  // it is on, the filter is the panel's and not the directory's: it stays as
+  // it is, with the typed name, in every directory the panel goes to, until
+  // it is hidden.
   function setFilterUse(p, use) {
     if (use === 'on' && p.filterUse !== 'on') p.filterUseBefore = p.filterUse;
     p.filterUse = use;
@@ -2647,16 +2656,24 @@
     return nameAfterKey(p.filter ? p.filter.text : '', event.key) !== null;
   }
 
-  // The panel whose picker of the filter has its menu open, or undefined.
-  const filterUseChoosing = () => panels.find(p => !p.el.filterUseMenu.hidden);
+  // The menu of a picker of the filter that is open, in whichever panel:
+  // the one of when the list is filtered, or the one of what the filter
+  // shows of the files. With it comes what choosing a row of it does. null
+  // when none is open.
+  function openFilterMenu() {
+    for (const p of panels) {
+      if (!p.el.filterUseMenu.hidden) return { menu: p.el.filterUseMenu, choose: row => setFilterUse(p, row.dataset.use) };
+      if (!p.el.filterKindMenu.hidden) return { menu: p.el.filterKindMenu, choose: row => setFilterKind(p, row.dataset.kind) };
+    }
+    return null;
+  }
 
-  // Opens the menu under the picker of a panel, with its cursor on the row
-  // that is chosen.
-  function openFilterUsePicker(p) {
+  // Opens a `menu` of the filter under its `button`, with its cursor on the
+  // row that is chosen.
+  function openFilterPicker(button, menu) {
     closePicker();
-    const menu = p.el.filterUseMenu;
     menu.hidden = false;
-    p.el.filterUseButton.setAttribute('aria-expanded', 'true');
+    button.setAttribute('aria-expanded', 'true');
     pointAtPickerRow(menu, menu.querySelector('button.on'));
   }
 
@@ -3761,13 +3778,15 @@
   }
 
   // Closes the menu of a picker, in whichever panel one is open: the one of
-  // how a file is shown, and the one of when a list is filtered.
+  // how a file is shown, and the two of the filter.
   function closePicker() {
     panels.forEach(p => {
       p.el.pickerMenu.hidden = true;
       p.el.pickerButton.setAttribute('aria-expanded', 'false');
       p.el.filterUseMenu.hidden = true;
       p.el.filterUseButton.setAttribute('aria-expanded', 'false');
+      p.el.filterKindMenu.hidden = true;
+      p.el.filterKindButton.setAttribute('aria-expanded', 'false');
     });
   }
 
@@ -4895,7 +4914,6 @@
   //   listing     the panel whose list Sort orders and Reload lists again:
   //               the one with the keyboard, or the one beside the inspector
   //   sortChosen  which of SORT_ORDERS is chosen on the page of Sort
-  //   filterChosen  which of FILTER_KINDS is chosen on the page of Filter
   //   typed       the letters typed on the first page: its list shows only
   //               the actions whose name has them, in that order
   //   asking      while the Commander is asked which apps open the item
@@ -4996,7 +5014,6 @@
       fromInspector, subject, origin, destination, choices, blocker, box, outcome, field, hint, bar, siblings,
       results, search: newSearch(),
       listing, sortChosen: Math.max(0, SORT_ORDERS.findIndex(order => order.id === listing.sort)),
-      filterChosen: Math.max(0, FILTER_KINDS.findIndex(kind => !!listing.filter && kind.id === listing.filter.kind)),
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
       step: 'choose',
       request: null, waiting: false, asked: 0,
@@ -5076,11 +5093,11 @@
   }
 
   // After the typed letters changed: the choice goes to the first row that
-  // can be chosen whose name begins with the letters, so that "fi" is Filter
-  // though New file has the letters too. When no name begins with them, the
-  // choice stays where it is while its row is still shown, and else goes to
-  // the first row that is shown and can be chosen. There is none chosen when
-  // no such row is left.
+  // can be chosen whose name begins with the letters, so that "do" is
+  // Download though New directory has the letters too. When no name begins
+  // with them, the choice stays where it is while its row is still shown,
+  // and else goes to the first row that is shown and can be chosen. There is
+  // none chosen when no such row is left.
   function typedChanged() {
     const canBeChosen = index => index >= 0 && choiceIsShown(index) && wizard.choices[index].available;
     const beginsWithTyped = index => wizard.typed !== '' && canBeChosen(index) &&
@@ -5142,14 +5159,14 @@
   }
 
   // Whether the page that is shown is about the directory a panel lists, and
-  // not about the selected items: the pages of Sort, Go to, Filter, Search and
+  // not about the selected items: the pages of Sort, Go to, Search and
   // Favorites, and those of New directory and New file. Such a page names the
   // directory under its title.
   function onPanelPage() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.step === 'choose' || !chosen) return false;
     const named = NAME_ACTIONS[chosen.id];
-    return ['sort', 'goto', 'filter', 'search', 'upload', 'favorites'].includes(chosen.id) || (!!named && !!named.makes);
+    return ['sort', 'goto', 'search', 'upload', 'favorites'].includes(chosen.id) || (!!named && !!named.makes);
   }
 
   // Whether the page that is shown is the one of Favorites, which has a list
@@ -5219,28 +5236,6 @@
   function onSearchPage() {
     const chosen = wizard.choices[wizard.chosen];
     return wizard.step === 'review' && !!chosen && chosen.id === 'search';
-  }
-
-  // Whether the page that is shown is the one of Filter, which has a list of
-  // its own to choose in: what to show of the files.
-  function onFilterPage() {
-    const chosen = wizard.choices[wizard.chosen];
-    return wizard.step === 'review' && !!chosen && chosen.id === 'filter';
-  }
-
-  // The page of Filter: what a filter can show of the files, one to a row.
-  function kindsOfWizard() {
-    return FILTER_KINDS.map((kind, index) => {
-      const row = wizardPart('div', 'cmd-wizard-choice');
-      row.setAttribute('role', 'radio');
-      row.setAttribute('aria-checked', String(index === wizard.filterChosen));
-      row.classList.toggle('chosen', index === wizard.filterChosen);
-      const detail = wizardPart('span', 'detail one-line');
-      detail.append(wizardPart('bdi', '', kind.detail));
-      row.append(wizardPart('kbd', '', String(index + 1)), wizardPart('span', 'label', kind.label), detail);
-      row.addEventListener('click', () => { wizard.filterChosen = index; renderWizard(); });
-      return row;
-    });
   }
 
   // The page of Sort: the orders, one to a row.
@@ -5553,16 +5548,6 @@
       wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
       buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
       searchFieldTyped();
-    } else if (wizard.step === 'review' && chosen.id === 'filter') {
-      // What to show of the files, with what the panel's filter shows chosen.
-      // Enter puts the filter bar over the panel's list.
-      const keys = wizardPart('div', 'cmd-wizard-keys');
-      const numbers = FILTER_KINDS.map((kind, index) => index + 1).join(' ');
-      keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', numbers), ' choose');
-      const about = wizardPart('div', 'cmd-wizard-keys',
-        'Directories stay in the list. The bar over the list has a field for a name, which narrows the list further.');
-      body.append(...kindsOfWizard(), keys, about);
-      buttons.append(back(), wizardButton('Enter', 'Show filter', wizardRun));
     } else if (wizard.step === 'review' && chosen.id === 'sort') {
       // The orders, with the one the panel is in chosen. Enter sorts.
       const keys = wizardPart('div', 'cmd-wizard-keys');
@@ -6279,14 +6264,6 @@
       else wizardGoToFavorite();
     }
     else if (chosen.id === 'search') wizardSearch();
-    else if (chosen.id === 'filter') {
-      // The panel whose list is filtered gets the keyboard, also from the
-      // inspector: the field of the bar is in it.
-      const listing = wizard.listing, kind = FILTER_KINDS[wizard.filterChosen].id;
-      closeWizard();
-      setActive(panels.indexOf(listing));
-      showFilter(listing, kind);
-    }
     else if (chosen.id === 'paths') wizardCopyPaths();
     else if (chosen.id === 'download') wizardDownload();
     else if (chosen.id === 'upload') wizardUpload();
@@ -6902,13 +6879,6 @@
       else if (event.key === 'ArrowUp') wizard.sortChosen = Math.max(0, wizard.sortChosen - 1);
       else if (SORT_ORDERS[Number(event.key) - 1]) wizard.sortChosen = Number(event.key) - 1;
     }
-    else if (onFilterPage()) {
-      // So has the page of Filter: what to show of the files.
-      const last = FILTER_KINDS.length - 1;
-      if (event.key === 'ArrowDown') wizard.filterChosen = Math.min(last, wizard.filterChosen + 1);
-      else if (event.key === 'ArrowUp') wizard.filterChosen = Math.max(0, wizard.filterChosen - 1);
-      else if (FILTER_KINDS[Number(event.key) - 1]) wizard.filterChosen = Number(event.key) - 1;
-    }
     else if (onOpenPage()) {
       // Open's page has a list of its own: the two ways to open. A way that
       // is off is not chosen, and nothing is while the app is started.
@@ -7182,10 +7152,11 @@
       if (pickerKey(e, item.el.pickerMenu, row => chooseMode(row.dataset.mode))) { e.preventDefault(); return; }
       if (!modifierAlone) closePicker();
     }
-    // So does the menu of the picker of when a list is filtered.
-    const choosing = filterUseChoosing();
+    // So does the menu of a picker of the filter, also while the field of
+    // the filter bar has the keyboard.
+    const choosing = openFilterMenu();
     if (choosing && !keyIsTheHosts(e)) {
-      if (pickerKey(e, choosing.el.filterUseMenu, row => setFilterUse(choosing, row.dataset.use))) { e.preventDefault(); return; }
+      if (pickerKey(e, choosing.menu, choosing.choose)) { e.preventDefault(); return; }
       if (!modifierAlone) closePicker();
     }
     // The field of a file that is edited takes what is typed, and a few keys
@@ -7460,7 +7431,7 @@
     const filterUsePicker = p.el.filterUseButton.parentElement;
     filterUsePicker.addEventListener('mousedown', e => e.preventDefault());
     p.el.filterUseButton.addEventListener('click', () => {
-      if (p.el.filterUseMenu.hidden) openFilterUsePicker(p); else closePicker();
+      if (p.el.filterUseMenu.hidden) openFilterPicker(p.el.filterUseButton, p.el.filterUseMenu); else closePicker();
     });
     p.el.filterUseMenu.addEventListener('click', e => {
       const row = e.target.closest('button');
@@ -7471,6 +7442,31 @@
     p.el.filterUseMenu.addEventListener('mousemove', e => {
       const row = e.target.closest('button');
       if (row) pointAtPickerRow(p.el.filterUseMenu, row);
+    });
+    // The picker of what the filter shows of the files, in the bar: a row of
+    // its menu for each kind.
+    FILTER_KINDS.forEach(kind => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.dataset.kind = kind.id;
+      const name = document.createElement('b'), detail = document.createElement('span');
+      name.textContent = kind.label;
+      detail.textContent = kind.detail;
+      row.append(name, detail);
+      p.el.filterKindMenu.append(row);
+    });
+    p.el.filterKindButton.addEventListener('click', () => {
+      if (p.el.filterKindMenu.hidden) openFilterPicker(p.el.filterKindButton, p.el.filterKindMenu); else closePicker();
+    });
+    p.el.filterKindMenu.addEventListener('click', e => {
+      const row = e.target.closest('button');
+      if (!row) return;
+      closePicker();
+      setFilterKind(p, row.dataset.kind);
+    });
+    p.el.filterKindMenu.addEventListener('mousemove', e => {
+      const row = e.target.closest('button');
+      if (row) pointAtPickerRow(p.el.filterKindMenu, row);
     });
     showFilterUse(p);
     renderFilterBar(p);
