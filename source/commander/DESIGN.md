@@ -143,17 +143,17 @@ of a long read until that worker's next write.
 | Shift + Enter | list the directory in the other panel; the keyboard and the cursor stay, and an inspector there is hidden | — |
 | Shift + Backspace | parent directory, cursor on the one just left | — |
 | Backspace | take back the last letter typed in the list (see the filter picker, under Filter); with nothing typed, nothing | zoom out of the treemap |
-| a letter, of any alphabet | filter the list by a typed name, while the panel's filter is on auto | — |
+| a letter or a digit, of any alphabet | filter the list by a typed name, while the panel's filter is on auto | — (a digit: see below) |
 | Space | inspect the item in the opposite panel | hide the inspector |
 | Shift + Space | open the Action wizard on what is selected | open it on the inspected item |
-| 1 2 3 4 5 6 | info, raw, hex, markdown, html, run (while inspecting a file) | the same |
-| 7 | image, audio or video, for a file that is one | the same |
-| 0 | auto: a file as what it is, the way it opens by itself | the same |
-| 8 | follow: the end of a file, and what is added to it as it is written | the same |
-| 9 | insight: a file read through, for its checksums, what it really is, and what it is made of | the same |
+| 1 2 3 4 5 6 | a digit of a typed name | info, raw, hex, markdown, html, run (while inspecting a file) |
+| 7 | a digit of a typed name | image, audio or video, for a file that is one |
+| 0 | a digit of a typed name | auto: a file as what it is, the way it opens by itself |
+| 8 | a digit of a typed name | follow: the end of a file, and what is added to it as it is written |
+| 9 | a digit of a typed name | insight: a file read through, for its checksums, what it really is, and what it is made of |
 | E | edit what is shown: the text of a file in `raw`, its bytes in `hex`; in a list whose filter is on auto it is a letter of a name | edit what is shown |
 | Cmd + S or Ctrl + S | save, while a file is edited | the same |
-| 1 2 | info, treemap (while inspecting a directory) | the same |
+| 1 2 | a digit of a typed name | info, treemap (while inspecting a directory) |
 | P | play or pause a sound or a video that is inspected; in a list whose filter is on auto it is a letter of a name | play or pause |
 | Esc | stop a wait, else show every item again in a list that typed letters filter, else clear the selection | stop a wait; it does not hide the inspector, which Space does |
 | ? | show the help sheet of the keys | the same |
@@ -161,7 +161,7 @@ of a long read until that worker's next write.
 **The help sheet.** The button *keybindings*, which is all that stands on
 the line under the panels, and the key ? show a sheet over both panels that explains
 every key, in four tabs: **1 basic** has the keys that are enough to get
-around (Tab, ↑ ↓, Enter, Shift + Backspace, the letters that filter a list, Space), **2 medium** has selecting and
+around (Tab, ↑ ↓, Enter, Shift + Backspace, the letters and digits that filter a list, Space), **2 medium** has selecting and
 Shift + Space with the keys of the Action wizard, **3 advanced** has all
 the others: the faster ways to move, what Esc does where, the keys of the
 inspector and of an edit, and **4 unavailable** has the keys the Commander
@@ -564,29 +564,33 @@ while the menu is open, and Esc or a press beside it closes it.
 
 | Choice | The button | What it does |
 |---|---|---|
-| auto | Filter auto | A letter typed in the list filters it. The bar comes when the first letter is typed and goes when the last is taken back. |
-| off | Filter, struck out | The list is never filtered, and a letter typed in it does nothing. |
+| auto | Filter auto | A letter or a digit typed in the list filters it. The bar comes when the first is typed and goes when the last is taken back. |
+| off | Filter, struck out | The list is never filtered, and a letter or a digit typed in it does nothing. |
 | on | Filter, lit | The bar stays over the list, with nothing typed into it too, and typing is done in its field. This is what the wizard's Filter puts up. |
 
 A panel starts on **auto**. There the keyboard stays in the list while a name
-is typed, so the arrows and Enter go on from what the letters left: `no`,
-Enter opens a directory named notes. A letter of any alphabet is added to the
-name, Backspace takes the last one back, and Esc takes them all back. The bar
+is typed, so the arrows and Enter go on from what the name left: `no`,
+Enter opens a directory named notes. A letter or a digit of any alphabet is
+added to the name, Backspace takes the last one back, and Esc takes them all
+back. The bar
 that comes is the one described above, and all of it works: the ways of
 looking for the name, the field, which ↑ on the first row reaches, and Hide
-filter. Only letters are typed from the list, since a digit is a key of the
-inspector, Space opens it, and the other keys move in the list; with Fuzzy
-the letters of a name find it without what stands between them. A name typed
+filter. Only letters and digits are typed from the list, since Space opens
+the inspector and the other keys move in the list; with Fuzzy the letters and
+digits of a name find it without what stands between them. A name typed
 in the list is for the directory it was typed in: it is dropped when the panel
 lists another one, which is where auto differs from on. The way of looking
 that was chosen last is the panel's, and the next typed name is looked for in
 that way.
 
-While the inspector is shown, the letters E and P are keys of it. In a list
-whose filter is on auto they are letters of a name like any other, so that a
-name is typed the same whether the inspector is shown or not, and so that no
-typed name starts an edit; they reach the inspector while it has the
-keyboard, and from the list while the filter is off or on.
+The digits choose how the inspected item is shown, and they do so only while
+the inspector has the keyboard, which Tab gives it: in a list a digit is of a
+name, whether the inspector is shown beside it or not, and does nothing there
+while the filter is off or on. The letters E and P are keys of the inspector
+too. In a list whose filter is on auto they are letters of a name like any
+other, so that a name is typed the same whether the inspector is shown or
+not, and so that no typed name starts an edit; they reach the inspector while
+it has the keyboard, and from the list while the filter is off or on.
 
 Putting the filter on, with the picker or with the wizard, gives the field the
 keyboard. Hiding the bar of a filter that is on, with Esc in the field or with

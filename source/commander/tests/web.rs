@@ -2689,6 +2689,7 @@ fn the_help_sheet_explains_the_keys_in_its_tabs() {
                 "Enter",
                 "Shift Backspace",
                 "a \u{2026} z",
+                "0 \u{2026} 9",
                 "Space"
             ],
             true,
@@ -3730,28 +3731,27 @@ fn a_panel_filters_its_list_on_auto_unless_the_browser_kept_another_choice() {
 }
 
 #[test]
-fn letters_typed_in_a_list_make_the_name_it_is_filtered_by() {
+fn letters_and_digits_typed_in_a_list_make_the_name_it_is_filtered_by() {
     let Some(value) = node_value(
         "commander.js",
         "[['', 'a'], ['a', 'B'], ['ab', 'æ'], ['ab', 'я'], ['ab', 'Backspace'], ['a', 'Backspace'], \
           ['', 'Backspace'], ['ab', '1'], ['ab', ' '], ['ab', '.'], ['ab', 'Enter'], ['ab', 'ArrowDown'], \
-          ['ab', 'Shift'], ['a\u{1F600}', 'Backspace']] \
+          ['ab', 'Shift'], ['a\u{1F600}', 'Backspace'], ['', '7'], ['a', '٣']] \
            .map(([typed, key]) => m.nameAfterKey(typed, key))",
     ) else {
         return;
     };
+    // In the order of the keys above: a letter is added, of any alphabet; Backspace
+    // takes the last one back, and the last of all leaves no name, which hides the
+    // bar; with nothing typed Backspace takes nothing back; a digit is of a name as
+    // a letter is; Space opens the inspector and the other keys move in the list,
+    // so they type nothing; a character of two code units is taken back whole; a
+    // name can begin with a digit, and a digit is one in any script.
     assert_eq!(
         value,
         json!([
-            "a", "aB", "abæ", "abя", "a",
-            // The last letter taken back leaves no name, which hides the bar.
-            "", // With nothing typed Backspace takes nothing back.
-            null,
-            // Only letters are typed from the list: a digit is a key of the inspector,
-            // Space opens it, and the others move in the list.
-            null, null, null, null, null, null,
-            // A character of two code units is taken back whole.
-            "a"
+            "a", "aB", "abæ", "abя", "a", "", null, "ab1", null, null, null, null, null, "a", "7",
+            "a٣"
         ])
     );
 }
