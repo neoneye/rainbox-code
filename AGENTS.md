@@ -1,0 +1,172 @@
+# RainBox: instructions for coding agents
+
+RainBox is a personal assistant that runs on local models: a Flask web app, a
+supervisor that runs each agent in its own process, and Postgres. "The operator"
+is the person who runs RainBox and whose data it holds.
+
+The code is in `source/`. Unless a path says otherwise, commands here run from
+`source/`, with the Python in `source/venv/`.
+
+- What the parts are: [overview](source/notes/overview.md)
+- Which file holds what: [code layout](source/notes/code-layout.md)
+- Every design document, one line each: [notes index](source/notes/README.md)
+
+Read the design document of a subsystem before changing it.
+
+## Safety rules
+
+### Databases
+
+- `rainbox_production` holds the operator's real data, and it is **the default**
+  when `DATABASE_URL` is not set.
+- `rainbox_claude` is the sandbox. Use it for every experiment, script and check.
+
+Put the sandbox on the same line as every ad-hoc command that imports the code:
+
+```bash
+DATABASE_URL=postgresql+psycopg://localhost/rainbox_claude venv/bin/python -c "import db"
+```
+
+- This includes quick checks. Importing anything under `webapp` starts the app,
+  which creates tables and writes settings in whichever database is selected.
+- For SQL, use `psql -d rainbox_claude`.
+- Touch production only when the operator asks for it, and never drop, truncate or
+  mass-update there without confirmation. If a command reaches it by mistake, say so
+  at once and list what changed.
+- Pytest is safe: `source/conftest.py` forces it onto the sandbox.
+- Recorded data stays as it was written, empty fields included. Fix the code that
+  writes new rows; don't backfill or recompute old ones.
+
+### Private data
+
+This repository is public.
+
+- Never put real personal data in code, tests, documents or commit messages: names
+  of family and friends, addresses, birth dates, health, finances, diary text, or
+  questions the operator typed.
+- The risk is highest when debugging from real runs. Describe what was seen in
+  numbers, and invent the example.
+- Use placeholder people such as `alice` and `bob`. Where shipped content needs a
+  real person's name, pick someone who is no longer alive.
+- Date synthetic data in 1999, or 1998 and 1997 when more years are needed, so it
+  is plainly synthetic.
+- This is about the repository. Inside the app, the operator's own data is stored in
+  full, and visibility settings decide who sees it.
+
+### Processes and git
+
+- The operator's own instance listens on port 5000. Stop only what you started, by
+  its port or process id, never by name.
+- Don't use `git stash` to compare with an earlier state; it can apply and drop a
+  stash that was already there. Use `git worktree`.
+- Don't add files that hold a command for a tool to run by itself, such as
+  `.claude/launch.json`. Write a script the operator can read and start.
+
+## Testing
+
+[testing.md](source/notes/testing.md) has the full-suite command, the `--ignore`
+flags it needs, and the suites of the standalone services.
+
+- Match the tests to the change. Run the module's own tests for a scoped edit, for
+  example `venv/bin/python -m pytest memory/ -q`, and the full suite for schema
+  changes, shared code and merges.
+- Don't run two pytest processes on the same database, or pytest while a sandbox
+  core is running. They delete each other's rows.
+- A test that changes an `app_setting` restores it, and one that creates a
+  `memory_claim` deletes it.
+- Tests don't call real models. A guard refuses the connection.
+- Test what must hold, not the exact wording of a prompt.
+
+### Checking in a browser
+
+- Pages only, on port 5055 against the sandbox: `venv/bin/python -m tools.serve_ui`.
+  No agent answers there.
+- With agents, on a port of its own:
+
+  ```bash
+  RAINBOX_CORE_PORT=5077 DATABASE_URL=postgresql+psycopg://localhost/rainbox_claude venv/bin/python core.py
+  ```
+
+  Undo any model binding you made in the sandbox afterwards. One left behind slows
+  the test suite down badly.
+- `/chat` pauses live updates while the page is hidden (`document.hidden`), which
+  an automated browser may report. Reload to see new messages.
+- For the Commander, use the files in
+  [source/commander/sample](source/commander/sample/README.md).
+
+## Local models
+
+- Live checks use `gemma4:e4b-mlx`, one short prompt, and as few turns as possible.
+- Long runs overheat the machine. Make at most 10 generative calls in a row, then
+  wait 60 seconds.
+- Prefer plain text output, then structured output. Don't propose tool calling: it
+  was measured as the slowest, and `is_function_calling_model=False` is deliberate.
+- Models copy what a prompt shows them. Name the concept instead of giving example
+  words, and list output fields as bullets, not as `name (description)`.
+- When the output schema is small, end the system prompt with a sentence that names
+  the JSON object and its keys.
+- Before calling a prompt change a fix, replay the stored call from the failing run
+  with the old and the new prompt: same model, same options, about 4 samples each.
+  Drop wording that makes no measurable difference.
+- Calls that share the start of a prompt reuse the cache only when Ollama runs with
+  `LLAMA_ARG_SWA_FULL=1`. The measurements are in
+  [this proposal](source/notes/proposals/2026-08-31-turn-latency-and-prompt-redundancy.md).
+- Don't solve a problem by erasing the assistant's conversation history. Prefer a
+  notice in the prompt that leaves the history intact.
+
+## User interface
+
+Follow the written conventions:
+
+| Building | Read first |
+|---|---|
+| A folder tree in the left panel | [ui-left-panel-tree.md](source/notes/ui-left-panel-tree.md); `/cron` is the reference |
+| Saving a tree | [ui-tree-persistence.md](source/notes/ui-tree-persistence.md) |
+| Renaming anything | [ui-modal-rename.md](source/notes/ui-modal-rename.md); always a modal, never an inline field |
+| A dialog | [ui-modals.md](source/notes/ui-modals.md) |
+| A menu on an item | [ui-kebab-menu.md](source/notes/ui-kebab-menu.md) |
+| The chat page | [chat-frontend-rules.md](source/notes/chat-frontend-rules.md) |
+| The Commander | [DESIGN.md](source/commander/DESIGN.md), including the keys that must not be bound |
+
+- Page templates such as `webapp/chat_template.py` are ordinary Python strings, so a
+  `\n` inside their JavaScript becomes a real line break and can break the whole
+  script. The tests don't run the JavaScript: load the page after an edit.
+- In a trace or timeline, show a result on the step where it happened, not on an
+  earlier step that ran fine.
+- Don't build pages of pending decisions. Settle by rule what is safe to settle.
+- UI work is experimental. Keep changes small and easy to replace, and don't build
+  abstractions ahead of need.
+
+## Writing
+
+- Comments and documents describe how the system works now. Leave out "renamed
+  from", "used to be" and migration notes; git has the history. Specs, plans and
+  proposals are the exception.
+- `source/notes/` is the operator's. Add a document there only when asked, and
+  proposals go in `source/notes/proposals/`. Do correct references there that your
+  change makes stale.
+- An agent's own specs and plans go in `docs/superpowers/specs/` and
+  `docs/superpowers/plans/`.
+- Keep shipped code and defaults international: no operator preferences, and no
+  mechanism built around English. Specific languages belong in test data.
+
+## Working with the operator
+
+- Decide routine questions yourself, such as naming, order and small design choices,
+  and say what you chose. Ask only about what is hard to undo or changes the
+  direction of the product.
+- For larger work, write one complete spec, not many small ones.
+- State what was measured, on how many samples, and what was not checked.
+
+## Commits
+
+Finished and tested work is committed and pushed without asking.
+
+1. Commit to `main`. Use a branch only for large, complicated work, with separate
+   commits on that one branch.
+2. Read everything that is about to be published, both diffs and messages, and look
+   for private data: `git log -p origin/main..HEAD`.
+3. If you find any, rewrite the unpushed commits and read them again.
+4. Push once it is clean, as a separate command from the commit.
+
+Otherwise don't amend. A revision is a new commit, so it can be reviewed as a diff.
