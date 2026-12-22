@@ -3,6 +3,7 @@ the resolver that decides a turn's reply language from message text alone,
 and the resolved step row it writes.
 """
 
+import importlib.util
 from uuid import uuid4
 
 import pytest
@@ -14,6 +15,14 @@ from agents.assistant import (
     ResponseLanguageItem,
 )
 from agents.config import ASSISTANT_UUID
+
+
+#: The tests that put text to the detector need it installed. It is a compiled
+#: package with no build for some Python versions, and where it is missing the
+#: gate fails open: `resolve` asks the classifier (TRIGGER_DETECTOR_ERROR).
+needs_detector = pytest.mark.skipif(
+    importlib.util.find_spec("lingua") is None,
+    reason="lingua-language-detector is not installed for this Python")
 
 
 @pytest.fixture
@@ -107,6 +116,7 @@ UNRESOLVABLE_FIRST_MESSAGE = [
 ]
 
 
+@needs_detector
 def test_an_asking_turn_still_calls_the_classifier(room, monkeypatch):
     """When the resolver cannot settle the language on its own, the turn
     proceeds exactly as it always has: the model is asked and the row records
@@ -270,6 +280,7 @@ def test_the_resolver_is_not_consulted_when_the_switch_is_off(room, monkeypatch)
     assert called == []
 
 
+@needs_detector
 def test_only_the_operator_s_messages_are_read(room):
     """A reply is written in whatever language a previous decision chose, so
     letting replies vote would let one wrong decision justify itself.
@@ -295,6 +306,7 @@ def test_only_the_operator_s_messages_are_read(room):
     assert r.slots == ("da",)
 
 
+@needs_detector
 def test_the_request_is_not_part_of_its_own_history(room):
     """The last message is the request being judged, so it must not also
     count as history the request is compared against.
@@ -319,6 +331,7 @@ def test_the_request_is_not_part_of_its_own_history(room):
     assert r.trigger == "outside_slots"
 
 
+@needs_detector
 def test_an_ordinary_turn_records_a_resolved_row(room, monkeypatch):
     """The row is the point: the operator reads runs, and a turn that resolved
     without a model must say so, in place, with what it read."""

@@ -5,6 +5,8 @@ turn's reply language, or that a model must.
 It reads no settings and no database, so these tests need neither.
 """
 
+import importlib.util
+
 import pytest
 
 import agents.response_language_gate as response_language_gate
@@ -29,6 +31,13 @@ from agents.response_language_gate import (
     names_a_language,
     resolve,
 )
+
+#: The tests that put text to the detector need it installed. It is a compiled
+#: package with no build for some Python versions, and where it is missing the
+#: gate fails open: `resolve` asks the classifier (TRIGGER_DETECTOR_ERROR).
+needs_detector = pytest.mark.skipif(
+    importlib.util.find_spec("lingua") is None,
+    reason="lingua-language-detector is not installed for this Python")
 
 #: A language either shows up in a message's shares or it does not; these
 #: detection tests only need a bound that tells those apart.
@@ -56,9 +65,11 @@ DA_WITH_ENGLISH_NOUNS = (
 DA_TRANSLATE_REQUEST = (
     "translate to english: Jeg vil gerne vide hvor lang tid det tager."
 )
+
 FI_PROSE = "Haluaisin etta vastaat minulle suomeksi tasta eteenpain, kiitos."
 
 
+@needs_detector
 def test_detect_reports_the_share_of_each_language():
     """The shift test reads confidence in a NAMED language, so that number is
     what `detect` must expose — not merely the winning label."""
@@ -73,6 +84,7 @@ def test_detect_reports_the_share_of_each_language():
     assert danish.confidence.get("en", 0.0) < _PRESENT
 
 
+@needs_detector
 def test_danish_with_english_nouns_keeps_its_danish_share():
     """The case the whole design turns on. The top label is unstable here --
     Danish confuses with Norwegian Bokmal -- but Danish's own share stays well
@@ -82,6 +94,7 @@ def test_danish_with_english_nouns_keeps_its_danish_share():
     assert d.confidence.get("en", 0.0) < _PRESENT
 
 
+@needs_detector
 def test_translate_request_reads_as_its_source_language():
     """Mostly Danish tokens asking for an English reply. The detector cannot
     know that, and must not pretend to: it reports Danish, which is a shift
@@ -97,6 +110,7 @@ EN_QUOTE = (
 )
 
 
+@needs_detector
 def test_a_quoted_passage_is_content_not_the_message_s_language():
     """A quote is what the operator is asking about, not what they are writing
     in. By volume a long English quote swamps the Danish sentence wrapping it,
@@ -109,12 +123,14 @@ def test_a_quoted_passage_is_content_not_the_message_s_language():
         'Can you explain this to me: "det virker ikke rigtigt her"').top == "en"
 
 
+@needs_detector
 def test_a_message_that_is_only_a_quote_is_read_whole():
     """Nothing is left after the quote comes out, so there is nothing to read
     but the quote itself."""
     assert detect(f'"{EN_QUOTE}"').top == "en"
 
 
+@needs_detector
 def test_code_is_not_read_as_language():
     """Backticked code is content too, and it drags the reading of the sentence
     around it."""
@@ -122,6 +138,7 @@ def test_code_is_not_read_as_language():
     assert d.top == "da"
 
 
+@needs_detector
 def test_an_undeclared_language_is_reported_honestly():
     """The detector is not restricted to any profile's languages, so a language
     nobody declared is reported as itself rather than force-fitted to a
@@ -133,6 +150,7 @@ def test_an_undeclared_language_is_reported_honestly():
     assert d.confidence.get("da", 0.0) < _PRESENT
 
 
+@needs_detector
 def test_a_low_confidence_top_is_still_a_usable_share():
     """Technical English scores far below prose in absolute terms. The floor
     has to sit under that, or ordinary debugging messages read as shifts."""
@@ -141,6 +159,7 @@ def test_a_low_confidence_top_is_still_a_usable_share():
     assert d.confidence["en"] >= _PRESENT
 
 
+@needs_detector
 def test_short_text_is_not_put_to_the_detector():
     """`ok` and `tak` carry no language content. Unrestricted the detector
     answers noise at noise-level confidence, which would read as a shift from
@@ -154,6 +173,7 @@ def test_short_text_is_not_put_to_the_detector():
         assert d.letters < LETTER_FLOOR
 
 
+@needs_detector
 def test_a_short_message_in_a_dense_script_carries_language():
     """A complete Chinese sentence is ten characters. Counting characters alone
     calls that language-poor and reuses whatever came before -- which is how a
@@ -168,6 +188,7 @@ def test_a_short_message_in_a_dense_script_carries_language():
     assert detect("你好").language_poor is False
 
 
+@needs_detector
 def test_noise_stays_language_poor_in_any_script():
     """The floor still has to reject acknowledgements, or every `ok` spends a
     model call. Measured, Latin noise tops out at 0.12 confidence while the
@@ -176,6 +197,7 @@ def test_noise_stays_language_poor_in_any_script():
         assert detect(text).language_poor is True, text
 
 
+@needs_detector
 def test_language_poor_and_undetected_are_different_answers():
     """Being too short to classify is not the same as being unclassifiable.
     Only the second is worth a model call, so the two must not collapse."""
@@ -187,6 +209,7 @@ def test_language_poor_and_undetected_are_different_answers():
     assert unclassifiable.letters == 0
 
 
+@needs_detector
 def test_slots_are_the_recently_used_languages_newest_first():
     """The scan walks back from the newest message, so the order is the room's
     own recency and doubles as the eviction order."""
@@ -196,6 +219,7 @@ def test_slots_are_the_recently_used_languages_newest_first():
     assert set(slots) == {"zh", "en", "da"}
 
 
+@needs_detector
 def test_pinned_languages_are_always_present():
     """The profile's primary and secondary stay candidates however long ago
     they were used -- a declaration is a standing statement of intent."""
@@ -213,6 +237,7 @@ def test_duplicate_pinned_codes_do_not_double_book_a_slot():
     assert slots == ("en",)
 
 
+@needs_detector
 def test_the_set_is_capped_and_evicts_the_oldest_unpinned():
     """Four is the cap because the detector's sharpness decays with the size of
     the set; a fifth language pushes out the least recently used one that is
@@ -227,11 +252,13 @@ def test_the_set_is_capped_and_evicts_the_oldest_unpinned():
     assert "da" not in slots      # oldest unpinned, evicted
 
 
+@needs_detector
 def test_language_poor_messages_do_not_claim_a_slot():
     """An acknowledgement is not evidence that a language belongs to the room."""
     assert language_slots(["ok", "tak", EN_PROSE], pinned=()) == ("en",)
 
 
+@needs_detector
 def test_the_scan_does_not_read_past_the_horizon(monkeypatch):
     """A monolingual room never fills its four slots, so unbounded the scan
     would walk the whole history on every turn -- 500 messages cost 0.4s
@@ -254,6 +281,7 @@ def test_pinned_languages_survive_an_empty_room():
     assert language_slots([], pinned=("en", "da")) == ("en", "da")
 
 
+@needs_detector
 def test_detecting_within_the_slots_is_sharp():
     """Restricting to the room's own languages is what makes confidence usable:
     the same Danish sentence reads 0.25 against every language lingua knows and
@@ -279,6 +307,7 @@ def test_detecting_within_a_single_slot_returns_it_without_consulting_the_detect
     assert detect_within("hvor bor jeg?", ("en", "en")) == "en"
 
 
+@needs_detector
 def test_the_dominant_language_follows_a_sustained_switch():
     """Three English messages after a long, confident Danish one. Danish detects
     far higher than English ever does, so weighting by raw confidence keeps
@@ -293,6 +322,7 @@ def test_the_dominant_language_follows_a_sustained_switch():
     assert dominant_language(texts, ("en", "da")) == "en"
 
 
+@needs_detector
 def test_one_foreign_sentence_does_not_move_the_conversation():
     """The half-life is the only knob deciding how many messages make a switch
     real, and one is not enough."""
@@ -301,6 +331,7 @@ def test_one_foreign_sentence_does_not_move_the_conversation():
     assert dominant_language(texts, ("en", "da")) == "da"
 
 
+@needs_detector
 def test_a_very_long_history_gives_the_same_answer_as_the_recent_tail():
     """Prepending hundreds of messages far beyond WINDOW_HALF_LIFE's reach
     must not change what the room resolves to -- the scan bound and the
@@ -317,6 +348,7 @@ def test_a_very_long_history_gives_the_same_answer_as_the_recent_tail():
             == dominant_language(tail, ("en", "da")) == "en")
 
 
+@needs_detector
 def test_dominant_language_does_not_read_past_the_horizon(monkeypatch):
     """`dominant_language` always scans -- unlike `language_slots` it never
     stops early when slots fill -- so an unbounded scan costs a detection on
@@ -334,6 +366,7 @@ def test_dominant_language_does_not_read_past_the_horizon(monkeypatch):
     assert len(calls) <= SCAN_HORIZON_MESSAGES
 
 
+@needs_detector
 def test_a_language_evicted_from_the_slots_casts_no_vote():
     """Four German messages, then Spanish and French evict German from the
     room's four slots. Restricted detection force-fits anything outside the
@@ -366,6 +399,7 @@ def test_a_language_evicted_from_the_slots_casts_no_vote():
     assert dominant_language(texts, slots) not in (None, "da")
 
 
+@needs_detector
 def test_a_room_with_nothing_to_weigh_is_undecided():
     assert dominant_language(["ok", "tak"], ("en", "da")) is None
 
@@ -473,6 +507,7 @@ def _resolve(history, request, pinned=("en", "da"), fallback="en"):
                    pinned=pinned, fallback=fallback)
 
 
+@needs_detector
 def test_an_ordinary_turn_resolves_without_the_model():
     """The case that must never cost a model call: a message in a language the
     room already speaks."""
@@ -482,6 +517,7 @@ def test_an_ordinary_turn_resolves_without_the_model():
     assert r.language == "en"
 
 
+@needs_detector
 def test_a_switch_to_another_slot_language_resolves():
     """Switching to a language the room already speaks is not a question for a
     model -- the detector can see which one it is.
@@ -502,6 +538,7 @@ def test_a_named_language_asks():
     assert r.named_language == "French"
 
 
+@needs_detector
 def test_a_language_outside_the_slots_asks():
     """Restricted detection would force-fit this to a slot language. The
     unrestricted detector is what notices it does not belong."""
@@ -510,6 +547,7 @@ def test_a_language_outside_the_slots_asks():
     assert r.trigger == TRIGGER_OUTSIDE_SLOTS
 
 
+@needs_detector
 def test_a_first_message_matching_no_declared_language_asks():
     """Nonsense and a genuine foreign first contact are one input to the
     detector -- `osuf ljweroiux jsdfoij wnoer` reads as Dutch at 0.215 and 0.899
@@ -519,6 +557,7 @@ def test_a_first_message_matching_no_declared_language_asks():
     assert r.trigger == TRIGGER_FIRST_MESSAGE_UNMATCHED
 
 
+@needs_detector
 def test_a_conversation_of_only_short_messages_is_not_a_first_message():
     """`slots` can be empty in the middle of a conversation -- nothing pinned
     and every earlier message too short to claim a slot -- and that must not
@@ -530,6 +569,7 @@ def test_a_conversation_of_only_short_messages_is_not_a_first_message():
     assert r.trigger == TRIGGER_OUTSIDE_SLOTS
 
 
+@needs_detector
 def test_a_first_message_in_a_declared_language_resolves():
     """The annoyance this design exists to remove: waiting on a model to be
     told yes, this is English."""
@@ -538,6 +578,7 @@ def test_a_first_message_in_a_declared_language_resolves():
     assert r.language == "en"
 
 
+@needs_detector
 def test_a_language_poor_first_message_takes_the_fallback():
     """No history and nothing in the request to read. There is nothing for a
     model to decide between, so it is not asked."""
@@ -546,6 +587,7 @@ def test_a_language_poor_first_message_takes_the_fallback():
     assert r.language == "en"
 
 
+@needs_detector
 def test_a_language_poor_request_keeps_the_conversation():
     """`ok` in an English conversation does not restart the question."""
     r = _resolve(EN_HISTORY, "ok")
@@ -574,6 +616,7 @@ def test_an_undetected_request_asks():
     assert r.trigger == TRIGGER_UNDETECTED
 
 
+@needs_detector
 def test_the_two_detectors_disagreeing_asks(monkeypatch):
     """The unrestricted detector already places this message in a slot
     language; monkeypatching `detect_within` makes the restricted detector
@@ -587,6 +630,7 @@ def test_the_two_detectors_disagreeing_asks(monkeypatch):
     assert r.trigger == TRIGGER_DETECTORS_DISAGREE
 
 
+@needs_detector
 def test_the_restricted_detector_failing_to_decide_asks(monkeypatch):
     """Distinct from disagreement: here the restricted detector answers
     nothing at all, rather than answering with a different language, so there
@@ -617,6 +661,7 @@ def test_a_raising_detector_asks_when_resolving():
     assert "detector unavailable" in r.as_args()["error"]
 
 
+@needs_detector
 def test_the_decision_records_what_it_read():
     args = _resolve(EN_HISTORY, "what do I do for work").as_args()
     assert args["trigger"] == TRIGGER_RESOLVED
