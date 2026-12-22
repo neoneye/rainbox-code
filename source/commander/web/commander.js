@@ -942,10 +942,10 @@
   }
 
   // The name a list is filtered by after `key` is pressed in the list, where
-  // `typed` is the name before: a letter or a digit, of any alphabet, is
-  // added at its end, and Backspace takes its last character away. null when
-  // the key does not change the name: any other key, and Backspace when
-  // nothing is typed.
+  // `typed` is the name before: a letter, a digit or a sign that is usual
+  // in names (isNameKey) is added at its end, and Backspace takes its last
+  // character away. null when the key does not change the name: any other
+  // key, and Backspace when nothing is typed.
   function nameAfterKey(typed, key) {
     if (isNameKey(key)) return typed + key;
     if (key === 'Backspace' && typed !== '') return Array.from(typed).slice(0, -1).join('');
@@ -1143,10 +1143,15 @@
     return /^\p{L}$/u.test(key);
   }
 
-  // Whether a key types a letter or a digit, of any alphabet: what a name
-  // typed in a list is made of.
+  // The signs that are usual in the names of files. A list takes them as
+  // typed, with the letters and the digits. Space is not among them, since it
+  // opens the inspector, nor is ?, the key of the help sheet.
+  const NAME_SIGNS = "._-+,@#%&=~!()'";
+
+  // Whether a key types what a name typed in a list is made of: a letter or
+  // a digit, of any alphabet, or one of NAME_SIGNS.
   function isNameKey(key) {
-    return /^[\p{L}\p{N}]$/u.test(key);
+    return /^[\p{L}\p{N}]$/u.test(key) || (key.length === 1 && NAME_SIGNS.includes(key));
   }
 
   // The two rows of Open's page: the item opened with the app the system has
@@ -1803,7 +1808,7 @@
           { keys: ['↑', '↓'], does: 'Move the cursor one row up or down.' },
           { keys: ['Enter'], does: 'Open the directory under the cursor.' },
           { keys: ['Shift Backspace'], does: 'Go to the parent directory. The cursor lands on the directory that was left.' },
-          { keys: ['a … z', '0 … 9'], does: 'Filter the list by a name: only the items that have the typed letters and digits are shown. Backspace takes one back, and Esc all of them. This is while the picker Filter in the head of the panel is on auto.' },
+          { keys: ['a … z', '0 … 9', '. _ -'], does: 'Filter the list by a name: only the items that have what is typed are shown. Letters, digits and the signs that are usual in names are typed. Backspace takes one back, and Esc all of them. This is while the picker Filter in the head of the panel is on auto.' },
           { keys: ['Space'], does: 'Inspect the item under the cursor: the other panel shows what is in it. Space again hides the inspector.' },
         ] },
       ],
@@ -2001,7 +2006,7 @@
       archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses, linesCounted, lineCount, shareScrolled, percentInWords, rowsOfHex,
       insightStartsAtOnce, analyzingInWords, countWithShare, encodingInWords, lineEndingsInWords, indentationInWords,
       entropyInWords, endingOfName, nameFitInWords, insightSections,
-      keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey, isNameKey,
+      keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey, isNameKey, NAME_SIGNS,
       favoritesOf, favoritesShown, favoriteAfterTyping, favoriteAfterMoving,
       iconOf, fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, PICKER_MODES, pickerChoice, pickerChoiceInWords,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
@@ -2634,7 +2639,8 @@
   }
 
   // Whether a key that is pressed in the list of panel `p` types a name
-  // there: a letter, a digit or Backspace, while the panel's filter is on auto.
+  // there: a letter, a digit, a sign of names or Backspace, while the panel's
+  // filter is on auto.
   // Shift + Backspace is the key of the parent directory.
   function typesInList(event, p) {
     if (p.filterUse !== 'auto' || (event.key === 'Backspace' && event.shiftKey)) return false;
@@ -7225,9 +7231,10 @@
     else if (e.key === 'Tab') setActive(other(active));
     else if (e.key === ' ' && e.shiftKey) { if (!e.repeat) openWizard(); }
     else if (e.key === ' ') { if (!e.repeat) toggleInspector(); }
-    // A letter or a digit typed in a list whose filter is on auto is of a
-    // name to filter by, also a letter that is a key of the inspector beside
-    // the list. Those keys reach the inspector while it has the keyboard.
+    // A letter, a digit or a sign of names typed in a list whose filter is
+    // on auto is of a name to filter by, also a letter that is a key of the
+    // inspector beside the list. Those keys reach the inspector while it has
+    // the keyboard.
     else if (inspectorSide !== active && typesInList(e, panels[active])) typeInList(panels[active], e.key);
     // The digits choose how the inspected item is shown only while the
     // inspector has the keyboard: in a list they are for a name.

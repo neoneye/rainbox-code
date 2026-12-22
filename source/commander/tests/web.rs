@@ -2690,6 +2690,7 @@ fn the_help_sheet_explains_the_keys_in_its_tabs() {
                 "Shift Backspace",
                 "a \u{2026} z",
                 "0 \u{2026} 9",
+                ". _ -",
                 "Space"
             ],
             true,
@@ -3731,7 +3732,7 @@ fn a_panel_filters_its_list_on_auto_unless_the_browser_kept_another_choice() {
 }
 
 #[test]
-fn letters_and_digits_typed_in_a_list_make_the_name_it_is_filtered_by() {
+fn what_is_typed_in_a_list_makes_the_name_it_is_filtered_by() {
     let Some(value) = node_value(
         "commander.js",
         "[['', 'a'], ['a', 'B'], ['ab', 'æ'], ['ab', 'я'], ['ab', 'Backspace'], ['a', 'Backspace'], \
@@ -3744,14 +3745,40 @@ fn letters_and_digits_typed_in_a_list_make_the_name_it_is_filtered_by() {
     // In the order of the keys above: a letter is added, of any alphabet; Backspace
     // takes the last one back, and the last of all leaves no name, which hides the
     // bar; with nothing typed Backspace takes nothing back; a digit is of a name as
-    // a letter is; Space opens the inspector and the other keys move in the list,
-    // so they type nothing; a character of two code units is taken back whole; a
-    // name can begin with a digit, and a digit is one in any script.
+    // a letter is; Space opens the inspector, so it types nothing; a sign that is
+    // usual in names is typed; the keys that move in the list type nothing; a
+    // character of two code units is taken back whole; a name can begin with a
+    // digit, and a digit is one in any script.
     assert_eq!(
         value,
         json!([
-            "a", "aB", "abæ", "abя", "a", "", null, "ab1", null, null, null, null, null, "a", "7",
+            "a", "aB", "abæ", "abя", "a", "", null, "ab1", null, "ab.", null, null, null, "a", "7",
             "a٣"
+        ])
+    );
+}
+
+// The signs a list takes as typed are the ones that are usual in names. Space
+// and ? are keys of the Commander, and a slash is in no name.
+#[test]
+fn the_signs_of_names_are_typed_in_a_list_and_the_keys_of_the_commander_are_not() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[['.', '_', '-', '+', ',', '@', '(', ')'].map(key => m.nameAfterKey('a', key)), \
+          [' ', '?', '/', '[', '{', 'Tab', 'Dead'].map(key => m.nameAfterKey('a', key)), \
+          ['.', '_', '-'].every(sign => m.NAME_SIGNS.includes(sign)), \
+          m.nameAfterKey('', '.'), m.nameAfterKey('.g', 'Backspace')]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            ["a.", "a_", "a-", "a+", "a,", "a@", "a(", "a)"],
+            [null, null, null, null, null, null, null],
+            true,
+            ".",
+            "."
         ])
     );
 }

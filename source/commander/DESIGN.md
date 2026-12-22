@@ -143,7 +143,7 @@ of a long read until that worker's next write.
 | Shift + Enter | list the directory in the other panel; the keyboard and the cursor stay, and an inspector there is hidden | — |
 | Shift + Backspace | parent directory, cursor on the one just left | — |
 | Backspace | take back the last letter typed in the list (see the filter picker, under Filter); with nothing typed, nothing | zoom out of the treemap |
-| a letter or a digit, of any alphabet | filter the list by a typed name, while the panel's filter is on auto | — (a digit: see below) |
+| a letter or a digit, of any alphabet, or a sign that is usual in names: `. _ - + , @ # % & = ~ ! ( ) '` | filter the list by a typed name, while the panel's filter is on auto | — (a digit: see below) |
 | Space | inspect the item in the opposite panel | hide the inspector |
 | Shift + Space | open the Action wizard on what is selected | open it on the inspected item |
 | 1 2 3 4 5 6 | a digit of a typed name | info, raw, hex, markdown, html, run (while inspecting a file) |
@@ -161,7 +161,7 @@ of a long read until that worker's next write.
 **The help sheet.** The button *keybindings*, which is all that stands on
 the line under the panels, and the key ? show a sheet over both panels that explains
 every key, in four tabs: **1 basic** has the keys that are enough to get
-around (Tab, ↑ ↓, Enter, Shift + Backspace, the letters and digits that filter a list, Space), **2 medium** has selecting and
+around (Tab, ↑ ↓, Enter, Shift + Backspace, the letters, digits and signs that filter a list, Space), **2 medium** has selecting and
 Shift + Space with the keys of the Action wizard, **3 advanced** has all
 the others: the faster ways to move, what Esc does where, the keys of the
 inspector and of an edit, and **4 unavailable** has the keys the Commander
@@ -564,20 +564,23 @@ while the menu is open, and Esc or a press beside it closes it.
 
 | Choice | The button | What it does |
 |---|---|---|
-| auto | Filter auto | A letter or a digit typed in the list filters it. The bar comes when the first is typed and goes when the last is taken back. |
-| off | Filter, struck out | The list is never filtered, and a letter or a digit typed in it does nothing. |
+| auto | Filter auto | A letter, a digit or a sign of names typed in the list filters it. The bar comes when the first is typed and goes when the last is taken back. |
+| off | Filter, struck out | The list is never filtered, and what is typed in it does nothing. |
 | on | Filter, lit | The bar stays over the list, with nothing typed into it too, and typing is done in its field. This is what the wizard's Filter puts up. |
 
 A panel starts on **auto**. There the keyboard stays in the list while a name
 is typed, so the arrows and Enter go on from what the name left: `no`,
 Enter opens a directory named notes. A letter or a digit of any alphabet is
-added to the name, Backspace takes the last one back, and Esc takes them all
-back. The bar
+added to the name, and so is a sign that is usual in the names of files:
+`. _ - + , @ # % & = ~ ! ( ) '`. Backspace takes the last one back, and Esc
+takes them all back. The bar
 that comes is the one described above, and all of it works: the ways of
 looking for the name, the field, which ↑ on the first row reaches, and Hide
-filter. Only letters and digits are typed from the list, since Space opens
-the inspector and the other keys move in the list; with Fuzzy the letters and
-digits of a name find it without what stands between them. A name typed
+filter. Space is not typed from the list, since it opens the inspector, nor
+is ?, the key of the help sheet, nor a sign that takes Option or AltGr on the
+keyboard in use, since a key with such a modifier is left to the browser; the
+field of the bar takes them all. With Fuzzy what is typed finds a name without
+what stands between. A name typed
 in the list is for the directory it was typed in: it is dropped when the panel
 lists another one, which is where auto differs from on. The way of looking
 that was chosen last is the panel's, and the next typed name is looked for in
