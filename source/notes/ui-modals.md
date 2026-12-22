@@ -199,6 +199,7 @@ lives:
 | `/git`    | `webapp/git_views.py`     | `static/git.js`    |
 | `/memory` | `webapp/memory_views.py`  | `static/memory.js` |
 | `/settings/models/configs`  | `webapp/models_views.py`  | inline (same file) |
+| `/settings/commander` | `webapp/commander_settings_views.py` | `static/commander-settings.js` |
 
 So on `/chat` and `/settings/models/configs` a new modal is a one-file change, while on the other
 pages it is two files — markup + page CSS in the view, behavior in the static

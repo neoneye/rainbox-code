@@ -2,7 +2,9 @@
 is asked to the component (source/commander/, run by services/commander_host).
 
 The page is Rainbox's navigation and the component's three lines: its
-stylesheet, the element it builds its panels in, and its script. Every request
+stylesheet, the element it builds its panels in, and its script. The element
+names where the favorites are read from (commander_favorites_api.py), which is
+what puts Favorites in the component's Action wizard. Every request
 under /commander/, and every request to a run host (a name ending in
 .localhost), is passed on to the component as it came, its body in pieces as
 they come, and its answer is passed back as it arrives. The component decides who may ask by the request's
@@ -25,7 +27,7 @@ COMMANDER_TEMPLATE = """
 <link rel="stylesheet" href="/commander/static/commander.css">
 <style>body{height:100vh;display:flex;flex-direction:column;margin:0}#commander{flex:1;min-height:0}</style>
 {% include "_nav.html" %}
-<div id="commander"></div>
+<div id="commander" data-favorites="{{ url_for('commander_favorites') }}"></div>
 <script src="/commander/static/commander.js"></script>
 """
 

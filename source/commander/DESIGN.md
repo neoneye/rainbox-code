@@ -224,7 +224,7 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter, Search, Download, Upload, Extract and Compress, the
+   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter, Search, Download, Upload, Extract, Compress and Favorites, the
    first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
@@ -241,13 +241,14 @@ three pages, and its title says where in them the reader is:
    when it is tried. Swap is about the panels, Sort, Reload and Filter about a
    panel's list, Go to about where a panel is, and Search about the directory a panel lists, so they are never off. New directory, New file and Upload are about
    the directory a panel lists and need no item. Download needs a file among the items, and Extract a file whose name says an archive.
+   Favorites is about where a panel is, as Go to is, and is off only on a page whose host keeps no favorites.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
    for Copy and Move it looks at everything that would.
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
-   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Filter, Search, Extract and Compress are
+   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Filter, Search, Extract, Compress and Favorites are
    started from their second page, and Swap, Copy path, Reload, Download and Upload from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
@@ -495,6 +496,25 @@ The names `.` and `..` in a path are followed on the page, and doubled
 slashes and one at the end are left out, since the Commander takes a path
 without them. Go to has no digit as its key: it is reached with ↑ ↓, or by
 typing `g`.
+
+**Favorites** takes a panel to a directory that is kept at hand: the panel the
+wizard was opened on, or from the inspector the one beside it. The Commander
+keeps no favorites itself. The page it is on names an address where they are
+read (see [The host's side](#the-hosts-side)), and the wizard reads them each
+time its page **Action → Favorites** opens, so the list is the one the host has
+now. A row is a favorite's name and the path it leads to, in the host's order,
+and the first ten have a digit as their key, as the actions have. ↑ ↓ move the
+choice, a digit chooses the favorite it stands before, and letters narrow the
+list to the names that have them in their order, as on the first page; a row
+keeps its key while the list is narrowed. Enter lists the chosen directory and
+closes the wizard. A favorite that cannot be listed, because it is gone, is no
+directory or is on a disk that is away, stays chosen with what the worker said
+about its path, and the panel stays where it was. Keys that are pressed while
+the favorites are still read are done once they are there, so `fav`, Enter, a
+digit and Enter typed in one go lead where they lead when typed slowly. When
+the host says where its favorites are edited, the page links there. Favorites
+is the last action and has no digit as its key: it is reached with ↑ ↓, or by
+typing `fa`.
 
 **Filter** shows only some of the items of one panel: the panel with the
 keyboard, or the one beside the inspector when the wizard is opened there. Its
@@ -1820,6 +1840,19 @@ does it in `services/commander_host.py` (one server per web app process, built
 with cargo when missing or older than its source, rebuilt while serving when a
 source changes) and `webapp/commander_views.py` (the prefix, and the names
 ending in `.localhost`).
+
+A host that keeps favorites puts the address they are read from on the
+element the page is built in, as `data-favorites`. A GET there answers with
+JSON: `favorites`, a list in the order they are shown, each with a `name` and
+an absolute `path`, and optionally `settings`, a path on the host where they
+are edited. Anything else an entry holds is passed over, and an entry without
+a name or without an absolute path is left out. The page asks without keeping
+the answer, and nothing about favorites reaches the server: going to one is a
+listing like any other. Without the attribute the wizard's Favorites is off
+and says that the page keeps none. Rainbox keeps them as a setting
+(`webapp/commander_favorites_api.py`) and edits them at `/settings/commander`
+(`webapp/commander_settings_views.py`), which can also take over the favorites
+of the desktop's file manager (`system_favorites.py`).
 
 ## Dependencies
 

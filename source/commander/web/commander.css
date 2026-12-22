@@ -357,6 +357,11 @@
 .cmd-wizard-choice.app{grid-template-columns:minmax(0,auto) minmax(0,1fr)}
 .cmd-wizard-choice.app .label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cmd-wizard-apps{max-height:262px;overflow:auto}
+/* A favorite: its key, its name, which may be long, and the path it leads to. The list shows
+   more rows than the list of apps, and scrolls beyond them. */
+.cmd-wizard-choice.favorite{grid-template-columns:16px minmax(96px,32%) minmax(0,1fr)}
+.cmd-wizard-choice.favorite .label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmd-wizard-apps.favorites{max-height:386px}
 .cmd-wizard-choice.chosen{background:var(--cmd-accent-tint);border-color:rgba(37,99,235,.7)}
 .cmd-wizard-choice.off{color:#9ca3af}
 .cmd-wizard-choice.off kbd,.cmd-wizard-choice.off .detail{color:#9ca3af}

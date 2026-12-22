@@ -323,6 +323,7 @@
   //   originLocked   whether the Commander may not change the directory the
   //                  items are in
   //   destinationLocked  whether it may not change the one the other panel lists
+  //   favorites      whether the page the Commander is on keeps favorites
   // In a directory that may not be changed, nothing can be added, taken out
   // or given another name: Delete, Move, Rename, Duplicate, New directory and
   // New file need the origin to take it, and Copy and Move the destination.
@@ -343,7 +344,9 @@
   // the browser's own window for that, and writes them into the directory
   // the panel lists, so it needs no item either. Extract unpacks one archive
   // beside it, under a name the wizard asks for, and Compress packs the items
-  // into a new archive in their directory, whose name says its kind. An
+  // into a new archive in their directory, whose name says its kind.
+  // Favorites takes a panel to one of the directories the host keeps as
+  // favorites, so it needs no item; it is off where the host keeps none. An
   // action that is added goes to the end of the list, so that the digits of
   // the actions before it stay what they were.
   function actionChoices(situation) {
@@ -381,6 +384,7 @@
     let noArchive = null;
     if (situation.count > 1) noArchive = 'Extract unpacks one archive, and ' + situation.count + ' are selected.';
     else if (!situation.archive) noArchive = 'Extract unpacks a file whose name ends in ' + ARCHIVE_ENDINGS_IN_WORDS + '.';
+    const noFavorites = situation.favorites ? null : 'The page this Commander is on keeps no favorites.';
     const choice = (id, label, detail, why, asksFirst, atOnce) =>
       ({ id, label, detail, available: !why, why: why || null, asksFirst, atOnce: !!atOnce });
     const there = 'to ' + (situation.destination || 'the other panel');
@@ -409,6 +413,7 @@
         lockedHere, false, true),
       choice('extract', 'Extract', 'unpacks the archive beside it', nothing || noArchive || lockedHere, false),
       choice('compress', 'Compress', 'packs into a zip, tgz, tar or gz file here', nothing || lockedHere, false),
+      choice('favorites', 'Favorites', 'goes to a directory you keep at hand', noFavorites, false),
     ];
   }
 
@@ -1056,6 +1061,56 @@
       from = at + letter.length;
     }
     return true;
+  }
+
+  // What a host answers when it is asked for the favorites, as the page of
+  // Favorites uses it: `favorites`, each a `name` and an absolute `path`, in
+  // the host's order, and `settings`, the address on the host where they are
+  // edited, or null when it names none. null for an answer that is not a
+  // list of favorites; an entry that is not a favorite is left out.
+  function favoritesOf(answer) {
+    if (!answer || !Array.isArray(answer.favorites)) return null;
+    const isText = value => typeof value === 'string' && value.trim() !== '';
+    const favorites = answer.favorites
+      .filter(one => !!one && isText(one.name) && isText(one.path) && one.path.startsWith('/'))
+      .map(one => ({ name: one.name, path: one.path }));
+    // Only an address on the host itself is linked to: a path, and not one
+    // that begins with two slashes, which names another host.
+    const onTheHost = isText(answer.settings) && answer.settings.startsWith('/') && !answer.settings.startsWith('//');
+    return { favorites, settings: onTheHost ? answer.settings : null };
+  }
+
+  // The places in `favorites` of those the page of Favorites shows while
+  // `typed` is typed: all of them for no letters, and else those whose name
+  // has the letters in their order.
+  function favoritesShown(favorites, typed) {
+    return favorites.map((favorite, index) => index).filter(index => hasLettersInOrder(favorites[index].name, typed));
+  }
+
+  // Which favorite is chosen after the typed letters changed, when the one at
+  // `chosen` was: the first that is shown whose name begins with the letters,
+  // so that "do" is Documents though Old downloads has the letters too. When
+  // no name begins with them, the choice stays while it is still shown, and
+  // else goes to the first that is shown. -1 when none is shown.
+  function favoriteAfterTyping(favorites, typed, chosen) {
+    const shown = favoritesShown(favorites, typed);
+    const begins = index => typed !== '' && favorites[index].name.toLowerCase().startsWith(typed.toLowerCase());
+    if (shown.includes(chosen) && begins(chosen)) return chosen;
+    const beginning = shown.find(begins);
+    if (beginning !== undefined) return beginning;
+    if (shown.includes(chosen)) return chosen;
+    return shown.length ? shown[0] : -1;
+  }
+
+  // Which favorite is chosen after the choice moved `steps` rows among those
+  // that are shown, down for a positive number: it stops at the first and at
+  // the last. From a favorite that is not shown, it goes to the first.
+  function favoriteAfterMoving(favorites, typed, chosen, steps) {
+    const shown = favoritesShown(favorites, typed);
+    if (shown.length === 0) return -1;
+    const at = shown.indexOf(chosen);
+    if (at < 0) return shown[0];
+    return shown[Math.min(shown.length - 1, Math.max(0, at + steps))];
   }
 
   // Whether a key types a letter, of any alphabet.
@@ -1733,6 +1788,7 @@
           { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Filter, Search, Download, Upload.' },
           { keys: ['1 … 9', '0'], does: 'Choose the action with that digit before its name.' },
           { keys: ['letters'], does: 'Type letters of an action’s name to find it.' },
+          { keys: ['fav', 'Enter'], does: 'Favorites: the directories kept as favorites, where this page keeps any. Choose one as an action is chosen, with ↑ ↓, its digit or letters of its name, and Enter lists it in the panel.' },
           { keys: ['Enter'], does: 'Go on with the chosen action.' },
           { keys: ['Esc'], does: 'Go back one page, and close the wizard from its first page.' },
         ] },
@@ -1912,6 +1968,7 @@
       insightStartsAtOnce, analyzingInWords, countWithShare, encodingInWords, lineEndingsInWords, indentationInWords,
       entropyInWords, endingOfName, nameFitInWords, insightSections,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey,
+      favoritesOf, favoritesShown, favoriteAfterTyping, favoriteAfterMoving,
       iconOf, fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, PICKER_MODES, pickerChoice, pickerChoiceInWords,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
       lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, pageOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
@@ -1936,6 +1993,9 @@
 
   const root = document.getElementById('commander');
   if (!root) return;
+  // Where the favorites are read from: an address the host puts on the
+  // element, as `data-favorites`. null on a page whose host keeps none.
+  const FAVORITES_URL = root.dataset.favorites || null;
   root.classList.add('cmd-root');
   buildPage(root);
 
@@ -4702,6 +4762,17 @@
   //               failed
   //   openChosen  which of the two rows of Open's page is chosen
   //   appChosen   which app is chosen on the page of Open With…
+  //   favorites   what the host answered when it was asked for the favorites
+  //               (favoritesOf): null while that is asked, and when the asking
+  //               failed, which `favoritesFailure` then says
+  //   favoriteChosen  which of them is chosen on the page of Favorites, -1
+  //               when none is
+  //   favoriteTyped   the letters typed on that page, which narrow its list
+  //               as `typed` narrows the first page's
+  //   favoriteKeysAhead  the keys pressed on that page while the favorites
+  //               were still read, in their order; they are done once the
+  //               favorites are there, so that keys typed quickly choose
+  //               what they would have chosen slowly
   let wizard = null;
 
   // The text of the last search of this page and its two choices, which the
@@ -4742,6 +4813,7 @@
       destinationLocked: destination !== null && !!panels[other(active)].locked,
       fileManager: fileManagerName(navigator.userAgent),
       onThisMachine: THIS_MACHINE.includes(location.hostname),
+      favorites: FAVORITES_URL !== null,
     });
     // The blocker lies over both panels and takes the mouse, so the panels
     // stay as they were when the wizard opened; the box lies in its middle.
@@ -4790,6 +4862,7 @@
       sent: null,   // what an upload, a download, a copy or a move says once it is over
       surveying: false, survey: null, total: null, progress: { items: 0, bytes: 0 }, samples: [],
       typed: '', asking: false, openers: null, openersFailure: null, openChosen: 0, appChosen: 0,
+      favorites: null, favoritesFailure: null, favoriteChosen: -1, favoriteTyped: '', favoriteKeysAhead: [],
       place: { inFoot: false, put: waitingBox => outcome.replaceChildren(waitingBox) },
     };
     renderWizard();
@@ -4927,14 +5000,77 @@
   }
 
   // Whether the page that is shown is about the directory a panel lists, and
-  // not about the selected items: the pages of Sort, Go to, Filter and Search, and
-  // those of New directory and New file. Such a page names the directory under its
-  // title.
+  // not about the selected items: the pages of Sort, Go to, Filter, Search and
+  // Favorites, and those of New directory and New file. Such a page names the
+  // directory under its title.
   function onPanelPage() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.step === 'choose' || !chosen) return false;
     const named = NAME_ACTIONS[chosen.id];
-    return ['sort', 'goto', 'filter', 'search', 'upload'].includes(chosen.id) || (!!named && !!named.makes);
+    return ['sort', 'goto', 'filter', 'search', 'upload', 'favorites'].includes(chosen.id) || (!!named && !!named.makes);
+  }
+
+  // Whether the page that is shown is the one of Favorites, which has a list
+  // of its own to choose in: the directories the host keeps as favorites.
+  function onFavoritesPage() {
+    const chosen = wizard.choices[wizard.chosen];
+    return wizard.step === 'review' && !!chosen && chosen.id === 'favorites';
+  }
+
+  // The page of Favorites: the favorites that are shown, one to a row, with
+  // the path each leads to. A row keeps its key while the list is narrowed:
+  // the key is the favorite's place in the host's order.
+  function favoritesOfWizard() {
+    const favorites = wizard.favorites.favorites;
+    return favoritesShown(favorites, wizard.favoriteTyped).map(index => {
+      const favorite = favorites[index];
+      const row = wizardPart('div', 'cmd-wizard-choice favorite');
+      row.setAttribute('role', 'radio');
+      row.setAttribute('aria-checked', String(index === wizard.favoriteChosen));
+      row.classList.toggle('chosen', index === wizard.favoriteChosen);
+      const label = wizardPart('span', 'label', favorite.name);
+      label.title = favorite.name;
+      const detail = wizardPart('span', 'detail one-line');
+      detail.append(wizardPart('bdi', '', favorite.path));
+      detail.title = favorite.path;
+      row.append(wizardPart('kbd', '', keyOfChoice(index)), label, detail);
+      if (!wizard.running) row.addEventListener('click', () => { chooseFavorite(index); renderWizard(); });
+      return row;
+    });
+  }
+
+  // Chooses the favorite at `index` in the host's list, -1 for none. What the
+  // page said about the one chosen before is not about this one.
+  function chooseFavorite(index) {
+    if (index !== wizard.favoriteChosen) wizard.failure = null;
+    wizard.favoriteChosen = index;
+  }
+
+  // Under the list of Favorites: the letters that are typed and how to take
+  // them back, or how a favorite is chosen.
+  function favoritesKeysLine() {
+    const line = wizardPart('div', 'cmd-wizard-keys');
+    if (wizard.favoriteTyped === '') {
+      line.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', '1 \u2026 9 0'),
+        ' choose, and letters of a name narrow the list');
+      return line;
+    }
+    line.append('Narrowed to names with ', wizardPart('kbd', 'typed', wizard.favoriteTyped),
+      ' \u2014 ', wizardPart('kbd', '', 'Backspace'), ' takes a letter back, ', wizardPart('kbd', '', 'Esc'), ' all');
+    return line;
+  }
+
+  // Where the favorites are edited, as a line with a link that opens beside
+  // this page; nothing when the host names no such place.
+  function favoritesSettingsLine() {
+    const line = wizardPart('div', 'cmd-wizard-keys');
+    if (!wizard.favorites.settings) return line;
+    const link = wizardPart('a', '', wizard.favorites.settings);
+    link.href = wizard.favorites.settings;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    line.append('Favorites are added, ordered and removed at ', link);
+    return line;
   }
 
   // Whether the page that is shown is the one of Search.
@@ -5292,6 +5428,32 @@
       keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' or ', wizardPart('kbd', '', numbers), ' choose');
       body.append(...ordersOfWizard(), keys);
       buttons.append(back(), wizardButton('Enter', chosen.label, wizardRun));
+    } else if (wizard.step === 'review' && chosen.id === 'favorites') {
+      // The favorites, as the host has them now. Enter lists the chosen one
+      // in the panel; while the Commander is asked for it, Esc stops that.
+      // When the favorites could not be read, Enter reads them again.
+      if (wizard.favorites) {
+        const favorites = wizard.favorites.favorites;
+        const list = wizardPart('div', 'cmd-wizard-apps favorites');
+        list.append(...favoritesOfWizard());
+        if (favorites.length === 0) {
+          body.append(wizardPart('div', 'cmd-wizard-what', 'There are no favorites yet.'));
+        } else if (list.childElementCount === 0) {
+          body.append(wizardPart('div', 'cmd-wizard-what',
+            'No favorite has the letters \u201C' + wizard.favoriteTyped + '\u201D in its name, in that order.'));
+        } else {
+          body.append(list);
+        }
+        if (favorites.length > 0) body.append(favoritesKeysLine());
+        body.append(favoritesSettingsLine());
+      } else if (wizard.asking) {
+        body.append(wizardPart('div', 'cmd-wizard-what', 'Reading the favorites \u2026'));
+      }
+      body.append(outcomeOfWizard());
+      const canGo = !!wizard.favorites && wizard.favoriteChosen >= 0 && !wizard.running;
+      buttons.append(wizard.running ? stopIt() : back(), wizard.favoritesFailure
+        ? wizardButton('Enter', 'Read again', wizardFavorites)
+        : wizardButton('Enter', 'Go', canGo ? wizardRun : null));
     } else if (wizard.step === 'review' && chosen.id === 'open') {
       // The two ways to open the item. Enter opens it with the app the system
       // has for it, or goes on to the apps there are to choose among; where
@@ -5376,8 +5538,9 @@
     const bodyBefore = wizard.box.querySelector('.cmd-wizard-body');
     const bodyScrolled = bodyBefore && bodyBefore.dataset.step === wizard.step ? bodyBefore.scrollTop : 0;
     body.dataset.step = wizard.step;
-    // The page of Search is wider, for the lines that were found.
-    wizard.box.classList.toggle('wide', onSearchPage());
+    // The page of Search is wider, for the lines that were found, and so is
+    // the page of Favorites, for the paths.
+    wizard.box.classList.toggle('wide', onSearchPage() || onFavoritesPage());
     wizard.box.replaceChildren(
       wizardPart('div', 'cmd-wizard-title', wizardTitle()),
       wizardPart('div', 'cmd-wizard-about', onPanelPage() ? wizard.listing.path : subjectLine()),
@@ -5605,6 +5768,79 @@
     inspectCurrent(true);
   }
 
+  // Reads the favorites from the host, for the page of Favorites, each time
+  // the page opens: they may have been edited since. The first one is chosen.
+  // The request is the wizard's one request, so Esc and closing the wizard
+  // end it.
+  async function wizardFavorites() {
+    const mine = wizard;
+    const ticket = ++mine.asked;
+    if (mine.request) mine.request.abort();
+    const request = mine.request = new AbortController();
+    mine.asking = true;
+    mine.favorites = null;
+    mine.favoritesFailure = null;
+    mine.favoriteTyped = '';
+    mine.favoriteKeysAhead = [];
+    mine.failure = null;
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    let read = null;
+    try {
+      const response = await fetch(FAVORITES_URL, { signal: request.signal, cache: 'no-store' });
+      if (response.ok) read = favoritesOf(await response.json());
+    } catch (error) {
+      // No answer, or one that is no JSON: `read` stays null.
+    }
+    if (mine.request === request) mine.request = null;
+    if (wizard !== mine || ticket !== mine.asked) return;   // closed, or left
+    mine.asking = false;
+    if (!read) {
+      mine.favoritesFailure = 'The favorites could not be read from the page this Commander is on.';
+      mine.failure = mine.favoritesFailure;
+      renderWizard();
+      return;
+    }
+    mine.favorites = read;
+    chooseFavorite(read.favorites.length ? 0 : -1);
+    // The keys that were pressed meanwhile, up to the Enter that goes.
+    const ahead = mine.favoriteKeysAhead;
+    mine.favoriteKeysAhead = [];
+    const goes = ahead.indexOf('Enter');
+    (goes < 0 ? ahead : ahead.slice(0, goes)).forEach(favoriteKeyPressed);
+    renderWizard();
+    if (goes >= 0) wizardGoToFavorite();
+  }
+
+  // Goes to the chosen favorite: the panel the wizard was opened on lists
+  // its directory, and the wizard closes. A favorite that cannot be listed
+  // stays chosen, with what the Commander said about its path, and the panel
+  // stays where it was.
+  async function wizardGoToFavorite() {
+    const mine = wizard;
+    const favorite = mine.favorites ? mine.favorites.favorites[mine.favoriteChosen] : null;
+    if (!favorite) return;
+    const ticket = ++mine.asked;
+    mine.running = true;
+    mine.failure = null;
+    mine.outcome.replaceChildren();   // what the request before left there
+    renderWizard();
+    const answer = await ask('list', { path: favorite.path }, mine, { what: favorite.name });
+    if (wizard !== mine || ticket !== mine.asked) return;   // closed while it ran
+    if (answer.type === 'error') {
+      mine.running = false;
+      mine.failure = answer.kind === 'stopped' ? 'Stopped.' : answer.error;
+      renderWizard();
+      return;
+    }
+    const panel = mine.listing;
+    closeWizard();
+    panel.asked++;   // an answer the panel still waits for is not shown over this one
+    showListing(panel, answer, null);
+    // From the inspector, the item under the cursor of the new listing is shown.
+    inspectCurrent(true);
+  }
+
   // What the page of Search keeps: where the search looks and how it reads
   // its text, and of the search that ran last what the Commander said at its
   // end (`found`, nothing while it runs and after it was stopped), where it
@@ -5814,6 +6050,7 @@
     if (NAME_ACTIONS[chosen.id] && wizard.step === 'review') nameFieldOpens();
     if (chosen.id === 'goto' && wizard.step === 'review') pathFieldOpens();
     if (chosen.id === 'search' && wizard.step === 'review') searchFieldOpens();
+    if (chosen.id === 'favorites' && wizard.step === 'review') wizardFavorites();
   }
 
   // What Esc does: to the page before, and out of the wizard from its first
@@ -5842,6 +6079,9 @@
       wizard.asking = false;
       wizard.openers = null;
       wizard.openersFailure = null;
+      wizard.favorites = null;
+      wizard.favoritesFailure = null;
+      wizard.favoriteTyped = '';
     }
   }
 
@@ -5891,6 +6131,11 @@
       reloadPanel(listing);
     }
     else if (chosen.id === 'goto') wizardGoTo();
+    else if (chosen.id === 'favorites') {
+      if (wizard.favoritesFailure) wizardFavorites();
+      else if (wizard.asking) wizard.favoriteKeysAhead.push('Enter');   // done once they are read
+      else wizardGoToFavorite();
+    }
     else if (chosen.id === 'search') wizardSearch();
     else if (chosen.id === 'filter') {
       // The panel whose list is filtered gets the keyboard, also from the
@@ -6500,8 +6745,14 @@
       wizard.typed = '';
       typedChanged();
     }
+    else if (event.key === 'Escape' && onFavoritesPage() && wizard.favoriteTyped !== '' && !wizard.running) {
+      // On the page of Favorites too, the first Esc takes the letters back.
+      wizard.favoriteTyped = '';
+      favoriteTypedChanged();
+    }
     else if (event.key === 'Escape') wizardBack();
     else if (event.key === 'Enter') { if (!event.repeat) wizardNext(); }
+    else if (onFavoritesPage()) favoritesKey(event);
     else if (onSortPage()) {
       // The page of Sort has a list of its own: the orders.
       const last = SORT_ORDERS.length - 1;
@@ -6546,6 +6797,45 @@
     }
     if (wizard) renderWizard();
     return true;
+  }
+
+  // After the letters typed on the page of Favorites changed: the choice
+  // goes where favoriteAfterTyping says.
+  function favoriteTypedChanged() {
+    chooseFavorite(favoriteAfterTyping(wizard.favorites.favorites, wizard.favoriteTyped, wizard.favoriteChosen));
+  }
+
+  // The keys of the page of Favorites, which has a list of its own. While
+  // the favorites are still read, a key is kept and done once they are
+  // there. Nothing is chosen while a favorite is gone to.
+  function favoritesKey(event) {
+    if (wizard.running) return;
+    if (wizard.asking) wizard.favoriteKeysAhead.push(event.key);
+    else if (wizard.favorites) favoriteKeyPressed(event.key);
+  }
+
+  // What a key does to the list of favorites, which is there: the arrows
+  // move the choice among the favorites that are shown, a digit chooses the
+  // favorite it stands before, a letter narrows the list to the names that
+  // have it after the letters typed before, and Backspace takes a letter
+  // back. Any other key does nothing.
+  function favoriteKeyPressed(key) {
+    const favorites = wizard.favorites.favorites;
+    const typed = wizard.favoriteTyped;
+    const last = favorites.length;
+    const steps = { ArrowUp: -1, ArrowDown: 1, PageUp: -8, PageDown: 8, Home: -last, End: last }[key];
+    const numbered = choiceOfKey(key);
+    if (steps !== undefined) {
+      chooseFavorite(favoriteAfterMoving(favorites, typed, wizard.favoriteChosen, steps));
+    } else if (numbered >= 0) {
+      if (favoritesShown(favorites, typed).includes(numbered)) chooseFavorite(numbered);
+    } else if (isLetterKey(key)) {
+      wizard.favoriteTyped += key.toLowerCase();
+      favoriteTypedChanged();
+    } else if (key === 'Backspace') {
+      wizard.favoriteTyped = typed.slice(0, -1);
+      favoriteTypedChanged();
+    }
   }
 
   // ---- keyboard and mouse -------------------------------------------------

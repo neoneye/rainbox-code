@@ -75,5 +75,6 @@ is the affordance and the modal is the same; chat folders rename through
 their create-folder modal), and /settings/models/configs
 (config + override display names — there the modal fills a hidden form field
 and submits, since that page is server-rendered; empty is a valid name there,
-falling back to the model/synthesized label). Any new page with a rename
-follows the same pattern.
+falling back to the model/synthesized label), and /settings/commander
+(favorites; the name in a row is the control, and the row's menu has
+"Rename" too). Any new page with a rename follows the same pattern.

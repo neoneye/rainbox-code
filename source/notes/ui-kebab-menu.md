@@ -15,6 +15,7 @@ than re-invent positioning.
 | `/cron`   | folder + job tree nodes                 | `static/cron.js` (`cronPlaceMenu`)               |
 | `/kanban` | board items                             | `static/kanban.js` (`kbPlaceMenu`)               |
 | `/memory` | claim tree leaves                       | `static/memory.js` (inline clamp in `openClaimMenu`) |
+| `/settings/commander` | favorite rows                | `static/commander-settings.js` (`placeMenu`)     |
 
 Each page's JS is self-contained (no shared static JS module), so the helper
 is duplicated per page under the page's naming prefix. Keep the copies

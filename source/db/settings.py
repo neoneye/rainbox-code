@@ -63,10 +63,12 @@ class Setting:
     # /settings/configuration page as a dropdown instead of a free-text field, so a choice
     # cannot be mistyped into a key that reads as unset.
     choices: tuple[str, ...] | None = None
-    # Machine-owned bookkeeping keys (event stamps) that the /settings/configuration page
-    # must not list. get_setting/set_setting treat them normally. Distinct
-    # from `secret`: secrets are redacted but still listed and env-managed;
-    # internal keys are ordinary DB values that are simply not operator-facing.
+    # Keys that the /settings/configuration page must not list: machine-owned
+    # bookkeeping (event stamps), and a value that is edited on a page of its
+    # own. get_setting/set_setting treat them normally. Distinct from
+    # `secret`: secrets are redacted but still listed and env-managed;
+    # internal keys are ordinary DB values that are not edited as a line of
+    # that page.
     internal: bool = False
 
 
@@ -135,6 +137,28 @@ def _validate_chat_default_persona(value: object) -> None:
         raise ValueError(f"chat.default_persona: no persona with uuid {target}")
 
 
+def _validate_commander_favorites(value: object) -> None:
+    """A list of favorites, in the order the Commander lists them. Each is an
+    object with exactly three texts: an `id` that no other favorite has, a
+    `name`, and a `path` that starts at the root. A path is not looked up on
+    the disk: a favorite may be on a disk that is not connected now."""
+    if not isinstance(value, list):
+        raise ValueError("commander.favorites: not a list")
+    seen: set[str] = set()
+    for favorite in value:
+        if not isinstance(favorite, dict) or set(favorite) != {"id", "name", "path"}:
+            raise ValueError("commander.favorites: a favorite has an id, a name and a path, and nothing else")
+        for field in ("id", "name", "path"):
+            text = favorite[field]
+            if not isinstance(text, str) or text.strip() == "":
+                raise ValueError(f"commander.favorites: the {field} of a favorite is a text that is not empty")
+        if not favorite["path"].startswith("/"):
+            raise ValueError(f"commander.favorites: not an absolute path: {favorite['path']!r}")
+        if favorite["id"] in seen:
+            raise ValueError(f"commander.favorites: two favorites have the id {favorite['id']!r}")
+        seen.add(favorite["id"])
+
+
 def _default_chat_model() -> object:
     """Unset fallback for chat.default_model: the preferred model-config
     override (Ollama first), or None when no overrides exist."""
@@ -193,6 +217,16 @@ SETTINGS: dict[str, Setting] = {
                     '(JSON list, e.g. ["memory_query","workspace_read_command"]). A '
                     "disabled capability is removed from both the assistant's "
                     "prompt catalog and its dispatch path.",
+    ),
+    "commander.favorites": Setting(
+        "commander.favorites", None, "json", [],
+        validate=_validate_commander_favorites,
+        description="The favorite directories of the Commander, in the order "
+                    "its Action wizard lists them: a JSON list of objects with "
+                    "an id, a name and an absolute path. Edited on "
+                    "/settings/commander.",
+        # It has a page of its own, so /settings/configuration does not list it.
+        internal=True,
     ),
     "chat.default_model": Setting(
         "chat.default_model", None, "string", None,

@@ -48,6 +48,8 @@ SETTINGS_AREAS: tuple[SettingsArea, ...] = (
                  "System prompts for the models, kept in versions"),
     SettingsArea("bridges", "bridges_page", "Bridges",
                  "Connections between chatrooms and outside chat services"),
+    SettingsArea("commander", "commander_settings_page", "Commander",
+                 "The favorite directories the Commander goes to"),
     SettingsArea("configuration", "config_page", "Configuration",
                  "The app's configuration, with where each value comes from"),
     SettingsArea("doctor", "doctor_page", "Doctor",

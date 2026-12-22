@@ -76,7 +76,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["download", false],
             ["upload", true],
             ["extract", false],
-            ["compress", true]
+            ["compress", true],
+            ["favorites", false]
         ])
     );
     // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
@@ -103,7 +104,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["download", false],
             ["upload", true],
             ["extract", false],
-            ["compress", true]
+            ["compress", true],
+            ["favorites", false]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -129,7 +131,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["download", false],
             ["upload", true],
             ["extract", false],
-            ["compress", true]
+            ["compress", true],
+            ["favorites", false]
         ]))
     );
     // Both panels list the same directory.
@@ -155,7 +158,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["download", false],
             ["upload", true],
             ["extract", false],
-            ["compress", true]
+            ["compress", true],
+            ["favorites", false]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -181,7 +185,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["download", false],
             ["upload", true],
             ["extract", false],
-            ["compress", true]
+            ["compress", true],
+            ["favorites", false]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -208,7 +213,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["download", false],
             ["upload", true],
             ["extract", false],
-            ["compress", false]
+            ["compress", false],
+            ["favorites", false]
         ]))
     );
 }
@@ -255,14 +261,19 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
                 false,
                 "Extract unpacks a file whose name ends in .zip, .tgz, .tar.gz, .tar or .gz."
             ],
-            ["compress", false, locked]
+            ["compress", false, locked],
+            [
+                "favorites",
+                false,
+                "The page this Commander is on keeps no favorites."
+            ]
         ])
     );
     // The other panel lists such a directory: nothing can be transferred to it.
     let there = node_value(
         "commander.js",
         "m.actionChoices({where:'files',count:1,files:1,archive:true,destination:'/var',sameDirectory:false,\
-           onThisMachine:true,originLocked:false,destinationLocked:true})\
+           onThisMachine:true,originLocked:false,destinationLocked:true,favorites:true})\
            .filter(choice => !choice.available).map(choice => [choice.id, choice.why])",
     )
     .unwrap();
@@ -561,6 +572,7 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(false),
+            &json!(false),
             &json!(false)
         ]
     );
@@ -721,7 +733,9 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["upload", true, true],
             // They are about items, and ask for a name first.
             ["extract", false, false],
-            ["compress", false, false]
+            ["compress", false, false],
+            // It is about where a panel is, and asks first which favorite to go to.
+            ["favorites", false, false]
         ])
     );
 }
@@ -1423,7 +1437,7 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
         round_trip,
         json!([
             true, true, true, true, true, true, true, true, true, true, false, false, false, false,
-            false, false, false, false, false, false
+            false, false, false, false, false, false, false
         ])
     );
 }
@@ -1463,7 +1477,8 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
             "Filter",
             "Search",
             "Extract",
-            "Compress"
+            "Compress",
+            "Favorites"
         ]))
     );
     assert_eq!(
@@ -1495,7 +1510,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     assert_eq!(actions_with_letters("q"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(20));
+    assert_eq!(all.as_array().map(Vec::len), Some(21));
 }
 
 #[test]
@@ -2719,14 +2734,14 @@ fn the_keys_that_move_a_page_are_told_from_the_browsers() {
 
 #[test]
 fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
-    // [available, why, detail] of Download and of Upload, which come before the last two
+    // [available, why, detail] of Download and of Upload, which come before the last three
     // choices.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-4, -2).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+                 .slice(-5, -3).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
             ),
         )
     };
@@ -2809,13 +2824,13 @@ fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
 
 #[test]
 fn extract_is_for_one_archive_and_compress_for_what_is_selected() {
-    // [id, available, why, detail] of Extract and of Compress, the last two choices.
+    // [id, available, why, detail] of Extract and of Compress, the two choices before the last.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-2).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+                 .slice(-3, -1).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
             ),
         )
     };
@@ -3537,5 +3552,153 @@ fn of_what_is_dropped_on_a_panel_the_files_are_uploaded() {
             "files": [0, 2],
             "kept": [{ "name": "photos", "reason": "it is a directory, and an upload sends files" }]
         })
+    );
+}
+
+#[test]
+fn favorites_is_the_last_action_and_is_there_where_the_host_keeps_favorites() {
+    // [id, label, available, why, asksFirst, atOnce] of the last choice.
+    let last = |situation: &str| {
+        node_value(
+            "commander.js",
+            &format!(
+                "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
+                 .slice(-1).map(choice => [choice.id, choice.label, choice.available, choice.why, choice.asksFirst, choice.atOnce])[0]"
+            ),
+        )
+    };
+    // It is about where a panel is, so it needs no item, and is there from the inspector too.
+    let Some(kept) = last("where:'files',count:0,favorites:true") else {
+        return;
+    };
+    assert_eq!(
+        kept,
+        json!(["favorites", "Favorites", true, null, false, false])
+    );
+    assert_eq!(
+        last("where:'inspector',count:1,favorites:true").unwrap()[2],
+        json!(true)
+    );
+    // A page whose host keeps no favorites says so.
+    assert_eq!(
+        last("where:'files',count:1,favorites:false").unwrap(),
+        json!([
+            "favorites",
+            "Favorites",
+            false,
+            "The page this Commander is on keeps no favorites.",
+            false,
+            false
+        ])
+    );
+}
+
+#[test]
+fn what_a_host_answers_is_read_as_favorites_with_a_name_and_an_absolute_path() {
+    let Some(read) = node_value(
+        "commander.js",
+        "[\
+           m.favoritesOf({favorites:[{id:'a',name:'Documents',path:'/Users/you/Documents'},\
+                                      {name:'',path:'/no/name'},{name:'Relative',path:'not/absolute'},\
+                                      {name:7,path:'/a'},null,'text',{name:'Music',path:'/Users/you/Music',more:1}],\
+                          settings:'/settings/commander'}),\
+           m.favoritesOf({favorites:[]}),\
+           m.favoritesOf({favorites:[],settings:'//elsewhere.example/settings'}).settings,\
+           m.favoritesOf({favorites:[],settings:'https://elsewhere.example/'}).settings,\
+           m.favoritesOf({favorites:'none'}), m.favoritesOf({}), m.favoritesOf(null), m.favoritesOf([])\
+         ]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        read,
+        json!([
+            // What is no favorite is left out, and a favorite is its name and its path alone.
+            {
+                "favorites": [
+                    { "name": "Documents", "path": "/Users/you/Documents" },
+                    { "name": "Music", "path": "/Users/you/Music" }
+                ],
+                "settings": "/settings/commander"
+            },
+            { "favorites": [], "settings": null },
+            // Only an address on the host itself is linked to.
+            null,
+            null,
+            // An answer that is no list of favorites is none at all.
+            null,
+            null,
+            null,
+            null
+        ])
+    );
+}
+
+#[test]
+fn typed_letters_narrow_the_favorites_and_the_choice_follows() {
+    let favorites = "[{name:'Documents',path:'/d'},{name:'Old downloads',path:'/o'},\
+                      {name:'Music',path:'/m'},{name:'downloads',path:'/w'}]";
+    let Some(shown) = node_value(
+        "commander.js",
+        &format!(
+            "['', 'd', 'do', 'DOW', 'mu', 'q'].map(typed => m.favoritesShown({favorites}, typed))"
+        ),
+    ) else {
+        return;
+    };
+    // The places are those in the host's order, which a row keeps as its key.
+    assert_eq!(
+        shown,
+        json!([[0, 1, 2, 3], [0, 1, 3], [0, 1, 3], [1, 3], [2], []])
+    );
+    let chosen = node_value(
+        "commander.js",
+        &format!(
+            "[['do', 1], ['dow', 0], ['ow', 0], ['ow', 3], ['mu', 0], ['', 2], ['q', 0], ['d', 3]]\
+             .map(([typed, chosen]) => m.favoriteAfterTyping({favorites}, typed, chosen))"
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        chosen,
+        json!([
+            0,  // "do" begins Documents, though Old downloads was chosen and has the letters
+            3,  // "dow" begins downloads
+            1,  // no name begins with "ow": the first that is shown
+            3,  // ... and the choice stays where it is while it is shown
+            2,  // Music is all that is left
+            2,  // nothing typed: the choice stays
+            -1, // nothing is shown
+            3   // the chosen one begins with the letter, so it stays, though Documents does too
+        ])
+    );
+}
+
+#[test]
+fn the_arrows_move_the_choice_among_the_favorites_that_are_shown() {
+    let favorites = "[{name:'Documents',path:'/d'},{name:'Old downloads',path:'/o'},\
+                      {name:'Music',path:'/m'},{name:'downloads',path:'/w'}]";
+    let Some(moved) = node_value(
+        "commander.js",
+        &format!(
+            "[['', 0, 1], ['', 0, -1], ['', 3, 1], ['', 1, 8], ['', 2, -8], ['d', 1, 1], ['d', 3, -1],\
+              ['d', 2, 1], ['q', 0, 1]]\
+             .map(([typed, chosen, steps]) => m.favoriteAfterMoving({favorites}, typed, chosen, steps))"
+        ),
+    ) else {
+        return;
+    };
+    assert_eq!(
+        moved,
+        json!([
+            1, // down one
+            0, // it stops at the first
+            3, // and at the last
+            3, // a page down ends at the last
+            0, // a page up at the first
+            3, // Music is not shown for "d", so it is passed over
+            1, 0,  // from one that is not shown: the first that is
+            -1  // nothing is shown
+        ])
     );
 }
