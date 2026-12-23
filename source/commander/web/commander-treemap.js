@@ -39,17 +39,17 @@
     return out;
   }
 
-  // What a file is, for its colour.
+  // The legend and the files it describes share the same color classes.
   const KINDS = [
-    ['image', '#bbf7d0', /\.(a?png|jpe?g|gif|webp|avif|svg|bmp|ico|tiff?|heic|jxl|psd|raw|dng|cr2|nef)$/i],
-    ['video', '#fecaca', /\.(mp4|m4v|mov|webm|ogv|mkv|avi|mpe?g)$/i],
-    ['audio', '#fde68a', /\.(mp3|wav|m4a|aac|og[ga]|opus|flac|aiff?|caf)$/i],
-    ['archive, disk image', '#e9d5ff', /\.(zip|gz|tgz|bz2|xz|zst|7z|rar|tar|dmg|iso|whl|jar|pack|pkg)$/i],
-    ['model, data', '#a5f3fc', /\.(safetensors|gguf|onnx|pt|pth|bin|npy|npz|parquet|arrow|sqlite3?|db|csv|jsonl?|h5)$/i],
-    ['program', '#fed7aa', /\.(so|dylib|a|o|rlib|rmeta|exe|dll|node|wasm|class|pyc|metallib)$/i],
-    ['text, code', '#bfdbfe', /\.(txt|md|py|pyi|js|mjs|cjs|jsx|ts|tsx|css|html?|rs|c|cc|cpp|h|hpp|go|java|rb|sh|swift|m|mm|toml|ya?ml|xml|map|lock|log|pdf|tex|sql|ipynb)$/i],
+    ['image', 'tm-image', /\.(a?png|jpe?g|gif|webp|avif|svg|bmp|ico|tiff?|heic|jxl|psd|raw|dng|cr2|nef)$/i],
+    ['video', 'tm-video', /\.(mp4|m4v|mov|webm|ogv|mkv|avi|mpe?g)$/i],
+    ['audio', 'tm-audio', /\.(mp3|wav|m4a|aac|og[ga]|opus|flac|aiff?|caf)$/i],
+    ['archive, disk image', 'tm-archive', /\.(zip|gz|tgz|bz2|xz|zst|7z|rar|tar|dmg|iso|whl|jar|pack|pkg)$/i],
+    ['model, data', 'tm-data', /\.(safetensors|gguf|onnx|pt|pth|bin|npy|npz|parquet|arrow|sqlite3?|db|csv|jsonl?|h5)$/i],
+    ['program', 'tm-program', /\.(so|dylib|a|o|rlib|rmeta|exe|dll|node|wasm|class|pyc|metallib)$/i],
+    ['text, code', 'tm-text', /\.(txt|md|py|pyi|js|mjs|cjs|jsx|ts|tsx|css|html?|rs|c|cc|cpp|h|hpp|go|java|rb|sh|swift|m|mm|toml|ya?ml|xml|map|lock|log|pdf|tex|sql|ipynb)$/i],
   ];
-  const OTHER = ['other', '#e5e7eb'];
+  const OTHER = ['other', 'tm-other'];
   const kindOf = name => KINDS.find(k => k[2].test(name)) || OTHER;
 
   // What of a node is in the cloud, in words: "all of it in the cloud",
@@ -68,7 +68,7 @@
     return;
   }
 
-  const HEAD = 19, GAP = 2;
+  const GAP = 2;
 
   function make(tag, cls, text) {
     const e = document.createElement(tag);
@@ -81,16 +81,14 @@
   // `size` writes a number of bytes. Returns {zoomOut}: false at the top.
   function show(box, tree, path, size) {
     const crumbs = make('div', 'tm-crumbs'), map = make('div', 'tm-map'), legend = make('div', 'tm-legend');
-    KINDS.concat([OTHER]).forEach(([name, colour]) => {
-      const item = make('span', '', name), swatch = make('i');
-      swatch.style.background = colour;
-      item.prepend(swatch);
+    KINDS.concat([OTHER]).forEach(([name, cls]) => {
+      const item = make('span', '', name);
+      item.prepend(make('i', cls));
       legend.append(item);
     });
     // A file in the cloud has its kind's colour, with stripes over it.
-    const cloudItem = make('span', '', 'in the cloud, not on this disk'), cloudSwatch = make('i', 'cloud');
-    cloudSwatch.style.backgroundColor = OTHER[1];
-    cloudItem.prepend(cloudSwatch);
+    const cloudItem = make('span', '', 'in the cloud, not on this disk');
+    cloudItem.prepend(make('i', OTHER[1] + ' cloud'));
     legend.append(cloudItem);
     box.replaceChildren(crumbs, map, legend);
     let trail = [tree];   // from the top to the directory that fills the map
@@ -100,7 +98,7 @@
     };
 
     // `above` is the directories between the one that fills the map and `node`.
-    function cell(node, at, above) {
+    function cell(node, at, above, line) {
       const e = make('div', 'tm-cell');
       const w = at.w - GAP, h = at.h - GAP;
       Object.assign(e.style, { left: at.x + 'px', top: at.y + 'px', width: w + 'px', height: h + 'px' });
@@ -108,29 +106,31 @@
       const inCloud = isCloudFile(node) ? 'in the cloud, not on this disk' : cloudShare(node, size);
       e.title = above.concat([{ n: name }]).map(n => n.n).join('/') + '\n' + size(node.s) + ', ' + share(node.s) +
         (node.k ? '\n' + node.c.toLocaleString() + ' items' : '') + (inCloud ? '\n' + inCloud : '');
-      if (w > 34 && h > 16) e.append(make('span', 'tm-name', name + (node.k ? '/' : '')));
+      const showName = w > 2.5 * line && h >= line + 2;
+      if (showName) {
+        const label = make('span', 'tm-name', name + (node.k ? '/' : ''));
+        e.append(label);
+        if (node.k && w > 7 * line) label.append(make('span', 'tm-size', size(node.s)));
+        if (!node.k && w > 5 * line && h >= 2 * (line + 1)) e.append(make('span', 'tm-size', size(node.s)));
+      }
       if (node.k) {
         e.classList.add('dir');
         e.zoom = above.concat([node]);
-        if (w > 20 && h > HEAD + 12) {
-          squarify(node.k, GAP, HEAD, w - GAP, h - HEAD).forEach(b => {
-            if (b.w > 3 && b.h > 3) e.append(cell(b.node, b, above.concat([node])));
+        const head = showName ? line + 2 * GAP : GAP;
+        if (w > 20 && h > head + 12) {
+          squarify(node.k, GAP, head, w - GAP, h - head).forEach(b => {
+            if (b.w > 3 && b.h > 3) e.append(cell(b.node, b, above.concat([node]), line));
           });
         }
       } else {
-        e.style.backgroundColor = node.rest ? '#f3f4f6' : kindOf(node.n)[1];
+        e.classList.add(node.rest ? 'tm-rest' : kindOf(node.n)[1]);
         if (isCloudFile(node)) e.classList.add('cloud');
       }
-      if (!node.k && w > 50 && h > 33) e.append(make('span', 'tm-size', size(node.s)));
-      if (node.k && w > 110 && h > 16) e.firstChild.append(make('span', 'tm-size', size(node.s)));
       return e;
     }
 
     function draw() {
       const here = trail[trail.length - 1];
-      map.replaceChildren(...squarify(here.k, 0, 0, map.clientWidth + GAP, map.clientHeight + GAP)
-        .filter(b => b.w > 3 && b.h > 3).map(b => cell(b.node, b, [])));
-      if (!map.firstChild) map.append(make('div', 'cmd-note', 'Nothing here takes up space on the disk.'));
       crumbs.replaceChildren();
       trail.forEach((node, i) => {
         if (i) crumbs.append(' › ');
@@ -144,6 +144,13 @@
       const inCloud = cloudShare(here, size);
       crumbs.append(' — ' + size(here.s) + ', ' + here.c.toLocaleString() + ' items' + (inCloud ? ', ' + inCloud : ''));
       crumbs.title = path;
+
+      // The breadcrumb and legend take their space before the first measurement.
+      // Reserve a line for each directory label at the current font size.
+      const line = Math.ceil(parseFloat(getComputedStyle(map).lineHeight));
+      map.replaceChildren(...squarify(here.k, 0, 0, map.clientWidth + GAP, map.clientHeight + GAP)
+        .filter(b => b.w > 3 && b.h > 3).map(b => cell(b.node, b, [], line)));
+      if (!map.firstChild) map.append(make('div', 'cmd-note', 'Nothing here takes up space on the disk.'));
     }
 
     map.addEventListener('click', e => {
