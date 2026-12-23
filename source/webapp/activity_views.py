@@ -638,59 +638,56 @@ ACTIVITY_TEMPLATE = """
 <title>Activity &mdash; rainbox</title>
 {% include "_nav.html" %}
 <style>
-  /* Explicit light canvas: the palette below is a light one, and a browser
-     in dark mode would otherwise paint a black page behind near-black text.
-     The nav pins its own background for the same reason. */
-  body { margin: 0; font-family: system-ui, sans-serif; color: #1a1a2e;
-         background: #fff; }
+  body { margin: 0; font-family: system-ui, sans-serif; color: var(--text);
+         background: var(--surface); }
   /* Full-bleed. The tables are the point of this page and they are wide — ten
      columns, three of which (model, caller, origin) are long identifiers that
      get unreadable when squeezed. Prose keeps its own measure; see .reading. */
   .pp-act { margin: 1rem 0; padding: 0 1rem 3rem; }
   .pp-act h1 { margin: 0.2rem 0 0.2rem; }
-  .pp-act .sub { color: #6c757d; margin: 0 0 1.2rem; }
+  .pp-act .sub { color: var(--muted); margin: 0 0 1.2rem; }
   .pp-act .bar { display: flex; gap: 0.6rem; align-items: center;
                  flex-wrap: wrap; margin-bottom: 1.4rem; }
-  .pp-act select { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid #cbd5e1;
-                   border-radius: 8px; background: #fff; }
-  .pp-act .by { color: #6c757d; }
+  .pp-act select { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--border);
+                   border-radius: 8px; background: var(--surface); }
+  .pp-act .by { color: var(--muted); }
   .pp-act .tiles { display: grid; gap: 0.9rem; margin-bottom: 1.6rem;
                    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
-  .pp-act .tile { border: 1px solid #e5e7eb; border-radius: 10px; padding: 0.8rem 0.9rem; }
-  .pp-act .tile .k { color: #6c757d; font-size: 0.8rem; text-transform: uppercase;
+  .pp-act .tile { border: 1px solid var(--line); border-radius: 10px; padding: 0.8rem 0.9rem; }
+  .pp-act .tile .k { color: var(--muted); font-size: 0.8rem; text-transform: uppercase;
                      letter-spacing: 0.04em; }
   .pp-act .tile .v { font-size: 1.7rem; font-weight: 600; margin-top: 0.15rem; }
-  .pp-act .tile .n { color: #6c757d; font-size: 0.82rem; margin-top: 0.2rem; }
+  .pp-act .tile .n { color: var(--muted); font-size: 0.82rem; margin-top: 0.2rem; }
   /* A table that still cannot fit scrolls inside its own panel, so the page
      itself never scrolls sideways. */
-  .pp-act .panel { border: 1px solid #e5e7eb; border-radius: 10px; padding: 1rem;
+  .pp-act .panel { border: 1px solid var(--line); border-radius: 10px; padding: 1rem;
                    margin-bottom: 1.6rem; overflow-x: auto; }
   .pp-act .panel h2 { margin: 0 0 0.1rem; font-size: 1.05rem; }
-  .pp-act .panel .note { color: #6c757d; font-size: 0.85rem; margin: 0 0 0.8rem; }
+  .pp-act .panel .note { color: var(--muted); font-size: 0.85rem; margin: 0 0 0.8rem; }
   .pp-act svg { width: 100%; height: auto; display: block; }
   .pp-act .legend { display: flex; gap: 1.1rem; align-items: center; margin-top: 0.6rem;
-                    color: #6c757d; font-size: 0.85rem; }
+                    color: var(--muted); font-size: 0.85rem; }
   .pp-act .legend-models { flex-wrap: wrap; row-gap: 0.3rem; }
   .pp-act .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%;
                     margin-right: 0.35rem; vertical-align: middle; }
   .pp-act table { border-collapse: collapse; width: 100%; }
-  .pp-act th { text-align: left; font-size: 0.78rem; color: #6c757d;
+  .pp-act th { text-align: left; font-size: 0.78rem; color: var(--muted);
                text-transform: uppercase; letter-spacing: 0.04em;
-               padding: 0.4rem 0.6rem; border-bottom: 2px solid #e5e7eb;
+               padding: 0.4rem 0.6rem; border-bottom: 2px solid var(--line);
                white-space: nowrap; }
-  .pp-act td { padding: 0.45rem 0.6rem; border-bottom: 1px solid #f1f5f9;
+  .pp-act td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line);
                white-space: nowrap; }
   /* Row hover. Ten columns across the full window is a long way for the eye
      to travel, so the band is what keeps a reading on one call. Scoped to
      `td` rather than `tr` so the all-`th` header row, which shares the
      implicit tbody, doesn't light up too. */
-  .pp-act tr:hover td { background: #f1f5f9; }
+  .pp-act tr:hover td { background: var(--hover); }
   .pp-act td.num, .pp-act th.num { text-align: right; font-variant-numeric: tabular-nums; }
   /* A withheld judgement is not a measurement — it must not read as one, and
      must not read as a zero either. */
-  .pp-act td.unjudged { color: #6c757d; font-style: italic; font-size: 0.85em; }
+  .pp-act td.unjudged { color: var(--muted); font-style: italic; font-size: 0.85em; }
   .pp-act td.name { font-weight: 600; }
-  .pp-act .muted { color: #6c757d; }
+  .pp-act .muted { color: var(--muted); }
   .pp-act td.origin { font-family: ui-monospace, monospace; font-size: 0.8rem; }
   /* The three long cells of Recent calls — caller, origin, error — wrap, but
      only when the window is too narrow for one line, and only where a break
@@ -699,40 +696,40 @@ ACTIVITY_TEMPLATE = """
      is still one line. */
   .pp-act td.wrap { white-space: normal; }
   .pp-act td.wrap .whole { white-space: nowrap; }
-  .pp-act .warn { color: #b06f00; }
-  .pp-act .bad { color: #c0392b; }
+  .pp-act .warn { color: var(--warning); }
+  .pp-act .bad { color: var(--danger); }
   .pp-act a.bad { text-decoration: underline; text-underline-offset: 2px; }
-  .pp-act .empty { color: #6c757d; padding: 2rem 0; text-align: center; }
+  .pp-act .empty { color: var(--muted); padding: 2rem 0; text-align: center; }
   .pp-act .gap { display: flex; gap: 2.2rem; flex-wrap: wrap; align-items: flex-start; }
-  .pp-act .gap .reading { max-width: 34rem; color: #374151; font-size: 0.9rem;
+  .pp-act .gap .reading { max-width: 34rem; color: var(--body); font-size: 0.9rem;
                           line-height: 1.45; }
-  .pp-act a.inspect { color: #0653a8; text-decoration: none; font-size: 0.85rem; }
+  .pp-act a.inspect { color: var(--accent); text-decoration: none; font-size: 0.85rem; }
   .pp-act a.inspect:hover { text-decoration: underline; }
   .pp-act tr.call { cursor: pointer; }
   .pp-act a.rowlink, .pp-act a.rowlink:hover { color: inherit; text-decoration: none; }
   /* Failures. Bordered in red and placed above the charts because a call
      that never reached the model is not a data point about caching — it is
      the thing to go and look at. */
-  .pp-act .panel.errors { border-color: #f0c4bd; background: #fefaf9; }
-  .pp-act .err { border-top: 1px solid #f2ddd9; padding: 0.7rem 0; }
+  .pp-act .panel.errors { border-color: var(--danger-border); background: var(--danger-bg); }
+  .pp-act .err { border-top: 1px solid var(--danger-border); padding: 0.7rem 0; }
   .pp-act .err:first-of-type { border-top: 0; padding-top: 0.2rem; }
   .pp-act .err .head { display: flex; gap: 0.6rem; align-items: baseline;
                        flex-wrap: wrap; }
-  .pp-act .err .cat { font-weight: 600; color: #c0392b;
+  .pp-act .err .cat { font-weight: 600; color: var(--danger);
                       font-family: ui-monospace, monospace; font-size: 0.88rem; }
-  .pp-act .err .meta { color: #6c757d; font-size: 0.85rem; }
+  .pp-act .err .meta { color: var(--muted); font-size: 0.85rem; }
   .pp-act .err .meta code { font-family: ui-monospace, monospace; }
-  .pp-act .err summary { cursor: pointer; color: #0653a8; font-size: 0.85rem;
+  .pp-act .err summary { cursor: pointer; color: var(--accent); font-size: 0.85rem;
                          margin-top: 0.35rem; width: fit-content; }
   /* The traceback scrolls inside its own box: these lines are long, and the
      page must not gain a horizontal scrollbar because one frame was deep. */
   .pp-act .err pre { margin: 0.4rem 0 0; overflow-x: auto;
                      font-family: ui-monospace, monospace; font-size: 0.78rem;
-                     line-height: 1.45; background: #fff; border: 1px solid #f2ddd9;
+                     line-height: 1.45; background: var(--surface); border: 1px solid var(--danger-border);
                      border-radius: 8px; padding: 0.7rem 0.8rem; }
   /* Each column's hover area spans its whole slot; it shows only on hover. */
   .pp-act svg .col .hit { fill: transparent; }
-  .pp-act svg .col:hover .hit { fill: #f1f3f6; }
+  .pp-act svg .col:hover .hit { fill: var(--hover); }
 </style>
 <main class="pp-act">
   <h1>Activity</h1>
@@ -851,9 +848,9 @@ ACTIVITY_TEMPLATE = """
          aria-label="{{ chart.metric_label }} over {{ range_label|lower }}">
       {% for line in chart.gridlines %}
         <line x1="64" y1="{{ line.y }}" x2="{{ chart.width - 12 }}" y2="{{ line.y }}"
-              stroke="#e5e7eb" stroke-dasharray="3 3" />
+              stroke="var(--line)" stroke-dasharray="3 3" />
         <text x="56" y="{{ line.y + 4 }}" text-anchor="end" font-size="11"
-              fill="#9aa3af">{{ line.label }}</text>
+              fill="var(--faint)">{{ line.label }}</text>
       {% endfor %}
       {% for bar in chart.bars %}
         <g class="col"><title>{{ bar.title }}</title>
@@ -876,7 +873,7 @@ ACTIVITY_TEMPLATE = """
       {% endfor %}
       {% for tick in chart.x_labels %}
         <text x="{{ tick.x }}" y="{{ chart.baseline + 18 }}" text-anchor="middle"
-              font-size="11" fill="#9aa3af">{{ tick.label }}</text>
+              font-size="11" fill="var(--faint)">{{ tick.label }}</text>
       {% endfor %}
     </svg>
     {% if chart.series %}
@@ -1073,17 +1070,17 @@ CALL_TEMPLATE = """
 <title>Call &mdash; rainbox</title>
 {% include "_nav.html" %}
 <style>
-  body { margin: 0; font-family: system-ui, sans-serif; color: #1a1a2e;
-         background: #fff; }
+  body { margin: 0; font-family: system-ui, sans-serif; color: var(--text);
+         background: var(--surface); }
   .pp-call { margin: 1rem 0; padding: 0 1rem 3rem; }
   .pp-call h1 { margin: 0.2rem 0; font-size: 1.3rem; }
-  .pp-call .sub { color: #6c757d; margin: 0 0 1.2rem; }
-  .pp-call .sub a { color: #0653a8; text-decoration: none; }
+  .pp-call .sub { color: var(--muted); margin: 0 0 1.2rem; }
+  .pp-call .sub a { color: var(--accent); text-decoration: none; }
   .pp-call .facts { display: grid; gap: 0.9rem; margin-bottom: 1.6rem;
                     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
-  .pp-call .fact { border: 1px solid #e5e7eb; border-radius: 10px;
+  .pp-call .fact { border: 1px solid var(--line); border-radius: 10px;
                    padding: 0.7rem 0.8rem; }
-  .pp-call .fact .k { color: #6c757d; font-size: 0.78rem; text-transform: uppercase;
+  .pp-call .fact .k { color: var(--muted); font-size: 0.78rem; text-transform: uppercase;
                       letter-spacing: 0.04em; }
   .pp-call .fact .v { font-size: 1.05rem; font-weight: 600; margin-top: 0.15rem;
                       overflow-wrap: anywhere; }
@@ -1091,28 +1088,28 @@ CALL_TEMPLATE = """
      "estimated from prefill timing" and "reported by the provider" are
      different claims, and a page for reading one call has the room to say
      which this is. */
-  .pp-call .fact .n { color: #6c757d; font-size: 0.78rem; margin-top: 0.25rem;
+  .pp-call .fact .n { color: var(--muted); font-size: 0.78rem; margin-top: 0.25rem;
                       font-weight: 400; line-height: 1.35; }
-  .pp-call .panel { border: 1px solid #e5e7eb; border-radius: 10px; padding: 1rem;
+  .pp-call .panel { border: 1px solid var(--line); border-radius: 10px; padding: 1rem;
                     margin-bottom: 1.2rem; }
   .pp-call .panel h2 { margin: 0 0 0.1rem; font-size: 1rem; }
-  .pp-call .panel .note { color: #6c757d; font-size: 0.85rem; margin: 0.1rem 0 0.7rem; }
+  .pp-call .panel .note { color: var(--muted); font-size: 0.85rem; margin: 0.1rem 0 0.7rem; }
   .pp-call .role { display: inline-block; font-family: ui-monospace, monospace;
                    font-size: 0.75rem; text-transform: uppercase;
-                   letter-spacing: 0.04em; color: #6c757d; }
+                   letter-spacing: 0.04em; color: var(--muted); }
   /* pre-wrap, not pre: a prompt has its own long lines and a horizontal
      scrollbar per block would make comparing two calls a chore. */
   .pp-call pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.3rem 0 0;
                  font-family: ui-monospace, monospace; font-size: 0.82rem;
-                 line-height: 1.45; background: #f8fafc; border: 1px solid #eef2f7;
+                 line-height: 1.45; background: var(--panel); border: 1px solid var(--line);
                  border-radius: 8px; padding: 0.7rem 0.8rem; }
-  .pp-call .gone { color: #6c757d; font-style: italic; }
+  .pp-call .gone { color: var(--muted); font-style: italic; }
   /* The failure panel leads the page when there is one: on a call that never
      reached the model, every tile below it reads "—" and the traceback is
      the only thing on the page with anything to say. */
-  .pp-call .panel.failed { border-color: #f0c4bd; background: #fefaf9; }
-  .pp-call .panel.failed h2 { color: #c0392b; font-family: ui-monospace, monospace; }
-  .pp-call .panel.failed pre { background: #fff; border-color: #f2ddd9;
+  .pp-call .panel.failed { border-color: var(--danger-border); background: var(--danger-bg); }
+  .pp-call .panel.failed h2 { color: var(--danger); font-family: ui-monospace, monospace; }
+  .pp-call .panel.failed pre { background: var(--surface); border-color: var(--danger-border);
                                white-space: pre; overflow-x: auto;
                                overflow-wrap: normal; }
 </style>

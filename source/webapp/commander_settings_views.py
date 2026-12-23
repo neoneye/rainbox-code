@@ -35,72 +35,72 @@ COMMANDER_SETTINGS_TEMPLATE = """
 <title>Commander &mdash; rainbox</title>
 <link rel="stylesheet" href="/static/ui-modal.css">
 <style>
-  body{font-family:system-ui,sans-serif;margin:0;color:#111827}
+  body{font-family:system-ui,sans-serif;margin:0;color:var(--text)}
   .cs-main{max-width:860px;margin:1.5rem auto;padding:0 1.5rem}
   .cs-main h1{margin:0 0 1rem}
   .cs-main h2{margin:1.6rem 0 0.4rem;font-size:1.1rem}
-  .cs-about{margin:0 0 0.9rem;color:#4b5563;line-height:1.45}
+  .cs-about{margin:0 0 0.9rem;color:var(--body);line-height:1.45}
   .cs-about kbd,.cs-key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.85rem;
-    border:1px solid #d1d5db;border-bottom-width:2px;border-radius:5px;background:#f9fafb;color:#374151;padding:0 0.35em}
+    border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;background:var(--panel);color:var(--body);padding:0 0.35em}
   .cs-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 0.9rem}
-  .cs-btn{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;padding:0.4em 0.8em;
+  .cs-btn{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;padding:0.4em 0.8em;
     font:inherit;font-size:0.92rem;cursor:pointer}
-  .cs-btn:hover{border-color:#2563eb;color:#2563eb}
-  .cs-list{list-style:none;margin:0;padding:0;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden}
+  .cs-btn:hover{border-color:var(--accent);color:var(--accent)}
+  .cs-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
   .cs-list:empty{display:none}
   /* A row: the grip it is dragged by, the key it has in the wizard, its name
      over its path, and its menu. The path is shown whole, on as many lines
      as it needs. */
   .cs-row{display:grid;grid-template-columns:18px 26px minmax(0,1fr) 28px;gap:10px;
-    align-items:center;padding:6px 12px;border-top:1px solid #e5e7eb;background:#fff}
+    align-items:center;padding:6px 12px;border-top:1px solid var(--line);background:var(--surface)}
   .cs-what{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
   .cs-row:first-child{border-top:none}
-  .cs-row:hover{background:#f8fafc}
-  .cs-grip{color:#9ca3af;cursor:grab;-webkit-user-select:none;user-select:none;text-align:center}
+  .cs-row:hover{background:var(--panel)}
+  .cs-grip{color:var(--faint);cursor:grab;-webkit-user-select:none;user-select:none;text-align:center}
   .cs-key{justify-self:center;min-width:1.1em;text-align:center}
   .cs-key:empty{visibility:hidden}
   /* The name is the control that renames (notes/ui-modal-rename.md). */
-  .cs-name{font:inherit;font-weight:600;color:#1a1a2e;background:none;text-align:left;border:1px solid transparent;
+  .cs-name{font:inherit;font-weight:600;color:var(--text);background:none;text-align:left;border:1px solid transparent;
     border-radius:6px;padding:2px 8px;margin-left:-8px;cursor:pointer;max-width:100%;overflow:hidden;
     text-overflow:ellipsis;white-space:nowrap}
-  .cs-name:hover{border-color:#cbd5e1;background:#fff}
-  .cs-path{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.88rem;color:#4b5563;
+  .cs-name:hover{border-color:var(--border);background:var(--surface)}
+  .cs-path{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.88rem;color:var(--body);
     overflow-wrap:anywhere;padding-bottom:2px}
   .cs-row.cs-dragged{opacity:0.45}
   /* Where a dragged row would land: a line over or under the row it is on. */
-  .cs-row.cs-drop-before{box-shadow:inset 0 2px 0 #2563eb}
-  .cs-row.cs-drop-after{box-shadow:inset 0 -2px 0 #2563eb}
-  .cs-kebab{border:none;background:none;cursor:pointer;color:#6b7280;width:1.6rem;height:1.6rem;padding:0;border-radius:5px;
+  .cs-row.cs-drop-before{box-shadow:inset 0 2px 0 var(--accent)}
+  .cs-row.cs-drop-after{box-shadow:inset 0 -2px 0 var(--accent)}
+  .cs-kebab{border:none;background:none;cursor:pointer;color:var(--muted);width:1.6rem;height:1.6rem;padding:0;border-radius:5px;
     display:inline-flex;align-items:center;justify-content:center}
   .cs-kebab::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;
     box-shadow:-5px 0 0 currentColor,5px 0 0 currentColor}
-  .cs-kebab:hover{background:#d2ddf6;color:#1a1a2e}
-  .cs-menu{position:fixed;z-index:1000;min-width:160px;background:#fff;border:1px solid #d1d5db;border-radius:8px;
+  .cs-kebab:hover{background:var(--selected-hover);color:var(--text)}
+  .cs-menu{position:fixed;z-index:1000;min-width:160px;background:var(--surface);border:1px solid var(--border);border-radius:8px;
     box-shadow:0 6px 18px rgba(0,0,0,0.14);padding:0.25em;display:flex;flex-direction:column}
   .cs-menu[hidden]{display:none}
-  .cs-menu .item{text-align:left;border:none;background:none;cursor:pointer;font:inherit;font-size:0.92rem;color:#333;
+  .cs-menu .item{text-align:left;border:none;background:none;cursor:pointer;font:inherit;font-size:0.92rem;color:var(--body);
     padding:0.45em 0.6em;border-radius:6px}
-  .cs-menu .item:hover{background:#eef0f6}
+  .cs-menu .item:hover{background:var(--hover)}
   .cs-menu .item:disabled{opacity:0.45;cursor:default;background:none}
-  .cs-menu .item.danger{color:#b91c1c}
-  .cs-empty{margin:0;padding:1.2rem;border:1px dashed #d1d5db;border-radius:12px;color:#6b7280}
+  .cs-menu .item.danger{color:var(--danger)}
+  .cs-empty{margin:0;padding:1.2rem;border:1px dashed var(--border);border-radius:12px;color:var(--muted)}
   /* The dialogs' own fields. */
-  .ui-modal label{display:block;margin:0 0 0.7em;font-size:0.9rem;color:#374151}
+  .ui-modal label{display:block;margin:0 0 0.7em;font-size:0.9rem;color:var(--body)}
   .ui-modal input[type=text]{display:block;width:100%;box-sizing:border-box;margin-top:0.25em;padding:0.45em 0.6em;
-    border:1px solid #cbd5e1;border-radius:6px;font:inherit}
-  .ui-modal .cs-err{color:#b91c1c;font-size:0.9rem;min-height:1.2em}
+    border:1px solid var(--border);border-radius:6px;font:inherit}
+  .ui-modal .cs-err{color:var(--danger);font-size:0.9rem;min-height:1.2em}
   #cs-import-modal{width:min(640px,94vw)}
-  .cs-import-list{max-height:50vh;overflow:auto;border:1px solid #e5e7eb;border-radius:8px}
+  .cs-import-list{max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
   .cs-import-list:empty{display:none}
   .cs-import-list label{display:grid;grid-template-columns:18px minmax(6rem,12rem) minmax(0,1fr);gap:8px;align-items:center;
-    margin:0;padding:5px 10px;border-top:1px solid #f1f5f9;cursor:pointer}
+    margin:0;padding:5px 10px;border-top:1px solid var(--line);cursor:pointer}
   .cs-import-list label:first-child{border-top:none}
-  .cs-import-list label.kept{color:#9ca3af;cursor:default}
+  .cs-import-list label.kept{color:var(--faint);cursor:default}
   .cs-import-list .n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cs-import-list .p{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.82rem;color:#6b7280;
+  .cs-import-list .p{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.82rem;color:var(--muted);
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cs-import-all{display:flex;gap:8px;margin:0 0 0.6em}
-  .ui-modal .cs-import-all .cs-btn{border:1px solid #cbd5e1;background:#fff;padding:0.3em 0.7em;font-size:0.88rem}
+  .ui-modal .cs-import-all .cs-btn{border:1px solid var(--border);background:var(--surface);padding:0.3em 0.7em;font-size:0.88rem}
   .cs-toast{position:fixed;bottom:20px;right:20px;z-index:1700;background:#111827;color:#fff;padding:10px 14px;border-radius:6px;
     opacity:0;transform:translateY(10px);transition:.2s;pointer-events:none}
   .cs-toast.show{opacity:1;transform:none}

@@ -99,40 +99,40 @@ MODELS_TEMPLATE: str = """
 <link rel="stylesheet" href="/static/ui-modal.css">
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-  header{padding:0.6em 1em;border-bottom:1px solid #ddd;background:#fafafa}
+  header{padding:0.6em 1em;border-bottom:1px solid var(--line);background:var(--panel)}
   header a{margin-right:1em}
   .split{display:grid;grid-template-columns:380px 1fr;grid-template-rows:1fr;flex:1 1 auto;min-height:0}
   .pane{overflow:auto;min-height:0;padding:0.8em 1em}
-  .pane.left{border-right:1px solid #ddd;background:#fbfbfb}
+  .pane.left{border-right:1px solid var(--line);background:var(--panel)}
   ul.tree{list-style:none;margin:0;padding:0}
   ul.tree ul{list-style:none;margin:0;padding:0 0 0 1.2em}
   ul.tree li{margin:0.15em 0;line-height:1.3}
   ul.tree a{display:block;padding:0.2em 0.4em;border-radius:3px;text-decoration:none;color:inherit}
-  ul.tree a:hover{background:#eef}
-  ul.tree a.selected{background:#dde7ff;font-weight:600}
-  ul.tree a.new-override{color:#0653a8;font-size:90%}
-  .badge{display:inline-block;font-size:80%;padding:0 0.4em;border-radius:0.8em;background:#eee;color:#555;margin-left:0.3em}
-  .badge.unavailable{background:#fdd;color:#900}
+  ul.tree a:hover{background:var(--tint)}
+  ul.tree a.selected{background:var(--selected);font-weight:600}
+  ul.tree a.new-override{color:var(--accent);font-size:90%}
+  .badge{display:inline-block;font-size:80%;padding:0 0.4em;border-radius:0.8em;background:var(--hover);color:var(--body);margin-left:0.3em}
+  .badge.unavailable{background:var(--danger-bg);color:var(--danger)}
   /* A model its provider no longer has is left out of the tree until the
      reader asks for it. The selected one is never marked, so it stays. */
   ul.tree li.pp-deleted{display:none}
   ul.tree.pp-show-deleted li.pp-deleted{display:list-item}
-  .pp-deleted-picker{font-size:85%;color:#555;
+  .pp-deleted-picker{font-size:85%;color:var(--body);
     cursor:pointer;-webkit-user-select:none;user-select:none}
   .pp-provider-badge{display:inline-block;font-size:75%;padding:0 0.4em;
-    border-radius:0.4em;margin-right:0.3em;background:#dbeafe;color:#1e40af;
+    border-radius:0.4em;margin-right:0.3em;background:var(--selected);color:var(--accent);
     vertical-align:0.05em}
-  pre{background:#f4f4f4;padding:0.6em;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:90%}
-  code{background:#eee;padding:1px 4px;border-radius:3px;font-family:ui-monospace,monospace}
+  pre{background:var(--panel);padding:0.6em;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:90%}
+  code{background:var(--hover);padding:1px 4px;border-radius:3px;font-family:ui-monospace,monospace}
   h2{margin-top:0}
   dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:0.25em 0.8em;margin:0.5em 0}
-  dl.kv dt{font-weight:600;color:#555}
+  dl.kv dt{font-weight:600;color:var(--body)}
   dl.kv dd{margin:0}
-  .empty{color:#888;font-style:italic}
-  .ok{color:#137333}
-  .err{color:#a00}
+  .empty{color:var(--muted);font-style:italic}
+  .ok{color:var(--success)}
+  .err{color:var(--danger)}
   table.test-table{border-collapse:collapse;margin:0.4em 0}
-  table.test-table td{vertical-align:top;padding:0.5em 0.8em;border:1px solid #e3e3e3}
+  table.test-table td{vertical-align:top;padding:0.5em 0.8em;border:1px solid var(--line)}
   table.test-table td.test-actions{white-space:nowrap}
   table.test-table td.test-output{min-width:20em}
   /* The tree's controls, one under the other: the pane is too narrow to
@@ -141,23 +141,23 @@ MODELS_TEMPLATE: str = """
     gap:0.45em;margin:0 0 0.8em 0}
   #pp-reload-status:empty{display:none}
   /* A link that looks like the buttons under it. */
-  .pp-dashboard-btn{font-size:13.333px;line-height:normal;padding:2px 6px;
-    border:1px solid #8f8f9d;border-radius:4px;background:#e9e9ed;color:#000;
+  .pp-dashboard-btn{font-size:0.8333rem;line-height:normal;padding:2px 6px;
+    border:1px solid var(--border);border-radius:4px;background:var(--hover);color:var(--text);
     text-decoration:none}
-  .pp-dashboard-btn:hover{background:#d0d0d7}
-  .pp-dashboard-btn.selected{background:#dde7ff;font-weight:600}
+  .pp-dashboard-btn:hover{background:var(--border)}
+  .pp-dashboard-btn.selected{background:var(--selected);font-weight:600}
   .pp-dashboard{display:flex;flex-wrap:wrap;gap:1em 4em}
   .pp-dashboard h2{font-size:1.1em;margin:0.3em 0 0.5em}
   .pp-dashboard ul{list-style:none;margin:0;padding:0}
   .pp-dashboard li{margin:0.5em 0}
-  .pp-dashboard .url{color:#666;font-size:85%}
-  .pp-sort-picker{font-size:85%;color:#555}
+  .pp-dashboard .url{color:var(--muted);font-size:85%}
+  .pp-sort-picker{font-size:85%;color:var(--body)}
   .pp-sort-picker select{font-size:inherit;margin-left:0.2em}
   /* Click-to-rename name display: doubles as the detail heading; clicking
      opens the rename modal (notes/ui-modal-rename.md). */
-  .pp-rename-display{font:inherit;font-size:1.5em;font-weight:600;color:#1a1a2e;background:none;
+  .pp-rename-display{font:inherit;font-size:1.5em;font-weight:600;color:var(--text);background:none;
     text-align:left;border:1px solid transparent;border-radius:6px;padding:0.15em 0.3em;margin-left:-0.3em;cursor:pointer}
-  .pp-rename-display:hover{border-color:#cbd5e1;background:#f8fafc}
+  .pp-rename-display:hover{border-color:var(--border);background:var(--panel)}
   .pp-rename-display .empty{font-weight:400}
   #pp-rename-modal input{font:inherit;width:100%;box-sizing:border-box;padding:5px 7px}
   /* Add-model overlay (notes/ui-modals.md). Wider than the shared default
@@ -165,19 +165,19 @@ MODELS_TEMPLATE: str = """
   #pp-addmodel-modal{width:min(760px,94vw)}
   #pp-addmodel-filter{font:inherit;width:100%;box-sizing:border-box;padding:5px 7px}
   #pp-addmodel-list{margin-top:0.6em;max-height:min(52vh,420px);overflow:auto;
-    border:1px solid #e3e3e3;border-radius:6px}
+    border:1px solid var(--line);border-radius:6px}
   .pp-orm{display:block;width:100%;text-align:left;font:inherit;background:none;
-    border:none;border-bottom:1px solid #f0f0f0;padding:0.45em 0.7em;cursor:pointer}
+    border:none;border-bottom:1px solid var(--line);padding:0.45em 0.7em;cursor:pointer}
   .pp-orm:last-child{border-bottom:none}
-  .pp-orm:hover{background:#eef}
-  .pp-orm.selected{background:#dde7ff}
+  .pp-orm:hover{background:var(--tint)}
+  .pp-orm.selected{background:var(--selected)}
   .pp-orm[disabled]{cursor:default;opacity:0.55}
   .pp-orm[disabled]:hover{background:none}
   .pp-orm .mid{font-family:ui-monospace,monospace;font-size:92%}
-  .pp-orm .meta{color:#666;font-size:82%;margin-top:0.15em}
+  .pp-orm .meta{color:var(--muted);font-size:82%;margin-top:0.15em}
   .pp-orm .chip{display:inline-block;font-size:88%;padding:0 0.4em;border-radius:0.4em;
-    background:#e5edff;color:#1e40af;margin-right:0.3em}
-  .pp-orm .chip.added{background:#dcfce7;color:#166534}
+    background:var(--selected);color:var(--accent);margin-right:0.3em}
+  .pp-orm .chip.added{background:var(--success-bg);color:var(--success)}
   #pp-addmodel-status{font-size:88%}
 </style>
 {% include "_nav.html" %}
@@ -319,7 +319,7 @@ MODELS_TEMPLATE: str = """
       <input type="hidden" name="config_uuid" value="{{ detail.parent.uuid }}">
 
       <p>
-        <span style="font-weight:600;color:#555">Capability flags:</span><br>
+        <span style="font-weight:600;color:var(--body)">Capability flags:</span><br>
         <label style="display:block;margin:0.2em 0;font-weight:normal">
           <input type="checkbox" name="is_function_calling_model" value="1"
                  {% if detail.form_data.is_function_calling_model %}checked{% endif %}
@@ -356,7 +356,7 @@ MODELS_TEMPLATE: str = """
         <label>Context window (tokens):<br>
           <input type="number" name="context_window" min="1" step="1"
                  value="{{ detail.form_data.context_window }}"
-                 style="width:8em;background:#eee;color:#888" readonly tabindex="-1">
+                 style="width:8em;background:var(--hover);color:var(--muted)" readonly tabindex="-1">
           <span class="empty" style="font-size:0.85em">&mdash; set the context length in Jan's UI; Jan loads the model with that window and ignores any size sent from here.</span>
         </label>
         {% else %}
@@ -550,7 +550,7 @@ MODELS_TEMPLATE: str = """
     </form>
     <p style="margin:0 0 0.6em 0">
       <a href="{{ url_for('models_page', new_override=detail.parent.uuid, clone_from=detail.row.uuid) }}"
-         style="display:inline-block;padding:0.3em 0.8em;border:1px solid #ccc;border-radius:3px;background:#f7f7f7;text-decoration:none;color:inherit">
+         style="display:inline-block;padding:0.3em 0.8em;border:1px solid var(--border);border-radius:3px;background:var(--panel);text-decoration:none;color:inherit">
         Clone &raquo; new override
       </a>
     </p>
@@ -567,12 +567,12 @@ MODELS_TEMPLATE: str = """
     <h3>resolved arguments (base &laquo;merged with&raquo; overrides)</h3>
     <pre>{{ detail.resolved_json }}</pre>
 
-    <form method="post" action="{{ url_for('models_page') }}" style="margin:2em 0 1em 0;border-top:1px solid #ddd;padding-top:1em">
+    <form method="post" action="{{ url_for('models_page') }}" style="margin:2em 0 1em 0;border-top:1px solid var(--line);padding-top:1em">
       <input type="hidden" name="action" value="delete_override">
       <input type="hidden" name="target_uuid" value="{{ detail.row.uuid }}">
       <button type="submit"
               onclick="return confirm('Delete this override? This cannot be undone.');"
-              style="color:#a00;border:1px solid #a00;background:#fff;padding:0.3em 0.8em">Delete this override</button>
+              style="color:var(--danger);border:1px solid var(--danger);background:var(--surface);padding:0.3em 0.8em">Delete this override</button>
     </form>
     {% endif %}
   </div>

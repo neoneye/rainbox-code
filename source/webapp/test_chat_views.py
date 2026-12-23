@@ -568,7 +568,7 @@ def test_message_stamp_is_the_clock_with_a_full_hover_title():
     body = _body()
     assert "t.textContent = formatClock(m);" in body
     assert "t.title = formatFullStamp(m);" in body
-    assert ".msg-time{color:#888;margin-left:0.5em;cursor:help}" in body
+    assert ".msg-time{color:var(--muted);margin-left:0.5em;cursor:help}" in body
     assert "return pad2(d.getHours()) + ':' + pad2(d.getMinutes());" in body
     assert "'.' + pad2(Math.floor(d.getMilliseconds() / 10));" in body
     # Derived from created_at (tz-aware, unrounded), not the pre-rounded
@@ -582,7 +582,7 @@ def test_day_divider_labels_the_date_once_per_day():
     from the browser's locale rather than a hardcoded English table."""
     body = _body()
     assert (".day-sep::before,.day-sep::after{content:\"\";flex:1 1 auto;"
-            "height:1px;background:#e2e0ea}") in body
+            "height:1px;background:var(--line)}") in body
     assert ("return d.getFullYear() + ' '\n"
             "    + d.toLocaleDateString(undefined, {month: 'long'}) + ' ' "
             "+ d.getDate();") in body
@@ -676,7 +676,7 @@ def test_one_to_one_rooms_render_as_text_messages():
             '{max-width:80%;') in body
     assert ('.chat-log.one-to-one .msg[data-sender-type="human"]:not(.msg-debug) > .msg-actions'
             '{position:absolute;top:100%;right:0;') in body
-    assert "padding-top:2px;background:#fff;border-radius:6px;pointer-events:none}" in body
+    assert "padding-top:2px;background:var(--surface);border-radius:6px;pointer-events:none}" in body
     # the band beside the answer's "Worked for" line: its right half hovers the
     # person's message, and only above an answer that opens with that line
     assert ":has(+ .msg .reasoning-toggle)," in body

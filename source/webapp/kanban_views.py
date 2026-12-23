@@ -42,86 +42,86 @@ KANBAN_TEMPLATE = """
 <link rel="stylesheet" href="/static/ui-modal.css">
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-  .muted{color:#6b7280;font-size:0.85rem}
-  button{padding:6px 14px;border:none;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;font-size:0.9rem}
-  button:hover{background:#1d4ed8}
+  .muted{color:var(--muted);font-size:0.85rem}
+  button{padding:6px 14px;border:none;border-radius:8px;background:var(--action);color:#fff;cursor:pointer;font-size:0.9rem}
+  button:hover{background:var(--action-hover)}
   button.kb-secondary{background:#6b7280}
   button.kb-danger{background:#b91c1c}
-  code{font-family:ui-monospace,monospace;background:#eef;padding:1px 6px;border-radius:3px}
+  code{font-family:ui-monospace,monospace;background:var(--tint);padding:1px 6px;border-radius:3px}
   /* Split view: boards list | board canvas — same full-height grid as /cron.
      A right sidebar (picker: off / stats, like /chat's) adds a third column
      while open. */
   .kb-split{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:1fr;flex:1 1 auto;min-height:0}
   .kb-split.kb-sidebar-open{grid-template-columns:230px minmax(0,1fr) 240px}
-  .kb-sidebar{display:none;overflow:auto;min-height:0;border-left:1px solid #e5e7eb;background:#fbfbfb;padding:0.8em 1em}
+  .kb-sidebar{display:none;overflow:auto;min-height:0;border-left:1px solid var(--line);background:var(--panel);padding:0.8em 1em}
   .kb-split.kb-sidebar-open .kb-sidebar{display:block}
-  .kb-sidebar-title{margin:0 0 0.7em;font-size:0.95rem;color:#333}
-  .kb-stat{display:flex;justify-content:space-between;gap:8px;padding:0.35em 0;font-size:0.9rem;border-bottom:1px solid #eee}
+  .kb-sidebar-title{margin:0 0 0.7em;font-size:0.95rem;color:var(--body)}
+  .kb-stat{display:flex;justify-content:space-between;gap:8px;padding:0.35em 0;font-size:0.9rem;border-bottom:1px solid var(--line)}
   .kb-stat span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* Developer mode: one row per serialization format with View/Copy actions. */
-  .kb-dev-row{display:flex;align-items:center;gap:6px;padding:0.35em 0;font-size:0.9rem;border-bottom:1px solid #eee}
+  .kb-dev-row{display:flex;align-items:center;gap:6px;padding:0.35em 0;font-size:0.9rem;border-bottom:1px solid var(--line)}
   .kb-dev-row .kb-dev-label{flex:1 1 auto;font-weight:600}
-  .kb-dev-row button{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .kb-dev-row button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:0.25em 0.6em;font:inherit;font-size:0.78rem;cursor:pointer}
-  .kb-dev-row button:hover{border-color:#2563eb;color:#2563eb}
-  .kb-sidebar-mode{font:inherit;font-size:0.8rem;color:#6c757d;border:1px solid #ccc;border-radius:6px;
-    padding:0.2em 0.4em;background:#fff;cursor:pointer;margin-left:auto}
-  .kb-side{overflow:auto;min-height:0;border-right:1px solid #e5e7eb;background:#fbfbfb;padding:10px;font-size:0.9rem}
+  .kb-dev-row button:hover{border-color:var(--accent);color:var(--accent)}
+  .kb-sidebar-mode{font:inherit;font-size:0.8rem;color:var(--muted);border:1px solid var(--border);border-radius:6px;
+    padding:0.2em 0.4em;background:var(--surface);cursor:pointer;margin-left:auto}
+  .kb-side{overflow:auto;min-height:0;border-right:1px solid var(--line);background:var(--panel);padding:10px;font-size:0.9rem}
   .kb-side-head{display:flex;gap:6px}
-  .kb-side-head button{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .kb-side-head button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:0.25em 0.6em;font:inherit;font-size:0.78rem;cursor:pointer}
-  .kb-side-head button:hover{border-color:#2563eb;color:#2563eb}
-  .kb-tree-sep{border:none;border-top:1px solid #e5e7eb;margin:6px 0}
+  .kb-side-head button:hover{border-color:var(--accent);color:var(--accent)}
+  .kb-tree-sep{border:none;border-top:1px solid var(--line);margin:6px 0}
   /* Tree: nested <ul>s. Indentation + guide line are pure CSS on NESTED lists
      only (the double-descendant selector skips the root list). */
   .kb-tree-list{list-style:none;margin:0;padding:0}
   .kb-tree-list ul{list-style:none;margin:0;padding:0}
-  .kb-tree-list ul ul{margin-left:0.85em;border-left:1px solid #e5e7eb;padding-left:0.35em}
+  .kb-tree-list ul ul{margin-left:0.85em;border-left:1px solid var(--line);padding-left:0.35em}
   /* Board rows are anchors (CMD/Ctrl-click opens a new tab) — suppress link styling. */
   .kb-node{box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:6px;border-radius:6px;
     cursor:pointer;-webkit-user-select:none;user-select:none;white-space:nowrap;color:inherit;text-decoration:none}
-  .kb-node:hover{background:#f1f5f9}
-  .kb-node.sel{background:#dbeafe;font-weight:600}
-  .kb-node.kb-drop-into{outline:2px dashed #2563eb;outline-offset:-2px}
-  .kb-node.kb-drop-before{box-shadow:inset 0 2px 0 0 #2563eb}
-  .kb-node.kb-drop-after{box-shadow:inset 0 -2px 0 0 #2563eb}
+  .kb-node:hover{background:var(--hover)}
+  .kb-node.sel{background:var(--selected);font-weight:600}
+  .kb-node.kb-drop-into{outline:2px dashed var(--accent);outline-offset:-2px}
+  .kb-node.kb-drop-before{box-shadow:inset 0 2px 0 0 var(--accent)}
+  .kb-node.kb-drop-after{box-shadow:inset 0 -2px 0 0 var(--accent)}
   /* Folder icon (inline SVG), sized to the row's font — same as /chat's .chat-ficon. */
-  .kb-ficon{display:inline-flex;width:1.05em;height:1.05em;color:#6b7280;flex:0 0 auto}
+  .kb-ficon{display:inline-flex;width:1.05em;height:1.05em;color:var(--muted);flex:0 0 auto}
   .kb-ficon svg{width:100%;height:100%}
   .kb-node-name{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* "All boards" root pseudo-node + the drag-only "move to top level" strip. */
-  .kb-root-drop{margin:6px 0;padding:7px 6px;border:1px dashed #cbd5e1;border-radius:6px;color:#64748b;
+  .kb-root-drop{margin:6px 0;padding:7px 6px;border:1px dashed var(--border);border-radius:6px;color:var(--muted);
     font-size:0.82rem;text-align:center;display:none}
   .kb-side.dragging-on .kb-root-drop{display:block}
-  .kb-side.dragging-on .kb-root-drop.kb-drop-into{outline:2px dashed #2563eb;background:#eff6ff}
+  .kb-side.dragging-on .kb-root-drop.kb-drop-into{outline:2px dashed var(--accent);background:var(--tint)}
   /* Folder-contents detail table (shown in the main area when a folder is
      selected, instead of the board canvas). */
   .kb-folder-table{width:100%;border-collapse:collapse;font-size:0.88rem}
-  .kb-folder-table th{text-align:left;color:#6b7280;font-weight:600;font-size:0.78rem;
-    text-transform:uppercase;letter-spacing:0.03em;padding:6px 8px;border-bottom:1px solid #e5e7eb}
-  .kb-folder-table td{padding:6px 8px;border-bottom:1px solid #f1f5f9}
-  .kb-folder-table tr:hover td{background:#f8fafc}
+  .kb-folder-table th{text-align:left;color:var(--muted);font-weight:600;font-size:0.78rem;
+    text-transform:uppercase;letter-spacing:0.03em;padding:6px 8px;border-bottom:1px solid var(--line)}
+  .kb-folder-table td{padding:6px 8px;border-bottom:1px solid var(--line)}
+  .kb-folder-table tr:hover td{background:var(--panel)}
   .kb-ft-name{display:flex;align-items:center;gap:6px}
-  .kb-ft-link{color:#2563eb;cursor:pointer;background:none;border:none;font:inherit;padding:0}
+  .kb-ft-link{color:var(--accent);cursor:pointer;background:none;border:none;font:inherit;padding:0}
   .kb-ft-link:hover{text-decoration:underline}
   /* The two main panes (board canvas vs folder table) toggle via `hidden`;
      this makes the bare attribute win even though panes set display. */
   .kb-main [hidden]{display:none}
   /* kebab (3-dot overflow) menu on the selected tree node — same pattern as
      the cron tree's and the chat room list's. */
-  .kb-kebab{margin-left:auto;flex:0 0 auto;border:none;background:none;cursor:pointer;color:#6b7280;
+  .kb-kebab{margin-left:auto;flex:0 0 auto;border:none;background:none;cursor:pointer;color:var(--muted);
     width:1.4rem;height:1.4rem;padding:0;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;visibility:hidden}
   .kb-node.sel .kb-kebab{visibility:visible}
   .kb-kebab::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;
     box-shadow:-5px 0 0 currentColor,5px 0 0 currentColor}
-  .kb-kebab:hover{background:#d2ddf6;color:#1a1a2e}
-  .kb-menu{position:fixed;z-index:1000;min-width:150px;background:#fff;border:1px solid #d1d5db;border-radius:8px;
+  .kb-kebab:hover{background:var(--selected-hover);color:var(--text)}
+  .kb-menu{position:fixed;z-index:1000;min-width:150px;background:var(--surface);border:1px solid var(--border);border-radius:8px;
     box-shadow:0 6px 18px rgba(0,0,0,0.12);padding:5px;display:flex;flex-direction:column}
   .kb-menu[hidden]{display:none}
   .kb-menu .item{text-align:left;border:none;background:none;cursor:pointer;font:inherit;font-size:0.85rem;
-    color:#1a1a2e;padding:7px 10px;border-radius:6px}
-  .kb-menu .item:hover{background:#eef0f6}
-  .kb-menu .item.danger{color:#b91c1c}
+    color:var(--text);padding:7px 10px;border-radius:6px}
+  .kb-menu .item:hover{background:var(--hover)}
+  .kb-menu .item.danger{color:var(--danger)}
   .kb-main{overflow:auto;min-height:0;min-width:0;padding:14px 16px;display:flex;flex-direction:column}
   .kb-board-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:4px}
   .kb-board-title{font-weight:700;font-size:1.4rem;margin-right:6px}
@@ -132,39 +132,39 @@ KANBAN_TEMPLATE = """
   .kb-board-head .kb-rename-display{font-family:inherit;font-weight:700;font-size:1.4rem;color:inherit;
     background:none;text-align:left;border:1px solid transparent;border-radius:8px;
     padding:2px 8px;margin:0 6px 0 -8px;cursor:pointer}
-  .kb-board-head .kb-rename-display:hover{border-color:#cbd5e1;background:#f8fafc}
+  .kb-board-head .kb-rename-display:hover{border-color:var(--border);background:var(--panel)}
   .kb-board-head button{padding:4px 11px;font-size:0.82rem}
   #kb-board-desc{margin:0 0 12px}
   /* Columns: a horizontal row of equal-width lanes; the row itself scrolls
      sideways if lanes outgrow the viewport (desktop-first). */
   .kb-columns{display:flex;gap:14px;align-items:flex-start;flex:1 1 auto;min-height:0;overflow-x:auto;padding-bottom:8px}
-  .kb-col{flex:0 0 290px;background:#f3f4f6;border:1px solid #e5e7eb;border-radius:10px;
+  .kb-col{flex:0 0 290px;background:var(--hover);border:1px solid var(--line);border-radius:10px;
     display:flex;flex-direction:column;max-height:100%}
-  .kb-col-head{display:flex;align-items:center;gap:8px;padding:10px 12px 6px;font-weight:700;font-size:0.9rem;color:#374151}
-  .kb-col-count{font-weight:400;color:#6b7280;font-size:0.8rem}
+  .kb-col-head{display:flex;align-items:center;gap:8px;padding:10px 12px 6px;font-weight:700;font-size:0.9rem;color:var(--body)}
+  .kb-col-count{font-weight:400;color:var(--muted);font-size:0.8rem}
   .kb-col-cards{flex:1 1 auto;overflow-y:auto;min-height:40px;padding:4px 10px;display:flex;flex-direction:column;gap:8px}
   /* Placeholder so an empty column reads as deliberately empty (it is not a
      drop obstacle: clicks/drags pass through to the column). */
-  .kb-col-empty{color:#9ca3af;font-size:0.82rem;font-style:italic;text-align:center;
-    padding:10px 0;border:1px dashed #e5e7eb;border-radius:8px;pointer-events:none}
-  .kb-col.kb-drop{outline:2px dashed #2563eb;outline-offset:-4px}
+  .kb-col-empty{color:var(--faint);font-size:0.82rem;font-style:italic;text-align:center;
+    padding:10px 0;border:1px dashed var(--line);border-radius:8px;pointer-events:none}
+  .kb-col.kb-drop{outline:2px dashed var(--accent);outline-offset:-4px}
   .kb-col-foot{padding:8px 10px 10px}
-  .kb-col-foot button{width:100%;background:none;border:1px dashed #cbd5e1;color:#475569;font-size:0.82rem;padding:6px}
-  .kb-col-foot button:hover{background:#eef2ff;border-color:#2563eb;color:#2563eb}
+  .kb-col-foot button{width:100%;background:none;border:1px dashed var(--border);color:var(--body);font-size:0.82rem;padding:6px}
+  .kb-col-foot button:hover{background:var(--tint);border-color:var(--accent);color:var(--accent)}
   /* Cards. */
-  .kb-card{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:9px 11px;cursor:grab;
+  .kb-card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;cursor:grab;
     box-shadow:0 1px 2px rgba(0,0,0,0.05)}
-  .kb-card:hover{border-color:#93c5fd}
+  .kb-card:hover{border-color:var(--accent-border)}
   .kb-card.kb-dragging{opacity:0.4}
-  .kb-card.kb-drop-before{box-shadow:inset 0 3px 0 0 #2563eb}
+  .kb-card.kb-drop-before{box-shadow:inset 0 3px 0 0 var(--accent)}
   .kb-card-title{font-weight:600;font-size:0.92rem;margin-bottom:5px;word-break:break-word}
-  .kb-card-desc{font-size:0.8rem;color:#4b5563;margin-bottom:6px;white-space:pre-line;
+  .kb-card-desc{font-size:0.8rem;color:var(--body);margin-bottom:6px;white-space:pre-line;
     display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .kb-card-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-  .kb-uuid{font-family:ui-monospace,monospace;font-size:0.72rem;color:#6b7280;background:#f3f4f6;
+  .kb-uuid{font-family:ui-monospace,monospace;font-size:0.72rem;color:var(--muted);background:var(--hover);
     border-radius:4px;padding:1px 5px}
-  .kb-agent{font-size:0.74rem;font-weight:600;color:#3730a3;background:#e0e7ff;border-radius:999px;padding:2px 9px}
-  .kb-agent.kb-unassigned{color:#6b7280;background:#f3f4f6;font-weight:400}
+  .kb-agent{font-size:0.74rem;font-weight:600;color:var(--purple);background:var(--purple-bg);border-radius:999px;padding:2px 9px}
+  .kb-agent.kb-unassigned{color:var(--muted);background:var(--hover);font-weight:400}
   /* Overlays — custom in-page modals; the page uses NO native prompt/confirm/
      alert (a browser can permanently suppress those). Base modal rules
      (backdrop, card, h3, buttons) come from the shared /static/ui-modal.css;
@@ -180,7 +180,7 @@ KANBAN_TEMPLATE = """
   .ui-modal input[type=text],.ui-modal select{font-family:inherit;font-size:0.9rem;padding:5px 7px;font-weight:400;min-width:260px}
   .ui-modal textarea{font-family:inherit;font-size:0.9rem;font-weight:400;padding:5px 7px;width:100%;
     min-height:5em;resize:vertical;box-sizing:border-box}
-  .ui-modal .err{color:#991b1b;font-weight:600;font-size:0.85rem}
+  .ui-modal .err{color:var(--danger);font-weight:600;font-size:0.85rem}
   /* Markdown view: monospace block + copy. */
   #kb-md-pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;font-size:0.8rem;
     overflow:auto;max-height:55vh;white-space:pre-wrap;font-family:ui-monospace,monospace}
@@ -190,10 +190,10 @@ KANBAN_TEMPLATE = """
     z-index:2000;opacity:0;transition:opacity .25s;pointer-events:none}
   .kb-toast.show{opacity:1}
   /* Task history (the kanban_task_event audit trail) inside the edit modal. */
-  #kb-t-events{margin-top:10px;border-top:1px solid #e5e7eb;padding-top:8px;max-height:180px;overflow:auto}
-  .kb-events-title{font-weight:700;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.03em;color:#6b7280;margin-bottom:5px}
+  #kb-t-events{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;max-height:180px;overflow:auto}
+  .kb-events-title{font-weight:700;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.03em;color:var(--muted);margin-bottom:5px}
   .kb-event{font-size:0.8rem;margin:3px 0}
-  .kb-event-kind{font-weight:600;color:#3730a3}
+  .kb-event-kind{font-weight:600;color:var(--purple)}
 </style>
 {% include "_nav.html" %}
 <style>.pp-nav{margin-bottom:0}</style>

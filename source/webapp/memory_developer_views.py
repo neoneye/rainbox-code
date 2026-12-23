@@ -202,50 +202,50 @@ MEMORY_DEVELOPER_TEMPLATE = """
 <title>Memory developer &mdash; rainbox</title>
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0}
-  .muted{color:#6b7280;font-size:0.85rem}
-  code{font-family:ui-monospace,monospace;background:#eef;padding:1px 6px;border-radius:3px}
-  .err{color:#991b1b;font-weight:600}
+  .muted{color:var(--muted);font-size:0.85rem}
+  code{font-family:ui-monospace,monospace;background:var(--tint);padding:1px 6px;border-radius:3px}
+  .err{color:var(--danger);font-weight:600}
   .memdev-content{padding:0 24px 2em}
   .memdev-queryrow{display:flex;gap:10px;margin:0 0 1em}
   .memdev-queryrow input{flex:1 1 auto;font:inherit;font-size:1rem;padding:8px 12px;
-    border:1px solid #d1d5db;border-radius:8px}
-  .memdev-queryrow button{padding:8px 20px;border:none;border-radius:8px;background:#2563eb;
+    border:1px solid var(--border);border-radius:8px}
+  .memdev-queryrow button{padding:8px 20px;border:none;border-radius:8px;background:var(--action);
     color:#fff;cursor:pointer;font-size:0.95rem}
-  .memdev-queryrow button:hover{background:#1d4ed8}
-  .memdev-queryrow button:disabled{background:#93c5fd;cursor:default}
+  .memdev-queryrow button:hover{background:var(--action-hover)}
+  .memdev-queryrow button:disabled{background:var(--selected-hover);cursor:default}
   .memdev-topk{display:flex;align-items:center;gap:6px;white-space:nowrap}
   .memdev-topk input{width:4.5em;font:inherit;font-size:1rem;padding:8px 6px;
-    border:1px solid #d1d5db;border-radius:8px}
+    border:1px solid var(--border);border-radius:8px}
   .memdev-topk select{max-width:14em;font:inherit;font-size:0.95rem;padding:8px 6px;
-    border:1px solid #d1d5db;border-radius:8px}
+    border:1px solid var(--border);border-radius:8px}
   .memdev-models{margin:0 0 14px}
   .memdev-models[hidden]{display:none}
   .memdev-models summary{cursor:pointer;-webkit-user-select:none;user-select:none}
   .memdev-models .memdev-table{margin-top:8px}
-  .memdev-panel{border:1px solid #e5e7eb;border-radius:10px;background:#fbfbfb;
+  .memdev-panel{border:1px solid var(--line);border-radius:10px;background:var(--panel);
     padding:14px 16px;min-width:0;overflow-x:auto}
   .memdev-panel h2{margin:0 0 2px;font-size:1.05rem}
   .memdev-panel .sub{margin:0 0 10px}
   .memdev-meta{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
   .memdev-badge{font-size:0.75rem;font-weight:700;padding:2px 8px;border-radius:999px;
-    background:#e5e7eb;color:#374151}
-  .memdev-badge.good{background:#dcfce7;color:#166534}
-  .memdev-badge.bad{background:#fee2e2;color:#991b1b}
-  .memdev-badge.warn{background:#fef9c3;color:#854d0e}
+    background:var(--line);color:var(--body)}
+  .memdev-badge.good{background:var(--success-bg);color:var(--success)}
+  .memdev-badge.bad{background:var(--danger-bg);color:var(--danger)}
+  .memdev-badge.warn{background:var(--warning-bg);color:var(--warning)}
   .memdev-section{margin:0 0 12px}
   .memdev-section-label{font-weight:700;font-size:0.78rem;text-transform:uppercase;
-    letter-spacing:0.03em;color:#6b7280;margin-bottom:4px}
-  pre.memdev-pre{margin:0;padding:10px 12px;background:#fff;border:1px solid #e5e7eb;
+    letter-spacing:0.03em;color:var(--muted);margin-bottom:4px}
+  pre.memdev-pre{margin:0;padding:10px 12px;background:var(--surface);border:1px solid var(--line);
     border-radius:8px;font-size:0.82rem;white-space:pre-wrap;overflow-wrap:anywhere;
     max-height:480px;overflow:auto}
-  table.memdev-table{border-collapse:collapse;width:100%;background:#fff;font-size:0.85rem}
-  .memdev-table th,.memdev-table td{border:1px solid #e5e7eb;padding:5px 8px;
+  table.memdev-table{border-collapse:collapse;width:100%;background:var(--surface);font-size:0.85rem}
+  .memdev-table th,.memdev-table td{border:1px solid var(--line);padding:5px 8px;
     text-align:left;vertical-align:top}
-  .memdev-table th{background:#f3f4f6;font-size:0.78rem;text-transform:uppercase;
-    letter-spacing:0.03em;color:#6b7280}
-  .memdev-table tr.kept td{background:#f0fdf4}
+  .memdev-table th{background:var(--hover);font-size:0.78rem;text-transform:uppercase;
+    letter-spacing:0.03em;color:var(--muted)}
+  .memdev-table tr.kept td{background:var(--success-bg)}
   .memdev-table td.num{text-align:right;font-variant-numeric:tabular-nums}
-  .memdev-empty{color:#6b7280;font-style:italic;font-size:0.88rem}
+  .memdev-empty{color:var(--muted);font-style:italic;font-size:0.88rem}
 </style>
 {% include "_nav.html" %}
 <div class="memdev-content">

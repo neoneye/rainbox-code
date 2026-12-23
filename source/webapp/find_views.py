@@ -25,27 +25,27 @@ FIND_TEMPLATE = """
   body { margin: 0; font-family: system-ui, sans-serif; }
   .pp-find { max-width: 900px; margin: 1rem auto; padding: 0 1rem; }
   .pp-find h1 { margin: 0.2rem 0 0.6rem; }
-  .pp-find .hint { color: #6c757d; margin-bottom: 0.8rem; }
+  .pp-find .hint { color: var(--muted); margin-bottom: 0.8rem; }
   .pp-find .bar { display: flex; gap: 0.6rem; }
   .pp-find input { flex: 1 1 auto; font: inherit; font-family: ui-monospace, monospace;
-                   padding: 0.5rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 8px; }
+                   padding: 0.5rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; }
   .pp-find button { font: inherit; padding: 0.45rem 1rem; cursor: pointer;
-                    border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
-  .pp-find button:hover { border-color: #9aa3af; }
-  .pp-find .status { margin: 0.8rem 0; color: #6c757d; }
-  .pp-find .status.err { color: #c0392b; }
+                    border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+  .pp-find button:hover { border-color: var(--border); }
+  .pp-find .status { margin: 0.8rem 0; color: var(--muted); }
+  .pp-find .status.err { color: var(--danger); }
   .pp-find table { border-collapse: collapse; width: 100%; margin-top: 0.4rem; }
-  .pp-find th { text-align: left; font-size: 0.8rem; color: #6c757d;
+  .pp-find th { text-align: left; font-size: 0.8rem; color: var(--muted);
                 text-transform: uppercase; letter-spacing: 0.04em;
-                padding: 0.4rem 0.6rem; border-bottom: 2px solid #e5e7eb; }
-  .pp-find td { padding: 0.5rem 0.6rem; border-bottom: 1px solid #eee;
+                padding: 0.4rem 0.6rem; border-bottom: 2px solid var(--line); }
+  .pp-find td { padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--line);
                 vertical-align: top; }
-  .pp-find td.kind { white-space: nowrap; color: #374151; font-weight: 600; }
-  .pp-find td.match { white-space: nowrap; color: #6c757d; font-size: 0.85rem; }
+  .pp-find td.kind { white-space: nowrap; color: var(--body); font-weight: 600; }
+  .pp-find td.match { white-space: nowrap; color: var(--muted); font-size: 0.85rem; }
   .pp-find code { font-family: ui-monospace, monospace; font-size: 0.85rem;
-                  background: #f6f8fa; padding: 1px 5px; border-radius: 4px; }
-  .pp-find .parents { color: #6c757d; font-size: 0.85rem; margin-top: 0.15rem; }
-  .pp-find a.open { color: #2563eb; text-decoration: none; white-space: nowrap; }
+                  background: var(--panel); padding: 1px 5px; border-radius: 4px; }
+  .pp-find .parents { color: var(--muted); font-size: 0.85rem; margin-top: 0.15rem; }
+  .pp-find a.open { color: var(--accent); text-decoration: none; white-space: nowrap; }
   .pp-find a.open:hover { text-decoration: underline; }
 </style>
 <main class="pp-find">

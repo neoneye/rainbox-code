@@ -119,3 +119,26 @@ def test_a_former_path_still_reaches_its_page_with_its_query():
                      ("/demo/multimodal", "/settings/developer/multimodal")):
         resp = client.get(old + "?id=abc")
         assert resp.status_code == 302 and resp.headers["Location"].endswith(new + "?id=abc")
+
+
+def test_appearance_is_listed_and_offers_the_browser_preferences():
+    client = _client()
+    assert 'href="/settings/appearance"' in client.get("/settings/general").get_data(as_text=True)
+    body = client.get("/settings/appearance").get_data(as_text=True)
+    assert 'href="/settings/appearance" class="pp-active"' in body
+    for name, choices in (
+        ("theme", {"day", "night", "system"}),
+        ("accent", {"blue", "violet", "rose", "orange", "teal"}),
+        ("size", {"small", "default", "large", "larger"}),
+    ):
+        assert set(re.findall(fr'type="radio" name="{name}" value="([^"]+)"', body)) == choices
+
+
+def test_appearance_loads_before_navigation_and_on_the_standalone_picker():
+    client = _client()
+    for path in ("/settings/appearance", "/chat", "/memory", "/modelgrouppriorities"):
+        body = client.get(path).get_data(as_text=True)
+        for asset in ("/static/appearance.css", "rainbox.appearance"):
+            assert body.count(asset) == 1
+            if 'id="pp-nav"' in body:
+                assert body.index(asset) < body.index('id="pp-nav"')

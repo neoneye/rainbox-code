@@ -25,7 +25,14 @@ COMMANDER_TEMPLATE = """
 <!doctype html>
 <title>Commander &mdash; rainbox</title>
 <link rel="stylesheet" href="/commander/static/commander.css">
-<style>body{height:100vh;display:flex;flex-direction:column;margin:0}#commander{flex:1;min-height:0}</style>
+<style>
+  body{height:100vh;display:flex;flex-direction:column;margin:0}
+  #commander{flex:1;min-height:0;
+    --cmd-surface:var(--surface);--cmd-chrome:var(--panel);--cmd-hover:var(--hover);
+    --cmd-accent:var(--accent);--cmd-accent-soft:var(--tint);--cmd-accent-tint:var(--selected);
+    --cmd-text:var(--text);--cmd-muted:var(--muted);--cmd-faint:var(--faint);
+    --cmd-line:var(--line);--cmd-line-strong:var(--border)}
+</style>
 {% include "_nav.html" %}
 <div id="commander" data-favorites="{{ url_for('commander_favorites') }}"></div>
 <script src="/commander/static/commander.js"></script>
@@ -36,9 +43,9 @@ WAITING_TEMPLATE = """
 <title>Commander &mdash; rainbox</title>
 {% if not failed or again %}<meta http-equiv="refresh" content="2">{% endif %}
 <style>
-  body{font-family:system-ui,sans-serif;margin:0;padding:24px;color:#111827}
-  pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:0.8rem;background:#f6f8fa;
-    border:1px solid #e5e7eb;border-radius:8px;padding:12px}
+  body{font-family:system-ui,sans-serif;margin:0;padding:24px;color:var(--text)}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:0.8rem;background:var(--panel);
+    border:1px solid var(--line);border-radius:8px;padding:12px}
   /* The one line that says the Commander is being built stands in the middle
      of the page; the 48px are the body's padding above and below. */
   .building{min-height:calc(100vh - 48px);margin:0;display:flex;align-items:center;

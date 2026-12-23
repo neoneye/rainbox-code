@@ -21,24 +21,24 @@ DOCTOR_TEMPLATE = """
   .pp-doc h1 { margin: 0.2rem 0; }
   .pp-doc .summary { font-weight: 600; padding: 0.5rem 0.75rem; border-radius: 6px;
                      display: inline-block; }
-  .pp-doc .summary.ok   { background: #e6f4ea; color: #1e7e34; }
-  .pp-doc .summary.warn { background: #fff4e5; color: #b06f00; }
-  .pp-doc .summary.fail { background: #fdecea; color: #c0392b; }
+  .pp-doc .summary.ok   { background: var(--success-bg); color: var(--success); }
+  .pp-doc .summary.warn { background: var(--warning-bg); color: var(--warning); }
+  .pp-doc .summary.fail { background: var(--danger-bg); color: var(--danger); }
   .pp-doc table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
-  .pp-doc td { padding: 0.5rem 0.6rem; border-bottom: 1px solid #eee;
+  .pp-doc td { padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--line);
                vertical-align: top; }
   .pp-doc td.icon { width: 1.5rem; font-size: 1.1rem; text-align: center; }
   .pp-doc td.name { width: 9rem; font-weight: 600; }
-  .pp-doc tr.status-ok   td.icon { color: #1e7e34; }
-  .pp-doc tr.status-warn td.icon { color: #b06f00; }
-  .pp-doc tr.status-fail td.icon { color: #c0392b; }
-  .pp-doc .detail { color: #333; word-break: break-word; }
+  .pp-doc tr.status-ok   td.icon { color: var(--success); }
+  .pp-doc tr.status-warn td.icon { color: var(--warning); }
+  .pp-doc tr.status-fail td.icon { color: var(--danger); }
+  .pp-doc .detail { color: var(--body); word-break: break-word; }
   .pp-doc .bar { display: flex; gap: 0.75rem; align-items: center; margin: 0.5rem 0; }
-  .pp-doc pre { background: #f6f8fa; border: 1px solid #e1e4e8; border-radius: 6px;
+  .pp-doc pre { background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
                 padding: 0.75rem; overflow-x: auto; white-space: pre-wrap; }
   .pp-doc button, .pp-doc a.btn { font: inherit; padding: 0.35rem 0.7rem;
-                cursor: pointer; border: 1px solid #ccc; border-radius: 6px;
-                background: #fff; text-decoration: none; color: #222; }
+                cursor: pointer; border: 1px solid var(--border); border-radius: 6px;
+                background: var(--surface); text-decoration: none; color: var(--text); }
 </style>
 <main class="pp-doc">
   <h1>Doctor</h1>

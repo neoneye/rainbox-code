@@ -29,91 +29,90 @@ GIT_TEMPLATE = """
 <link rel="stylesheet" href="/static/ui-modal.css">
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-  .muted{color:#6b7280;font-size:0.85rem}
+  .muted{color:var(--muted);font-size:0.85rem}
   .git-split{flex:1;display:grid;grid-template-columns:260px 1fr;min-height:0}
-  .git-tree{overflow:auto;min-height:0;border-right:1px solid #e5e7eb;background:#fbfbfb;padding:10px;font-size:0.9rem}
+  .git-tree{overflow:auto;min-height:0;border-right:1px solid var(--line);background:var(--panel);padding:10px;font-size:0.9rem}
   .git-main{overflow:auto;padding:16px}
   .git-actions{display:flex;gap:6px}
-  /* Small blue pill buttons, matching /cron's tree-action buttons. */
-  .git-actions button{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .git-actions button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:0.25em 0.6em;font:inherit;font-size:0.78rem;cursor:pointer}
-  .git-actions button:hover{border-color:#2563eb;color:#2563eb}
+  .git-actions button:hover{border-color:var(--accent);color:var(--accent)}
   /* Hairline dividers between the root node, the actions, and the tree (like /cron). */
-  .git-tree-sep{border:none;border-top:1px solid #e5e7eb;margin:6px 0}
+  .git-tree-sep{border:none;border-top:1px solid var(--line);margin:6px 0}
   /* Nested items indent past the parent's label with a guide line, like /cron. */
   .git-tree-list,.git-tree-list ul{list-style:none;margin:0;padding:0}
-  .git-tree-list ul{margin-left:0.85em;border-left:1px solid #e5e7eb;padding-left:0.35em}
+  .git-tree-list ul{margin-left:0.85em;border-left:1px solid var(--line);padding-left:0.35em}
   /* Tree node rows — folder + leaf — copied from /cron's .cron-node/.cron-job-node. */
   .git-node,.git-repo-node{-webkit-user-select:none;user-select:none}
   /* Rows are anchors (CMD/Ctrl-click opens a new tab) — suppress link styling. */
   .git-node{display:flex;align-items:center;gap:4px;padding:8px 4px;border-radius:4px;cursor:pointer;white-space:nowrap;
             color:inherit;text-decoration:none}
-  .git-node:hover{background:#f1f5f9}
-  .git-node.sel{background:#dbeafe;font-weight:600}
-  .git-ficon{display:inline-flex;align-items:center;color:#6b7280}
+  .git-node:hover{background:var(--hover)}
+  .git-node.sel{background:var(--selected);font-weight:600}
+  .git-ficon{display:inline-flex;align-items:center;color:var(--muted)}
   .git-ficon svg{width:15px;height:15px;display:block}
-  .git-repo-node{display:flex;align-items:center;gap:4px;padding:4px 4px;border-radius:4px;cursor:pointer;color:#374151;
+  .git-repo-node{display:flex;align-items:center;gap:4px;padding:4px 4px;border-radius:4px;cursor:pointer;color:var(--body);
                  text-decoration:none}
   .git-repo-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .git-repo-node:hover{background:#f1f5f9}
-  .git-repo-node.sel{background:#dbeafe;font-weight:600}
+  .git-repo-node:hover{background:var(--hover)}
+  .git-repo-node.sel{background:var(--selected);font-weight:600}
   /* kebab (3-dot overflow) — hidden until the row is selected; rounded hover. */
-  .git-kebab{margin-left:auto;flex:0 0 auto;border:none;background:none;cursor:pointer;color:#6b7280;width:1.4rem;height:1.4rem;padding:0;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;visibility:hidden}
+  .git-kebab{margin-left:auto;flex:0 0 auto;border:none;background:none;cursor:pointer;color:var(--muted);width:1.4rem;height:1.4rem;padding:0;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;visibility:hidden}
   .git-node.sel .git-kebab,.git-repo-node.sel .git-kebab{visibility:visible}
   .git-kebab::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;box-shadow:-5px 0 0 currentColor,5px 0 0 currentColor}
-  .git-kebab:hover{background:#d2ddf6;color:#1a1a2e}
-  .git-menu{position:fixed;z-index:1000;min-width:150px;background:#fff;border:1px solid #d1d5db;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.14);padding:0.25em;display:flex;flex-direction:column}
+  .git-kebab:hover{background:var(--selected-hover);color:var(--text)}
+  .git-menu{position:fixed;z-index:1000;min-width:150px;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.14);padding:0.25em;display:flex;flex-direction:column}
   .git-menu[hidden]{display:none}
-  .git-menu .item{text-align:left;border:none;background:none;cursor:pointer;font:inherit;font-size:0.85rem;color:#333;padding:0.45em 0.6em;border-radius:6px}
-  .git-menu .item:hover{background:#eef0f6}
-  .git-menu .item.danger{color:#b91c1c}
+  .git-menu .item{text-align:left;border:none;background:none;cursor:pointer;font:inherit;font-size:0.85rem;color:var(--body);padding:0.45em 0.6em;border-radius:6px}
+  .git-menu .item:hover{background:var(--hover)}
+  .git-menu .item.danger{color:var(--danger)}
   /* Click-to-rename name display: doubles as the pane heading; clicking opens
      the rename modal (notes/ui-modal-rename.md). */
   #git-node-rename{margin:0 0 8px}
-  #git-node-rename button{font:inherit;font-size:1.1rem;font-weight:600;color:#1a1a2e;background:none;
+  #git-node-rename button{font:inherit;font-size:1.1rem;font-weight:600;color:var(--text);background:none;
     text-align:left;border:1px solid transparent;border-radius:6px;padding:4px 8px;margin-left:-8px;cursor:pointer}
-  #git-node-rename button:hover{border-color:#cbd5e1;background:#f8fafc}
+  #git-node-rename button:hover{border-color:var(--border);background:var(--panel)}
   #git-folder-desc{margin:8px 0;display:flex;gap:6px;align-items:baseline}
   .git-desc-value{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:4px;
     padding:4px 8px;margin-left:-8px;cursor:pointer;text-align:left;white-space:pre-wrap;max-width:100%;min-width:30ch}
-  .git-desc-value:hover{border-color:#cbd5e1;background:#f8fafc}
-  .git-desc-value.muted{color:#6b7280}
+  .git-desc-value:hover{border-color:var(--border);background:var(--panel)}
+  .git-desc-value.muted{color:var(--muted)}
   .git-table{border-collapse:collapse;width:100%;font-size:0.9rem}
-  .git-table th,.git-table td{text-align:left;padding:6px 10px;border-bottom:1px solid #eee;vertical-align:top}
+  .git-table th,.git-table td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
   .git-name-cell{white-space:nowrap}
   .git-repo-head{margin:10px 0;display:flex;flex-direction:column;gap:4px}
   .git-flist{list-style:none;margin:6px 0;padding:0}
   .git-flist li{padding:2px 0;display:flex;align-items:center;gap:6px}
   /* Drag-only "move to top level" strip, sitting right under the tree (like /cron). */
-  .git-root-drop{display:none;margin-top:8px;padding:8px;border:1px dashed #93c5fd;border-radius:6px;color:#2563eb;font-size:0.82rem;text-align:center;-webkit-user-select:none;user-select:none}
+  .git-root-drop{display:none;margin-top:8px;padding:8px;border:1px dashed var(--accent-border);border-radius:6px;color:var(--accent);font-size:0.82rem;text-align:center;-webkit-user-select:none;user-select:none}
   .git-tree.git-dragging-on .git-root-drop{display:block}
-  .git-root-drop.over{background:#eff6ff;border-color:#2563eb}
+  .git-root-drop.over{background:var(--tint);border-color:var(--accent)}
   /* drag-and-drop affordances — children don't eat drag events; kebab/menu stay clickable. */
   .git-node>*,.git-repo-node>*{pointer-events:none}
   .git-node>.git-kebab,.git-node>.git-menu,.git-repo-node>.git-kebab,.git-repo-node>.git-menu{pointer-events:auto}
-  .git-drop-target{outline:2px solid #2563eb;outline-offset:-2px}
-  .git-drop-before{box-shadow:inset 0 2px 0 0 #2563eb}
-  .git-drop-after{box-shadow:inset 0 -2px 0 0 #2563eb}
+  .git-drop-target{outline:2px solid var(--accent);outline-offset:-2px}
+  .git-drop-before{box-shadow:inset 0 2px 0 0 var(--accent)}
+  .git-drop-after{box-shadow:inset 0 -2px 0 0 var(--accent)}
   .git-dragging{opacity:0.4}
   .ui-modal label{display:flex;flex-direction:column;gap:3px;font-weight:600;font-size:0.9rem;margin:8px 0}
   .ui-modal input[type=text],.ui-modal textarea{font:inherit;font-weight:400;padding:5px 7px;width:100%;box-sizing:border-box}
   .ui-modal textarea{min-height:5em;resize:vertical}
   /* Button row + button colors come from the shared ui-modal.css
      (.modal-actions / .btn-primary / .btn-cancel). Only .err is page-local. */
-  .ui-modal .err{color:#dc2626;font-size:0.85rem;min-height:1em;margin-top:6px}
+  .ui-modal .err{color:var(--danger);font-size:0.85rem;min-height:1em;margin-top:6px}
   .git-browse-toggle{margin:0.5em 0 0.8em;display:flex;align-items:center;gap:8px}
-  .git-browse-wait{color:#6b7280;font-size:0.85rem}
-  .git-browse{border:1px solid #d1d5db;border-radius:6px;margin-bottom:0.8em;font-size:0.9rem}
-  .git-browse-head{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #e5e7eb;background:#f9fafb}
+  .git-browse-wait{color:var(--muted);font-size:0.85rem}
+  .git-browse{border:1px solid var(--border);border-radius:6px;margin-bottom:0.8em;font-size:0.9rem}
+  .git-browse-head{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--panel)}
   .git-browse-head button{padding:2px 8px}
   .git-browse-path{flex:1;font-family:ui-monospace,monospace;font-size:0.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
   .git-browse-list{list-style:none;margin:0;padding:0;max-height:220px;overflow-y:auto}
-  .git-browse-list li{display:flex;align-items:center;gap:6px;padding:5px 8px;cursor:pointer;border-bottom:1px solid #f3f4f6}
-  .git-browse-list li:hover{background:#eef2ff}
+  .git-browse-list li{display:flex;align-items:center;gap:6px;padding:5px 8px;cursor:pointer;border-bottom:1px solid var(--line)}
+  .git-browse-list li:hover{background:var(--tint)}
   .git-browse-list li .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .git-browse-list li .badge{font-size:0.72rem;background:#dcfce7;color:#166534;border-radius:4px;padding:1px 6px}
+  .git-browse-list li .badge{font-size:0.72rem;background:var(--success-bg);color:var(--success);border-radius:4px;padding:1px 6px}
   .git-browse-list li .git-browse-use{padding:1px 8px;font-size:0.8rem}
-  .git-browse-empty{padding:8px;color:#6b7280}
+  .git-browse-empty{padding:8px;color:var(--muted)}
   .git-toast{position:fixed;bottom:20px;right:20px;background:#111827;color:#fff;padding:10px 14px;border-radius:6px;opacity:0;transform:translateY(10px);transition:.2s;pointer-events:none}
   .git-toast.show{opacity:1;transform:none}
 </style>

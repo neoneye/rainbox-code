@@ -92,6 +92,7 @@ import providers
 from .settings_shell import (
     SETTINGS_AREAS,
     SETTINGS_ENDPOINTS,
+    SETTINGS_ICONS,
     SETTINGS_SECTIONS,
     SETTINGS_SHELL_TEMPLATE,
 )
@@ -139,6 +140,66 @@ from llm.activity import install_activity_recorder  # noqa: E402
 
 install_activity_recorder()
 
+APPEARANCE_ASSETS = """
+<link rel="stylesheet" href="{{ url_for('static', filename='appearance.css') }}">
+<script>
+// Run before the navigation is drawn. Preferences belong to this browser.
+(() => {
+  const key = 'rainbox.appearance';
+  const options = {
+    theme: ['system', 'day', 'night'],
+    size: ['default', 'small', 'large', 'larger'],
+    accent: ['blue', 'violet', 'rose', 'orange', 'teal'],
+  };
+  const root = document.documentElement;
+  let form;
+
+  function apply(values) {
+    for (const [name, choices] of Object.entries(options)) {
+      const value = choices.includes(values?.[name]) ? values[name] : choices[0];
+      root.dataset[name] = value;
+      if (form) form.elements[name].value = value;
+    }
+  }
+
+  function load() {
+    try {
+      apply(JSON.parse(localStorage.getItem(key)));
+    } catch {
+      apply(null);
+    }
+  }
+
+  function save(values) {
+    apply(values);
+    const status = document.getElementById('appearance-status');
+    try {
+      if (values) localStorage.setItem(key, JSON.stringify(values));
+      else localStorage.removeItem(key);
+      status.textContent = values ? 'Saved in this browser' : 'Defaults restored';
+    } catch {
+      status.textContent = 'Browser storage is unavailable. Changes apply only to this page.';
+    }
+  }
+
+  load();
+  window.addEventListener('storage', event => {
+    if (event.key === key || event.key === null) load();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) load();
+  });
+  document.addEventListener('DOMContentLoaded', () => {
+    form = document.getElementById('appearance-form');
+    if (!form) return;
+    apply(root.dataset);
+    form.addEventListener('change', () => save(Object.fromEntries(new FormData(form))));
+    document.getElementById('appearance-restore').addEventListener('click', () => save(null));
+  });
+})();
+</script>
+"""
+
 # Shared navigation, registered as an includable template so every page can
 # do {% include "_nav.html" %} and stay in sync. It is a sidebar on the left:
 # a rail of icons, which widens over the page while the mouse is on it and
@@ -149,29 +210,29 @@ install_activity_recorder()
 # page that is shown is unfolded already. The active item is derived from
 # request.endpoint. Flask Admin is not in it: the Home page links to it.
 # /modelgrouppriorities deliberately does NOT include this — it has its own
-# "× Close" button instead. The UI is for a desktop's wide window: there is
-# no narrow layout.
+# "× Close" button instead. On narrow windows, General doubles as the Settings menu.
 #
 # Every item says on hover what its page is for, in a line.
 #
 # The icons are drawn here, in one weight and one colour (currentColor), so
 # an item's icon takes the colour of its text.
 NAV_TEMPLATE = """
+{% include "_appearance.html" %}
 <style>
   /* The page keeps clear of the rail, whatever padding it set for itself. */
   html body{padding-left:52px}
   .pp-nav{position:fixed;top:0;left:0;bottom:0;z-index:1000;width:52px;box-sizing:border-box;
           display:flex;flex-direction:column;gap:2px;padding:10px 8px;overflow-x:hidden;overflow-y:auto;
-          border-right:1px solid #e5e7eb;background:#fff;font-family:system-ui,sans-serif;
+          border-right:1px solid var(--line);background:var(--surface);font-family:system-ui,sans-serif;
           transition:width 0.18s ease,box-shadow 0.18s ease;scrollbar-width:none}
   .pp-nav::-webkit-scrollbar{display:none}
   /* Open: wider, and over the page. */
-  .pp-nav.pp-open{width:230px;box-shadow:6px 0 24px rgba(0,0,0,0.12)}
+  .pp-nav.pp-open{width:max(230px,14rem);box-shadow:6px 0 24px rgba(0,0,0,0.12)}
   .pp-nav .pp-item{display:flex;align-items:center;gap:12px;height:34px;padding:0 8px;border-radius:8px;
-          flex:0 0 auto;color:#6c757d;text-decoration:none;font-size:0.92rem;font-weight:500;
+          flex:0 0 auto;color:var(--muted);text-decoration:none;font-size:0.92rem;font-weight:500;
           white-space:nowrap;cursor:pointer;-webkit-user-select:none;user-select:none}
-  .pp-nav .pp-item:hover{color:#1a1a2e;background:#f1f5f9}
-  .pp-nav a.pp-item.pp-active,.pp-nav details.pp-dd.pp-active>summary{color:#1a1a2e;font-weight:600;background:#eef2ff}
+  .pp-nav .pp-item:hover{color:var(--text);background:var(--hover)}
+  .pp-nav a.pp-item.pp-active,.pp-nav details.pp-dd.pp-active>summary{color:var(--accent-strong);font-weight:600;background:var(--selected)}
   .pp-nav svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
   /* A name is there only while the sidebar is open: the rail shows icons. */
   .pp-nav .pp-label{flex:1 1 auto;opacity:0;transition:opacity 0.12s ease}
@@ -184,12 +245,12 @@ NAV_TEMPLATE = """
   .pp-nav details.pp-dd>summary::-webkit-details-marker{display:none}
   /* A group's pages, under it. Hidden on the rail, which has no room for them. */
   .pp-nav details.pp-dd>.pp-dd-menu{display:none;flex-direction:column;gap:1px;margin:2px 0 4px 26px;
-          padding-left:10px;border-left:1px solid #e5e7eb}
+          padding-left:10px;border-left:1px solid var(--line)}
   .pp-nav.pp-open details.pp-dd[open]>.pp-dd-menu{display:flex}
-  .pp-nav .pp-dd-menu a{padding:5px 10px;border-radius:6px;color:#6c757d;text-decoration:none;
+  .pp-nav .pp-dd-menu a{padding:5px 10px;border-radius:6px;color:var(--muted);text-decoration:none;
           font-size:0.86rem;font-weight:500;white-space:nowrap}
-  .pp-nav .pp-dd-menu a:hover{color:#1a1a2e;background:#f1f5f9}
-  .pp-nav .pp-dd-menu a.pp-active{color:#1a1a2e;font-weight:600}
+  .pp-nav .pp-dd-menu a:hover{color:var(--text);background:var(--hover)}
+  .pp-nav .pp-dd-menu a.pp-active{color:var(--accent-strong);font-weight:600}
   /* Pushed to the bottom of the sidebar, when there is room for that. */
   .pp-nav .pp-bottom{margin-top:auto}
   .pp-content{padding:1.5em 24px 2em}
@@ -227,7 +288,7 @@ NAV_TEMPLATE = """
   {# Settings is last, at the bottom of the sidebar, as on a Mac. Its areas,
      Models, Benchmark and Developer among them, are listed in a column of their own on
      a Settings page (settings_shell.py). #}
-  <a href="{{ url_for(settings_areas[0].endpoint) }}" class="pp-item pp-bottom {{ 'pp-active' if request.endpoint in settings_endpoints }}" title="How the app is set up: people, prompts, chat bridges, configuration, models and their benchmarks, its health, and tools for developers"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10.2 5.6L10.5 3.1h3l.3 2.5 1.5.7 1.9-1.6 2.1 2.1-1.6 1.9.7 1.5 2.5.3v3l-2.5.3-.7 1.5 1.6 1.9-2.1 2.1-1.9-1.6-1.5.7-.3 2.5h-3l-.3-2.5-1.5-.7-1.9 1.6-2.1-2.1 1.6-1.9-.7-1.5-2.5-.3v-3l2.5-.3.7-1.5-1.6-1.9 2.1-2.1 1.9 1.6z"/><circle cx="12" cy="12" r="3"/></svg><span class="pp-label">Settings</span></a>
+  <a href="{{ url_for(settings_areas[0].endpoint) }}" class="pp-item pp-bottom {{ 'pp-active' if request.endpoint in settings_endpoints }}" title="How the app is set up: appearance, people, prompts, chat bridges, configuration, models and their benchmarks, its health, and tools for developers"><svg class="pp-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10.2 5.6L10.5 3.1h3l.3 2.5 1.5.7 1.9-1.6 2.1 2.1-1.6 1.9.7 1.5 2.5.3v3l-2.5.3-.7 1.5 1.6 1.9-2.1 2.1-1.9-1.6-1.5.7-.3 2.5h-3l-.3-2.5-1.5-.7-1.9 1.6-2.1-2.1 1.6-1.9-.7-1.5-2.5-.3v-3l2.5-.3.7-1.5-1.6-1.9 2.1-2.1 1.9 1.6z"/><circle cx="12" cy="12" r="3"/></svg><span class="pp-label">Settings</span></a>
 
 </nav>
 {% if request.endpoint in settings_endpoints %}{% include "_settings.html" %}{% endif %}
@@ -290,10 +351,11 @@ NAV_TEMPLATE = """
 
 app.jinja_env.globals.update(
     settings_areas=SETTINGS_AREAS, settings_endpoints=SETTINGS_ENDPOINTS,
-    settings_sections=SETTINGS_SECTIONS)
+    settings_sections=SETTINGS_SECTIONS, settings_icons=SETTINGS_ICONS)
 _existing_loader = app.jinja_env.loader
 app.jinja_env.loader = ChoiceLoader(
-    [DictLoader({"_nav.html": NAV_TEMPLATE, "_settings.html": SETTINGS_SHELL_TEMPLATE})]
+    [DictLoader({"_nav.html": NAV_TEMPLATE, "_appearance.html": APPEARANCE_ASSETS,
+                  "_settings.html": SETTINGS_SHELL_TEMPLATE})]
     + ([_existing_loader] if _existing_loader is not None else [])
 )
 

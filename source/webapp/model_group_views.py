@@ -30,31 +30,31 @@ MODELGROUPS_TEMPLATE: str = """
 <title>Model groups &mdash; rainbox</title>
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-  header{padding:0.6em 1em;border-bottom:1px solid #ddd;background:#fafafa}
+  header{padding:0.6em 1em;border-bottom:1px solid var(--line);background:var(--panel)}
   header a{margin-right:1em}
   .split{display:grid;grid-template-columns:300px 1fr;grid-template-rows:1fr;flex:1 1 auto;min-height:0}
   .pane{overflow:auto;min-height:0;padding:0.8em 1em}
-  .pane.left{border-right:1px solid #ddd;background:#fbfbfb}
+  .pane.left{border-right:1px solid var(--line);background:var(--panel)}
   h2.left-h{margin:0 0 0.5em 0}
   ul.group-list{list-style:none;margin:0;padding:0}
   ul.group-list li{margin:0.1em 0}
   ul.group-list a{display:block;padding:0.3em 0.5em;border-radius:3px;text-decoration:none;color:inherit;cursor:pointer}
-  ul.group-list a:hover{background:#eef}
-  ul.group-list a.selected{background:#dde7ff;font-weight:600}
-  ul.group-list a.new-group{color:#0653a8}
-  .empty{color:#888;font-style:italic}
-  .muted{color:#888}
+  ul.group-list a:hover{background:var(--tint)}
+  ul.group-list a.selected{background:var(--selected);font-weight:600}
+  ul.group-list a.new-group{color:var(--accent)}
+  .empty{color:var(--muted);font-style:italic}
+  .muted{color:var(--muted)}
   table.models{border-collapse:collapse;margin:0.3em 0;width:100%}
-  table.models th,table.models td{border:1px solid #ddd;padding:4px 8px;text-align:left;font-size:90%;vertical-align:top}
-  table.models th{background:#f0f0f0}
-  table.models td.num{text-align:right;color:#888;width:2em}
+  table.models th,table.models td{border:1px solid var(--line);padding:4px 8px;text-align:left;font-size:90%;vertical-align:top}
+  table.models th{background:var(--hover)}
+  table.models td.num{text-align:right;color:var(--muted);width:2em}
   table.models td.link{text-align:right;white-space:nowrap}
-  table.models a{text-decoration:none;color:#0653a8}
-  table.models small{color:#666}
-  table.models .provider small{color:#1e40af}
+  table.models a{text-decoration:none;color:var(--accent)}
+  table.models small{color:var(--muted)}
+  table.models .provider small{color:var(--accent)}
   input#rename-field{font-size:1.3em;font-weight:600;width:60%;padding:0.2em 0.3em}
   button{cursor:pointer}
-  .danger{color:#a00;border:1px solid #a00;background:#fff;padding:0.3em 0.8em;border-radius:3px}
+  .danger{color:var(--danger);border:1px solid var(--danger);background:var(--surface);padding:0.3em 0.8em;border-radius:3px}
   .section{margin:1.2em 0}
 </style>
 {% include "_nav.html" %}
@@ -114,7 +114,7 @@ function renderModelCell(m) {
     ? `<div><small>${escapeHtml(m.display_name || '(no name)')}</small></div>`
     : '<div><small>(base config)</small></div>';
   const unavail = m.available === false
-    ? ' <span title="this model is no longer available in its provider" style="background:#fdd;color:#900;font-size:75%;padding:0 0.4em;border-radius:0.4em;vertical-align:0.08em">unavailable</span>'
+    ? ' <span title="this model is no longer available in its provider" style="background:var(--danger-bg);color:var(--danger);font-size:75%;padding:0 0.4em;border-radius:0.4em;vertical-align:0.08em">unavailable</span>'
     : '';
   return providerLine + `<div><b>${escapeHtml(m.model_display_name || m.model_name)}</b>${unavail}</div>` + subLine;
 }
@@ -211,7 +211,7 @@ function renderRight() {
       <div class="section">
         <h3>New model group</h3>
         <p><label>Name:<br><input type="text" id="new-name" style="width:60%;padding:0.2em 0.3em"></label></p>
-        <p style="margin-bottom:0.2em"><b style="color:#555">Capability constraints</b></p>
+        <p style="margin-bottom:0.2em"><b style="color:var(--body)">Capability constraints</b></p>
         ${capabilityField('systemone', 'SystemOne',
             'Whether members must be SystemOne (decision) models, such as d1 and d3. They score typed questions and generate no text, so a SystemOne group is for decision slots only. Their output is always structured, so that choice is fixed below.')}
         ${capabilityField('fc', 'Function calling',
@@ -468,37 +468,38 @@ def modelgroups_members() -> Response:
 
 MODELGROUPPRIORITIES_TEMPLATE: str = """
 <!doctype html>
+{% include "_appearance.html" %}
 <title>Model group priorities &mdash; rainbox</title>
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0}
-  header{padding:0.6em 1em;border-bottom:1px solid #ddd;background:#fafafa}
+  header{padding:0.6em 1em;border-bottom:1px solid var(--line);background:var(--panel)}
   header a{margin-right:1em}
   .split{display:grid;grid-template-columns:420px 1fr;height:calc(100vh - 3em)}
   .pane{overflow:auto;padding:0.8em 1em}
-  .pane.left{border-right:1px solid #ddd;background:#fbfbfb}
+  .pane.left{border-right:1px solid var(--line);background:var(--panel)}
   ul.tree{list-style:none;margin:0;padding:0}
   ul.tree ul{list-style:none;margin:0;padding:0 0 0 1.2em}
   ul.tree li{margin:0.15em 0;line-height:1.3}
   ul.tree .row{display:flex;align-items:center;gap:0.3em}
   ul.tree .row > .label{flex:1;min-width:0;padding:0.2em 0.4em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .pp-provider-badge{display:inline-block;font-size:72%;padding:0 0.4em;border-radius:0.4em;background:#dbeafe;color:#1e40af;vertical-align:0.08em;margin-right:0.25em}
-  .empty{color:#888;font-style:italic}
-  button.select-btn,button.selected-btn,button.move-btn,button.deselect-btn{font-size:80%;padding:0.1em 0.55em;border:1px solid #bbb;background:#fff;border-radius:3px;cursor:pointer}
-  button.selected-btn{color:#888;border-color:#ddd;background:#f5f5f5;cursor:default}
+  .pp-provider-badge{display:inline-block;font-size:72%;padding:0 0.4em;border-radius:0.4em;background:var(--selected);color:var(--accent);vertical-align:0.08em;margin-right:0.25em}
+  .empty{color:var(--muted);font-style:italic}
+  button.select-btn,button.selected-btn,button.move-btn,button.deselect-btn{font-size:80%;padding:0.1em 0.55em;border:1px solid var(--border);background:var(--surface);border-radius:3px;cursor:pointer}
+  button.selected-btn{color:var(--muted);border-color:var(--line);background:var(--panel);cursor:default}
   button:disabled{opacity:0.4;cursor:not-allowed}
   table.priority-list{border-collapse:collapse;width:100%;margin-top:0.3em}
-  table.priority-list th,table.priority-list td{border:1px solid #ddd;padding:5px 8px;text-align:left;font-size:90%;vertical-align:top}
-  table.priority-list th{background:#f0f0f0}
-  table.priority-list td.num{text-align:right;color:#888;width:2em}
+  table.priority-list th,table.priority-list td{border:1px solid var(--line);padding:5px 8px;text-align:left;font-size:90%;vertical-align:top}
+  table.priority-list th{background:var(--hover)}
+  table.priority-list td.num{text-align:right;color:var(--muted);width:2em}
   table.priority-list td.link,table.priority-list td.actions{white-space:nowrap}
-  table.priority-list small{color:#666}
-  table.priority-list .provider small{color:#1e40af}
-  table.priority-list small{color:#666}
-  table.priority-list a{text-decoration:none;color:#0653a8}
+  table.priority-list small{color:var(--muted)}
+  table.priority-list .provider small{color:var(--accent)}
+  table.priority-list small{color:var(--muted)}
+  table.priority-list a{text-decoration:none;color:var(--accent)}
   table.priority-list .move-btn{font-size:130%;line-height:1;padding:0.3em 0.8em;min-width:2.4em}
   table.priority-list .deselect-btn{padding:0.35em 0.8em}
   h2.right-h{margin:0 0 0.3em 0}
-  .muted-explain{margin:0 0 0.8em 0;color:#555;font-size:90%}
+  .muted-explain{margin:0 0 0.8em 0;color:var(--body);font-size:90%}
 </style>
 <header>
   {% if editing_group_id %}
@@ -610,7 +611,7 @@ function renderModelCell(m) {
     ? `<div><small>${escapeHtml(m.display_name || '(no name)')}</small></div>`
     : '<div><small>(base config)</small></div>';
   const unavail = m.available === false
-    ? ' <span title="this model is no longer available in its provider" style="background:#fdd;color:#900;font-size:75%;padding:0 0.4em;border-radius:0.4em;vertical-align:0.08em">unavailable</span>'
+    ? ' <span title="this model is no longer available in its provider" style="background:var(--danger-bg);color:var(--danger);font-size:75%;padding:0 0.4em;border-radius:0.4em;vertical-align:0.08em">unavailable</span>'
     : '';
   return providerLine + `<div><b>${escapeHtml(m.model_display_name || m.model_name)}</b>${unavail}</div>` + subLine;
 }

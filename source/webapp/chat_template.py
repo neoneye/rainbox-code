@@ -18,18 +18,18 @@ CHAT_TEMPLATE: str = """
   .chat-split{display:grid;grid-template-columns:260px 1fr;grid-template-rows:1fr;flex:1 1 auto;min-height:0}
   .chat-split.sidebar-open{grid-template-columns:260px 1fr 240px}
 
-  .rooms{overflow:auto;min-height:0;border-right:1px solid #ddd;background:#fbfbfb;padding:0.5em;font-size:0.9rem}
+  .rooms{overflow:auto;min-height:0;border-right:1px solid var(--line);background:var(--panel);padding:0.5em;font-size:0.9rem}
   .rooms-head{display:flex;align-items:center;justify-content:space-between;padding:0.2em 0.4em 0.5em}
-  .new-room-btn{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .new-room-btn{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
                 padding:0.25em 0.6em;cursor:pointer;font:inherit;font-size:0.78rem;margin-left:0.4em}
-  .new-room-btn:hover{border-color:#2563eb;color:#2563eb}
-  .rooms .note{margin:0.2em 0.4em 0.6em;color:#888;font-size:0.78rem}
+  .new-room-btn:hover{border-color:var(--accent);color:var(--accent)}
+  .rooms .note{margin:0.2em 0.4em 0.6em;color:var(--muted);font-size:0.78rem}
 
 
   .room{position:relative;display:block;width:100%;text-align:left;border:none;background:none;cursor:pointer;
-        padding:0.5em 0.7em;border-radius:6px;font:inherit;color:#333;text-decoration:none;box-sizing:border-box}
-  .room:hover{background:#eef0f6}
-  .room.active{background:#e3ebfb;font-weight:600}  /* match the selected folder/kanban node */
+        padding:0.5em 0.7em;border-radius:6px;font:inherit;color:var(--body);text-decoration:none;box-sizing:border-box}
+  .room:hover{background:var(--hover)}
+  .room.active{background:var(--selected);font-weight:600}  /* match the selected folder/kanban node */
   .room-name{display:block}
   .unread{position:absolute;right:0.5em;top:50%;transform:translateY(-50%);background:#ef4444;color:#fff;
           border-radius:999px;font-size:0.7rem;min-width:1.4em;height:1.4em;display:inline-flex;
@@ -41,7 +41,7 @@ CHAT_TEMPLATE: str = """
      kebab with flex instead. */
   .room-actions{position:absolute;right:0.35em;top:0;bottom:0;display:none;align-items:center}
   .room-row.active .room-actions{display:flex}
-  .room-kebab{border:none;background:none;cursor:pointer;color:#6b7280;line-height:1;
+  .room-kebab{border:none;background:none;cursor:pointer;color:var(--muted);line-height:1;
               width:1.9rem;height:1.9rem;padding:0;border-radius:6px;
               display:inline-flex;align-items:center;justify-content:center}
   /* Draw the three dots in CSS rather than using the ⋯ glyph: a font glyph's ink
@@ -49,245 +49,245 @@ CHAT_TEMPLATE: str = """
      line box still leaves it below mid-y. A pseudo-element dot is centered exactly. */
   .room-kebab::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;
                       box-shadow:-5px 0 0 currentColor,5px 0 0 currentColor}
-  .room-kebab:hover{background:#d2ddf6;color:#1a1a2e}
+  .room-kebab:hover{background:var(--selected-hover);color:var(--text)}
   /* position:fixed (coordinates set in JS from the kebab's rect) so the menu
      overlays the room-main column and other rows instead of being painted under
      them — a descendant of the rooms grid column can't win that stacking fight. */
-  .room-menu{position:fixed;z-index:1000;min-width:150px;background:#fff;
-             border:1px solid #d1d5db;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.14);
+  .room-menu{position:fixed;z-index:1000;min-width:150px;background:var(--surface);
+             border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.14);
              padding:0.25em;display:flex;flex-direction:column}
   .room-menu[hidden]{display:none}
   .room-menu .item{text-align:left;border:none;background:none;cursor:pointer;font:inherit;font-size:0.85rem;
-                   color:#333;padding:0.45em 0.6em;border-radius:6px}
-  .room-menu .item:hover{background:#eef0f6}
-  .room-menu .item.danger{color:#b91c1c}
+                   color:var(--body);padding:0.45em 0.6em;border-radius:6px}
+  .room-menu .item:hover{background:var(--hover)}
+  .room-menu .item.danger{color:var(--danger)}
   /* Menu entries that navigate are anchors, so cmd/middle-click opens them in
      a new tab; they inherit .item's look. */
   .room-menu a.item{text-decoration:none;display:block}
 
   /* ---- folder tree (ported from /cron) ---- */
   #rooms ul{list-style:none;margin:0;padding:0}
-  #rooms ul ul{margin-left:0.85em;border-left:1px solid #e5e7eb;padding-left:0.35em}
+  #rooms ul ul{margin-left:0.85em;border-left:1px solid var(--line);padding-left:0.35em}
   /* Folder rows are anchors (CMD/Ctrl-click opens a new tab) — suppress link styling. */
   .chat-node{position:relative;display:flex;align-items:center;gap:0.4em;width:100%;box-sizing:border-box;
-             padding:0.4em 0.6em;border-radius:6px;cursor:pointer;color:#333;font-size:0.9rem;text-decoration:none}
-  .chat-node:hover{background:#eef0f6}
-  .chat-node.sel{background:#dbeafe;font-weight:600}
+             padding:0.4em 0.6em;border-radius:6px;cursor:pointer;color:var(--body);font-size:0.9rem;text-decoration:none}
+  .chat-node:hover{background:var(--hover)}
+  .chat-node.sel{background:var(--selected);font-weight:600}
   /* Folder kebab: hidden by default, shown only when the folder is selected
      (mirrors the rooms' active-only kebab and the /cron tree — no hover reveal).
      The kebab lives in a .room-actions wrap appended directly inside .chat-node
      by buildFolderMenu. */
   .chat-node > .room-actions{visibility:hidden}
   .chat-node.sel > .room-actions{visibility:visible}
-  .chat-ficon{display:inline-flex;width:1.05em;height:1.05em;color:#6b7280;flex:0 0 auto}
+  .chat-ficon{display:inline-flex;width:1.05em;height:1.05em;color:var(--muted);flex:0 0 auto}
   .chat-ficon svg{width:100%;height:100%}
   .chat-folder-label{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* drag feedback (ported from cron) */
   .chat-dragging{opacity:0.4}
-  .chat-drop-target{outline:2px solid #2563eb;outline-offset:-2px}
-  .chat-drop-before{box-shadow:inset 0 2px 0 #2563eb}
-  .chat-drop-after{box-shadow:inset 0 -2px 0 #2563eb}
-  .chat-root-drop{margin:0.4em 0.3em 0;padding:0.4em;border:1px dashed #cbd5e1;border-radius:6px;
-                  color:#94a3b8;font-size:0.78rem;text-align:center;display:none}
+  .chat-drop-target{outline:2px solid var(--accent);outline-offset:-2px}
+  .chat-drop-before{box-shadow:inset 0 2px 0 var(--accent)}
+  .chat-drop-after{box-shadow:inset 0 -2px 0 var(--accent)}
+  .chat-root-drop{margin:0.4em 0.3em 0;padding:0.4em;border:1px dashed var(--border);border-radius:6px;
+                  color:var(--faint);font-size:0.78rem;text-align:center;display:none}
   .rooms.dragging-on .chat-root-drop{display:block}
-  .chat-root-drop.over{border-color:#2563eb;color:#2563eb;background:#eff6ff}
-  .new-folder-btn{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .chat-root-drop.over{border-color:var(--accent);color:var(--accent);background:var(--tint)}
+  .new-folder-btn{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
                   padding:0.25em 0.6em;cursor:pointer;font:inherit;font-size:0.78rem;margin-left:0.4em}
-  .new-folder-btn:hover{border-color:#2563eb;color:#2563eb}
+  .new-folder-btn:hover{border-color:var(--accent);color:var(--accent)}
   /* modal: shared base lives in /static/ui-modal.css; only chat-specific bits here */
-  .ui-modal input[type=text]{width:100%;box-sizing:border-box;padding:0.5em;border:1px solid #ccc;
+  .ui-modal input[type=text]{width:100%;box-sizing:border-box;padding:0.5em;border:1px solid var(--border);
                                border-radius:6px;font:inherit}
   .ui-modal .agents{display:flex;flex-direction:column;gap:0.25em;margin:0.6em 0;max-height:30vh;overflow:auto}
   /* class-level display:flex beats the UA [hidden] rule; make hidden win (the
      agent picker is hidden while "Direct LLM chat" is the chosen room type) */
   .ui-modal .agents[hidden]{display:none}
-  .ui-modal .agents .lbl{color:#888;font-size:0.75rem;margin-bottom:0.1em}
-  .ui-modal .agents label{font-size:0.85rem;color:#333;display:flex;align-items:center;gap:0.4em}
+  .ui-modal .agents .lbl{color:var(--muted);font-size:0.75rem;margin-bottom:0.1em}
+  .ui-modal .agents label{font-size:0.85rem;color:var(--body);display:flex;align-items:center;gap:0.4em}
 
   .room-main{display:flex;flex-direction:column;overflow:hidden;min-height:0}
 
-  .room-sidebar{display:none;overflow:auto;min-height:0;border-left:1px solid #ddd;background:#fbfbfb;padding:0.8em 1em}
+  .room-sidebar{display:none;overflow:auto;min-height:0;border-left:1px solid var(--line);background:var(--panel);padding:0.8em 1em}
   .chat-split.sidebar-open .room-sidebar{display:block}
   /* The panel picker stands where a panel's title would: it names the panel
      shown, and choosing another one switches to it. */
-  .room-sidebar .sidebar-mode{display:block;margin:0 0 0.7em;font:inherit;font-size:0.95rem;font-weight:600;color:#333;
-                              border:1px solid #ccc;border-radius:6px;padding:0.25em 0.4em;background:#fff;cursor:pointer;max-width:100%}
+  .room-sidebar .sidebar-mode{display:block;margin:0 0 0.7em;font:inherit;font-size:0.95rem;font-weight:600;color:var(--body);
+                              border:1px solid var(--border);border-radius:6px;padding:0.25em 0.4em;background:var(--surface);cursor:pointer;max-width:100%}
   .room-sidebar .member-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0.45em}
-  .room-sidebar .member-list li{display:flex;align-items:center;gap:0.5em;font-size:0.9rem;color:#333}
+  .room-sidebar .member-list li{display:flex;align-items:center;gap:0.5em;font-size:0.9rem;color:var(--body)}
   .room-sidebar .member-name{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .room-sidebar .member-list li label.member-toggle{display:flex;align-items:center;gap:0.5em;flex:1 1 auto;cursor:pointer;margin:0}
-  .room-sidebar .stat{display:flex;justify-content:space-between;padding:0.35em 0;font-size:0.9rem;border-bottom:1px solid #eee}
+  .room-sidebar .stat{display:flex;justify-content:space-between;padding:0.35em 0;font-size:0.9rem;border-bottom:1px solid var(--line)}
 
   /* Direct-room Settings sidebar (model picker + system prompt). */
-  .room-sidebar .ds-label{display:block;margin:0.8em 0 0.25em;font-size:0.78rem;color:#6b7280;text-transform:uppercase;letter-spacing:0.03em}
-  .room-sidebar select.ds-model{width:100%;box-sizing:border-box;font:inherit;font-size:0.85rem;padding:0.3em;border:1px solid #ccc;border-radius:6px;background:#fff}
-  .room-sidebar input.ds-timeout,.room-sidebar input.ds-window{width:100%;box-sizing:border-box;font:inherit;font-size:0.85rem;padding:0.3em;border:1px solid #ccc;border-radius:6px;background:#fff}
-  .room-sidebar textarea.ds-prompt{width:100%;box-sizing:border-box;font:inherit;font-size:0.85rem;line-height:1.4;padding:0.4em;border:1px solid #ccc;border-radius:6px;resize:vertical;min-height:12em}
+  .room-sidebar .ds-label{display:block;margin:0.8em 0 0.25em;font-size:0.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.03em}
+  .room-sidebar select.ds-model{width:100%;box-sizing:border-box;font:inherit;font-size:0.85rem;padding:0.3em;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+  .room-sidebar input.ds-timeout,.room-sidebar input.ds-window{width:100%;box-sizing:border-box;font:inherit;font-size:0.85rem;padding:0.3em;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+  .room-sidebar textarea.ds-prompt{width:100%;box-sizing:border-box;font:inherit;font-size:0.85rem;line-height:1.4;padding:0.4em;border:1px solid var(--border);border-radius:6px;resize:vertical;min-height:12em}
   /* Linked stored prompt: the textarea becomes a read-only preview. */
-  .room-sidebar textarea.ds-prompt:disabled{background:#f8fafc;color:#6b7280}
+  .room-sidebar textarea.ds-prompt:disabled{background:var(--panel);color:var(--muted)}
   /* Prompt-source row: linked prompt name (or "Custom text") + small buttons. */
   .room-sidebar .ds-prompt-mode{display:flex;align-items:center;gap:0.5em;margin:0 0 0.4em;font-size:0.85rem;flex-wrap:wrap}
-  .room-sidebar .ds-prompt-mode .src{color:#374151}
-  .room-sidebar .ds-prompt-mode a{color:#2563eb;text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .room-sidebar .ds-prompt-mode .src{color:var(--body)}
+  .room-sidebar .ds-prompt-mode a{color:var(--accent);text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .room-sidebar .ds-prompt-mode a:hover{text-decoration:underline}
-  .room-sidebar .ds-prompt-mode a.gone{color:#b91c1c}
-  .room-sidebar .ds-prompt-mode button{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;padding:0.15em 0.55em;font:inherit;font-size:0.78rem;cursor:pointer}
-  .room-sidebar .ds-prompt-mode button:hover{border-color:#2563eb;color:#2563eb}
+  .room-sidebar .ds-prompt-mode a.gone{color:var(--danger)}
+  .room-sidebar .ds-prompt-mode button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;padding:0.15em 0.55em;font:inherit;font-size:0.78rem;cursor:pointer}
+  .room-sidebar .ds-prompt-mode button:hover{border-color:var(--accent);color:var(--accent)}
   /* Stored-prompt picker modal: a read-only render of the /settings/prompt folder tree. */
-  .ui-modal .prompt-pick-tree{max-height:45vh;overflow:auto;border:1px solid #e5e7eb;border-radius:6px;padding:6px;margin:0.6em 0;font-size:0.9rem;background:#fbfbfb}
+  .ui-modal .prompt-pick-tree{max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px;margin:0.6em 0;font-size:0.9rem;background:var(--panel)}
   .prompt-pick-tree ul{list-style:none;margin:0;padding:0}
-  .prompt-pick-tree ul ul{margin-left:0.85em;border-left:1px solid #e5e7eb;padding-left:0.35em}
+  .prompt-pick-tree ul ul{margin-left:0.85em;border-left:1px solid var(--line);padding-left:0.35em}
   .prompt-pick-node{display:flex;align-items:center;gap:4px;padding:6px 4px;border-radius:4px;cursor:pointer;white-space:nowrap;-webkit-user-select:none;user-select:none}
-  .prompt-pick-node:hover{background:#f1f5f9}
-  .prompt-pick-leaf{padding:4px 4px;border-radius:4px;cursor:pointer;color:#374151;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .prompt-pick-leaf:hover{background:#dbeafe}
-  .prompt-pick-empty{color:#6b7280;padding:6px;font-size:0.85rem}
-  .ui-modal .prompt-pick-hint{color:#888;font-size:0.82rem;margin:0.4em 0 0}
-  .room-sidebar .ds-save{margin-top:0.8em;padding:0.4em 1em;font:inherit;font-size:0.85rem;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#374151;cursor:pointer}
-  .room-sidebar .ds-save:hover{background:#f1f5f9}
-  .room-sidebar .ds-save:disabled{background:#f8fafc;color:#9ca3af;cursor:default}
+  .prompt-pick-node:hover{background:var(--hover)}
+  .prompt-pick-leaf{padding:4px 4px;border-radius:4px;cursor:pointer;color:var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prompt-pick-leaf:hover{background:var(--selected)}
+  .prompt-pick-empty{color:var(--muted);padding:6px;font-size:0.85rem}
+  .ui-modal .prompt-pick-hint{color:var(--muted);font-size:0.82rem;margin:0.4em 0 0}
+  .room-sidebar .ds-save{margin-top:0.8em;padding:0.4em 1em;font:inherit;font-size:0.85rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--body);cursor:pointer}
+  .room-sidebar .ds-save:hover{background:var(--hover)}
+  .room-sidebar .ds-save:disabled{background:var(--panel);color:var(--faint);cursor:default}
   /* Bridge panel troubleshooting: post as the responder, no model turn. */
-  .room-sidebar .ds-trouble-help{margin:0.25em 0 0.4em;font-size:0.8rem;color:#6b7280;line-height:1.35}
-  .room-sidebar textarea.ds-trouble-text{width:100%;box-sizing:border-box;font:inherit;font-size:0.85rem;line-height:1.4;padding:0.4em;border:1px solid #ccc;border-radius:6px;resize:vertical;min-height:4em}
+  .room-sidebar .ds-trouble-help{margin:0.25em 0 0.4em;font-size:0.8rem;color:var(--muted);line-height:1.35}
+  .room-sidebar textarea.ds-trouble-text{width:100%;box-sizing:border-box;font:inherit;font-size:0.85rem;line-height:1.4;padding:0.4em;border:1px solid var(--border);border-radius:6px;resize:vertical;min-height:4em}
   .room-sidebar .ds-trouble-row{display:flex;gap:0.4em;flex-wrap:wrap;margin-top:0.4em}
-  .room-sidebar .ds-trouble-row button{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;padding:0.3em 0.7em;font:inherit;font-size:0.8rem;cursor:pointer}
-  .room-sidebar .ds-trouble-row button:hover{background:#f1f5f9}
-  .room-sidebar .ds-trouble-row button:disabled{background:#f8fafc;color:#9ca3af;cursor:default}
-  .room-sidebar .ds-note{color:#888;font-size:0.85rem}
-  .room-sidebar .ctx-link{display:block;margin-top:1em;color:#2563eb;text-decoration:none;font-size:0.92rem}
+  .room-sidebar .ds-trouble-row button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;padding:0.3em 0.7em;font:inherit;font-size:0.8rem;cursor:pointer}
+  .room-sidebar .ds-trouble-row button:hover{background:var(--hover)}
+  .room-sidebar .ds-trouble-row button:disabled{background:var(--panel);color:var(--faint);cursor:default}
+  .room-sidebar .ds-note{color:var(--muted);font-size:0.85rem}
+  .room-sidebar .ctx-link{display:block;margin-top:1em;color:var(--accent);text-decoration:none;font-size:0.92rem}
   .room-sidebar .ctx-link:hover{text-decoration:underline}
   .room-sidebar .ctx-note{margin:0.2em 0 0}
   .room-sidebar .ds-tools{font-size:0.85rem;margin:0 0 0.4em}
   .room-sidebar .ds-label.ds-tools-label{margin-top:1.8em}
   .room-sidebar .ds-tool-row{position:relative}
-  .room-sidebar .ds-tool summary{cursor:pointer;padding:0.3em 2.9em 0.3em 0.2em;border-radius:6px;color:#1f2937}
-  .room-sidebar .ds-tool summary:hover{background:#f3f4f6}
-  .room-sidebar .ds-tool-row.room-off summary{color:#9ca3af}
-  .room-sidebar .ds-tool-count{float:right;font-size:0.72rem;color:#92400e;margin-top:0.15em}
+  .room-sidebar .ds-tool summary{cursor:pointer;padding:0.3em 2.9em 0.3em 0.2em;border-radius:6px;color:var(--text)}
+  .room-sidebar .ds-tool summary:hover{background:var(--hover)}
+  .room-sidebar .ds-tool-row.room-off summary{color:var(--faint)}
+  .room-sidebar .ds-tool-count{float:right;font-size:0.72rem;color:var(--warning);margin-top:0.15em}
   .room-sidebar .ds-switch{position:absolute;right:0.2em;top:0.35em;width:2.1em;height:1.2em;cursor:pointer}
   .room-sidebar .ds-switch input{position:absolute;opacity:0;width:0;height:0}
-  .room-sidebar .ds-switch span{position:absolute;inset:0;background:#d1d5db;border-radius:1em;transition:background 0.15s}
+  .room-sidebar .ds-switch span{position:absolute;inset:0;background:var(--border);border-radius:1em;transition:background 0.15s}
   .room-sidebar .ds-switch span::before{content:"";position:absolute;width:0.9em;height:0.9em;left:0.15em;top:0.15em;background:#fff;border-radius:50%;transition:transform 0.15s}
-  .room-sidebar .ds-switch input:checked + span{background:#2563eb}
+  .room-sidebar .ds-switch input:checked + span{background:var(--action)}
   .room-sidebar .ds-switch input:checked + span::before{transform:translateX(0.9em)}
-  .room-sidebar .ds-switch input:focus-visible + span{outline:2px solid #93c5fd;outline-offset:1px}
+  .room-sidebar .ds-switch input:focus-visible + span{outline:2px solid var(--accent-border);outline-offset:1px}
   .room-sidebar .ds-switch input:disabled + span{opacity:0.5;cursor:wait}
   .room-sidebar .ds-tool .ds-note{margin:0.2em 0 0.3em 1.1em}
-  .room-sidebar .ds-tool ul{margin:0.15em 0 0.5em;padding-left:2.1em;color:#374151}
+  .room-sidebar .ds-tool ul{margin:0.15em 0 0.5em;padding-left:2.1em;color:var(--body)}
   .room-sidebar .ds-tool li{margin:0.1em 0}
-  .room-sidebar .ds-tool li.off{color:#9ca3af}
-  .room-sidebar .ds-tool .w{font-size:0.68rem;color:#6b7280;border:1px solid #e5e7eb;border-radius:4px;padding:0 0.3em;margin-left:0.3em}
-  .room-sidebar .ds-tools-foot{color:#888;font-size:0.78rem;margin:0.3em 0 0}
-  .room-sidebar .ds-tools-foot a{color:#2563eb;text-decoration:none}
-  .room-sidebar .src-for{color:#888;font-size:0.8rem;margin:0 0 0.6em}
-  .room-sidebar .src-for button{font:inherit;color:#2563eb;background:none;border:none;padding:0;cursor:pointer}
+  .room-sidebar .ds-tool li.off{color:var(--faint)}
+  .room-sidebar .ds-tool .w{font-size:0.68rem;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 0.3em;margin-left:0.3em}
+  .room-sidebar .ds-tools-foot{color:var(--muted);font-size:0.78rem;margin:0.3em 0 0}
+  .room-sidebar .ds-tools-foot a{color:var(--accent);text-decoration:none}
+  .room-sidebar .src-for{color:var(--muted);font-size:0.8rem;margin:0 0 0.6em}
+  .room-sidebar .src-for button{font:inherit;color:var(--accent);background:none;border:none;padding:0;cursor:pointer}
   .room-sidebar .src-list{margin:0;padding-left:1.4em}
   .room-sidebar .src-list li{margin:0 0 0.7em}
   .room-sidebar .src-name{font-size:0.9rem;word-break:break-word}
-  .room-sidebar .src-meta{color:#6c757d;font-size:0.75rem;margin-top:0.15em}
+  .room-sidebar .src-meta{color:var(--muted);font-size:0.75rem;margin-top:0.15em}
   .room-sidebar .src-link{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;user-select:all}
   /* All / Used / Unused: which of the reply's items the panel lists. */
-  .room-sidebar .src-filter{display:flex;margin:0 0 0.8em;border:1px solid #cbd5e1;border-radius:6px;overflow:hidden}
-  .room-sidebar .src-filter button{flex:1;font:inherit;font-size:0.8rem;padding:4px 6px;background:#fff;color:#495057;border:none;border-left:1px solid #cbd5e1;cursor:pointer;white-space:nowrap}
+  .room-sidebar .src-filter{display:flex;margin:0 0 0.8em;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+  .room-sidebar .src-filter button{flex:1;font:inherit;font-size:0.8rem;padding:4px 6px;background:var(--surface);color:var(--body);border:none;border-left:1px solid var(--border);cursor:pointer;white-space:nowrap}
   .room-sidebar .src-filter button:first-child{border-left:none}
-  .room-sidebar .src-filter button[aria-pressed="true"]{background:#2563eb;color:#fff}
+  .room-sidebar .src-filter button[aria-pressed="true"]{background:var(--action);color:#fff}
   .room-sidebar .src-list li.src-unused .src-name,
-  .room-sidebar .src-list li.src-unused .src-name a{color:#6c757d}
-  .room-sidebar .src-tag{display:inline-block;font-size:0.7rem;color:#6c757d;border:1px solid #cbd5e1;border-radius:999px;padding:0 6px;margin-right:0.4em}
+  .room-sidebar .src-list li.src-unused .src-name a{color:var(--muted)}
+  .room-sidebar .src-tag{display:inline-block;font-size:0.7rem;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:0 6px;margin-right:0.4em}
   /* History panel: the open room's pages, oldest first (renderHistory). */
   .room-sidebar .hist-nav{display:flex;align-items:center;justify-content:space-between;gap:0.5em;margin:0.4em 0 0.8em;
-                          font-size:0.85rem;color:#374151;font-variant-numeric:tabular-nums}
-  .room-sidebar .hist-nav button,.room-sidebar .hist-page{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+                          font-size:0.85rem;color:var(--body);font-variant-numeric:tabular-nums}
+  .room-sidebar .hist-nav button,.room-sidebar .hist-page{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
                           font:inherit;font-size:0.8rem;cursor:pointer;font-variant-numeric:tabular-nums}
   .room-sidebar .hist-nav button{padding:0.3em 0.7em;white-space:nowrap}
   /* The position reads first, on its own line, so Prev/Next fit a narrow panel. */
   .room-sidebar .hist-nav{flex-wrap:wrap}
   .room-sidebar .hist-nav span{order:-1;flex-basis:100%;white-space:nowrap}
-  .room-sidebar .hist-nav button:hover,.room-sidebar .hist-page:hover{background:#f1f5f9}
-  .room-sidebar .hist-nav button:disabled{background:#f8fafc;color:#9ca3af;cursor:default}
+  .room-sidebar .hist-nav button:hover,.room-sidebar .hist-page:hover{background:var(--hover)}
+  .room-sidebar .hist-nav button:disabled{background:var(--panel);color:var(--faint);cursor:default}
   .room-sidebar .hist-pages{display:flex;flex-wrap:wrap;gap:0.3em}
   .room-sidebar .hist-page{min-width:2.6em;padding:0.25em 0.4em}
-  .room-sidebar .hist-page.sel{background:#dbeafe;border-color:#93c5fd;font-weight:600}
+  .room-sidebar .hist-page.sel{background:var(--selected);border-color:var(--accent-border);font-weight:600}
   /* A page's hover: start over end, the characters they share dimmed so the
      part that differs is what stands out. */
-  .gen-pop .stamp-same{color:#b6bac3}
+  .gen-pop .stamp-same{color:var(--faint)}
   /* Top of the log when the room has more than one page: where this page sits
      and the way to the rest. Quiet, like the day dividers. */
-  .page-banner{align-self:center;display:flex;gap:0.6em;align-items:center;font-size:0.8rem;color:#8b8b95;
+  .page-banner{align-self:center;display:flex;gap:0.6em;align-items:center;font-size:0.8rem;color:var(--muted);
                font-variant-numeric:tabular-nums}
-  .page-banner button{border:none;background:none;padding:0;font:inherit;color:#2563eb;cursor:pointer}
+  .page-banner button{border:none;background:none;padding:0;font:inherit;color:var(--accent);cursor:pointer}
   .page-banner button:hover{text-decoration:underline}
 
   /* In-place message editing (direct rooms only). */
-  .msg-edit-area{width:100%;box-sizing:border-box;font:inherit;font-size:0.95rem;line-height:1.4;padding:0.4em;border:1px solid #2563eb;border-radius:6px;resize:vertical;min-height:6em}
+  .msg-edit-area{width:100%;box-sizing:border-box;font:inherit;font-size:0.95rem;line-height:1.4;padding:0.4em;border:1px solid var(--accent);border-radius:6px;resize:vertical;min-height:6em}
   .msg-edit-actions{display:flex;gap:0.4em;margin-top:0.4em}
-  .msg-edit-actions .btn-save-edit{padding:0.3em 0.9em;font:inherit;font-size:0.85rem;border:none;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer}
-  .msg-edit-actions .btn-save-edit:disabled{background:#9db4e8;cursor:default}
-  .msg-edit-actions .btn-cancel-edit{padding:0.3em 0.9em;font:inherit;font-size:0.85rem;border:1px solid #ccc;border-radius:6px;background:#fff;color:#374151;cursor:pointer}
+  .msg-edit-actions .btn-save-edit{padding:0.3em 0.9em;font:inherit;font-size:0.85rem;border:none;border-radius:6px;background:var(--action);color:#fff;cursor:pointer}
+  .msg-edit-actions .btn-save-edit:disabled{background:var(--action);opacity:0.55;cursor:default}
+  .msg-edit-actions .btn-cancel-edit{padding:0.3em 0.9em;font:inherit;font-size:0.85rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--body);cursor:pointer}
 
   /* Room-type choice in the new-room modal. */
   .ui-modal .room-type-choices{display:flex;gap:1.2em;margin:0.6em 0 0.2em}
-  .ui-modal .room-type-choices label{font-size:0.85rem;color:#333;display:flex;align-items:center;gap:0.4em}
-  .ui-modal .room-persona{font-size:0.8rem;color:#666;margin:0.4em 0 0.2em}
+  .ui-modal .room-type-choices label{font-size:0.85rem;color:var(--body);display:flex;align-items:center;gap:0.4em}
+  .ui-modal .room-persona{font-size:0.8rem;color:var(--muted);margin:0.4em 0 0.2em}
 
   .chat-log{flex:1 1 auto;overflow:auto;padding:1em;display:flex;flex-direction:column;gap:1.1em}
   /* Deep-link target flash (e.g. /assistant "open in chat"). */
   .msg.msg-highlight{animation:pp-msg-flash 2.6s ease-out}
-  @keyframes pp-msg-flash{0%{background:#fde68a}30%{background:#fef3c7}100%{background:transparent}}
+  @keyframes pp-msg-flash{0%{background:var(--warning-bg)}30%{background:var(--warning-bg)}100%{background:transparent}}
   .msg-head{font-size:0.85rem;margin-bottom:0.15em}
-  .msg-sender{font-weight:600;color:#1a1a2e}
+  .msg-sender{font-weight:600;color:var(--text)}
   .msg-type{font-size:0.66rem;text-transform:uppercase;letter-spacing:0.03em;padding:1px 6px;border-radius:999px;margin-left:0.5em;vertical-align:middle}
-  .msg-type-human{background:#dbeafe;color:#1e40af}
-  .msg-type-agent{background:#e9d5ff;color:#6b21a8}
-  .msg-time{color:#888;margin-left:0.5em;cursor:help}
+  .msg-type-human{background:var(--selected);color:var(--accent)}
+  .msg-type-agent{background:var(--purple-bg);color:var(--purple)}
+  .msg-time{color:var(--muted);margin-left:0.5em;cursor:help}
   /* Day divider. The row's own stamp is the clock alone, so the date it
      belongs to is carried once — here, above that day's first message —
      instead of being repeated on every line. Big-endian label so the
      ordering reads the same in any locale. */
-  .day-sep{display:flex;align-items:center;gap:0.8em;color:#8b8b95;font-size:0.78rem;letter-spacing:0.04em;user-select:none}
-  .day-sep::before,.day-sep::after{content:"";flex:1 1 auto;height:1px;background:#e2e0ea}
+  .day-sep{display:flex;align-items:center;gap:0.8em;color:var(--muted);font-size:0.78rem;letter-spacing:0.04em;user-select:none}
+  .day-sep::before,.day-sep::after{content:"";flex:1 1 auto;height:1px;background:var(--line)}
   /* Non-"message" rows (debug-router, thinking, …): a muted, dashed bubble with
      a kind badge, so they read as diagnostics rather than real chat. */
-  .msg-debug{opacity:0.8;background:#f6f4fb;border:1px dashed #c4b5e0;border-radius:8px;padding:6px 10px}
-  .msg-debug .msg-text{font-size:0.85rem;color:#555}
-  .msg-kind{font-size:0.66rem;text-transform:uppercase;letter-spacing:0.03em;padding:1px 6px;border-radius:999px;margin-left:0.5em;vertical-align:middle;background:#fde68a;color:#92400e}
+  .msg-debug{opacity:0.8;background:var(--purple-bg);border:1px dashed var(--purple);border-radius:8px;padding:6px 10px}
+  .msg-debug .msg-text{font-size:0.85rem;color:var(--body)}
+  .msg-kind{font-size:0.66rem;text-transform:uppercase;letter-spacing:0.03em;padding:1px 6px;border-radius:999px;margin-left:0.5em;vertical-align:middle;background:var(--warning-bg);color:var(--warning)}
   /* A working bubble whose turn has a run to inspect: the whole bubble goes
      to /assistant, so the operator doesn't have to hit the inline link. */
   .msg-progress-linked{cursor:pointer}
-  .msg-progress-linked:hover{border-color:#8b78c8;background:#f0ecfa}
+  .msg-progress-linked:hover{border-color:var(--purple);background:var(--purple-bg)}
   /* assistant trace step (rendered from assistant_run/assistant_step rows) */
-  .astep-head{font-weight:600;color:#4338ca}
-  .astep-reason{color:#555;margin:2px 0}
-  .astep-observation{margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.8rem;background:#eef2ff;border-radius:6px;padding:4px 8px}
-  .astep-error{margin:2px 0;color:#b91c1c;white-space:pre-wrap;overflow-wrap:anywhere}
-  .astep-final{color:#15803d}
-  .astep-label{font-weight:600;text-transform:uppercase;font-size:0.66rem;letter-spacing:0.03em;color:#6366f1}
+  .astep-head{font-weight:600;color:var(--purple)}
+  .astep-reason{color:var(--body);margin:2px 0}
+  .astep-observation{margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.8rem;background:var(--tint);border-radius:6px;padding:4px 8px}
+  .astep-error{margin:2px 0;color:var(--danger);white-space:pre-wrap;overflow-wrap:anywhere}
+  .astep-final{color:var(--success)}
+  .astep-label{font-weight:600;text-transform:uppercase;font-size:0.66rem;letter-spacing:0.03em;color:var(--purple)}
   /* Wrap long unbroken tokens (big numbers, hashes, urls) instead of growing
      a horizontal scroller on the chat log; pre blocks keep their own
      per-block scrollbar via the .msg-text pre rule below. */
   .msg-text{line-height:1.5;overflow-wrap:anywhere;word-break:break-word}
   /* Collapsible reasoning ("thinking") rows: a small link-style toggle. */
   .thinking-toggle{margin:2px 0 0;padding:0;background:none;border:none;cursor:pointer;font:inherit;
-                   font-size:0.8rem;color:#6d28d9;text-decoration:underline;text-underline-offset:2px}
-  .thinking-toggle:hover{color:#4c1d95}
+                   font-size:0.8rem;color:var(--purple);text-decoration:underline;text-underline-offset:2px}
+  .thinking-toggle:hover{color:var(--purple)}
   /* Reasoning ("thinking") rows: no bubble, just "Worked for 9s ›" under the
      turn's header; the reply that follows drops its own header and tucks in
      underneath (syncReasoningRows), so a turn reads as one message. Expanded,
      the thoughts sit behind a quiet rule, smaller and greyer than the reply. */
   .reasoning-toggle{display:flex;width:fit-content;align-items:center;gap:0.3em;margin:0 0 0.35em;padding:0;background:none;border:none;
-                    cursor:pointer;font:inherit;font-size:0.85rem;color:#8b8b95;font-variant-numeric:tabular-nums}
-  .reasoning-toggle:hover{color:#4b5563}
+                    cursor:pointer;font:inherit;font-size:0.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
+  .reasoning-toggle:hover{color:var(--body)}
   .reasoning-chevron{display:inline-block;transition:transform 0.15s}
   .reasoning-toggle[aria-expanded="true"] .reasoning-chevron{transform:rotate(90deg)}
   /* A working bubble with no status text has nothing to open. */
   .reasoning-toggle.no-details{cursor:default}
   .reasoning-toggle.no-details .reasoning-chevron{display:none}
   /* What a finished assistant turn cost, behind its "Worked for" line. */
-  .run-stats{display:grid;grid-template-columns:max-content max-content;gap:0 1.5em;font-size:0.85rem;color:#6b7280;
-             border-left:2px solid #e5e7eb;padding-left:0.8em;margin:0.35em 0 0.5em}
-  .run-stats .value{font-family:ui-monospace,monospace;color:#374151;text-align:right}
-  .run-stats a{grid-column:1 / -1;color:#0653a8;margin-top:0.2em}
-  .msg-reasoning .msg-text{font-size:0.85rem;color:#6b7280;border-left:2px solid #e5e7eb;padding-left:0.8em;margin:0.35em 0 0}
+  .run-stats{display:grid;grid-template-columns:max-content max-content;gap:0 1.5em;font-size:0.85rem;color:var(--muted);
+             border-left:2px solid var(--line);padding-left:0.8em;margin:0.35em 0 0.5em}
+  .run-stats .value{font-family:ui-monospace,monospace;color:var(--body);text-align:right}
+  .run-stats a{grid-column:1 / -1;color:var(--accent);margin-top:0.2em}
+  .msg-reasoning .msg-text{font-size:0.85rem;color:var(--muted);border-left:2px solid var(--line);padding-left:0.8em;margin:0.35em 0 0}
   .msg-reasoning + .msg.msg-joined{margin-top:-0.7em}
   .msg.msg-joined > .msg-head{display:none}
   .msg.msg-superseded{display:none}
@@ -297,7 +297,7 @@ CHAT_TEMPLATE: str = """
      header (each side is obvious from where it sits); the clock moves into the
      action row and shows on hover. Diagnostic rows (notices, working bubbles,
      debug) keep their header and bubble. */
-  .msg-clock{display:none;font-size:0.78rem;color:#9ca3af;margin-left:0.4em;cursor:help;font-variant-numeric:tabular-nums}
+  .msg-clock{display:none;font-size:0.78rem;color:var(--faint);margin-left:0.4em;cursor:help;font-variant-numeric:tabular-nums}
   /* A reading column: a one-to-one room's conversation is at most 48rem wide
      and centered, so replies wrap at a readable length and the person's
      bubble sits near the answer instead of across a wide screen. Done as
@@ -330,7 +330,7 @@ CHAT_TEMPLATE: str = """
   .chat-log.one-to-one .msg[data-sender-type="human"]:not(.msg-debug){position:relative;
       display:flex;flex-direction:column;align-items:flex-end}
   .chat-log.one-to-one .msg[data-sender-type="human"]:not(.msg-debug) > .msg-text{max-width:80%;box-sizing:border-box;
-      background:#e7efff;color:#1a1a2e;border-radius:18px;padding:0.55em 1em}
+      background:var(--tint);color:var(--text);border-radius:18px;padding:0.55em 1em}
   /* Where a pointer hovers, the person's action row floats just under the
      bubble, right-aligned, taking no space: in flow, its reserved (if
      invisible) height pushed the answer as far from its question as the next
@@ -343,7 +343,7 @@ CHAT_TEMPLATE: str = """
      in case it sits over text. A touch screen keeps it in flow, always shown. */
   @media (hover: hover){
     .chat-log.one-to-one .msg[data-sender-type="human"]:not(.msg-debug) > .msg-actions{position:absolute;top:100%;right:0;
-        z-index:1;margin-top:0;padding-top:2px;background:#fff;border-radius:6px;pointer-events:none}
+        z-index:1;margin-top:0;padding-top:2px;background:var(--surface);border-radius:6px;pointer-events:none}
     .chat-log.one-to-one .msg[data-sender-type="human"]:not(.msg-debug):hover > .msg-actions,
     .chat-log.one-to-one .msg[data-sender-type="human"]:not(.msg-debug):has(:focus-visible) > .msg-actions{pointer-events:auto}
     /* The band under the bubble is split: the answer's "Worked for" toggle
@@ -387,18 +387,18 @@ CHAT_TEMPLATE: str = """
                         -webkit-mask-image:linear-gradient(#000 80%,transparent);
                         mask-image:linear-gradient(#000 80%,transparent)}
   .msg-more-toggle{display:inline-block;margin:2px 0 0;padding:0;background:none;border:none;cursor:pointer;
-                   font:inherit;font-size:0.8rem;color:#2563eb;text-decoration:underline;text-underline-offset:2px}
-  .msg-more-toggle:hover{color:#1d4ed8}
+                   font:inherit;font-size:0.8rem;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+  .msg-more-toggle:hover{color:var(--accent-strong)}
   /* Live-streaming row: a blinking cursor after the text while tokens arrive. */
-  .msg-streaming .msg-text::after{content:'▍';margin-left:1px;color:#7c6fb0;animation:pp-blink 1s steps(1) infinite}
+  .msg-streaming .msg-text::after{content:'▍';margin-left:1px;color:var(--purple);animation:pp-blink 1s steps(1) infinite}
   @keyframes pp-blink{50%{opacity:0}}
   .msg-text > :first-child{margin-top:0}
   .msg-text > :last-child{margin-bottom:0}
   .msg-text p{margin:0.4em 0}
   .msg-text ul,.msg-text ol{margin:0.4em 0;padding-left:1.4em}
-  .msg-text blockquote{margin:0.4em 0;padding-left:0.8em;border-left:3px solid #ddd;color:#555}
-  .msg-text code{background:#eee;padding:1px 4px;border-radius:3px;font-family:ui-monospace,monospace;font-size:90%}
-  .msg-text pre{background:#f4f4f4;padding:0.6em;border-radius:5px;overflow:auto}
+  .msg-text blockquote{margin:0.4em 0;padding-left:0.8em;border-left:3px solid var(--line);color:var(--body)}
+  .msg-text code{background:var(--hover);padding:1px 4px;border-radius:3px;font-family:ui-monospace,monospace;font-size:90%}
+  .msg-text pre{background:var(--panel);padding:0.6em;border-radius:5px;overflow:auto}
   .msg-text pre code{background:none;padding:0}
   /* Diagnostic output is often JSON, reasoning, or tool output with long
      unbroken values. Ordinary chat code blocks stay horizontally scrollable
@@ -406,70 +406,70 @@ CHAT_TEMPLATE: str = """
   .msg-debug .msg-text,.msg-reasoning .msg-text{min-width:0}
   .msg-debug .msg-text pre,.msg-reasoning .msg-text pre{white-space:pre-wrap;overflow-wrap:anywhere;
                           word-break:break-word;overflow-x:hidden}
-  .msg-text a{color:#0653a8}
+  .msg-text a{color:var(--accent)}
   /* Single container that holds the copy button + feedback row. Owns the
      top gap between the message body and the action buttons so every
      child button starts at the same Y. The lucide SVGs inside the
      buttons size via `width="1em"`, inheriting font-size. */
   .msg-actions{display:flex;gap:0.15em;align-items:center;margin-top:calc(0.3em + 2px)}
-  .copy-btn{font-size:1rem;color:#6c757d;background:none;border:1px solid transparent;border-radius:4px;padding:5px;cursor:pointer;line-height:1.4;display:inline-flex;align-items:center}
-  .copy-btn:hover{color:#1a1a2e;border-color:#cbd5e1}
+  .copy-btn{font-size:1rem;color:var(--muted);background:none;border:1px solid transparent;border-radius:4px;padding:5px;cursor:pointer;line-height:1.4;display:inline-flex;align-items:center}
+  .copy-btn:hover{color:var(--text);border-color:var(--border)}
 
   /* A Both-mode turn: the loop's reply and the plan mode's alternative as
      Response A and Response B, in an order set per pair. */
-  .ab-pair{border:1px solid #e5e7eb;border-radius:10px;padding:0.5em 0.6em;margin:0.4em 0}
+  .ab-pair{border:1px solid var(--line);border-radius:10px;padding:0.5em 0.6em;margin:0.4em 0}
   .ab-cols{display:grid;grid-template-columns:1fr 1fr;gap:0.8em}
   @media (max-width: 900px){.ab-cols{grid-template-columns:1fr}}
   .ab-col{min-width:0}
   .ab-col > .msg{margin:0}
-  .ab-head{font-size:0.78rem;color:#6b7280;text-transform:uppercase;letter-spacing:0.03em;margin:0 0 0.2em}
+  .ab-head{font-size:0.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.03em;margin:0 0 0.2em}
   .ab-head a{text-transform:none;letter-spacing:0;margin-left:0.4em}
   .ab-choice{display:flex;flex-wrap:wrap;gap:0.4em;align-items:center;margin-top:0.5em;font-size:0.85rem}
-  .ab-choice button{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:0.85rem}
-  .ab-choice button:hover{background:#f3f4f6}
-  .ab-choice button.chosen{background:#e0e7ff;border-color:#818cf8}
-  .ab-choice .ab-reveal{color:#6b7280;text-decoration:underline;cursor:pointer;background:none;border:none;padding:3px 4px}
-  .ab-choice .ab-status{color:#6b7280}
+  .ab-choice button{border:1px solid var(--border);background:var(--surface);border-radius:6px;padding:3px 10px;cursor:pointer;font-size:0.85rem}
+  .ab-choice button:hover{background:var(--hover)}
+  .ab-choice button.chosen{background:var(--purple-bg);border-color:var(--accent-border)}
+  .ab-choice .ab-reveal{color:var(--muted);text-decoration:underline;cursor:pointer;background:none;border:none;padding:3px 4px}
+  .ab-choice .ab-status{color:var(--muted)}
   /* How long each took gives the arms away (the loop runs more calls), so
      the Worked-for line waits for the reveal. */
   .ab-pair:not(.ab-revealed) .reasoning-toggle{display:none}
   .fb-row{display:inline-flex;gap:0.15em}
-  .fb-btn{font-size:1rem;color:#6c757d;background:none;border:1px solid transparent;border-radius:4px;padding:5px;cursor:pointer;line-height:1.4;display:inline-flex;align-items:center}
-  .fb-btn:hover{color:#1a1a2e;border-color:#cbd5e1}
-  .fb-btn.fb-selected-up{color:#15803d;border-color:#15803d}
-  .fb-btn.fb-selected-down{color:#b91c1c;border-color:#b91c1c}
+  .fb-btn{font-size:1rem;color:var(--muted);background:none;border:1px solid transparent;border-radius:4px;padding:5px;cursor:pointer;line-height:1.4;display:inline-flex;align-items:center}
+  .fb-btn:hover{color:var(--text);border-color:var(--border)}
+  .fb-btn.fb-selected-up{color:var(--success);border-color:var(--success)}
+  .fb-btn.fb-selected-down{color:var(--danger);border-color:var(--danger)}
   .fb-btn:disabled{opacity:0.6;cursor:default}
   /* A reply's sources (meta.sources): a pill at the end of its action row,
      shown and hidden with the rest of the row, opening the Sources panel;
      outlined while the panel lists this reply. */
-  .sources-btn{font-size:0.8rem;color:#495057;background:#f1f3f5;border:1px solid transparent;border-radius:999px;padding:3px 10px;margin-left:0.35em;cursor:pointer;display:inline-flex;align-items:center;gap:0.35em;line-height:1.4}
-  .sources-btn:hover{color:#1a1a2e;border-color:#cbd5e1}
-  .sources-btn.sources-shown{color:#2563eb;border-color:#2563eb}
+  .sources-btn{font-size:0.8rem;color:var(--body);background:var(--hover);border:1px solid transparent;border-radius:999px;padding:3px 10px;margin-left:0.35em;cursor:pointer;display:inline-flex;align-items:center;gap:0.35em;line-height:1.4}
+  .sources-btn:hover{color:var(--text);border-color:var(--border)}
+  .sources-btn.sources-shown{color:var(--accent);border-color:var(--accent)}
   .sources-btn svg{display:block}
   .copy-btn svg, .fb-btn svg{display:block}
   /* Generation speed under a direct-chat reply; hover/focus opens the
      detailed stats popover (buildGenerationBadge). */
-  .gen-badge{font-family:ui-monospace,monospace;font-size:0.8rem;color:#6c757d;padding:3px 8px;margin-left:0.3em;
+  .gen-badge{font-family:ui-monospace,monospace;font-size:0.8rem;color:var(--muted);padding:3px 8px;margin-left:0.3em;
              border:1px solid transparent;border-radius:999px;cursor:default;white-space:nowrap}
-  .gen-badge:hover,.gen-badge:focus{color:#1a1a2e;border-color:#cbd5e1;outline:none}
+  .gen-badge:hover,.gen-badge:focus{color:var(--text);border-color:var(--border);outline:none}
   /* Same surface as .room-menu (the … menus), so it reads as one of them. */
-  .gen-pop{position:fixed;z-index:1000;background:#fff;color:#333;border:1px solid #d1d5db;border-radius:8px;
+  .gen-pop{position:fixed;z-index:1000;background:var(--surface);color:var(--body);border:1px solid var(--border);border-radius:8px;
            box-shadow:0 6px 18px rgba(0,0,0,0.14);padding:0.5em 0.85em;font-size:0.85rem;min-width:13em;
            font-family:system-ui,sans-serif}
   .gen-pop .row{display:flex;justify-content:space-between;gap:1.5em;line-height:1.7}
-  .gen-pop .label{color:#6c757d}
-  .gen-pop .value{font-family:ui-monospace,monospace;color:#1a1a2e}
-  .gen-pop hr{border:none;border-top:1px solid #e5e7eb;margin:0.35em 0}
+  .gen-pop .label{color:var(--muted)}
+  .gen-pop .value{font-family:ui-monospace,monospace;color:var(--text)}
+  .gen-pop hr{border:none;border-top:1px solid var(--line);margin:0.35em 0}
 
-  .compose{display:flex;gap:0.5em;align-items:flex-end;padding:0.75em 1em;background:#fff;border-top:1px solid #e5e7eb}
+  .compose{display:flex;gap:0.5em;align-items:flex-end;padding:0.75em 1em;background:var(--surface);border-top:1px solid var(--line)}
   /* Auto-grows with content (see autoGrow): one line by default, up to 10 rows
      (line-height 1.4em + 0.5em*2 padding + 2px border, border-box), then scrolls. */
   .compose textarea{flex:1 1 auto;box-sizing:border-box;padding:0.5em;font-family:inherit;font-size:1rem;line-height:1.4;
-                    border:1px solid #ccc;border-radius:6px;resize:none;overflow-y:auto;
+                    border:1px solid var(--border);border-radius:6px;resize:none;overflow-y:auto;
                     min-height:calc(1.4em + 1em + 2px);max-height:calc(14em + 1em + 2px)}
-  .compose button{padding:0.5em 1.2em;font-size:1rem;border:none;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer}
-  .compose button:hover{background:#1d4ed8}
-  .compose button:disabled{background:#9db4e8;cursor:default}
+  .compose button{padding:0.5em 1.2em;font-size:1rem;border:none;border-radius:6px;background:var(--action);color:#fff;cursor:pointer}
+  .compose button:hover{background:var(--action-hover)}
+  .compose button:disabled{background:var(--action);opacity:0.55;cursor:default}
   /* Stop: the composer's secondary button, shown only while a direct-room
      turn is in flight (syncStopButton). Grey so Send stays the primary. */
   .compose #stop-btn{background:#6b7280}
@@ -478,14 +478,14 @@ CHAT_TEMPLATE: str = """
   .compose #stop-btn[hidden]{display:none}
 
   /* Dictate: the mic between the textarea and Send. Quiet until used, so
-     Send stays the primary; red and pulsing while it records, blue while the
+     Send stays the primary. Red pulses while it records. The accent shows as the
      mic opens or the clip is transcribed. touch-action:none keeps a held
      finger from scrolling the page out from under the press. */
   .compose .dictate-wrap{position:relative;display:flex}
-  .compose #dictate-btn{background:none;color:#6b7280;padding:0.45em;font-size:1.2rem;display:inline-flex;
+  .compose #dictate-btn{background:none;color:var(--muted);padding:0.45em;font-size:1.2rem;display:inline-flex;
                         align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
-  .compose #dictate-btn:hover{background:#eef0f6;color:#1a1a2e}
-  .compose #dictate-btn.busy{background:none;color:#2563eb;cursor:progress}
+  .compose #dictate-btn:hover{background:var(--hover);color:var(--text)}
+  .compose #dictate-btn.busy{background:none;color:var(--accent);cursor:progress}
   .compose #dictate-btn.busy svg{animation:dictate-busy 0.9s ease-in-out infinite}
   .compose #dictate-btn.recording{background:#dc2626;color:#fff;animation:dictate-pulse 1.2s ease-out infinite}
   @keyframes dictate-pulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,0.5)}100%{box-shadow:0 0 0 9px rgba(220,38,38,0)}}
@@ -493,20 +493,20 @@ CHAT_TEMPLATE: str = """
   .dictate-tip{position:absolute;bottom:calc(100% + 8px);right:0;white-space:nowrap;background:#1f2937;color:#fff;
                border-radius:8px;padding:0.5em 0.75em;font-size:0.85rem;line-height:1.4;pointer-events:none;
                opacity:0;transition:opacity 0.12s;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,0.18)}
-  .dictate-tip small{display:block;color:#9ca3af;font-size:0.78rem}
+  .dictate-tip small{display:block;color:var(--faint);font-size:0.78rem}
   .dictate-wrap:hover .dictate-tip,#dictate-btn:focus-visible + .dictate-tip,
   #dictate-btn.recording + .dictate-tip,#dictate-btn.busy + .dictate-tip{opacity:1}
   /* The open settings menu sits where the tooltip would. */
   body:has(.dictate-menu:not([hidden])) .dictate-tip{opacity:0}
   .dictate-menu{min-width:230px;max-width:340px}
-  .dictate-menu .menu-head{font-size:0.75rem;color:#6b7280;padding:0.45em 0.6em 0.15em}
-  .dictate-menu hr{border:none;border-top:1px solid #e5e7eb;margin:0.25em 0;width:100%}
+  .dictate-menu .menu-head{font-size:0.75rem;color:var(--muted);padding:0.45em 0.6em 0.15em}
+  .dictate-menu hr{border:none;border-top:1px solid var(--line);margin:0.25em 0;width:100%}
   .dictate-menu .item{display:flex;justify-content:space-between;align-items:center;gap:1.2em}
   .dictate-menu .item .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .dictate-menu .item .mark{color:#2563eb;flex:0 0 1em;text-align:right}
-  .dictate-menu .item:disabled{color:#9ca3af;cursor:default;background:none}
-  .dictate-menu .item .note{color:#b45309}
-  .dictate-menu .item .model{color:#6b7280}
+  .dictate-menu .item .mark{color:var(--accent);flex:0 0 1em;text-align:right}
+  .dictate-menu .item:disabled{color:var(--faint);cursor:default;background:none}
+  .dictate-menu .item .note{color:var(--warning)}
+  .dictate-menu .item .model{color:var(--muted)}
 
   /* Folder-contents table (shown in room-main instead of a chat). The chat-log
      and compose set display:flex at class specificity, which beats the UA
@@ -515,17 +515,17 @@ CHAT_TEMPLATE: str = """
   .chat-log[hidden]{display:none}
   .compose[hidden]{display:none}
   .folder-detail{flex:1 1 auto;overflow:auto;padding:1em}
-  .folder-detail h2{margin:0 0 0.8em;font-size:1.1rem;color:#1a1a2e}
+  .folder-detail h2{margin:0 0 0.8em;font-size:1.1rem;color:var(--text)}
   .folder-detail table{width:100%;border-collapse:collapse;font-size:0.9rem}
-  .folder-detail th,.folder-detail td{text-align:left;padding:0.45em 0.7em;border-bottom:1px solid #eee;vertical-align:top}
-  .folder-detail th{color:#6b7280;font-weight:600;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.03em}
+  .folder-detail th,.folder-detail td{text-align:left;padding:0.45em 0.7em;border-bottom:1px solid var(--line);vertical-align:top}
+  .folder-detail th{color:var(--muted);font-weight:600;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.03em}
   .folder-detail td.fd-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
   .folder-detail td.fd-time{white-space:nowrap;font-variant-numeric:tabular-nums}
   .folder-detail .fd-name{white-space:nowrap}
-  .folder-detail .fd-icon{color:#6b7280;margin-right:0.3em}
-  .folder-detail a.fd-details{color:#2563eb;cursor:pointer;text-decoration:none}
+  .folder-detail .fd-icon{color:var(--muted);margin-right:0.3em}
+  .folder-detail a.fd-details{color:var(--accent);cursor:pointer;text-decoration:none}
   .folder-detail a.fd-details:hover{text-decoration:underline}
-  .folder-detail .fd-empty{color:#888;font-style:italic}
+  .folder-detail .fd-empty{color:var(--muted);font-style:italic}
   /* Transient bottom-right toast (e.g. "Room id copied: …"), matching /cron,
      /kanban and /memory. */
   .chat-toast{position:fixed;bottom:18px;right:18px;max-width:380px;background:#1f2937;color:#fff;
@@ -533,17 +533,17 @@ CHAT_TEMPLATE: str = """
     z-index:2000;opacity:0;transition:opacity .25s;pointer-events:none}
   .chat-toast.show{opacity:1}
   /* Write-proposal card (confirm/reject) */
-  .write-proposal{margin-top:.4rem;padding:.4rem .6rem;border:1px solid #d1d5db;
+  .write-proposal{margin-top:.4rem;padding:.4rem .6rem;border:1px solid var(--border);
     border-radius:6px;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
   .write-proposal .wp-cap{font-weight:600}
   .write-proposal button{cursor:pointer}
-  .write-proposal .wp-confirm{background:#2563eb;color:#fff;border:none;
+  .write-proposal .wp-confirm{background:var(--action);color:#fff;border:none;
     border-radius:4px;padding:.2rem .6rem}
-  .write-proposal .wp-reject{background:#fff;color:#b91c1c;border:1px solid #b91c1c;
+  .write-proposal .wp-reject{background:var(--surface);color:var(--danger);border:1px solid var(--danger);
     border-radius:4px;padding:.2rem .6rem}
-  .write-proposal .wp-completed{color:#15803d}
-  .write-proposal .wp-rejected{color:#b91c1c}
-  .write-proposal .wp-failed{color:#b45309}
+  .write-proposal .wp-completed{color:var(--success)}
+  .write-proposal .wp-rejected{color:var(--danger)}
+  .write-proposal .wp-failed{color:var(--warning)}
   .write-proposal .wp-step{margin-left:auto;font-size:.85em}
   .write-proposal .wp-result-link{margin-left:.6rem;font-size:.85em}
   .write-proposal .wp-result{flex-basis:100%;font-size:.85em}

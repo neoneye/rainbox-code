@@ -81,66 +81,66 @@ PROFILE_TEMPLATE = """
 <link rel="stylesheet" href="/static/ui-modal.css">
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-  .muted{color:#6b7280;font-size:0.85rem}
+  .muted{color:var(--muted);font-size:0.85rem}
   .profile-split{flex:1;display:grid;grid-template-columns:260px 1fr;min-height:0}
-  .profile-tree{overflow:auto;min-height:0;border-right:1px solid #e5e7eb;background:#fbfbfb;padding:10px;font-size:0.9rem}
+  .profile-tree{overflow:auto;min-height:0;border-right:1px solid var(--line);background:var(--panel);padding:10px;font-size:0.9rem}
   /* 16px horizontal padding so the pane content starts at the same x as
      /chat's room title and log (260px panel + 1em). */
   .profile-main{overflow:auto;padding:16px;display:flex;flex-direction:column;min-height:0}
   .profile-actions{display:flex;gap:6px}
   /* Small pill buttons, matching /cron's tree-action buttons. */
-  .profile-actions button{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .profile-actions button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:0.25em 0.6em;font:inherit;font-size:0.78rem;cursor:pointer}
-  .profile-actions button:hover{border-color:#2563eb;color:#2563eb}
+  .profile-actions button:hover{border-color:var(--accent);color:var(--accent)}
   /* Hairline dividers between the root node, the actions, and the tree (like /cron). */
-  .profile-tree-sep{border:none;border-top:1px solid #e5e7eb;margin:6px 0}
+  .profile-tree-sep{border:none;border-top:1px solid var(--line);margin:6px 0}
   /* Nested items indent past the parent's label with a guide line, like /cron. */
   .profile-tree-list,.profile-tree-list ul{list-style:none;margin:0;padding:0}
-  .profile-tree-list ul{margin-left:0.85em;border-left:1px solid #e5e7eb;padding-left:0.35em}
+  .profile-tree-list ul{margin-left:0.85em;border-left:1px solid var(--line);padding-left:0.35em}
   /* Tree node rows — folder + leaf — copied from /cron's .cron-node/.cron-job-node. */
   .profile-node,.profile-item-node{-webkit-user-select:none;user-select:none}
   /* Rows are anchors (CMD/Ctrl-click opens a new tab) — suppress link styling. */
   .profile-node{display:flex;align-items:center;gap:4px;padding:8px 4px;border-radius:4px;cursor:pointer;white-space:nowrap;
                 color:inherit;text-decoration:none}
-  .profile-node:hover{background:#f1f5f9}
-  .profile-node.sel{background:#dbeafe;font-weight:600}
-  .profile-ficon{display:inline-flex;align-items:center;color:#6b7280}
+  .profile-node:hover{background:var(--hover)}
+  .profile-node.sel{background:var(--selected);font-weight:600}
+  .profile-ficon{display:inline-flex;align-items:center;color:var(--muted)}
   .profile-ficon svg{width:15px;height:15px;display:block}
-  .profile-item-node{display:flex;align-items:center;gap:4px;padding:4px 4px;border-radius:4px;cursor:pointer;color:#374151;
+  .profile-item-node{display:flex;align-items:center;gap:4px;padding:4px 4px;border-radius:4px;cursor:pointer;color:var(--body);
                      text-decoration:none}
   .profile-item-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .profile-item-node:hover{background:#f1f5f9}
-  .profile-item-node.sel{background:#dbeafe;font-weight:600}
+  .profile-item-node:hover{background:var(--hover)}
+  .profile-item-node.sel{background:var(--selected);font-weight:600}
   /* Subtle read-only tag on built-in template rows. */
-  .profile-builtin-tag{flex:0 0 auto;font-size:0.68rem;font-weight:400;color:#6b7280;border:1px solid #d1d5db;
+  .profile-builtin-tag{flex:0 0 auto;font-size:0.68rem;font-weight:400;color:var(--muted);border:1px solid var(--border);
     border-radius:4px;padding:0 4px;margin-left:4px}
   /* kebab (3-dot overflow) — hidden until the row is selected; rounded hover. */
-  .profile-kebab{margin-left:auto;flex:0 0 auto;border:none;background:none;cursor:pointer;color:#6b7280;width:1.4rem;height:1.4rem;padding:0;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;visibility:hidden}
+  .profile-kebab{margin-left:auto;flex:0 0 auto;border:none;background:none;cursor:pointer;color:var(--muted);width:1.4rem;height:1.4rem;padding:0;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;visibility:hidden}
   .profile-node.sel .profile-kebab,.profile-item-node.sel .profile-kebab{visibility:visible}
   .profile-kebab::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;box-shadow:-5px 0 0 currentColor,5px 0 0 currentColor}
-  .profile-kebab:hover{background:#d2ddf6;color:#1a1a2e}
+  .profile-kebab:hover{background:var(--selected-hover);color:var(--text)}
   /* A menu-less kebab (the Templates folder) keeps the element for constant
      row height but never becomes visible. */
   .profile-kebab-none{visibility:hidden !important}
-  .profile-menu{position:fixed;z-index:1000;min-width:150px;background:#fff;border:1px solid #d1d5db;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.14);padding:0.25em;display:flex;flex-direction:column}
+  .profile-menu{position:fixed;z-index:1000;min-width:150px;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.14);padding:0.25em;display:flex;flex-direction:column}
   .profile-menu[hidden]{display:none}
-  .profile-menu .item{text-align:left;border:none;background:none;cursor:pointer;font:inherit;font-size:0.85rem;color:#333;padding:0.45em 0.6em;border-radius:6px}
-  .profile-menu .item:hover{background:#eef0f6}
-  .profile-menu .item.danger{color:#b91c1c}
+  .profile-menu .item{text-align:left;border:none;background:none;cursor:pointer;font:inherit;font-size:0.85rem;color:var(--body);padding:0.45em 0.6em;border-radius:6px}
+  .profile-menu .item:hover{background:var(--hover)}
+  .profile-menu .item.danger{color:var(--danger)}
   /* Click-to-rename name display: reads as the node's name (it doubles as
      the pane heading); a hover border + tooltip reveal it opens the rename
      modal. Built-ins render a plain heading instead. */
   #profile-node-rename{margin:0 0 8px}
-  #profile-node-rename button{font:inherit;font-size:1.1rem;font-weight:600;color:#1a1a2e;background:none;
+  #profile-node-rename button{font:inherit;font-size:1.1rem;font-weight:600;color:var(--text);background:none;
     text-align:left;border:1px solid transparent;border-radius:6px;padding:4px 8px;margin-left:-8px;cursor:pointer}
-  #profile-node-rename button:hover{border-color:#cbd5e1;background:#f8fafc}
-  #profile-node-rename .profile-heading{display:inline-block;font-size:1.1rem;font-weight:600;color:#1a1a2e;padding:4px 8px;margin-left:-8px}
+  #profile-node-rename button:hover{border-color:var(--border);background:var(--panel)}
+  #profile-node-rename .profile-heading{display:inline-block;font-size:1.1rem;font-weight:600;color:var(--text);padding:4px 8px;margin-left:-8px}
   #profile-folder-desc{margin:8px 0;display:flex;gap:6px;align-items:center}
-  #profile-folder-desc button{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  #profile-folder-desc button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:0.25em 0.6em;font:inherit;font-size:0.78rem;cursor:pointer}
-  #profile-folder-desc button:hover{border-color:#2563eb;color:#2563eb}
+  #profile-folder-desc button:hover{border-color:var(--accent);color:var(--accent)}
   .profile-table{border-collapse:collapse;width:100%;font-size:0.9rem}
-  .profile-table th,.profile-table td{text-align:left;padding:6px 10px;border-bottom:1px solid #eee;vertical-align:top}
+  .profile-table th,.profile-table td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
   .profile-name-cell{white-space:nowrap}
   /* Folder rows carry the tree's folder icon in the Name cell (there is no
      Type column); align it with the text baseline. */
@@ -150,85 +150,85 @@ PROFILE_TEMPLATE = """
   #profile-form[hidden]{display:none}
   #profile-form-meta{margin:2px 0 8px;display:flex;gap:14px;flex-wrap:wrap;align-items:center;min-height:1.2em}
   #profile-builtin-hint{margin:0 0 8px}
-  .profile-fieldset{border:1px solid #e5e7eb;border-radius:8px;margin:0 0 14px;padding:6px 14px 12px;min-width:0}
-  .profile-fieldset legend{font-size:0.85rem;font-weight:600;color:#374151;padding:0 4px}
-  .profile-fieldset label{display:block;font-size:0.82rem;font-weight:600;color:#374151;margin:8px 0 2px;cursor:default}
+  .profile-fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 14px;padding:6px 14px 12px;min-width:0}
+  .profile-fieldset legend{font-size:0.85rem;font-weight:600;color:var(--body);padding:0 4px}
+  .profile-fieldset label{display:block;font-size:0.82rem;font-weight:600;color:var(--body);margin:8px 0 2px;cursor:default}
   .profile-fieldset input,.profile-fieldset select,.profile-fieldset textarea{font:inherit;width:100%;box-sizing:border-box;
-    padding:5px 7px;border:1px solid #d1d5db;border-radius:6px;background:#fff}
+    padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
   .profile-fieldset textarea{resize:vertical}
-  .profile-fieldset input:disabled,.profile-fieldset select:disabled,.profile-fieldset textarea:disabled{background:#f3f4f6;color:#6b7280}
-  .profile-fieldset input:focus,.profile-fieldset select:focus,.profile-fieldset textarea:focus{outline:2px solid #93c5fd;outline-offset:-1px}
+  .profile-fieldset input:disabled,.profile-fieldset select:disabled,.profile-fieldset textarea:disabled{background:var(--hover);color:var(--muted)}
+  .profile-fieldset input:focus,.profile-fieldset select:focus,.profile-fieldset textarea:focus{outline:2px solid var(--accent-border);outline-offset:-1px}
   #profile-preview{margin-top:8px}
   /* Advisory validation line under datalist-backed fields — amber, never blocking. */
-  .pf-warn{color:#b45309;font-size:0.78rem;margin-top:2px}
+  .pf-warn{color:var(--warning);font-size:0.78rem;margin-top:2px}
   .pf-warn[hidden]{display:none}
   .pf-inline{display:flex;gap:6px;align-items:center}
   .pf-inline input{flex:1 1 auto}
-  .pf-inline button{flex:0 0 auto;border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .pf-inline button{flex:0 0 auto;border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:5px 10px;font:inherit;font-size:0.78rem;cursor:pointer;white-space:nowrap}
-  .pf-inline button:hover{border-color:#2563eb;color:#2563eb}
-  .pf-inline button:disabled{color:#9ca3af;border-color:#e5e7eb;cursor:default}
+  .pf-inline button:hover{border-color:var(--accent);color:var(--accent)}
+  .pf-inline button:disabled{color:var(--faint);border-color:var(--line);cursor:default}
   .profile-dynamic-row{padding:2px 0}
   /* Language rows: tag + the two orthogonal axes, optional note below,
      server timestamp and reorder/remove controls on the right. */
-  .profile-lang-row{border:1px solid #eef2f7;border-radius:6px;padding:6px 8px;margin:6px 0}
+  .profile-lang-row{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:6px 0}
   .profile-lang-main{display:grid;grid-template-columns:1fr 120px 100px;gap:6px}
   .profile-lang-head{display:grid;grid-template-columns:1fr 120px 100px;gap:6px;
-    padding:0 9px;margin:8px 0 2px;font-size:0.75rem;font-weight:600;color:#374151}
+    padding:0 9px;margin:8px 0 2px;font-size:0.75rem;font-weight:600;color:var(--body)}
   .profile-lang-note{margin-top:4px}
   .profile-lang-meta{display:flex;gap:6px;align-items:center;margin-top:4px}
-  .profile-lang-age{color:#6b7280;font-size:0.75rem;margin-right:auto}
-  .profile-lang-meta button{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .profile-lang-age{color:var(--muted);font-size:0.75rem;margin-right:auto}
+  .profile-lang-meta button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:0.1em 0.55em;font:inherit;font-size:0.75rem;cursor:pointer}
-  .profile-lang-meta button:hover{border-color:#2563eb;color:#2563eb}
-  .profile-lang-meta button:disabled{color:#9ca3af;border-color:#e5e7eb;cursor:default}
-  .profile-lang-meta button.danger{color:#b91c1c}
-  #profile-lang-add{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .profile-lang-meta button:hover{border-color:var(--accent);color:var(--accent)}
+  .profile-lang-meta button:disabled{color:var(--faint);border-color:var(--line);cursor:default}
+  .profile-lang-meta button.danger{color:var(--danger)}
+  #profile-lang-add{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:0.25em 0.6em;font:inherit;font-size:0.78rem;cursor:pointer;margin-top:6px}
-  #profile-lang-add:hover{border-color:#2563eb;color:#2563eb}
+  #profile-lang-add:hover{border-color:var(--accent);color:var(--accent)}
   #profile-lang-status{min-height:1.1em}
-  #profile-lang-error{color:#b91c1c;font-size:0.8rem;min-height:1em}
+  #profile-lang-error{color:var(--danger);font-size:0.8rem;min-height:1em}
   /* Knowledge calibration rows: topic+enums on one grid line, note below,
      meta (age + reorder/remove pills) on the right. */
-  .profile-cal-row{border:1px solid #eef2f7;border-radius:6px;padding:6px 8px;margin:6px 0}
+  .profile-cal-row{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:6px 0}
   .profile-cal-main{display:grid;grid-template-columns:1fr 108px 92px 92px;gap:6px}
   /* Column headers naming the axes, aligned to the row grid (card padding
      8px + 1px border ≈ 9px). */
   .profile-cal-head{display:grid;grid-template-columns:1fr 108px 92px 92px;gap:6px;
-    padding:0 9px;margin:8px 0 2px;font-size:0.75rem;font-weight:600;color:#374151}
+    padding:0 9px;margin:8px 0 2px;font-size:0.75rem;font-weight:600;color:var(--body)}
   .profile-cal-note{margin-top:4px}
   .profile-cal-meta{display:flex;gap:6px;align-items:center;margin-top:4px}
-  .profile-cal-age{color:#6b7280;font-size:0.75rem;margin-right:auto}
-  .profile-cal-meta button{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .profile-cal-age{color:var(--muted);font-size:0.75rem;margin-right:auto}
+  .profile-cal-meta button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:0.1em 0.55em;font:inherit;font-size:0.75rem;cursor:pointer}
-  .profile-cal-meta button:hover{border-color:#2563eb;color:#2563eb}
-  .profile-cal-meta button:disabled{color:#9ca3af;border-color:#e5e7eb;cursor:default}
-  .profile-cal-meta button.danger{color:#b91c1c}
-  #profile-cal-add{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .profile-cal-meta button:hover{border-color:var(--accent);color:var(--accent)}
+  .profile-cal-meta button:disabled{color:var(--faint);border-color:var(--line);cursor:default}
+  .profile-cal-meta button.danger{color:var(--danger)}
+  #profile-cal-add{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:0.25em 0.6em;font:inherit;font-size:0.78rem;cursor:pointer;margin-top:6px}
-  #profile-cal-add:hover{border-color:#2563eb;color:#2563eb}
+  #profile-cal-add:hover{border-color:var(--accent);color:var(--accent)}
   #profile-cal-status{min-height:1.1em}
-  #profile-cal-error{color:#b91c1c;font-size:0.8rem;min-height:1em}
+  #profile-cal-error{color:var(--danger);font-size:0.8rem;min-height:1em}
   /* Drag-only "move to top level" strip, sitting right under the tree (like /cron). */
-  .profile-root-drop{display:none;margin-top:8px;padding:8px;border:1px dashed #93c5fd;border-radius:6px;color:#2563eb;font-size:0.82rem;text-align:center;-webkit-user-select:none;user-select:none}
+  .profile-root-drop{display:none;margin-top:8px;padding:8px;border:1px dashed var(--accent-border);border-radius:6px;color:var(--accent);font-size:0.82rem;text-align:center;-webkit-user-select:none;user-select:none}
   .profile-tree.profile-dragging-on .profile-root-drop{display:block}
-  .profile-root-drop.over{background:#eff6ff;border-color:#2563eb}
+  .profile-root-drop.over{background:var(--tint);border-color:var(--accent)}
   /* drag-and-drop affordances — children don't eat drag events; kebab/menu stay clickable. */
   .profile-node>*,.profile-item-node>*{pointer-events:none}
   .profile-node>.profile-kebab,.profile-node>.profile-menu,.profile-item-node>.profile-kebab,.profile-item-node>.profile-menu{pointer-events:auto}
-  .profile-drop-target{outline:2px solid #2563eb;outline-offset:-2px}
-  .profile-drop-before{box-shadow:inset 0 2px 0 0 #2563eb}
-  .profile-drop-after{box-shadow:inset 0 -2px 0 0 #2563eb}
+  .profile-drop-target{outline:2px solid var(--accent);outline-offset:-2px}
+  .profile-drop-before{box-shadow:inset 0 2px 0 0 var(--accent)}
+  .profile-drop-after{box-shadow:inset 0 -2px 0 0 var(--accent)}
   .profile-dragging{opacity:0.4}
   .ui-modal label{display:flex;flex-direction:column;gap:3px;font-weight:600;font-size:0.9rem;margin:8px 0}
   .ui-modal input[type=text],.ui-modal textarea{font:inherit;font-weight:400;padding:5px 7px;width:100%;box-sizing:border-box}
   .ui-modal textarea{min-height:5em;resize:vertical}
   /* Button row + button colors come from the shared ui-modal.css
      (.modal-actions / .btn-primary / .btn-cancel). Only .err is page-local. */
-  .ui-modal .err{color:#dc2626;font-size:0.85rem;min-height:1em;margin-top:6px}
+  .ui-modal .err{color:var(--danger);font-size:0.85rem;min-height:1em;margin-top:6px}
   /* Export dialog: wider than the name prompts because its payload is code. */
   .ui-modal-wide{width:min(860px,92vw)}
-  .profile-export-hint{margin:0 0 10px;font-size:0.85rem;color:#6b7280}
+  .profile-export-hint{margin:0 0 10px;font-size:0.85rem;color:var(--muted)}
   .profile-export-controls{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap}
   .profile-export-controls > label{margin:0;flex:0 0 auto}
   .profile-export-controls select{font:inherit;padding:5px 7px}
@@ -242,9 +242,9 @@ PROFILE_TEMPLATE = """
     font-size:0.82rem;white-space:pre;overflow:auto}
   /* All three sizes at once: the overhead of a format is only legible next to
      the others, and reading it off the picker one flip at a time is not. */
-  .profile-export-size{margin-top:6px;font-size:0.8rem;color:#6b7280;
+  .profile-export-size{margin-top:6px;font-size:0.8rem;color:var(--muted);
     font-variant-numeric:tabular-nums}
-  .profile-export-size .sel{color:#111827;font-weight:600}
+  .profile-export-size .sel{color:var(--text);font-weight:600}
   .profile-toast{position:fixed;bottom:20px;right:20px;background:#111827;color:#fff;padding:10px 14px;border-radius:6px;opacity:0;transform:translateY(10px);transition:.2s;pointer-events:none}
   .profile-toast.show{opacity:1;transform:none}
 </style>

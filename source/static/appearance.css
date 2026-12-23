@@ -1,0 +1,77 @@
+/* System mode follows the browser, including changes while a page is open.
+   The same scheme drives native controls, scrollbars and the UI palette. */
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(#fff, #161a23);
+  --panel: light-dark(#f7f8fb, #1d222e);
+  --hover: light-dark(#edf0f6, #292f3e);
+  --line: light-dark(#e2e6ee, #333b4c);
+  --border: light-dark(#c9d0dd, #4b5569);
+  --text: light-dark(#182034, #f1f4fb);
+  --body: light-dark(#374258, #d6dcea);
+  --muted: light-dark(#59657a, #aeb9cd);
+  --faint: light-dark(#606d83, #9ba8bf);
+  --success: light-dark(#146541, #89deb6);
+  --success-bg: light-dark(#dcf6e8, #153d33);
+  --danger: light-dark(#b22a38, #ff9ca7);
+  --danger-bg: light-dark(#ffe6e9, #49252f);
+  --danger-border: light-dark(#efbfc4, #80414d);
+  --warning: light-dark(#864805, #f5ca88);
+  --warning-bg: light-dark(#fff1cf, #46341e);
+  --purple: light-dark(#6a37af, #ccb1ff);
+  --purple-bg: light-dark(#f0e9ff, #362955);
+
+  /* Filled actions carry white text in both modes. Links change with the surface. */
+  --blue: #305ed4;
+  --violet: #7545ce;
+  --rose: #bd3668;
+  --orange: #b94a12;
+  --teal: #087c71;
+  --action: var(--blue);
+  --action-hover: color-mix(in srgb, var(--action) 84%, black);
+  --accent: light-dark(color-mix(in srgb, var(--action) 94%, black), color-mix(in srgb, var(--action) 41%, white));
+  --accent-strong: light-dark(var(--action-hover), color-mix(in srgb, var(--accent) 72%, white));
+  --tint: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  --selected: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  --selected-hover: color-mix(in srgb, var(--accent) 21%, var(--surface));
+  --accent-border: color-mix(in srgb, var(--accent) 50%, var(--surface));
+  color: var(--text);
+  background: var(--surface);
+  accent-color: var(--action);
+}
+:root[data-theme="day"] { color-scheme: light }
+:root[data-theme="night"] { color-scheme: dark }
+:root[data-size="small"] { font-size: 87.5% }
+:root[data-size="large"] { font-size: 112.5% }
+:root[data-size="larger"] { font-size: 125% }
+:root[data-accent="violet"] { --action: var(--violet) }
+:root[data-accent="rose"] { --action: var(--rose) }
+:root[data-accent="orange"] { --action: var(--orange) }
+:root[data-accent="teal"] { --action: var(--teal) }
+:where(a) { color: var(--accent) }
+:where(input, select, textarea, button) { font-size: .875rem }
+:where(input:not([type]), input[type="text"], input[type="search"], input[type="number"], select, textarea) {
+  color: var(--text);
+  background-color: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+:where(input, textarea)::placeholder { color: var(--faint); opacity: 1 }
+:where(a, button, input, summary, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Editors supply their own light backgrounds and syntax colors. */
+body .CodeMirror, body pre code.hljs {
+  background: var(--surface);
+  color: var(--text);
+}
+body .CodeMirror-gutters { background: var(--panel); border-color: var(--line) }
+body .CodeMirror-linenumber { color: var(--faint) }
+body .CodeMirror-cursor { border-color: var(--text) }
+body .CodeMirror .CodeMirror-selected { background: var(--selected-hover) }
+body .cm-s-default :is(.cm-header, .cm-link), body .hljs-attr { color: var(--accent) }
+body .cm-s-default :is(.cm-string, .cm-url), body .hljs-string { color: var(--success) }
+body .cm-s-default :is(.cm-quote, .cm-comment), body .hljs-comment { color: var(--muted) }
+body .cm-s-default :is(.cm-tag, .cm-atom), body :is(.hljs-number, .hljs-literal) { color: var(--purple) }

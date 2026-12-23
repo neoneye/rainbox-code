@@ -30,32 +30,32 @@ PROMPT_TREEMAP: str = r"""
   .pt-overlay { position:fixed; inset:0; z-index:1500; background:rgba(17,24,39,0.55);
                 display:flex; align-items:stretch; justify-content:center; padding:2.5vh 2.5vw; }
   .pt-overlay[hidden] { display:none; }
-  .pt-box { flex:1; min-width:0; display:flex; flex-direction:column; background:#fff;
+  .pt-box { flex:1; min-width:0; display:flex; flex-direction:column; background:var(--surface);
             border-radius:8px; box-shadow:0 10px 40px rgba(0,0,0,0.35); overflow:hidden;
-            font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#1a1a2e; }
+            font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--text); }
   .pt-head { display:flex; align-items:baseline; gap:0.9rem; padding:0.55rem 0.8rem;
-             border-bottom:1px solid #e5e7eb; font-size:0.8rem; }
+             border-bottom:1px solid var(--line); font-size:0.8rem; }
   .pt-title { font-weight:600; }
-  .pt-sub { color:#6b7280; }
-  .pt-legend { color:#6b7280; margin-left:auto; display:inline-flex; align-items:center; gap:0.35rem; }
-  .pt-swatch { display:inline-block; width:1.5em; height:0.9em; border:1px solid #9ca3af;
-               border-radius:2px; background-color:#e5e7eb; }
-  .pt-close { border:1px solid #e5e7eb; border-radius:5px; background:#fff; cursor:pointer;
-              font:inherit; color:#6b7280; padding:0.05rem 0.5rem; }
-  .pt-close:hover { color:#1a1a2e; background:#f3f4f6; }
-  .pt-crumbs { padding:0.3rem 0.8rem; border-bottom:1px solid #e5e7eb; font-size:0.74rem;
-               color:#6b7280; min-height:1.2em; }
-  .pt-crumbs button { border:0; background:none; padding:0; font:inherit; color:#2563eb;
+  .pt-sub { color:var(--muted); }
+  .pt-legend { color:var(--muted); margin-left:auto; display:inline-flex; align-items:center; gap:0.35rem; }
+  .pt-swatch { display:inline-block; width:1.5em; height:0.9em; border:1px solid var(--border);
+               border-radius:2px; background-color:var(--line); }
+  .pt-close { border:1px solid var(--line); border-radius:5px; background:var(--surface); cursor:pointer;
+              font:inherit; color:var(--muted); padding:0.05rem 0.5rem; }
+  .pt-close:hover { color:var(--text); background:var(--hover); }
+  .pt-crumbs { padding:0.3rem 0.8rem; border-bottom:1px solid var(--line); font-size:0.74rem;
+               color:var(--muted); min-height:1.2em; }
+  .pt-crumbs button { border:0; background:none; padding:0; font:inherit; color:var(--accent);
                       cursor:pointer; }
   .pt-map { position:relative; flex:1; min-height:0; margin:6px; }
   .pt-cell { position:absolute; box-sizing:border-box; overflow:hidden; border-radius:3px;
-             font-size:11px; line-height:1.25; color:#1a1a2e; cursor:default; }
+             font-size:11px; line-height:1.25; color:var(--text); cursor:default; }
   .pt-cell.pt-group { cursor:zoom-in; }
-  .pt-cell.pt-hover { outline:2px solid #1a1a2e; outline-offset:-2px; z-index:2; }
+  .pt-cell.pt-hover { outline:2px solid var(--text); outline-offset:-2px; z-index:2; }
   .pt-name { display:block; padding:2px 4px 0; white-space:nowrap; overflow:hidden;
              text-overflow:ellipsis; font-weight:600; }
   .pt-size { display:block; padding:0 4px; white-space:nowrap; overflow:hidden;
-             color:#374151; font-variant-numeric:tabular-nums; }
+             color:var(--body); font-variant-numeric:tabular-nums; }
   .pt-group > .pt-name { font-weight:700; }
   .pt-group > .pt-name .pt-size { display:inline; padding:0 0 0 0.4em; font-weight:400; }
   /* Shortened before it was sent: a hatch over the cell's own colour, so the
@@ -68,7 +68,7 @@ PROMPT_TREEMAP: str = r"""
             font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
   .pt-tip[hidden] { display:none; }
   .pt-tip b { font-weight:600; }
-  .pt-tip .pt-path { color:#9ca3af; }
+  .pt-tip .pt-path { color:#b6c1d4; }
   .pt-tip .pt-warn { color:#fcd34d; }
   .pt-tip .pt-peek { display:block; margin-top:0.3rem; padding-top:0.3rem;
                      border-top:1px solid #4b5563; color:#d1d5db; white-space:pre-wrap;
@@ -312,7 +312,7 @@ PROMPT_TREEMAP: str = r"""
     el.style.height = Math.max(0, box.h - GAP) + 'px';
     // A frame is deeper than what it holds, so nesting reads without borders.
     var mix = grouped ? Math.min(62, 46 + 8 * depth) : 26;
-    el.style.backgroundColor = 'color-mix(in srgb, ' + node.hue + ' ' + mix + '%, #fff)';
+    el.style.backgroundColor = 'color-mix(in srgb, ' + node.hue + ' ' + mix + '%, var(--surface))';
     el._node = node;
     var name = document.createElement('span');
     name.className = 'pt-name';

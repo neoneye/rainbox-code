@@ -26,71 +26,71 @@ OVERVIEW_TEMPLATE = """
 <!doctype html>
 <title>Assistant overview &mdash; rainbox</title>
 <style>
-  body{font-family:system-ui,sans-serif;margin:0;background:#fbfbfb;color:#374151}
+  body{font-family:system-ui,sans-serif;margin:0;background:var(--panel);color:var(--body)}
   .ao-wrap{max-width:1320px;margin:0 auto;padding:24px 28px 56px}
   .ao-filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:18px}
-  .ao-search{flex:1 1 260px;min-width:200px;padding:8px 12px;border:1px solid #e5e7eb;
-    border-radius:6px;font:inherit;font-size:0.9rem;background:#fff;color:#1a1a2e}
-  .ao-search:focus{outline:none;border-color:#2563eb}
-  .ao-select{padding:8px 11px;border:1px solid #e5e7eb;border-radius:6px;background:#fff;
-    font:inherit;font-size:0.9rem;color:#1a1a2e;cursor:pointer}
-  .ao-select:focus{outline:none;border-color:#2563eb}
+  .ao-search{flex:1 1 260px;min-width:200px;padding:8px 12px;border:1px solid var(--line);
+    border-radius:6px;font:inherit;font-size:0.9rem;background:var(--surface);color:var(--text)}
+  .ao-search:focus{outline:none;border-color:var(--accent)}
+  .ao-select{padding:8px 11px;border:1px solid var(--line);border-radius:6px;background:var(--surface);
+    font:inherit;font-size:0.9rem;color:var(--text);cursor:pointer}
+  .ao-select:focus{outline:none;border-color:var(--accent)}
   .ao-tabs{display:flex;gap:2px}
   .ao-tab{appearance:none;background:none;border:none;border-bottom:2px solid transparent;
     cursor:pointer;padding:9px 15px;font:inherit;font-size:0.9rem;font-weight:500;
-    color:#6c757d;display:flex;align-items:center;gap:8px}
-  .ao-tab.sel{border-bottom-color:#2563eb;font-weight:700;color:#1a1a2e}
-  .ao-tab .ct{font-size:0.72rem;font-weight:600;color:#6b7280;background:#f3f4f6;
+    color:var(--muted);display:flex;align-items:center;gap:8px}
+  .ao-tab.sel{border-bottom-color:var(--accent);font-weight:700;color:var(--text)}
+  .ao-tab .ct{font-size:0.72rem;font-weight:600;color:var(--muted);background:var(--hover);
     padding:1px 8px;border-radius:999px;min-width:20px;text-align:center}
-  .ao-tab.sel .ct{color:#2563eb;background:#dbeafe}
+  .ao-tab.sel .ct{color:var(--accent);background:var(--selected)}
   /* Auto layout: every column shrinks to its content (white-space:nowrap on
      all cells) except Summary, which is told to absorb the remaining width and
      ellipsis-truncate. No per-column pixel widths. */
-  .ao-table{width:100%;border-collapse:collapse;border:1px solid #e5e7eb;
-    border-radius:8px;overflow:hidden;background:#fff}
+  .ao-table{width:100%;border-collapse:collapse;border:1px solid var(--line);
+    border-radius:8px;overflow:hidden;background:var(--surface)}
   .ao-table th,.ao-table td{white-space:nowrap}
   .ao-table th:nth-child(3),.ao-table td:nth-child(3){width:100%;max-width:0}
   /* Numeric columns (Steps, Duration) read better right-aligned. */
   .ao-table th:nth-child(4),.ao-table td:nth-child(4),
   .ao-table th:nth-child(5),.ao-table td:nth-child(5){text-align:right}
-  .ao-table th{background:#fbfbfb;border-bottom:1px solid #e5e7eb;text-align:left;
+  .ao-table th{background:var(--panel);border-bottom:1px solid var(--line);text-align:left;
     padding:11px 14px;font-size:0.72rem;font-weight:700;text-transform:uppercase;
-    letter-spacing:0.03em;color:#9ca3af;user-select:none}
+    letter-spacing:0.03em;color:var(--faint);user-select:none}
   .ao-table th.sortable{cursor:pointer}
   /* Cell padding lives on the .ao-cell anchor (not the td) so the row's link
      covers the full clickable area — CMD/Ctrl-click opens the run in a new tab. */
-  .ao-table td{padding:0;border-bottom:1px solid #e5e7eb;font-size:0.9rem}
+  .ao-table td{padding:0;border-bottom:1px solid var(--line);font-size:0.9rem}
   .ao-table td>.ao-cell{display:block;padding:12px 14px;color:inherit;text-decoration:none}
   .ao-table tbody tr{cursor:pointer}
-  .ao-table tbody tr:hover{background:#f1f5f9}
-  .ao-date{font-size:0.8rem;color:#374151}
-  .ao-time{font-size:0.72rem;color:#9ca3af;font-family:ui-monospace,Menlo,monospace;margin-top:2px}
-  .ao-sum{font-weight:600;color:#1a1a2e;overflow:hidden;
+  .ao-table tbody tr:hover{background:var(--hover)}
+  .ao-date{font-size:0.8rem;color:var(--body)}
+  .ao-time{font-size:0.72rem;color:var(--faint);font-family:ui-monospace,Menlo,monospace;margin-top:2px}
+  .ao-sum{font-weight:600;color:var(--text);overflow:hidden;
     text-overflow:ellipsis;white-space:nowrap}
-  .ao-sum.pending{font-weight:400;color:#98a2b3;font-style:italic}
-  .ao-mono{font-family:ui-monospace,Menlo,monospace;font-size:0.8rem;color:#374151}
+  .ao-sum.pending{font-weight:400;color:var(--faint);font-style:italic}
+  .ao-mono{font-family:ui-monospace,Menlo,monospace;font-size:0.8rem;color:var(--body)}
   .ao-chip{display:inline-flex;align-items:center;gap:6px;font-size:0.72rem;
     font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
-  .ao-chip.running{color:#1d4ed8;background:#dbeafe}
-  .ao-chip.resolved{color:#16a34a;background:#dcfce7}
-  .ao-chip.unresolved{color:#b91c1c;background:#fee2e2}
-  .ao-chip.stopped{color:#6b7280;background:#e5e7eb}
-  .ao-chip.pending{color:#9ca3af;background:#e5e7eb}
-  .ao-dot{width:7px;height:7px;border-radius:999px;background:#2563eb;
+  .ao-chip.running{color:var(--accent-strong);background:var(--selected)}
+  .ao-chip.resolved{color:var(--success);background:var(--success-bg)}
+  .ao-chip.unresolved{color:var(--danger);background:var(--danger-bg)}
+  .ao-chip.stopped{color:var(--muted);background:var(--line)}
+  .ao-chip.pending{color:var(--faint);background:var(--line)}
+  .ao-dot{width:7px;height:7px;border-radius:999px;background:var(--action);
     animation:aopulse 1.5s ease-in-out infinite}
   @keyframes aopulse{0%,100%{opacity:1}50%{opacity:0.3}}
   .ao-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;
     margin-top:18px;flex-wrap:wrap}
-  .ao-range{font-size:0.8rem;color:#6b7280}
+  .ao-range{font-size:0.8rem;color:var(--muted)}
   .ao-pager{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-  .ao-pg{min-width:34px;padding:6px 10px;border:1px solid #e5e7eb;border-radius:6px;
-    background:#fff;color:#374151;font:inherit;font-size:0.8rem;cursor:pointer}
-  .ao-pg.sel{border-color:#2563eb;background:#2563eb;color:#fff;font-weight:700}
+  .ao-pg{min-width:34px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;
+    background:var(--surface);color:var(--body);font:inherit;font-size:0.8rem;cursor:pointer}
+  .ao-pg.sel{border-color:var(--accent);background:var(--action);color:#fff;font-weight:700}
   .ao-pg:disabled{opacity:0.4;cursor:default}
-  .ao-empty{border:1px dashed #d1d5db;border-radius:8px;padding:52px 24px;
-    text-align:center;background:#fff}
-  .ao-empty .t{font-size:0.95rem;color:#1a1a2e;font-weight:600;margin-bottom:6px}
-  .ao-empty .s{font-size:0.8rem;color:#6b7280}
+  .ao-empty{border:1px dashed var(--border);border-radius:8px;padding:52px 24px;
+    text-align:center;background:var(--surface)}
+  .ao-empty .t{font-size:0.95rem;color:var(--text);font-weight:600;margin-bottom:6px}
+  .ao-empty .s{font-size:0.8rem;color:var(--muted)}
   [hidden]{display:none!important}
 </style>
 {% include "_nav.html" %}

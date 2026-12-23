@@ -19,7 +19,7 @@ from .core import app
 INDEX_TEMPLATE: str = """
 <!doctype html>
 <title>rainbox</title>
-<style>body{font-family:system-ui,sans-serif;margin:0;padding:0} .ok{color:#080}</style>
+<style>body{font-family:system-ui,sans-serif;margin:0;padding:0} .ok{color:var(--success)}</style>
 {% include "_nav.html" %}
 <div class="pp-content">
 <h1>rainbox</h1>
@@ -49,12 +49,12 @@ AGENT_TEMPLATE: str = """
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0}
   table{border-collapse:collapse;width:100%}
-  th,td{border:1px solid #ccc;padding:4px 8px;vertical-align:top;text-align:left}
+  th,td{border:1px solid var(--border);padding:4px 8px;vertical-align:top;text-align:left}
   pre{margin:0;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:90%}
   textarea{width:100%;font-family:ui-monospace,monospace}
-  .ok{color:#080}
-  .err{color:#a00}
-  code{background:#eee;padding:1px 4px;border-radius:3px}
+  .ok{color:var(--success)}
+  .err{color:var(--danger)}
+  code{background:var(--hover);padding:1px 4px;border-radius:3px}
 </style>
 {% include "_nav.html" %}
 <div class="pp-content">

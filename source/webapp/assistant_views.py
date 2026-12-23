@@ -37,49 +37,49 @@ ASSISTANT_TEMPLATE = """
   body { margin: 0; font-family: system-ui, sans-serif; height: 100vh;
          display: flex; flex-direction: column; overflow: hidden; }
   .badge { display:inline-block; padding:1px 7px; border-radius:10px; font-size:0.74rem; font-weight:600; }
-  /* In-progress → blue. */
-  .b-running,.b-stopping,.b-executing { background:#e0edff; color:#1d4ed8; }
+  /* In progress uses the selected accent. */
+  .b-running,.b-stopping,.b-executing { background:var(--selected); color:var(--accent-strong); }
   /* Genuine success → green (a write went through / was approved). */
-  .b-completed,.b-confirmed { background:#e6f4ea; color:#1e7e34; }
+  .b-completed,.b-confirmed { background:var(--success-bg); color:var(--success); }
   /* Errored → red. */
-  .b-failed,.b-killed { background:#fdecea; color:#c0392b; }
+  .b-failed,.b-killed { background:var(--danger-bg); color:var(--danger); }
   /* Neutral phases & non-success terminal states → gray. "observed"/"final" are
      lifecycle phases, not outcomes, so they must not read as green. */
-  .b-stopped,.b-rejected,.b-planned,.b-observed,.b-final { background:#f1f3f5; color:#555; }
+  .b-stopped,.b-rejected,.b-planned,.b-observed,.b-final { background:var(--hover); color:var(--body); }
   /* A call the loop could not make at all — neither an outcome nor a failure. */
-  .b-skipped { background:#fff4e5; color:#b06f00; }
+  .b-skipped { background:var(--warning-bg); color:var(--warning); }
   /* A run finished — terminal but outcome-agnostic (the Resolved/Unresolved
      verdict says whether it succeeded) → blue-gray, not optimistic green. */
-  .b-finished { background:#eef2f6; color:#475569; }
-  .b-undone { background:#fef3c7; color:#92400e; }
-  .b-control { background:#f3e8ff; color:#7e22ce; }
-  .b-proposed { background:#fff4e5; color:#b06f00; }
-  .b-obstacle { background:#fff4e5; color:#b06f00; }
-  .b-out-resolved { background:#e6f4ea; color:#1e7e34; }
-  .b-out-partial  { background:#fff4e5; color:#b06f00; }
-  .b-out-failed   { background:#fdecea; color:#c0392b; }
+  .b-finished { background:var(--hover); color:var(--body); }
+  .b-undone { background:var(--warning-bg); color:var(--warning); }
+  .b-control { background:var(--purple-bg); color:var(--purple); }
+  .b-proposed { background:var(--warning-bg); color:var(--warning); }
+  .b-obstacle { background:var(--warning-bg); color:var(--warning); }
+  .b-out-resolved { background:var(--success-bg); color:var(--success); }
+  .b-out-partial  { background:var(--warning-bg); color:var(--warning); }
+  .b-out-failed   { background:var(--danger-bg); color:var(--danger); }
 
   /* Full-height single-run detail pane; the run finder is /assistant-overview. */
   .as-main { overflow:auto; min-height:0; min-width:0; flex:1 1 auto;
              padding:12px 18px 3.5rem; }
-  .as-empty { color:#667085; padding:1rem 0; }
-  .as-empty a { color:#2563eb; }
+  .as-empty { color:var(--muted); padding:1rem 0; }
+  .as-empty a { color:var(--accent); }
 
   /* Detail header: run id + kebab actions menu. */
   .as-kebab { margin-left:auto; flex:0 0 auto; border:none; background:none; cursor:pointer;
-             color:#6b7280; width:1.9rem; height:1.9rem; padding:0; border-radius:6px;
+             color:var(--muted); width:1.9rem; height:1.9rem; padding:0; border-radius:6px;
              display:inline-flex; align-items:center; justify-content:center; }
   .as-kebab::before { content:""; width:3px; height:3px; border-radius:50%; background:currentColor;
              box-shadow:0 -5px 0 currentColor, 0 5px 0 currentColor; }
-  .as-kebab:hover { background:#eef0f6; color:#1a1a2e; }
-  .as-menu { position:fixed; z-index:1000; min-width:150px; background:#fff; border:1px solid #d1d5db;
+  .as-kebab:hover { background:var(--hover); color:var(--text); }
+  .as-menu { position:fixed; z-index:1000; min-width:150px; background:var(--surface); border:1px solid var(--border);
              border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,0.14); padding:0.25em;
              display:flex; flex-direction:column; }
   .as-menu[hidden] { display:none; }
   .as-menu .item { text-align:left; border:none; background:none; cursor:pointer; font:inherit;
-                   font-size:0.85rem; color:#333; padding:0.45em 0.6em; border-radius:6px; }
-  .as-menu .item:hover { background:#eef0f6; }
-  .as-menu .item.danger { color:#b91c1c; }
+                   font-size:0.85rem; color:var(--body); padding:0.45em 0.6em; border-radius:6px; }
+  .as-menu .item:hover { background:var(--hover); }
+  .as-menu .item.danger { color:var(--danger); }
   .as-toast { position:fixed; bottom:18px; right:18px; max-width:420px; background:#1f2937;
               color:#fff; padding:10px 14px; border-radius:8px; font-size:0.9rem;
               box-shadow:0 4px 14px rgba(0,0,0,0.3); z-index:2000; opacity:0;
@@ -91,7 +91,7 @@ ASSISTANT_TEMPLATE = """
      reaches the pane edges; only a bottom divider, no rounded box. */
   .as-main .dash { position:relative; display:grid; grid-template-columns:1.1fr 0.6fr 0.6fr 1.2fr 1fr auto;
                    gap:24px; margin:-12px -18px 1.4rem; padding:18px 18px;
-                   border-bottom:1px solid #e5e7eb; }
+                   border-bottom:1px solid var(--line); }
   /* The run's controls are the top row's last column, as wide as they are:
      the kebab, and — while the run is live — Stop and Redirect, which are
      only ever wanted while watching it from up here. Beside the cells and
@@ -102,65 +102,65 @@ ASSISTANT_TEMPLATE = """
   .as-main .dash .dash-actions .as-kebab { margin:0; }
   .as-main .dash .dcell { display:flex; flex-direction:column; }
   .as-main .dash .dlabel { font-size:0.66rem; font-weight:700; text-transform:uppercase;
-                           letter-spacing:0.05em; color:#9ca3af; margin-bottom:8px; }
-  .as-main .dash .dval { font-size:0.92rem; color:#374151; line-height:1.5;
+                           letter-spacing:0.05em; color:var(--faint); margin-bottom:8px; }
+  .as-main .dash .dval { font-size:0.92rem; color:var(--body); line-height:1.5;
                          font-variant-numeric:tabular-nums; }
-  .as-main .dash .dval-big { font-size:1.3rem; font-weight:700; color:#1a1a2e;
+  .as-main .dash .dval-big { font-size:1.3rem; font-weight:700; color:var(--text);
                              font-variant-numeric:tabular-nums; }
-  .as-main .dash .dsep { grid-column:1 / -1; margin:0 -18px; border:0; border-top:1px solid #e5e7eb; }
+  .as-main .dash .dsep { grid-column:1 / -1; margin:0 -18px; border:0; border-top:1px solid var(--line); }
   .as-main .dash .dcell a { color:inherit; }
   .as-main .dash .dts { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .as-main .dash .dcell .dval + .dlabel { margin-top:8px; }
   .as-main .dash .dsummary { grid-column:1 / span 3; }
   .as-main .dash .dsummary + .dcell .dlabel { margin-bottom:2px; }
-  .as-main .dash .dstatus-resolved { color:#1e7e34; }
-  .as-main .dash .dstatus-unresolved { color:#c0392b; }
-  .as-main .dash .dstatus-running { color:#1d4ed8; }
-  .as-main .dash .dstatus-pending { color:#98a2b3; }
+  .as-main .dash .dstatus-resolved { color:var(--success); }
+  .as-main .dash .dstatus-unresolved { color:var(--danger); }
+  .as-main .dash .dstatus-running { color:var(--accent-strong); }
+  .as-main .dash .dstatus-pending { color:var(--faint); }
   .as-main h1 { margin:0.1rem 0 0.5rem; }
-  .as-main .muted { color:#667085; font-size:0.85rem; }
+  .as-main .muted { color:var(--muted); font-size:0.85rem; }
   .as-main .grp { font-weight:600; margin:0.8rem 0 0.3rem; }
-  .as-main pre { background:#f6f8fa; border:1px solid #e1e4e8; border-radius:6px;
+  .as-main pre { background:var(--panel); border:1px solid var(--line); border-radius:6px;
                  padding:0.45rem 0.6rem; overflow-x:auto; white-space:pre-wrap;
                  margin:0.3rem 0; font-size:0.82rem; }
-  .as-main button { font:inherit; padding:0.28rem 0.7rem; cursor:pointer; border:1px solid #ccc;
-                    border-radius:6px; background:#fff; color:#222; }
-  .as-main button.primary { background:#2563eb; border-color:#2563eb; color:#fff; }
-  .as-main button.danger { color:#c0392b; border-color:#e7b9b3; }
-  .as-main .summary { border:1px solid #e5e7eb; border-radius:8px;
-                    padding:0.5rem 0.7rem; margin:0.6rem 0; background:#fbfdff; }
+  .as-main button { font:inherit; padding:0.28rem 0.7rem; cursor:pointer; border:1px solid var(--border);
+                    border-radius:6px; background:var(--surface); color:var(--text); }
+  .as-main button.primary { background:var(--action); border-color:var(--accent); color:#fff; }
+  .as-main button.danger { color:var(--danger); border-color:var(--danger-border); }
+  .as-main .summary { border:1px solid var(--line); border-radius:8px;
+                    padding:0.5rem 0.7rem; margin:0.6rem 0; background:var(--panel); }
   .as-main .summary .grp { margin:0 0 0.25rem; }
   .as-main .obstacles { margin:0.2rem 0 0; padding-left:1.2rem; }
   .as-main .obstacles li { margin:0.1rem 0; }
   .as-main .hk-line { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:baseline;
     font-size:0.88rem; padding:3px 0; }
   .as-main .hk-line .dts { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size:0.8rem; color:#667085; }
-  .as-main .hk-line a { color:#2563eb; text-decoration:none; }
+    font-size:0.8rem; color:var(--muted); }
+  .as-main .hk-line a { color:var(--accent); text-decoration:none; }
   .as-main .hk-out { font-size:0.75rem; font-weight:700; padding:2px 9px; border-radius:999px;
-    color:#6b7280; background:#eef0f4; }
-  .as-main .hk-out.hk-done { color:#166534; background:#dcfce7; }
-  .as-main .hk-out.hk-failed { color:#b91c1c; background:#fee2e2; }
-  .as-main .hk-out.hk-running { color:#1d4ed8; background:#dbeafe; }
-  .as-main .hk-out.hk-deferred, .as-main .hk-out.hk-waiting { color:#92400e; background:#fef3c7; }
+    color:var(--muted); background:var(--hover); }
+  .as-main .hk-out.hk-done { color:var(--success); background:var(--success-bg); }
+  .as-main .hk-out.hk-failed { color:var(--danger); background:var(--danger-bg); }
+  .as-main .hk-out.hk-running { color:var(--accent-strong); background:var(--selected); }
+  .as-main .hk-out.hk-deferred, .as-main .hk-out.hk-waiting { color:var(--warning); background:var(--warning-bg); }
   .as-main .card-body pre { margin:0; }
-  .as-main .pending { background:#fff4e5; color:#92400e; border:1px solid #fde68a;
+  .as-main .pending { background:var(--warning-bg); color:var(--warning); border:1px solid var(--warning);
                       border-radius:6px; padding:0.4rem 0.6rem; margin:0.4rem 0; }
   /* The run header and each ReAct step are self-contained cards: a header band
      (.card-header) over a padded body, so each reads as one grouped
      unit. The name matches its children, card-title and card-link. */
-  .as-main .card { border:1px solid #e5e7eb; border-radius:8px;
-                   overflow:hidden; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,0.05);
+  .as-main .card { border:1px solid var(--line); border-radius:8px;
+                   overflow:hidden; background:var(--surface); box-shadow:0 1px 2px rgba(0,0,0,0.05);
                    margin-bottom:16px; }
   /* One gap for every header, matching the padding the divider box adds on
      its other side — otherwise each part sits closer to the rule on its right
      than to the one on its left. The horizontal padding matches the body
      below, so a header's first word starts where the body's text does. */
   .as-main .card .card-header { display:flex; gap:1rem; align-items:center;
-                       flex-wrap:wrap; padding:10px 16px; background:#fbfdff;
-                       border-bottom:1px solid #e5e7eb; }
+                       flex-wrap:wrap; padding:10px 16px; background:var(--panel);
+                       border-bottom:1px solid var(--line); }
   .as-main .card .card-header .card-title { font-size:1rem; font-weight:400; }
-  .as-main .card .card-header .card-link { margin-left:auto; font-size:0.82rem; color:#2563eb; text-decoration:none; }
+  .as-main .card .card-header .card-link { margin-left:auto; font-size:0.82rem; color:var(--accent); text-decoration:none; }
   .as-main .card .card-header .card-link:hover { text-decoration:underline; }
   /* The inspector's pane is a card body and takes the same padding as one,
      rather than restating a near-miss of it — its content lined up two pixels
@@ -171,7 +171,7 @@ ASSISTANT_TEMPLATE = """
      step's header separate the same way. */
   .as-main .inspect .card-header > span:not(:first-child) {
                        align-self:stretch; display:flex; align-items:center;
-                       margin:-10px 0; padding:10px 0 10px 1rem; border-left:1px solid #e5e7eb; }
+                       margin:-10px 0; padding:10px 0 10px 1rem; border-left:1px solid var(--line); }
   /* Model-call waterfall: name | track | duration. Bars are positioned on the
      run's wall-clock span, so a wide gap between two bars is time no model was
      working — which is what the chart is FOR, and what a bar per kind in a
@@ -193,11 +193,11 @@ ASSISTANT_TEMPLATE = """
                      padding:3px 4px; border-radius:4px;
                      width:100%; text-align:left; background:none; border:0;
                      font:inherit; cursor:pointer; }
-  .as-main .wf-row:hover { background:#f3f4f6; }
+  .as-main .wf-row:hover { background:var(--hover); }
   .as-main .wf-name { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
                       font-size:0.76rem; white-space:nowrap; overflow:hidden;
                       text-overflow:ellipsis; }
-  .as-main .wf-track { position:relative; height:0.85rem; background:#f1f3f5;
+  .as-main .wf-track { position:relative; height:0.85rem; background:var(--hover);
                        border-radius:3px; overflow:hidden; }
   .as-main .wf-bar { position:absolute; top:0; bottom:0; border-radius:3px;
                      background:#98a2b3; }
@@ -207,19 +207,19 @@ ASSISTANT_TEMPLATE = """
   .as-main .wf-tick { position:absolute; top:0; bottom:0; width:2px;
         background:#9aa3af; }
   .as-main .wf-row.on .wf-name { font-weight:600; }
-  .as-main .wf-row:hover .wf-name { color:#1a1a2e; }
-  .as-main .wf-row.on { background:#eef4ff; }
+  .as-main .wf-row:hover .wf-name { color:var(--text); }
+  .as-main .wf-row.on { background:var(--tint); }
   .as-main .log-detail { overflow-x:auto; }
   .as-main .ev-pane { display:none; }
   .as-main .ev-pane.on { display:block; }
   .as-main .ev-detail h4 { margin:0 0 0.1rem; font-size:0.95rem; }
-  .as-main .ev-caption { color:#6b7280; font-size:80%; margin-bottom:0.6rem; }
+  .as-main .ev-caption { color:var(--muted); font-size:80%; margin-bottom:0.6rem; }
   /* Only what a line standing on its own needs: the step's version is
      right-aligned by margin-left:auto inside its label row, which does
      nothing for a flex container that already fills the width. */
   /* What is being inspected, in the card header beside "Inspect". The
      divider between them comes from the shared header rule below. */
-  .as-main .ev-crumb-step { color:#6b7280; white-space:nowrap; }
+  .as-main .ev-crumb-step { color:var(--muted); white-space:nowrap; }
   /* A row can belong to no step — the run's opening, or any row at all on a
      run whose steps recorded no timing to place them against. The span still
      has to exist for the selection to write into, so it hides itself rather
@@ -227,10 +227,10 @@ ASSISTANT_TEMPLATE = """
   .as-main .inspect .card-header > span.ev-crumb-step:empty { display:none; }
   .as-main .ev-crumb-label { font-family:ui-monospace,monospace;
         font-weight:600; white-space:nowrap; }
-  .as-main .ev-crumb-desc { color:#6b7280; min-width:0; overflow:hidden;
+  .as-main .ev-crumb-desc { color:var(--muted); min-width:0; overflow:hidden;
         text-overflow:ellipsis; white-space:nowrap; }
   .as-main .ev-kpi { white-space:nowrap; }
-  .as-main details.ev-block > summary:hover { color:#1a1a2e; }
+  .as-main details.ev-block > summary:hover { color:var(--text); }
   .as-main .ev-block { margin-bottom:0.7rem; }
   /* raw | pretty, on a block whose text is a JSON document. Sits with the
      block's own label rather than floating right: it belongs to that block,
@@ -239,25 +239,25 @@ ASSISTANT_TEMPLATE = """
      thing being inspected, and the two words are legible enough unlit. */
   .as-main .ev-view, .as-main .ev-mode { display:inline-flex; margin-left:0.5rem;
                       vertical-align:middle;
-                      border:1px solid #e5e7eb; border-radius:5px; overflow:hidden; }
-  .as-main .ev-view button, .as-main .ev-mode button { border:0; background:#fff;
+                      border:1px solid var(--line); border-radius:5px; overflow:hidden; }
+  .as-main .ev-view button, .as-main .ev-mode button { border:0; background:var(--surface);
                              cursor:pointer;
                              font:inherit; font-size:0.62rem; letter-spacing:0.03em;
-                             text-transform:lowercase; color:#98a2b3;
+                             text-transform:lowercase; color:var(--faint);
                              padding:0 0.4rem; line-height:1.5; }
   .as-main .ev-view button + button, .as-main .ev-mode button + button {
-                             border-left:1px solid #e5e7eb; }
+                             border-left:1px solid var(--line); }
   .as-main .ev-view button:hover, .as-main .ev-mode button:hover {
-                             color:#1a1a2e; background:#f3f4f6; }
+                             color:var(--text); background:var(--hover); }
   .as-main .ev-view button.on, .as-main .ev-mode button.on {
-                             background:#eef2ff; color:#2563eb; font-weight:600; }
+                             background:var(--tint); color:var(--accent); font-weight:600; }
   /* The cache view's three bands over a prompt: served from cache, reusable
      but not served, and sent fresh. Backgrounds only — the bytes underneath
      are what is being read, and a colour that changed them would lie. */
-  .as-main .cc-hit { background:#bbf7d0; }
-  .as-main .cc-miss { background:#fde68a; }
-  .as-main .cc-new { background:#fecaca; }
-  .as-main .ev-cache-legend { font-size:0.62rem; color:#6b7280; margin:0 0 0.3rem; }
+  .as-main .cc-hit { background:var(--success-bg); }
+  .as-main .cc-miss { background:var(--warning-bg); }
+  .as-main .cc-new { background:var(--danger-bg); }
+  .as-main .ev-cache-legend { font-size:0.62rem; color:var(--muted); margin:0 0 0.3rem; }
   .as-main .ev-cache-legend i { display:inline-block; width:0.65em; height:0.65em;
                                 border-radius:2px; margin:0 0.25em 0 0.6em;
                                 vertical-align:middle; }
@@ -267,13 +267,13 @@ ASSISTANT_TEMPLATE = """
   .as-main .ev-acts { display:inline-flex; gap:0.35rem; align-items:center;
                       margin-left:0.5rem; vertical-align:middle; }
   .as-main .ev-acts .ev-view { margin-left:0; }
-  .as-main .ev-copy, .as-main .ev-analyze { border:1px solid #e5e7eb; border-radius:5px; background:#fff;
+  .as-main .ev-copy, .as-main .ev-analyze { border:1px solid var(--line); border-radius:5px; background:var(--surface);
                       cursor:pointer; font:inherit; font-size:0.62rem;
                       letter-spacing:0.03em; text-transform:lowercase;
-                      color:#98a2b3; padding:0 0.4rem; line-height:1.5; }
-  .as-main .ev-copy:hover, .as-main .ev-analyze:hover { color:#1a1a2e; background:#f3f4f6; }
+                      color:var(--faint); padding:0 0.4rem; line-height:1.5; }
+  .as-main .ev-copy:hover, .as-main .ev-analyze:hover { color:var(--text); background:var(--hover); }
   .as-main .ev-block h5 { margin:0 0 0.2rem; font-size:70%;
-        letter-spacing:0.05em; text-transform:uppercase; color:#6b7280; }
+        letter-spacing:0.05em; text-transform:uppercase; color:var(--muted); }
   /* Only what `.as-main pre` does not already give it. The box and the size
      come from there — restating them produced a 4px radius beside a 6px one
      and #f7f8fa beside #f6f8fa, which reads as two kinds of block when it is
@@ -288,26 +288,26 @@ ASSISTANT_TEMPLATE = """
         mask-image:linear-gradient(#000 72%, transparent); }
   .as-main .ev-more { display:block; margin:0.25rem 0 0; padding:0;
         border:0; background:none; font:inherit; font-size:0.72rem;
-        color:#2563eb; cursor:pointer;
+        color:var(--accent); cursor:pointer;
         -webkit-user-select:none; user-select:none; }
   .as-main .ev-more:hover { text-decoration:underline; }
   .as-main .ev-links { margin:0 0 0.6rem; font-size:85%; }
-  .as-main .ev-links a { color:#2563eb; text-decoration:none; }
+  .as-main .ev-links a { color:var(--accent); text-decoration:none; }
   .as-main .ev-links a:hover { text-decoration:underline; }
-  .as-main .ev-note { color:#6b7280; font-size:85%; }
+  .as-main .ev-note { color:var(--muted); font-size:85%; }
   .as-main .wf-bar.kind-rejected { background:#e8746f; }
-  .as-main .wf-name.kind-rejected { color:#c0392b; }
+  .as-main .wf-name.kind-rejected { color:var(--danger); }
   /* An action that failed: same red. It has no bar (an action carries no
      span), so its name and tick carry it. */
-  .as-main .wf-name.is-failed { color:#c0392b; }
+  .as-main .wf-name.is-failed { color:var(--danger); }
   .as-main .wf-tick.is-failed { background:#e8746f; }
   /* Visibly not a measurement of anything: nothing reported this time, which
      is why it is worth looking at. */
   .as-main .wf-bar.kind-unaccounted {
         background:repeating-linear-gradient(45deg,#fde68a,#fde68a 4px,
                                              transparent 4px,transparent 8px);
-        border:1px solid #f0c674; }
-  .as-main .wf-name.kind-unaccounted { color:#b45309; font-style:italic; }
+        border:1px solid var(--warning); }
+  .as-main .wf-name.kind-unaccounted { color:var(--warning); font-style:italic; }
   /* The call in flight. The one bar on the chart that is not a measurement of
      something finished — it is redrawn a little longer on every refresh, and
      the stripes crawling along it are what say so between two refreshes. A
@@ -319,12 +319,12 @@ ASSISTANT_TEMPLATE = """
         background-size:14.2px 14.2px;
         animation:as-crawl 0.9s linear infinite; }
   @keyframes as-crawl { to { background-position:14.2px 0; } }
-  .as-main .wf-name.kind-live { color:#1d4ed8; font-weight:600; }
+  .as-main .wf-name.kind-live { color:var(--accent-strong); font-weight:600; }
   @media (prefers-reduced-motion: reduce) {
     .as-main .wf-bar.kind-live { animation:none; }
   }
-  .as-main .wf-undated { position:absolute; left:4px; font-size:0.68rem; color:#98a2b3; }
-  .as-main .wf-secs { font-size:0.76rem; color:#667085; text-align:right;
+  .as-main .wf-undated { position:absolute; left:4px; font-size:0.68rem; color:var(--faint); }
+  .as-main .wf-secs { font-size:0.76rem; color:var(--muted); text-align:right;
                       font-variant-numeric:tabular-nums; }
   /* The meta line under a pane's header: what the call cost, right-aligned,
      with the fields separated by the flex gap rather than by punctuation.
@@ -335,22 +335,22 @@ ASSISTANT_TEMPLATE = """
                       flex-wrap:wrap; justify-content:flex-end;
                       margin-bottom:0.7rem;
                       font-size:0.72rem; font-weight:400; text-transform:none;
-                      letter-spacing:normal; color:#98a2b3;
+                      letter-spacing:normal; color:var(--faint);
                       font-variant-numeric:tabular-nums; }
-  .as-main .ev-kpi a { color:#2563eb; text-decoration:none; }
+  .as-main .ev-kpi a { color:var(--accent); text-decoration:none; }
   .as-main .ev-kpi a:hover { text-decoration:underline; }
   /* Every collapsed block in a pane: the summary reads a notch smaller
      than the block titles beside it. */
   .as-main details.ev-block > summary { font-size:0.64rem; text-transform:uppercase;
-                             letter-spacing:0.04em; color:#6b7280; margin-bottom:0.15rem;
+                             letter-spacing:0.04em; color:var(--muted); margin-bottom:0.15rem;
                              cursor:pointer; -webkit-user-select:none; user-select:none; }
-  .as-main .intent { border-left:3px solid #cbd5e1; margin:0.45rem 0 0.2rem 0.4rem;
-                     padding:0.4rem 0.6rem; background:#fcfcfd; border-radius:0 6px 6px 0; }
+  .as-main .intent { border-left:3px solid var(--border); margin:0.45rem 0 0.2rem 0.4rem;
+                     padding:0.4rem 0.6rem; background:var(--panel); border-radius:0 6px 6px 0; }
   .as-main .intent.proposed { border-left-color:#f59e0b; }
-  .as-main .intent.undone { border-left-color:#d97706; background:#fffbeb; }
-  .as-main .intent.undone .cap { text-decoration:line-through; color:#92400e; }
-  .as-main .intent.rejected { background:#f8f9fb; }
-  .as-main .intent.rejected .cap { text-decoration:line-through; color:#6b7280; }
+  .as-main .intent.undone { border-left-color:#d97706; background:var(--warning-bg); }
+  .as-main .intent.undone .cap { text-decoration:line-through; color:var(--warning); }
+  .as-main .intent.rejected { background:var(--panel); }
+  .as-main .intent.rejected .cap { text-decoration:line-through; color:var(--muted); }
   .as-main .intent .cap { font-weight:600; }
   .as-main .acts { margin-top:0.35rem; display:flex; gap:0.4rem; flex-wrap:wrap; }
 </style>

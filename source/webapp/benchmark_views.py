@@ -28,65 +28,65 @@ BENCHMARK_TEMPLATE: str = """
   body{font-family:system-ui,sans-serif;margin:0;padding:0}
   header{margin-bottom:1em}
   header a{margin-right:1em}
-  .controls{margin:1em 0;padding:0.6em;border:1px solid #ddd;border-radius:4px;background:#fafafa}
-  .warmup-toggle{margin-left:0.5em;font-size:0.9em;color:#444;cursor:pointer;user-select:none}
+  .controls{margin:1em 0;padding:0.6em;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+  .warmup-toggle{margin-left:0.5em;font-size:0.9em;color:var(--body);cursor:pointer;user-select:none}
   .warmup-toggle input{vertical-align:-0.1em;margin-right:0.25em}
-  .status{margin-left:1em;color:#555}
+  .status{margin-left:1em;color:var(--body)}
   table{border-collapse:collapse;width:100%;margin-top:0.6em}
-  th,td{border:1px solid #ddd;padding:6px 8px;vertical-align:middle;text-align:left}
-  th{background:#f0f0f0;font-size:90%}
-  td.target{font-weight:600;background:#fbfbfb}
-  td.target small{font-weight:400;color:#666;display:block}
+  th,td{border:1px solid var(--line);padding:6px 8px;vertical-align:middle;text-align:left}
+  th{background:var(--hover);font-size:90%}
+  td.target{font-weight:600;background:var(--panel)}
+  td.target small{font-weight:400;color:var(--muted);display:block}
   td.target .target-row{display:flex;align-items:flex-start;gap:0.6em;justify-content:space-between}
   td.target .target-lines{flex:1 1 auto;min-width:0}
-  td.target .target-lines .provider{color:#1e40af}
+  td.target .target-lines .provider{color:var(--accent)}
   td.target .target-actions{flex:0 0 auto}
   td.bench{font-family:ui-monospace,monospace;font-size:90%;position:relative}
   button.cell-start{float:right;margin-left:0.4em;font-size:75%;line-height:1;
-        padding:2px 5px;cursor:pointer;border:1px solid #cbd5e1;border-radius:4px;
-        background:#fff;color:#475569}
-  button.cell-start:hover:enabled{border-color:#9aa3af;color:#1a1a2e}
+        padding:2px 5px;cursor:pointer;border:1px solid var(--border);border-radius:4px;
+        background:var(--surface);color:var(--body)}
+  button.cell-start:hover:enabled{border-color:var(--border);color:var(--text)}
   button.cell-start:disabled{opacity:0.35;cursor:default}
-  .historic{color:#64748b;font-style:italic}
+  .historic{color:var(--muted);font-style:italic}
   .cell-history{display:none;position:absolute;z-index:20;left:0;top:100%;
-        min-width:22em;padding:0.5em 0.6em;border:1px solid #cbd5e1;
-        border-radius:5px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,0.14);
-        font-style:normal;color:#1a1a2e;text-align:left;white-space:nowrap}
+        min-width:22em;padding:0.5em 0.6em;border:1px solid var(--border);
+        border-radius:5px;background:var(--surface);box-shadow:0 4px 14px rgba(0,0,0,0.14);
+        font-style:normal;color:var(--text);text-align:left;white-space:nowrap}
   td.bench:hover .cell-history{display:block}
-  .cell-history h4{margin:0 0 0.35em;font-size:90%;color:#475569;font-weight:600}
+  .cell-history h4{margin:0 0 0.35em;font-size:90%;color:var(--body);font-weight:600}
   .cell-history .hrow{display:flex;gap:0.8em;justify-content:space-between}
-  .cell-history .hwhen{color:#475569}
+  .cell-history .hwhen{color:var(--body)}
   .cell-history .hsep{margin:0.4em 0 0.25em;padding-top:0.3em;
-        border-top:1px solid #e2e8f0;color:#94a3b8;font-size:85%}
-  .cell-history .hwarn{margin-top:0.4em;color:#b45309;font-size:85%;
+        border-top:1px solid var(--line);color:var(--faint);font-size:85%}
+  .cell-history .hwarn{margin-top:0.4em;color:var(--warning);font-size:85%;
         white-space:normal}
   progress{width:100%;height:12px}
-  .ok{color:#080}
-  .err{color:#a00}
-  .muted{color:#888}
-  .stories{margin-top:0.25em;font-size:80%;color:#555}
+  .ok{color:var(--success)}
+  .err{color:var(--danger)}
+  .muted{color:var(--muted)}
+  .stories{margin-top:0.25em;font-size:80%;color:var(--body)}
   .stories button{font:inherit;padding:0 0.4em;margin-left:0.15em;cursor:pointer;
-                  border:1px solid #cbd5e1;border-radius:5px;background:#fff}
-  .stories button:hover{border-color:#9aa3af}
-  .stories a.json-story{margin-left:0.25em;color:#2563eb;text-decoration:none}
+                  border:1px solid var(--border);border-radius:5px;background:var(--surface)}
+  .stories button:hover{border-color:var(--border)}
+  .stories a.json-story{margin-left:0.25em;color:var(--accent);text-decoration:none}
   .stories a.json-story:hover{text-decoration:underline}
-  details.drill > summary{cursor:pointer;font-size:80%;color:#555}
-  details.drill > div{font-size:80%;color:#444}
-  .pill{display:inline-block;font-size:75%;padding:0 0.4em;border-radius:0.8em;margin-left:0.3em;background:#eee;color:#555}
-  .pill.running{background:#fff3a8;color:#7a5b00}
-  .pill.done{background:#d2f1d2;color:#185018}
-  .pill.error{background:#fdd;color:#800}
-  .target-running{background:#fffbe6}
+  details.drill > summary{cursor:pointer;font-size:80%;color:var(--body)}
+  details.drill > div{font-size:80%;color:var(--body)}
+  .pill{display:inline-block;font-size:75%;padding:0 0.4em;border-radius:0.8em;margin-left:0.3em;background:var(--hover);color:var(--body)}
+  .pill.running{background:var(--warning-bg);color:var(--warning)}
+  .pill.done{background:var(--success-bg);color:var(--success)}
+  .pill.error{background:var(--danger-bg);color:var(--danger)}
+  .target-running{background:var(--warning-bg)}
   td.score{text-align:right;font-family:ui-monospace,monospace;font-size:90%}
   .rank{display:inline-block;margin-left:0.4em;padding:0 0.4em;border-radius:0.6em;font-weight:600;font-size:80%}
   .rank-1{background:#ffd700;color:#5a4500}
   .rank-2{background:#c0c0c0;color:#333}
   .rank-3{background:#cd7f32;color:#fff}
-  .bench-help{margin:1em 0;padding:0.6em 0.8em;border:1px solid #e5e7eb;border-radius:4px;background:#fafafa}
+  .bench-help{margin:1em 0;padding:0.6em 0.8em;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
   .bench-help summary{cursor:pointer;font-weight:600}
   .bench-help dl{margin:0.6em 0 0;display:grid;grid-template-columns:max-content 1fr;gap:4px 14px}
-  .bench-help dt{font-family:ui-monospace,monospace;font-weight:600;color:#222}
-  .bench-help dd{margin:0;color:#444}
+  .bench-help dt{font-family:ui-monospace,monospace;font-weight:600;color:var(--text)}
+  .bench-help dd{margin:0;color:var(--body)}
 </style>
 {% include "_nav.html" %}
 <div class="pp-content">

@@ -50,61 +50,61 @@ SECOND_OPINION_TEMPLATE = """
 <!doctype html>
 <title>Second opinion &mdash; rainbox</title>
 <style>
-  body{font-family:system-ui,sans-serif;margin:0;background:#fbfbfb;color:#374151}
+  body{font-family:system-ui,sans-serif;margin:0;background:var(--panel);color:var(--body)}
   .so-wrap{max-width:1320px;margin:0 auto;padding:24px 28px 56px}
-  .so-head{margin:0 0 4px;font-size:1.35rem;color:#1a1a2e}
-  .so-lede{margin:0 0 20px;font-size:0.86rem;color:#6b7280;max-width:70ch}
+  .so-head{margin:0 0 4px;font-size:1.35rem;color:var(--text)}
+  .so-lede{margin:0 0 20px;font-size:0.86rem;color:var(--muted);max-width:70ch}
   .so-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;margin-bottom:18px}
   .so-field{display:flex;flex-direction:column;gap:5px}
   .so-field label{font-size:0.68rem;font-weight:700;text-transform:uppercase;
-    letter-spacing:0.05em;color:#9ca3af}
-  .so-select{padding:7px 11px;border:1px solid #e5e7eb;border-radius:6px;background:#fff;
-    font:inherit;font-size:0.88rem;color:#1a1a2e;cursor:pointer}
-  .so-select:focus{outline:none;border-color:#2563eb}
-  .so-go{padding:7px 15px;border:1px solid #2563eb;border-radius:6px;background:#2563eb;
+    letter-spacing:0.05em;color:var(--faint)}
+  .so-select{padding:7px 11px;border:1px solid var(--line);border-radius:6px;background:var(--surface);
+    font:inherit;font-size:0.88rem;color:var(--text);cursor:pointer}
+  .so-select:focus{outline:none;border-color:var(--accent)}
+  .so-go{padding:7px 15px;border:1px solid var(--accent);border-radius:6px;background:var(--action);
     color:#fff;font:inherit;font-size:0.88rem;font-weight:600;cursor:pointer}
   .so-chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:18px}
   .so-chip{display:inline-flex;align-items:center;gap:7px;font-size:0.75rem;font-weight:600;
-    padding:5px 12px;border-radius:999px;text-decoration:none;color:#6b7280;background:#eef0f4}
-  .so-chip.sel{outline:2px solid #2563eb;outline-offset:1px}
+    padding:5px 12px;border-radius:999px;text-decoration:none;color:var(--muted);background:var(--hover)}
+  .so-chip.sel{outline:2px solid var(--accent);outline-offset:1px}
   .so-chip .n{font-variant-numeric:tabular-nums;opacity:0.75}
-  .so-chip.approved{color:#166534;background:#dcfce7}
-  .so-chip.rejected{color:#b91c1c;background:#fee2e2}
-  .so-chip.skipped{color:#92400e;background:#fef3c7}
-  .so-chip.error{color:#b91c1c;background:#fee2e2}
-  .so-card{border:1px solid #e5e7eb;border-radius:8px;background:#fff;margin-bottom:12px}
+  .so-chip.approved{color:var(--success);background:var(--success-bg)}
+  .so-chip.rejected{color:var(--danger);background:var(--danger-bg)}
+  .so-chip.skipped{color:var(--warning);background:var(--warning-bg)}
+  .so-chip.error{color:var(--danger);background:var(--danger-bg)}
+  .so-card{border:1px solid var(--line);border-radius:8px;background:var(--surface);margin-bottom:12px}
   .so-card .hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;
-    background:#fbfdff;border-bottom:1px solid #e5e7eb}
+    background:var(--panel);border-bottom:1px solid var(--line)}
   .so-verdict{font-size:0.75rem;font-weight:700;padding:3px 10px;border-radius:999px}
-  .so-verdict.approved{color:#166534;background:#dcfce7}
-  .so-verdict.rejected{color:#b91c1c;background:#fee2e2}
-  .so-verdict.skipped{color:#92400e;background:#fef3c7}
-  .so-verdict.error{color:#b91c1c;background:#fee2e2}
-  .so-when{font-size:0.76rem;color:#9ca3af;font-family:ui-monospace,Menlo,monospace}
-  .so-trace{margin-left:auto;font-size:0.82rem;color:#2563eb;text-decoration:none}
+  .so-verdict.approved{color:var(--success);background:var(--success-bg)}
+  .so-verdict.rejected{color:var(--danger);background:var(--danger-bg)}
+  .so-verdict.skipped{color:var(--warning);background:var(--warning-bg)}
+  .so-verdict.error{color:var(--danger);background:var(--danger-bg)}
+  .so-when{font-size:0.76rem;color:var(--faint);font-family:ui-monospace,Menlo,monospace}
+  .so-trace{margin-left:auto;font-size:0.82rem;color:var(--accent);text-decoration:none}
   .so-trace:hover{text-decoration:underline}
   .so-body{padding:12px 14px}
-  .so-prob{margin:0 0 6px;font-size:0.88rem;color:#1a1a2e}
+  .so-prob{margin:0 0 6px;font-size:0.88rem;color:var(--text)}
   .so-prob:last-of-type{margin-bottom:0}
-  .so-cat{font-size:0.7rem;font-weight:700;color:#6b7280;text-transform:uppercase;
+  .so-cat{font-size:0.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;
     letter-spacing:0.04em;margin-right:7px}
-  .so-none{font-size:0.85rem;color:#9ca3af;font-style:italic;margin:0}
-  .so-meta{margin-top:10px;font-size:0.74rem;color:#9ca3af;display:flex;gap:14px;flex-wrap:wrap}
+  .so-none{font-size:0.85rem;color:var(--faint);font-style:italic;margin:0}
+  .so-meta{margin-top:10px;font-size:0.74rem;color:var(--faint);display:flex;gap:14px;flex-wrap:wrap}
   .so-assess{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
-    padding:10px 14px;border-top:1px solid #f1f3f5;background:#fcfcfd}
+    padding:10px 14px;border-top:1px solid var(--line);background:var(--panel)}
   .so-assess input[type=text]{flex:1 1 240px;min-width:160px;padding:6px 10px;
-    border:1px solid #e5e7eb;border-radius:6px;font:inherit;font-size:0.84rem}
-  .so-assess button{padding:6px 13px;border:1px solid #cbd5e1;border-radius:6px;
-    background:#fff;font:inherit;font-size:0.84rem;cursor:pointer;color:#374151}
-  .so-assess button:hover{border-color:#9aa3af;color:#1a1a2e}
-  .so-verdicted{font-size:0.78rem;color:#374151}
-  .so-verdicted b{color:#1a1a2e}
-  .so-empty{border:1px dashed #d1d5db;border-radius:8px;padding:52px 24px;
-    text-align:center;background:#fff}
-  .so-empty .t{font-size:0.95rem;color:#1a1a2e;font-weight:600;margin-bottom:6px}
-  .so-empty .s{font-size:0.8rem;color:#6b7280}
+    border:1px solid var(--line);border-radius:6px;font:inherit;font-size:0.84rem}
+  .so-assess button{padding:6px 13px;border:1px solid var(--border);border-radius:6px;
+    background:var(--surface);font:inherit;font-size:0.84rem;cursor:pointer;color:var(--body)}
+  .so-assess button:hover{border-color:var(--border);color:var(--text)}
+  .so-verdicted{font-size:0.78rem;color:var(--body)}
+  .so-verdicted b{color:var(--text)}
+  .so-empty{border:1px dashed var(--border);border-radius:8px;padding:52px 24px;
+    text-align:center;background:var(--surface)}
+  .so-empty .t{font-size:0.95rem;color:var(--text);font-weight:600;margin-bottom:6px}
+  .so-empty .s{font-size:0.8rem;color:var(--muted)}
   .so-pager{display:flex;gap:8px;align-items:center;margin-top:18px;font-size:0.82rem}
-  .so-pager a{color:#2563eb;text-decoration:none}
+  .so-pager a{color:var(--accent);text-decoration:none}
 </style>
 {% include "_nav.html" %}
 <style>.pp-nav{margin-bottom:0}</style>

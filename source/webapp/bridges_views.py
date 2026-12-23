@@ -33,79 +33,79 @@ BRIDGES_TEMPLATE = """
 <link rel="stylesheet" href="/static/ui-modal.css">
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-  .muted{color:#6b7280;font-size:0.85rem}
+  .muted{color:var(--muted);font-size:0.85rem}
   .br-split{flex:1;display:grid;grid-template-columns:300px 1fr;min-height:0}
-  .br-tree{overflow:auto;min-height:0;border-right:1px solid #e5e7eb;background:#fbfbfb;padding:10px;font-size:0.9rem}
+  .br-tree{overflow:auto;min-height:0;border-right:1px solid var(--line);background:var(--panel);padding:10px;font-size:0.9rem}
   .br-main{overflow:auto;padding:16px}
   .br-actions{display:flex;gap:6px;flex-wrap:wrap}
   /* Small pill buttons, matching /git's tree-action buttons. */
-  .br-actions button,.br-btn{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .br-actions button,.br-btn{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:0.25em 0.6em;font:inherit;font-size:0.78rem;cursor:pointer}
-  .br-actions button:hover,.br-btn:hover{border-color:#2563eb;color:#2563eb}
-  .br-actions button:disabled,.br-btn:disabled{opacity:0.5;cursor:default;border-color:#cbd5e1;color:#374151}
-  .br-tree-sep{border:none;border-top:1px solid #e5e7eb;margin:6px 0}
+  .br-actions button:hover,.br-btn:hover{border-color:var(--accent);color:var(--accent)}
+  .br-actions button:disabled,.br-btn:disabled{opacity:0.5;cursor:default;border-color:var(--border);color:var(--body)}
+  .br-tree-sep{border:none;border-top:1px solid var(--line);margin:6px 0}
   .br-tree-list,.br-tree-list ul{list-style:none;margin:0;padding:0}
-  .br-tree-list ul{margin-left:0.85em;border-left:1px solid #e5e7eb;padding-left:0.35em}
+  .br-tree-list ul{margin-left:0.85em;border-left:1px solid var(--line);padding-left:0.35em}
   .br-node,.br-leaf-node{-webkit-user-select:none;user-select:none}
   /* Rows are anchors (CMD/Ctrl-click opens a new tab) — suppress link styling. */
   .br-node{display:flex;align-items:center;gap:4px;padding:8px 4px;border-radius:4px;cursor:pointer;white-space:nowrap;
            color:inherit;text-decoration:none}
-  .br-node:hover{background:#f1f5f9}
-  .br-node.sel{background:#dbeafe;font-weight:600}
+  .br-node:hover{background:var(--hover)}
+  .br-node.sel{background:var(--selected);font-weight:600}
   .br-node.br-connector{font-weight:600}
-  .br-ficon{display:inline-flex;align-items:center;color:#6b7280}
+  .br-ficon{display:inline-flex;align-items:center;color:var(--muted)}
   .br-ficon svg{width:15px;height:15px;display:block}
-  .br-leaf-node{display:flex;align-items:center;gap:4px;padding:4px 4px;border-radius:4px;cursor:pointer;color:#374151;
+  .br-leaf-node{display:flex;align-items:center;gap:4px;padding:4px 4px;border-radius:4px;cursor:pointer;color:var(--body);
                 text-decoration:none}
   .br-leaf-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .br-leaf-addr{color:#6b7280;font-size:0.78rem;margin-left:4px}
-  .br-leaf-node:hover{background:#f1f5f9}
-  .br-leaf-node.sel{background:#dbeafe;font-weight:600}
+  .br-leaf-addr{color:var(--muted);font-size:0.78rem;margin-left:4px}
+  .br-leaf-node:hover{background:var(--hover)}
+  .br-leaf-node.sel{background:var(--selected);font-weight:600}
   /* Effectively-disabled nodes are dimmed; their own flag shows in the pane. */
   .br-node.br-off .br-folder-label,.br-leaf-node.br-off .br-leaf-label,.br-leaf-node.br-off .br-leaf-addr{opacity:0.5}
-  .br-kebab{margin-left:auto;flex:0 0 auto;border:none;background:none;cursor:pointer;color:#6b7280;width:1.4rem;height:1.4rem;padding:0;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;visibility:hidden}
+  .br-kebab{margin-left:auto;flex:0 0 auto;border:none;background:none;cursor:pointer;color:var(--muted);width:1.4rem;height:1.4rem;padding:0;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;visibility:hidden}
   .br-node.sel .br-kebab,.br-leaf-node.sel .br-kebab{visibility:visible}
   .br-kebab::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;box-shadow:-5px 0 0 currentColor,5px 0 0 currentColor}
-  .br-kebab:hover{background:#d2ddf6;color:#1a1a2e}
-  .br-menu{position:fixed;z-index:1000;min-width:150px;background:#fff;border:1px solid #d1d5db;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.14);padding:0.25em;display:flex;flex-direction:column}
+  .br-kebab:hover{background:var(--selected-hover);color:var(--text)}
+  .br-menu{position:fixed;z-index:1000;min-width:150px;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.14);padding:0.25em;display:flex;flex-direction:column}
   .br-menu[hidden]{display:none}
-  .br-menu .item{text-align:left;border:none;background:none;cursor:pointer;font:inherit;font-size:0.85rem;color:#333;padding:0.45em 0.6em;border-radius:6px}
-  .br-menu .item:hover{background:#eef0f6}
-  .br-menu .item.danger{color:#b91c1c}
+  .br-menu .item{text-align:left;border:none;background:none;cursor:pointer;font:inherit;font-size:0.85rem;color:var(--body);padding:0.45em 0.6em;border-radius:6px}
+  .br-menu .item:hover{background:var(--hover)}
+  .br-menu .item.danger{color:var(--danger)}
   /* Click-to-rename name display doubling as the pane heading (notes/ui-modal-rename.md). */
   #br-node-rename{margin:0 0 8px}
-  #br-node-rename button,#br-node-rename .br-heading{font:inherit;font-size:1.1rem;font-weight:600;color:#1a1a2e;background:none;
+  #br-node-rename button,#br-node-rename .br-heading{font:inherit;font-size:1.1rem;font-weight:600;color:var(--text);background:none;
     text-align:left;border:1px solid transparent;border-radius:6px;padding:4px 8px;margin-left:-8px;cursor:pointer;display:inline-block}
-  #br-node-rename button:hover{border-color:#cbd5e1;background:#f8fafc}
+  #br-node-rename button:hover{border-color:var(--border);background:var(--panel)}
   #br-node-rename .br-heading{cursor:default}
   .br-table{border-collapse:collapse;width:100%;font-size:0.9rem}
-  .br-table th,.br-table td{text-align:left;padding:6px 10px;border-bottom:1px solid #eee;vertical-align:top}
+  .br-table th,.br-table td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
   .br-name-cell{white-space:nowrap}
   /* Detail pane: a key/value grid, then sections. */
   .br-detail{display:flex;flex-direction:column;gap:14px;max-width:900px}
   .br-kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:0.9rem;align-items:baseline}
-  .br-kv dt{color:#6b7280;margin:0}
+  .br-kv dt{color:var(--muted);margin:0}
   .br-kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
   .br-section h4,.br-contents-head{margin:0 0 6px;font-size:0.95rem}
   .br-contents-head{margin-top:14px}
   .br-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .br-state{display:inline-block;padding:1px 7px;border-radius:999px;font-size:0.78rem;background:#e5e7eb;color:#374151}
-  .br-state.running{background:#dcfce7;color:#166534}
-  .br-state.failed,.br-state.credential-missing,.br-state.not-installed{background:#fee2e2;color:#991b1b}
-  .br-state.backoff,.br-state.starting,.br-state.stopping{background:#fef3c7;color:#92400e}
+  .br-state{display:inline-block;padding:1px 7px;border-radius:999px;font-size:0.78rem;background:var(--line);color:var(--body)}
+  .br-state.running{background:var(--success-bg);color:var(--success)}
+  .br-state.failed,.br-state.credential-missing,.br-state.not-installed{background:var(--danger-bg);color:var(--danger)}
+  .br-state.backoff,.br-state.starting,.br-state.stopping{background:var(--warning-bg);color:var(--warning)}
   .br-cmd{background:#111827;color:#e5e7eb;padding:10px 12px;border-radius:6px;font-size:0.8rem;overflow:auto;white-space:pre;margin:0}
   .br-policy{border-collapse:collapse;width:100%;font-size:0.88rem}
-  .br-policy th,.br-policy td{text-align:left;padding:5px 8px;border-bottom:1px solid #eee;vertical-align:top}
+  .br-policy th,.br-policy td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
   .br-policy code{font-size:0.82rem}
-  .br-src{color:#6b7280;font-size:0.78rem}
-  .br-warn{color:#b45309;font-size:0.85rem}
-  .br-err{color:#b91c1c;font-size:0.85rem}
+  .br-src{color:var(--muted);font-size:0.78rem}
+  .br-warn{color:var(--warning);font-size:0.85rem}
+  .br-err{color:var(--danger);font-size:0.85rem}
   /* drag-and-drop affordances — children don't eat drag events; kebab/menu stay clickable. */
   .br-node>*,.br-leaf-node>*{pointer-events:none}
   .br-node>.br-kebab,.br-node>.br-menu,.br-leaf-node>.br-kebab,.br-leaf-node>.br-menu{pointer-events:auto}
-  .br-drop-target{outline:2px solid #2563eb;outline-offset:-2px}
-  .br-drop-before{box-shadow:inset 0 2px 0 0 #2563eb}
-  .br-drop-after{box-shadow:inset 0 -2px 0 0 #2563eb}
+  .br-drop-target{outline:2px solid var(--accent);outline-offset:-2px}
+  .br-drop-before{box-shadow:inset 0 2px 0 0 var(--accent)}
+  .br-drop-after{box-shadow:inset 0 -2px 0 0 var(--accent)}
   .br-dragging{opacity:0.4}
   .ui-modal{width:min(520px,92vw)}
   .ui-modal label{display:flex;flex-direction:column;gap:3px;font-weight:600;font-size:0.9rem;margin:8px 0}
@@ -114,8 +114,8 @@ BRIDGES_TEMPLATE = """
   .ui-modal input[type=text],.ui-modal input[type=password],.ui-modal input[type=number],.ui-modal input[type=url],.ui-modal textarea,.ui-modal select{
     font:inherit;font-weight:400;padding:5px 7px;width:100%;box-sizing:border-box}
   .ui-modal textarea{min-height:5em;resize:vertical}
-  .ui-modal .err{color:#dc2626;font-size:0.85rem;min-height:1em;margin-top:6px}
-  .ui-modal .hint{color:#6b7280;font-size:0.8rem;font-weight:400}
+  .ui-modal .err{color:var(--danger);font-size:0.85rem;min-height:1em;margin-top:6px}
+  .ui-modal .hint{color:var(--muted);font-size:0.8rem;font-weight:400}
   .br-toast{position:fixed;bottom:20px;right:20px;background:#111827;color:#fff;padding:10px 14px;border-radius:6px;opacity:0;transform:translateY(10px);transition:.2s;pointer-events:none}
   .br-toast.show{opacity:1;transform:none}
 </style>

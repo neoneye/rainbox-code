@@ -24,17 +24,17 @@ QA_ENTRY_TEMPLATE = """
   body { margin: 0; font-family: system-ui, sans-serif; }
   .pp-qa { max-width: 900px; margin: 1rem auto; padding: 0 1rem; }
   .pp-qa h1 { margin: 0.2rem 0 0.8rem; }
-  .pp-qa .status { color: #6c757d; }
+  .pp-qa .status { color: var(--muted); }
   .pp-qa table { border-collapse: collapse; width: 100%; }
   .pp-qa th { text-align: left; vertical-align: top; white-space: nowrap;
-              font-size: 0.8rem; color: #6c757d; text-transform: uppercase;
+              font-size: 0.8rem; color: var(--muted); text-transform: uppercase;
               letter-spacing: 0.04em; padding: 0.55rem 1rem 0.55rem 0;
-              border-bottom: 1px solid #eee; width: 1%; }
-  .pp-qa td { padding: 0.5rem 0; border-bottom: 1px solid #eee; vertical-align: top; }
+              border-bottom: 1px solid var(--line); width: 1%; }
+  .pp-qa td { padding: 0.5rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
   .pp-qa td.answer { white-space: pre-wrap; }
   .pp-qa ul { margin: 0; padding-left: 1.2rem; }
   .pp-qa code { font-family: ui-monospace, monospace; font-size: 0.85rem;
-                background: #f6f8fa; padding: 1px 5px; border-radius: 4px; }
+                background: var(--panel); padding: 1px 5px; border-radius: 4px; }
 </style>
 <main class="pp-qa">
   <h1>Q&amp;A entry</h1>

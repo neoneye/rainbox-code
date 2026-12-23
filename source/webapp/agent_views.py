@@ -23,25 +23,25 @@ AGENT_MODELS_TEMPLATE: str = """
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0}
   table.agents{border-collapse:collapse;width:100%}
-  table.agents th,table.agents td{border:1px solid #ddd;padding:6px 10px;text-align:left;vertical-align:top}
-  table.agents th{background:#f0f0f0}
+  table.agents th,table.agents td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+  table.agents th{background:var(--hover)}
   table.agents .role{font-weight:600}
-  table.agents .desc{color:#555;font-size:90%}
-  table.agents code{background:#eee;padding:1px 4px;border-radius:3px;font-family:ui-monospace,monospace;font-size:90%}
+  table.agents .desc{color:var(--body);font-size:90%}
+  table.agents code{background:var(--hover);padding:1px 4px;border-radius:3px;font-family:ui-monospace,monospace;font-size:90%}
   .current{font-size:90%}
-  .current .unset{color:#888;font-style:italic}
-  .current a{color:#0653a8;text-decoration:none}
+  .current .unset{color:var(--muted);font-style:italic}
+  .current a{color:var(--accent);text-decoration:none}
   .bind-form{display:flex;gap:0.4em;align-items:center}
   /* One width for every row's selector, so the Save buttons line up. */
   .bind-form select{padding:0.3em;flex:none;width:20em}
   .bind-form button{flex:none}
-  .bind-form button{padding:0.3em 0.9em;border:none;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer}
-  .bind-form button:hover{background:#1d4ed8}
-  .ok{color:#080}
-  tr.section td{background:#f7f7f7;border-top:2px solid #ccc}
+  .bind-form button{padding:0.3em 0.9em;border:none;border-radius:6px;background:var(--action);color:#fff;cursor:pointer}
+  .bind-form button:hover{background:var(--action-hover)}
+  .ok{color:var(--success)}
+  tr.section td{background:var(--panel);border-top:2px solid var(--border)}
   tr.section .section-title{font-weight:600;font-family:ui-monospace,monospace}
-  tr.section .desc{color:#555;font-size:90%;font-weight:400}
-  .current .inherited{color:#555}
+  tr.section .desc{color:var(--body);font-size:90%;font-weight:400}
+  .current .inherited{color:var(--body)}
 </style>
 {% include "_nav.html" %}
 <div class="pp-content">

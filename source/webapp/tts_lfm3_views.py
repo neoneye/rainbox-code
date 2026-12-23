@@ -134,15 +134,15 @@ TTS_TEMPLATE = """
   .row{margin:1em 0}
   textarea{width:100%;max-width:640px;font-family:inherit;font-size:1rem;padding:8px}
   select,input[type=range]{vertical-align:middle}
-  button{padding:8px 18px;border:none;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;font-size:0.95rem}
-  button:hover{background:#1d4ed8}
+  button{padding:8px 18px;border:none;border-radius:8px;background:var(--action);color:#fff;cursor:pointer;font-size:0.95rem}
+  button:hover{background:var(--action-hover)}
   button:disabled{background:#9ca3af;cursor:default}
   .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:0.85rem;font-weight:600}
-  .badge.ok{background:#dcfce7;color:#166534}
-  .badge.bad{background:#fee2e2;color:#991b1b}
-  .badge.unknown{background:#e5e7eb;color:#374151}
-  .muted{color:#6b7280;font-size:0.85rem}
-  .err{color:#991b1b;margin-top:0.5em}
+  .badge.ok{background:var(--success-bg);color:var(--success)}
+  .badge.bad{background:var(--danger-bg);color:var(--danger)}
+  .badge.unknown{background:var(--line);color:var(--body)}
+  .muted{color:var(--muted);font-size:0.85rem}
+  .err{color:var(--danger);margin-top:0.5em}
   label{font-weight:600}
 </style>
 {% include "_nav.html" %}

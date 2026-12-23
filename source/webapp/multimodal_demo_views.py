@@ -274,45 +274,45 @@ MULTIMODAL_TEMPLATE = """
   .row{margin:1em 0}
   textarea{width:100%;font-family:ui-monospace,monospace;font-size:0.95rem;padding:8px;box-sizing:border-box}
   label{font-weight:600;display:block;margin-bottom:0.3em}
-  button{padding:8px 18px;border:none;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;font-size:0.95rem}
-  button:hover{background:#1d4ed8}
+  button{padding:8px 18px;border:none;border-radius:8px;background:var(--action);color:#fff;cursor:pointer;font-size:0.95rem}
+  button:hover{background:var(--action-hover)}
   button:disabled{background:#9ca3af;cursor:default}
   .pp-lbl{display:flex;align-items:center;gap:10px;margin-bottom:0.3em}
   .pp-lbl label{margin-bottom:0}
-  .pp-copy{padding:2px 10px;font-size:0.8rem;background:#e5e7eb;color:#374151;border-radius:6px}
-  .pp-copy:hover{background:#d1d5db}
-  .pp-copy:disabled{background:#d1d5db;cursor:default}
-  .muted{color:#6b7280;font-size:0.85rem}
-  .err{color:#991b1b;white-space:pre-wrap}
+  .pp-copy{padding:2px 10px;font-size:0.8rem;background:var(--line);color:var(--body);border-radius:6px}
+  .pp-copy:hover{background:var(--border)}
+  .pp-copy:disabled{background:var(--border);cursor:default}
+  .muted{color:var(--muted);font-size:0.85rem}
+  .err{color:var(--danger);white-space:pre-wrap}
   #preview{display:flex;flex-wrap:wrap;gap:10px}
-  .pp-file{position:relative;border:1px solid #e5e7eb;border-radius:8px;padding:6px;max-width:210px}
+  .pp-file{position:relative;border:1px solid var(--line);border-radius:8px;padding:6px;max-width:210px}
   .pp-file img{max-width:190px;max-height:190px;border-radius:6px;display:block}
   .pp-file audio{max-width:190px;display:block}
   .pp-file .pp-cap{margin-top:4px;word-break:break-all}
   .pp-file .pp-rm{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;border:none;
-    border-radius:50%;background:#dc2626;color:#fff;font-size:14px;line-height:1;cursor:pointer}
+    border-radius:50%;background:#dc2626;color:#fff;font-size:0.875rem;line-height:1;cursor:pointer}
   #status{font-weight:600}
-  #response{width:100%;min-height:8em;border:1px solid #e5e7eb;border-radius:8px;box-sizing:border-box;
-            padding:12px;white-space:pre-wrap;font-size:1rem;background:#fbfbfb}
+  #response{width:100%;min-height:8em;border:1px solid var(--line);border-radius:8px;box-sizing:border-box;
+            padding:12px;white-space:pre-wrap;font-size:1rem;background:var(--panel)}
   #reasoning-box summary{cursor:pointer}
-  #reasoning{white-space:pre-wrap;color:#6b7280;font-size:0.9rem;
-             border-left:3px solid #e5e7eb;padding:6px 12px;margin-top:6px;background:#fbfbfb}
-  code{background:#eee;padding:1px 4px;border-radius:3px}
+  #reasoning{white-space:pre-wrap;color:var(--muted);font-size:0.9rem;
+             border-left:3px solid var(--line);padding:6px 12px;margin-top:6px;background:var(--panel)}
+  code{background:var(--hover);padding:1px 4px;border-radius:3px}
   #dropzone{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;
-            background:rgba(37,99,235,0.10);border:3px dashed #2563eb;pointer-events:none;
-            font-size:1.4rem;font-weight:600;color:#1d4ed8}
+            background:rgba(37,99,235,0.10);border:3px dashed var(--accent);pointer-events:none;
+            font-size:1.4rem;font-weight:600;color:var(--accent-strong)}
   body.pp-dragging #dropzone{display:flex}
   ul.tree{list-style:none;margin:0;padding:0}
   ul.tree ul{list-style:none;margin:0;padding:0 0 0 1.2em}
   ul.tree li{margin:0.15em 0;line-height:1.3}
   ul.tree a{display:block;padding:0.2em 0.4em;border-radius:3px;text-decoration:none;color:inherit}
-  ul.tree a:hover{background:#eef}
-  ul.tree a.selected{background:#dde7ff;font-weight:600}
-  ul.tree .pp-folder{display:block;padding:0.2em 0.4em;color:#6b7280}
+  ul.tree a:hover{background:var(--tint)}
+  ul.tree a.selected{background:var(--selected);font-weight:600}
+  ul.tree .pp-folder{display:block;padding:0.2em 0.4em;color:var(--muted)}
   #pp-prompt-picker{margin:0.2em 0 0.4em}
   #pp-prompt-picker summary{cursor:pointer}
   .pp-provider-badge{display:inline-block;font-size:75%;padding:0 0.4em;
-    border-radius:0.4em;margin-right:0.3em;background:#dbeafe;color:#1e40af;
+    border-radius:0.4em;margin-right:0.3em;background:var(--selected);color:var(--accent);
     vertical-align:0.05em}
 </style>
 <div id="dropzone">Drop image or audio files anywhere</div>

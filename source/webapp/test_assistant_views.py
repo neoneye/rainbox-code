@@ -2522,7 +2522,7 @@ def test_the_meta_line_has_one_rule():
     link = re.findall(r"\.as-main [^{}]*\.ev-kpi a \{[^}]*\}",
                       ASSISTANT_TEMPLATE)
     assert len(link) == 1, link
-    assert "color:#2563eb" in link[0].replace(" ", "")
+    assert "color:var(--accent)" in link[0].replace(" ", "")
 
 
 def test_every_styled_inspector_class_has_a_rule():

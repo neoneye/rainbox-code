@@ -42,7 +42,7 @@ CRON_TEMPLATE = """
 <link rel="stylesheet" href="/static/ui-modal.css">
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-  .muted{color:#6b7280;font-size:0.85rem}
+  .muted{color:var(--muted);font-size:0.85rem}
   .builder{margin:1em 0;max-width:900px}
   /* App-wide modal pattern (notes/ui-modals.md): one shared backdrop + centered
      "card" overlays that are siblings of it. The New-job builder and the
@@ -61,13 +61,13 @@ CRON_TEMPLATE = """
   /* Job details: read-only schedule/action summaries with an Edit button, plus
      an inline description editor. */
   .cron-job-detail[hidden]{display:none}
-  .cjd-section{margin:0 0 0.9em;padding:10px 12px;border:1px solid #e5e7eb;border-radius:8px;background:#fbfbfb}
-  .cjd-label{font-weight:700;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.03em;color:#6b7280;margin-bottom:5px}
+  .cjd-section{margin:0 0 0.9em;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+  .cjd-label{font-weight:700;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.03em;color:var(--muted);margin-bottom:5px}
   .cjd-value{font-size:0.95rem}
   .cjd-section button{margin-top:9px}
   #cjd-health-check-out{margin:9px 0 0;padding:8px 10px;font-size:0.8rem;line-height:1.45;background:#111827;color:#e5e7eb;border-radius:6px;white-space:pre-wrap;word-break:break-word;max-height:16em;overflow:auto}
-  #cjd-health-check-out.hc-ok{border-left:4px solid #16a34a}
-  #cjd-health-check-out.hc-fail{border-left:4px solid #dc2626}
+  #cjd-health-check-out.hc-ok{border-left:4px solid var(--success)}
+  #cjd-health-check-out.hc-fail{border-left:4px solid var(--danger)}
   .cjd-section textarea{font-family:inherit;font-size:0.9rem;font-weight:400;padding:5px 7px;width:360px;max-width:100%;min-height:3.4em;resize:vertical;box-sizing:border-box;display:block}
   .builder .brow{margin:0.6em 0;display:flex;flex-wrap:wrap;gap:14px;align-items:center}
   #cron-name-row[hidden]{display:none}
@@ -75,14 +75,14 @@ CRON_TEMPLATE = """
   .builder select,.builder input[type=text],.builder textarea{font-family:inherit;font-size:0.9rem;padding:5px 7px;font-weight:400}
   .builder input[type=text],.builder textarea{min-width:220px}
   .builder textarea{width:360px;max-width:100%;min-height:3.4em;resize:vertical;box-sizing:border-box}
-  code{font-family:ui-monospace,monospace;background:#eef;padding:1px 6px;border-radius:3px}
+  code{font-family:ui-monospace,monospace;background:var(--tint);padding:1px 6px;border-radius:3px}
   #cron-string{font-size:1.05rem;font-weight:700}
-  button{padding:6px 14px;border:none;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;font-size:0.9rem}
-  button:hover{background:#1d4ed8}
+  button{padding:6px 14px;border:none;border-radius:8px;background:var(--action);color:#fff;cursor:pointer;font-size:0.9rem}
+  button:hover{background:var(--action-hover)}
   table{border-collapse:collapse;width:100%;margin-top:0.5em}
-  th,td{border:1px solid #ccc;padding:5px 9px;text-align:left;vertical-align:top;font-size:0.9rem}
+  th,td{border:1px solid var(--border);padding:5px 9px;text-align:left;vertical-align:top;font-size:0.9rem}
   td button{padding:3px 9px;font-size:0.8rem}
-  a.row-details{color:#2563eb;cursor:pointer}
+  a.row-details{color:var(--accent);cursor:pointer}
   tr.cron-off{opacity:0.45}
   td.cron-active-cell{white-space:nowrap}
   td.cron-health-cell{white-space:nowrap}
@@ -95,7 +95,7 @@ CRON_TEMPLATE = """
      ellipsis (full name shown via the cell's title tooltip). */
   td.cron-name-cell{white-space:nowrap}
   .cron-name{display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
-  .err{color:#991b1b;font-weight:600}
+  .err{color:var(--danger);font-weight:600}
   /* Transient save-status toast (e.g. "tree changed elsewhere — reloaded").
      The page bans native dialogs, so save failures need an in-page surface. */
   .cron-toast{position:fixed;bottom:18px;right:18px;max-width:380px;background:#1f2937;color:#fff;
@@ -104,20 +104,20 @@ CRON_TEMPLATE = """
   .cron-toast.show{opacity:1}
   /* Global-pause banner (top of the right pane) + the Draft badge for jobs
      whose action is still empty (the scheduler skips those). */
-  .cron-paused-banner{background:#fef3c7;border:1px solid #f59e0b;color:#92400e;border-radius:8px;
+  .cron-paused-banner{background:var(--warning-bg);border:1px solid #f59e0b;color:var(--warning);border-radius:8px;
     padding:8px 12px;margin:0 0 0.9em;font-size:0.9rem;font-weight:600}
   .cron-paused-banner[hidden]{display:none}
-  .cron-draft{color:#b45309;font-weight:600}
+  .cron-draft{color:var(--warning);font-weight:600}
   /* Job-details Health: recent-runs mini table + per-status colors. */
   #cjd-health table{margin-top:0.5em}
   #cjd-health td,#cjd-health th{font-size:0.82rem;padding:3px 7px}
-  .crh-ok{color:#15803d;font-weight:600}
-  .crh-error{color:#b91c1c;font-weight:600}
-  .crh-pending{color:#92400e;font-weight:600}
+  .crh-ok{color:var(--success);font-weight:600}
+  .crh-error{color:var(--danger);font-weight:600}
+  .crh-pending{color:var(--warning);font-weight:600}
   /* Split view: full-height grid (left folder tree | right panel), each pane
      scrolls independently — consistent with /chat and /settings/models/groups. */
   .cron-split{display:grid;grid-template-columns:250px minmax(0,1fr);grid-template-rows:1fr;flex:1 1 auto;min-height:0}
-  .cron-tree{overflow:auto;min-height:0;border-right:1px solid #e5e7eb;background:#fbfbfb;padding:10px;font-size:0.9rem}
+  .cron-tree{overflow:auto;min-height:0;border-right:1px solid var(--line);background:var(--panel);padding:10px;font-size:0.9rem}
   .cron-main{overflow:auto;min-height:0;min-width:0;padding:12px 16px}
   .cron-main .builder{margin-top:0}
   .cron-table-wrap{overflow-x:auto}
@@ -125,69 +125,69 @@ CRON_TEMPLATE = """
      pane heading; clicking opens the rename modal (notes/ui-modal-rename.md). */
   .node-rename{margin:0 0 0.8em}
   .node-rename[hidden]{display:none}
-  .node-rename button{font:inherit;font-size:1.4rem;font-weight:700;color:#1a1a2e;background:none;
+  .node-rename button{font:inherit;font-size:1.4rem;font-weight:700;color:var(--text);background:none;
     text-align:left;border:1px solid transparent;border-radius:6px;padding:2px 8px;margin-left:-8px;cursor:pointer}
-  .node-rename button:hover{border-color:#cbd5e1;background:#f8fafc}
+  .node-rename button:hover{border-color:var(--border);background:var(--panel)}
   /* Folder detail header (right pane) with the activate/deactivate toggle. */
-  .folder-detail{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:0 0 0.9em;padding:9px 12px;border:1px solid #e5e7eb;border-radius:8px;background:#fbfbfb}
+  .folder-detail{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:0 0 0.9em;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
   .folder-desc{margin:0 0 0.9em}
   .folder-desc[hidden]{display:none}
-  .folder-desc label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:0.9rem;color:#374151}
+  .folder-desc label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:0.9rem;color:var(--body)}
   .folder-desc textarea{font-family:inherit;font-size:0.9rem;font-weight:400;padding:5px 7px;width:360px;max-width:100%;min-height:3.4em;resize:vertical;box-sizing:border-box}
   .folder-detail[hidden]{display:none}
   .folder-detail-name{font-weight:600}
-  .folder-active{display:inline-flex;align-items:center;gap:6px;font-size:0.9rem;color:#374151;cursor:pointer;-webkit-user-select:none;user-select:none}
-  .folder-active-note{color:#6b7280;font-size:0.85rem}
-  .cron-timestamps{color:#6b7280;font-size:0.8rem;flex-basis:100%;margin-top:2px}
-  .folder-detail .hint{color:#991b1b;font-size:0.8rem}
+  .folder-active{display:inline-flex;align-items:center;gap:6px;font-size:0.9rem;color:var(--body);cursor:pointer;-webkit-user-select:none;user-select:none}
+  .folder-active-note{color:var(--muted);font-size:0.85rem}
+  .cron-timestamps{color:var(--muted);font-size:0.8rem;flex-basis:100%;margin-top:2px}
+  .folder-detail .hint{color:var(--danger);font-size:0.8rem}
   .cron-tree-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-  .cron-tree-actions button{border:1px solid #cbd5e1;background:#fff;color:#374151;border-radius:6px;
+  .cron-tree-actions button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;
     padding:0.25em 0.6em;font:inherit;font-size:0.78rem;cursor:pointer}
-  .cron-tree-actions button:hover{border-color:#2563eb;color:#2563eb}
+  .cron-tree-actions button:hover{border-color:var(--accent);color:var(--accent)}
   .cron-tree-list,.cron-tree-list ul{list-style:none;margin:0;padding:0}
-  .cron-tree-list ul{margin-left:0.85em;border-left:1px solid #e5e7eb;padding-left:0.35em}
-  .cron-tree-sep{border:none;border-top:1px solid #e5e7eb;margin:6px 0}
+  .cron-tree-list ul{margin-left:0.85em;border-left:1px solid var(--line);padding-left:0.35em}
+  .cron-tree-sep{border:none;border-top:1px solid var(--line);margin:6px 0}
   /* Only visible while a node is being dragged — an explicit root drop target. */
-  .cron-root-drop{display:none;margin-top:8px;padding:8px;border:1px dashed #93c5fd;border-radius:6px;color:#2563eb;font-size:0.82rem;text-align:center;-webkit-user-select:none;user-select:none}
+  .cron-root-drop{display:none;margin-top:8px;padding:8px;border:1px dashed var(--accent-border);border-radius:6px;color:var(--accent);font-size:0.82rem;text-align:center;-webkit-user-select:none;user-select:none}
   .cron-tree.cron-dragging-on .cron-root-drop{display:block}
-  .cron-root-drop.over{background:#eff6ff;border-color:#2563eb}
+  .cron-root-drop.over{background:var(--tint);border-color:var(--accent)}
   .cron-node,.cron-job-node{-webkit-user-select:none;user-select:none}
   /* Folder rows are anchors (CMD/Ctrl-click opens a new tab) — suppress link styling. */
   .cron-node{display:flex;align-items:center;gap:4px;padding:8px 4px;border-radius:4px;cursor:pointer;white-space:nowrap;
              color:inherit;text-decoration:none}
-  .cron-node:hover{background:#f1f5f9}
-  .cron-node.sel{background:#dbeafe;font-weight:600}
-  .cron-ficon{display:inline-flex;align-items:center;color:#6b7280}
+  .cron-node:hover{background:var(--hover)}
+  .cron-node.sel{background:var(--selected);font-weight:600}
+  .cron-ficon{display:inline-flex;align-items:center;color:var(--muted)}
   .cron-ficon svg{width:15px;height:15px;display:block}
   /* Job rows are anchors (CMD/Ctrl-click opens a new tab) — suppress link styling. */
-  .cron-job-node{display:flex;align-items:center;gap:4px;padding:4px 4px;border-radius:4px;cursor:pointer;color:#374151;text-decoration:none}
+  .cron-job-node{display:flex;align-items:center;gap:4px;padding:4px 4px;border-radius:4px;cursor:pointer;color:var(--body);text-decoration:none}
   .cron-job-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cron-job-node:hover{background:#f1f5f9}
-  .cron-job-node.sel{background:#dbeafe;font-weight:600}  /* match the selected folder/node */
+  .cron-job-node:hover{background:var(--hover)}
+  .cron-job-node.sel{background:var(--selected);font-weight:600}  /* match the selected folder/node */
   /* Dim only the label (not the whole node) so the kebab menu, which is a
      child of the node, isn't rendered semi-transparent via inherited opacity. */
   .cron-job-node.off .cron-job-label{opacity:0.5}
   .cron-node.off .cron-folder-label,.cron-node.off .cron-ficon{opacity:0.5}
   /* kebab (3-dot overflow) menu on tree items */
-  .cron-kebab{margin-left:auto;flex:0 0 auto;border:none;background:none;cursor:pointer;color:#6b7280;
+  .cron-kebab{margin-left:auto;flex:0 0 auto;border:none;background:none;cursor:pointer;color:var(--muted);
               width:1.4rem;height:1.4rem;padding:0;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;visibility:hidden}
   .cron-node.sel .cron-kebab,.cron-job-node.sel .cron-kebab{visibility:visible}
   .cron-kebab::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;
                       box-shadow:-5px 0 0 currentColor,5px 0 0 currentColor}
-  .cron-kebab:hover{background:#d2ddf6;color:#1a1a2e}
-  .cron-menu{position:fixed;z-index:1000;min-width:150px;background:#fff;border:1px solid #d1d5db;border-radius:8px;
+  .cron-kebab:hover{background:var(--selected-hover);color:var(--text)}
+  .cron-menu{position:fixed;z-index:1000;min-width:150px;background:var(--surface);border:1px solid var(--border);border-radius:8px;
              box-shadow:0 6px 18px rgba(0,0,0,0.14);padding:0.25em;display:flex;flex-direction:column}
   .cron-menu[hidden]{display:none}
   .cron-menu .item{text-align:left;border:none;background:none;cursor:pointer;font:inherit;font-size:0.85rem;
-                   color:#333;padding:0.45em 0.6em;border-radius:6px}
-  .cron-menu .item:hover{background:#eef0f6}
-  .cron-menu .item.danger{color:#b91c1c}
+                   color:var(--body);padding:0.45em 0.6em;border-radius:6px}
+  .cron-menu .item:hover{background:var(--hover)}
+  .cron-menu .item.danger{color:var(--danger)}
   /* drag-and-drop affordances */
   .cron-node>*{pointer-events:none}
   .cron-node>.cron-kebab,.cron-node>.cron-menu{pointer-events:auto}
-  .cron-node.cron-drop-target{outline:2px solid #2563eb;outline-offset:-2px}
-  .cron-drop-before{box-shadow:inset 0 2px 0 0 #2563eb}
-  .cron-drop-after{box-shadow:inset 0 -2px 0 0 #2563eb}
+  .cron-node.cron-drop-target{outline:2px solid var(--accent);outline-offset:-2px}
+  .cron-drop-before{box-shadow:inset 0 2px 0 0 var(--accent)}
+  .cron-drop-after{box-shadow:inset 0 -2px 0 0 var(--accent)}
   .cron-dragging{opacity:0.4}
 </style>
 {% include "_nav.html" %}

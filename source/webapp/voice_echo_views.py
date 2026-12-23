@@ -35,24 +35,24 @@ ECHO_TEMPLATE = """
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0}
   .row{margin:1em 0}
-  button{padding:8px 18px;border:none;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;font-size:0.95rem}
-  button:hover{background:#1d4ed8}
+  button{padding:8px 18px;border:none;border-radius:8px;background:var(--action);color:#fff;cursor:pointer;font-size:0.95rem}
+  button:hover{background:var(--action-hover)}
   button:disabled{background:#9ca3af;cursor:default}
   button.rec{background:#dc2626}
   button.rec:hover{background:#b91c1c}
   .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:0.85rem;font-weight:600}
-  .badge.ok{background:#dcfce7;color:#166534}
-  .badge.bad{background:#fee2e2;color:#991b1b}
-  .badge.unknown{background:#e5e7eb;color:#374151}
-  .muted{color:#6b7280;font-size:0.85rem}
-  .err{color:#991b1b;margin-top:0.5em}
+  .badge.ok{background:var(--success-bg);color:var(--success)}
+  .badge.bad{background:var(--danger-bg);color:var(--danger)}
+  .badge.unknown{background:var(--line);color:var(--body)}
+  .muted{color:var(--muted);font-size:0.85rem}
+  .err{color:var(--danger);margin-top:0.5em}
   label{font-weight:600}
   select,input[type=range]{vertical-align:middle}
   #transcript{width:100%;max-width:640px;min-height:5em;font-family:inherit;font-size:1rem;padding:8px;white-space:pre-wrap}
-  #timer{font-variant-numeric:tabular-nums;color:#dc2626;font-weight:600}
-  .meter{display:inline-block;width:220px;height:12px;background:#e5e7eb;border-radius:6px;overflow:hidden;vertical-align:middle}
+  #timer{font-variant-numeric:tabular-nums;color:var(--danger);font-weight:600}
+  .meter{display:inline-block;width:220px;height:12px;background:var(--line);border-radius:6px;overflow:hidden;vertical-align:middle}
   .meterbar{display:block;height:100%;width:0;background:#16a34a;transition:width 0.05s linear}
-  ol.flow{color:#6b7280;font-size:0.9rem}
+  ol.flow{color:var(--muted);font-size:0.9rem}
 </style>
 {% include "_nav.html" %}
 <div class="pp-content">

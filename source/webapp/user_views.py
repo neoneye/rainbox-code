@@ -16,20 +16,20 @@ USER_TEMPLATE: str = """
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0}
   .pp-content{max-width:680px}
-  .ucard{border:1px solid #e5e7eb;border-radius:8px;background:#fff;
+  .ucard{border:1px solid var(--line);border-radius:8px;background:var(--surface);
          box-shadow:0 1px 2px rgba(0,0,0,0.05);overflow:hidden;margin-top:0.5rem}
-  .ucard .hd{padding:12px 16px;background:#fbfdff;border-bottom:1px solid #e5e7eb;
+  .ucard .hd{padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line);
              display:flex;gap:0.5rem;align-items:baseline}
   .ucard .hd h1{margin:0;font-size:1.25rem}
-  .ucard .utype{font-size:0.78rem;color:#475467;background:#eef2ff;
+  .ucard .utype{font-size:0.78rem;color:var(--body);background:var(--tint);
                 border-radius:999px;padding:1px 8px}
   .ucard dl{margin:0;padding:14px 16px;display:grid;grid-template-columns:7rem 1fr;
             gap:0.5rem 1rem}
-  .ucard dt{color:#6b7280;font-size:0.85rem}
+  .ucard dt{color:var(--muted);font-size:0.85rem}
   .ucard dd{margin:0}
-  .ucard code{background:#eee;padding:1px 4px;border-radius:3px;
+  .ucard code{background:var(--hover);padding:1px 4px;border-radius:3px;
               font-family:ui-monospace,monospace;font-size:90%}
-  .muted{color:#98a2b3}
+  .muted{color:var(--faint)}
 </style>
 {% include "_nav.html" %}
 <div class="pp-content">

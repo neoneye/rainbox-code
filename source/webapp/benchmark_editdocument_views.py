@@ -18,35 +18,35 @@ PAGE_TEMPLATE: str = """
 <title>EditDocument Benchmark &mdash; rainbox</title>
 <style>
   body{font-family:system-ui,sans-serif;margin:0;padding:0}
-  .controls{margin:1em 0;padding:0.6em;border:1px solid #ddd;border-radius:4px;background:#fafafa}
+  .controls{margin:1em 0;padding:0.6em;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
   .controls label{margin-right:1em}
-  .status{margin-left:1em;color:#555}
+  .status{margin-left:1em;color:var(--body)}
   table{border-collapse:collapse;width:100%;margin-top:0.6em}
-  th,td{border:1px solid #ddd;padding:6px 8px;vertical-align:top;text-align:left}
-  th{background:#f0f0f0;font-size:90%}
-  td.target{font-weight:600;background:#fbfbfb;width:24em}
-  td.target small{font-weight:400;color:#666;display:block}
+  th,td{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left}
+  th{background:var(--hover);font-size:90%}
+  td.target{font-weight:600;background:var(--panel);width:24em}
+  td.target small{font-weight:400;color:var(--muted);display:block}
   td.target .target-row{display:flex;align-items:flex-start;gap:0.6em;justify-content:space-between}
   td.target .target-lines{flex:1 1 auto;min-width:0}
-  td.target .target-lines .provider{color:#1e40af}
+  td.target .target-lines .provider{color:var(--accent)}
   td.target .target-actions{flex:0 0 auto}
   td.cell{font-family:ui-monospace,monospace;font-size:88%;min-width:7em}
-  td.cell.pass{background:#eaf7ea}
-  td.cell.fail{background:#fdecec}
-  td.cell.err{background:#fdecec}
-  td.cell.pending{color:#888}
-  td.cell.running{background:#fff7d6}
-  tr.target-running{background:#fffbe6}
-  tr.target-running td.target{background:#fff3a8;font-weight:600}
-  .pill{display:inline-block;font-size:75%;padding:0 0.4em;border-radius:0.8em;margin-left:0.3em;background:#eee;color:#555}
-  .pill.running{background:#fff3a8;color:#7a5b00}
-  .pill.done{background:#d2f1d2;color:#185018}
-  .pill.error{background:#fdd;color:#800}
+  td.cell.pass{background:var(--success-bg)}
+  td.cell.fail{background:var(--danger-bg)}
+  td.cell.err{background:var(--danger-bg)}
+  td.cell.pending{color:var(--muted)}
+  td.cell.running{background:var(--warning-bg)}
+  tr.target-running{background:var(--warning-bg)}
+  tr.target-running td.target{background:var(--warning-bg);font-weight:600}
+  .pill{display:inline-block;font-size:75%;padding:0 0.4em;border-radius:0.8em;margin-left:0.3em;background:var(--hover);color:var(--body)}
+  .pill.running{background:var(--warning-bg);color:var(--warning)}
+  .pill.done{background:var(--success-bg);color:var(--success)}
+  .pill.error{background:var(--danger-bg);color:var(--danger)}
   details.drill{margin-top:0.4em}
-  details.drill > summary{cursor:pointer;font-size:80%;color:#555}
-  pre.diff{background:#fafafa;border:1px solid #eee;padding:6px;font-size:80%;overflow:auto;max-height:20em}
-  pre.diff .add{background:#e6ffe6}
-  pre.diff .del{background:#ffe6e6}
+  details.drill > summary{cursor:pointer;font-size:80%;color:var(--body)}
+  pre.diff{background:var(--panel);border:1px solid var(--line);padding:6px;font-size:80%;overflow:auto;max-height:20em}
+  pre.diff .add{background:var(--success-bg)}
+  pre.diff .del{background:var(--danger-bg)}
 </style>
 {% include "_nav.html" %}
 <div class="pp-content">
@@ -123,7 +123,7 @@ function fmtCell(trial) {
   if (trial.status === 'running') return `<div>running…</div>`;
   if (trial.error) {
     return `<div>✗ err${fmtElapsed(trial.elapsed)}</div>
-            <div style="font-size:80%;color:#a00">${escapeHtml(trial.error)}</div>` +
+            <div style="font-size:80%;color:var(--danger)">${escapeHtml(trial.error)}</div>` +
             renderDrill(trial);
   }
   const mark = trial.correct ? '✓' : '✗';

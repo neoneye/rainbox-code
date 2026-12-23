@@ -135,23 +135,23 @@ DIARY_PASSAGE_TEMPLATE = """
   body { margin: 0; font-family: system-ui, sans-serif; }
   .pp-diary { max-width: 1000px; margin: 1rem auto; padding: 0 1rem; }
   .pp-diary h1 { margin: 0.2rem 0 0.8rem; }
-  .pp-diary .status { color: #6c757d; }
+  .pp-diary .status { color: var(--muted); }
   .pp-diary table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; }
   .pp-diary th { text-align: left; vertical-align: top; white-space: nowrap;
-                 font-size: 0.8rem; color: #6c757d; text-transform: uppercase;
+                 font-size: 0.8rem; color: var(--muted); text-transform: uppercase;
                  letter-spacing: 0.04em; padding: 0.55rem 1rem 0.55rem 0;
-                 border-bottom: 1px solid #eee; width: 1%; }
-  .pp-diary td { padding: 0.5rem 0; border-bottom: 1px solid #eee; vertical-align: top;
+                 border-bottom: 1px solid var(--line); width: 1%; }
+  .pp-diary td { padding: 0.5rem 0; border-bottom: 1px solid var(--line); vertical-align: top;
                  overflow-wrap: anywhere; }
   .pp-diary code { font-family: ui-monospace, monospace; font-size: 0.85rem;
-                   background: #f6f8fa; padding: 1px 5px; border-radius: 4px; }
-  .pp-diary .note { color: #6c757d; font-size: 0.85rem; margin: 0.4rem 0; }
+                   background: var(--panel); padding: 1px 5px; border-radius: 4px; }
+  .pp-diary .note { color: var(--muted); font-size: 0.85rem; margin: 0.4rem 0; }
   .pp-diary pre.text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.85rem;
-                       line-height: 1.45; background: #fafafa; border: 1px solid #eee;
+                       line-height: 1.45; background: var(--panel); border: 1px solid var(--line);
                        border-radius: 6px; padding: 0.8rem 1rem; margin: 0; }
-  .pp-diary pre.text .ctx { color: #6c757d; }
-  .pp-diary pre.text mark { background: #fff3bf; color: inherit;
-                            box-shadow: 0 0 0 2px #fff3bf; border-radius: 2px; }
+  .pp-diary pre.text .ctx { color: var(--muted); }
+  .pp-diary pre.text mark { background: var(--warning-bg); color: inherit;
+                            box-shadow: 0 0 0 2px var(--warning-bg); border-radius: 2px; }
 </style>
 <main class="pp-diary">
   <h1>Diary passage</h1>

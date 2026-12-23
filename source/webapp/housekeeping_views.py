@@ -605,126 +605,126 @@ def _elapsed(since: datetime | None) -> str:
 
 _STYLE = """
 <style>
-  body{font-family:system-ui,sans-serif;margin:0;background:#fbfbfb;color:#374151}
+  body{font-family:system-ui,sans-serif;margin:0;background:var(--panel);color:var(--body)}
   .hk-wrap{max-width:1320px;margin:0 auto;padding:24px 28px 56px}
   /* A job's page has a timeline, so it takes the window's width, with the
      padding a run's page on /assistant has. */
   .hk-wrap.hk-full{max-width:none;padding:12px 18px 56px}
-  .hk-head{margin:0 0 4px;font-size:1.35rem;color:#1a1a2e}
-  .hk-lede{margin:0 0 20px;font-size:0.86rem;color:#6b7280;max-width:74ch}
+  .hk-head{margin:0 0 4px;font-size:1.35rem;color:var(--text)}
+  .hk-lede{margin:0 0 20px;font-size:0.86rem;color:var(--muted);max-width:74ch}
   .hk-now{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:baseline;
-    border:1px solid #e5e7eb;border-radius:8px;background:#fff;padding:12px 16px;
+    border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:12px 16px;
     margin-bottom:18px;font-size:0.88rem}
   .hk-now .k{font-size:0.68rem;font-weight:700;text-transform:uppercase;
-    letter-spacing:0.05em;color:#9ca3af;margin-right:7px}
-  .hk-now .v{color:#1a1a2e;font-variant-numeric:tabular-nums}
-  .hk-now a{color:#2563eb;text-decoration:none}
+    letter-spacing:0.05em;color:var(--faint);margin-right:7px}
+  .hk-now .v{color:var(--text);font-variant-numeric:tabular-nums}
+  .hk-now a{color:var(--accent);text-decoration:none}
   .hk-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;margin-bottom:16px}
   .hk-field{display:flex;flex-direction:column;gap:5px}
   .hk-field label{font-size:0.68rem;font-weight:700;text-transform:uppercase;
-    letter-spacing:0.05em;color:#9ca3af}
-  .hk-select{padding:7px 11px;border:1px solid #e5e7eb;border-radius:6px;background:#fff;
-    font:inherit;font-size:0.88rem;color:#1a1a2e;cursor:pointer}
+    letter-spacing:0.05em;color:var(--faint)}
+  .hk-select{padding:7px 11px;border:1px solid var(--line);border-radius:6px;background:var(--surface);
+    font:inherit;font-size:0.88rem;color:var(--text);cursor:pointer}
   .hk-chips{display:flex;flex-wrap:wrap;gap:7px}
   .hk-chip{font-size:0.75rem;font-weight:600;padding:5px 12px;border-radius:999px;
-    text-decoration:none;color:#6b7280;background:#eef0f4}
-  .hk-chip.sel{outline:2px solid #2563eb;outline-offset:1px}
-  table.hk-log{width:100%;border-collapse:collapse;background:#fff;
-    border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;font-size:0.86rem}
+    text-decoration:none;color:var(--muted);background:var(--hover)}
+  .hk-chip.sel{outline:2px solid var(--accent);outline-offset:1px}
+  table.hk-log{width:100%;border-collapse:collapse;background:var(--surface);
+    border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:0.86rem}
   .hk-log th{text-align:left;font-size:0.68rem;font-weight:700;text-transform:uppercase;
-    letter-spacing:0.05em;color:#9ca3af;padding:9px 12px;background:#fbfdff;
-    border-bottom:1px solid #e5e7eb}
-  .hk-log td{padding:9px 12px;border-bottom:1px solid #f1f3f5;vertical-align:top}
+    letter-spacing:0.05em;color:var(--faint);padding:9px 12px;background:var(--panel);
+    border-bottom:1px solid var(--line)}
+  .hk-log td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
   .hk-log tr:last-child td{border-bottom:0}
   /* One model call of an attempt that made several. */
   .hk-call{display:flex;align-items:baseline;gap:10px;margin:14px 0 6px;
-    padding-top:10px;border-top:1px solid #eef0f4;font-size:0.84rem;color:#1a1a2e}
+    padding-top:10px;border-top:1px solid var(--line);font-size:0.84rem;color:var(--text)}
   .hk-call:first-child{margin-top:0;padding-top:0;border-top:0}
   table.hk-sizes{width:auto;min-width:32rem;margin:0 0 1.1rem}
   .hk-log tr.row{cursor:pointer}
-  .hk-log tr.row:hover td{background:#f8fafc}
-  .hk-log a{color:#2563eb;text-decoration:none}
+  .hk-log tr.row:hover td{background:var(--panel)}
+  .hk-log a{color:var(--accent);text-decoration:none}
   .hk-log a:hover{text-decoration:underline}
   .hk-log a.hk-rowlink,.hk-log a.hk-rowlink:hover{color:inherit;text-decoration:none}
-  .hk-mono{font-family:ui-monospace,Menlo,monospace;font-size:0.78rem;color:#6b7280;
+  .hk-mono{font-family:ui-monospace,Menlo,monospace;font-size:0.78rem;color:var(--muted);
     white-space:nowrap}
   .hk-num{font-variant-numeric:tabular-nums;white-space:nowrap}
   /* A call's figures, as its meta line reads on /assistant. */
   .hk-card .ev-kpis{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;
-    justify-content:flex-end;margin-bottom:0.7rem;font-size:0.72rem;color:#98a2b3;
+    justify-content:flex-end;margin-bottom:0.7rem;font-size:0.72rem;color:var(--faint);
     font-variant-numeric:tabular-nums}
   .hk-card .ev-kpi{white-space:nowrap}
-  .hk-card .ev-kpi a{color:#2563eb;text-decoration:none}
+  .hk-card .ev-kpi a{color:var(--accent);text-decoration:none}
   .hk-card .ev-kpi a:hover{text-decoration:underline}
   .hk-log th.hk-right,.hk-log td.hk-right{text-align:right}
   .hk-pill{display:inline-block;font-size:0.75rem;font-weight:700;padding:3px 10px;
-    border-radius:999px;color:#6b7280;background:#eef0f4}
-  .hk-pill.done{color:#166534;background:#dcfce7}
-  .hk-pill.failed{color:#b91c1c;background:#fee2e2}
-  .hk-pill.running{color:#1d4ed8;background:#dbeafe}
-  .hk-pill.deferred,.hk-pill.waiting{color:#92400e;background:#fef3c7}
-  .hk-pill.killed{color:#92400e;background:#fef3c7}
-  .hk-empty{border:1px dashed #d1d5db;border-radius:8px;padding:52px 24px;
-    text-align:center;background:#fff}
-  .hk-empty .t{font-size:0.95rem;color:#1a1a2e;font-weight:600;margin-bottom:6px}
-  .hk-empty .s{font-size:0.8rem;color:#6b7280}
+    border-radius:999px;color:var(--muted);background:var(--hover)}
+  .hk-pill.done{color:var(--success);background:var(--success-bg)}
+  .hk-pill.failed{color:var(--danger);background:var(--danger-bg)}
+  .hk-pill.running{color:var(--accent-strong);background:var(--selected)}
+  .hk-pill.deferred,.hk-pill.waiting{color:var(--warning);background:var(--warning-bg)}
+  .hk-pill.killed{color:var(--warning);background:var(--warning-bg)}
+  .hk-empty{border:1px dashed var(--border);border-radius:8px;padding:52px 24px;
+    text-align:center;background:var(--surface)}
+  .hk-empty .t{font-size:0.95rem;color:var(--text);font-weight:600;margin-bottom:6px}
+  .hk-empty .s{font-size:0.8rem;color:var(--muted)}
   .hk-pager{display:flex;gap:10px;align-items:center;margin-top:16px;font-size:0.82rem}
-  .hk-pager a{color:#2563eb;text-decoration:none}
-  .hk-back{font-size:0.84rem;color:#2563eb;text-decoration:none}
+  .hk-pager a{color:var(--accent);text-decoration:none}
+  .hk-back{font-size:0.84rem;color:var(--accent);text-decoration:none}
   /* Clipped to its rounded corners: the header's own background is square,
      and would cover the card's top corners. */
-  .hk-card{border:1px solid #e5e7eb;border-radius:8px;background:#fff;margin-bottom:14px;
+  .hk-card{border:1px solid var(--line);border-radius:8px;background:var(--surface);margin-bottom:14px;
     overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,0.05)}
   .hk-card .hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;
-    background:#fbfdff;border-bottom:1px solid #e5e7eb;font-size:0.86rem}
+    background:var(--panel);border-bottom:1px solid var(--line);font-size:0.86rem}
   .hk-card .bd{padding:12px 14px}
-  .hk-card h3{margin:0;font-size:0.9rem;color:#1a1a2e}
+  .hk-card h3{margin:0;font-size:0.9rem;color:var(--text)}
   .hk-anchor{color:inherit;text-decoration:none}
   .hk-anchor:hover{text-decoration:underline}
-  .hk-anchor:hover::after{content:" #";color:#9aa3af}
-  .hk-card:target{border-color:#6366f1;box-shadow:0 0 0 2px #e0e7ff}
+  .hk-anchor:hover::after{content:" #";color:var(--faint)}
+  .hk-card:target{border-color:var(--accent-border);box-shadow:0 0 0 2px var(--selected)}
   .hk-card[id]{scroll-margin-top:12px}
   .hk-kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;font-size:0.86rem;margin:0}
   .hk-kv dt{font-size:0.68rem;font-weight:700;text-transform:uppercase;
-    letter-spacing:0.05em;color:#9ca3af;padding-top:3px}
-  .hk-kv dd{margin:0;color:#1a1a2e}
-  .hk-kv a{color:#2563eb;text-decoration:none}
+    letter-spacing:0.05em;color:var(--faint);padding-top:3px}
+  .hk-kv dd{margin:0;color:var(--text)}
+  .hk-kv a{color:var(--accent);text-decoration:none}
   details.hk-text{margin-top:10px}
   details.hk-text > summary{font-size:0.68rem;font-weight:700;text-transform:uppercase;
-    letter-spacing:0.05em;color:#6b7280;cursor:pointer}
-  .hk-pre{margin:8px 0 0;padding:10px 12px;background:#f8fafc;border:1px solid #eef0f4;
+    letter-spacing:0.05em;color:var(--muted);cursor:pointer}
+  .hk-pre{margin:8px 0 0;padding:10px 12px;background:var(--panel);border:1px solid var(--line);
     border-radius:6px;font-family:ui-monospace,Menlo,monospace;font-size:0.78rem;
-    white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;color:#1a1a2e}
-  .hk-err{color:#b91c1c;font-size:0.84rem;margin:8px 0 0}
+    white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;color:var(--text)}
+  .hk-err{color:var(--danger);font-size:0.84rem;margin:8px 0 0}
   table.hk-parts{border-collapse:collapse}
   .hk-parts td{padding:5px 16px 5px 0;vertical-align:top;font-size:0.86rem}
-  .hk-result{color:#374151;margin-top:2px}
+  .hk-result{color:var(--body);margin-top:2px}
   .hk-signals{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
   .hk-signals .hk-chip{font-weight:500;padding:2px 9px}
-  .hk-pill.hk-cal-calibrated{color:#166534;background:#dcfce7}
-  .hk-pill.hk-cal-uncontested{color:#4b5563;background:#f3f4f6}
-  .hk-pill.hk-cal-overconfident{color:#b91c1c;background:#fee2e2}
-  .hk-pill.hk-cal-underconfident{color:#92400e;background:#fef3c7}
+  .hk-pill.hk-cal-calibrated{color:var(--success);background:var(--success-bg)}
+  .hk-pill.hk-cal-uncontested{color:var(--body);background:var(--hover)}
+  .hk-pill.hk-cal-overconfident{color:var(--danger);background:var(--danger-bg)}
+  .hk-pill.hk-cal-underconfident{color:var(--warning);background:var(--warning-bg)}
   /* The band a run's page on /assistant opens with: it reaches the page's
      edges, and has a rule under it and no box. */
   .hk-dash{display:grid;grid-template-columns:1.1fr 0.6fr 0.6fr 1.2fr 1fr;gap:24px;
-    margin:-12px -18px 1.4rem;padding:18px;border-bottom:1px solid #e5e7eb;background:#fff}
+    margin:-12px -18px 1.4rem;padding:18px;border-bottom:1px solid var(--line);background:var(--surface)}
   .hk-dash .dcell{display:flex;flex-direction:column;min-width:0}
   .hk-dash .dlabel{font-size:0.66rem;font-weight:700;text-transform:uppercase;
-    letter-spacing:0.05em;color:#9ca3af;margin-bottom:8px}
-  .hk-dash .dval{font-size:0.92rem;color:#374151;line-height:1.5;
+    letter-spacing:0.05em;color:var(--faint);margin-bottom:8px}
+  .hk-dash .dval{font-size:0.92rem;color:var(--body);line-height:1.5;
     font-variant-numeric:tabular-nums}
-  .hk-dash .dval-big{font-size:1.3rem;font-weight:700;color:#1a1a2e;
+  .hk-dash .dval-big{font-size:1.3rem;font-weight:700;color:var(--text);
     font-variant-numeric:tabular-nums}
-  .hk-dash .dsep{grid-column:1 / -1;margin:0 -18px;border:0;border-top:1px solid #e5e7eb}
+  .hk-dash .dsep{grid-column:1 / -1;margin:0 -18px;border:0;border-top:1px solid var(--line)}
   .hk-dash .dfor{grid-column:1 / span 3}
   .hk-dash .dcell .dval + .dlabel{margin-top:8px}
   .hk-dash .dts{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-  .hk-dash a{color:#2563eb;text-decoration:none}
-  .hk-dash .dstatus-done{color:#1e7e34}
-  .hk-dash .dstatus-failed{color:#c0392b}
-  .hk-dash .dstatus-running{color:#1d4ed8}
-  .hk-dash .dstatus-killed,.hk-dash .dstatus-deferred,.hk-dash .dstatus-waiting{color:#92400e}
+  .hk-dash a{color:var(--accent);text-decoration:none}
+  .hk-dash .dstatus-done{color:var(--success)}
+  .hk-dash .dstatus-failed{color:var(--danger)}
+  .hk-dash .dstatus-running{color:var(--accent-strong)}
+  .hk-dash .dstatus-killed,.hk-dash .dstatus-deferred,.hk-dash .dstatus-waiting{color:var(--warning)}
   /* The timeline /assistant draws: one row per thing that happened, a bar
      where it took time. A row is a button, because it selects the pane
      below and does not navigate. */
@@ -732,14 +732,14 @@ _STYLE = """
   .hk-card .wf-row{display:grid;grid-template-columns:14rem 1fr 4rem;gap:0.8rem;
     align-items:center;color:inherit;padding:3px 4px;border-radius:4px;width:100%;
     text-align:left;background:none;border:0;font:inherit;cursor:pointer}
-  .hk-card .wf-row:hover{background:#f3f4f6}
-  .hk-card .wf-row.on{background:#eef4ff}
+  .hk-card .wf-row:hover{background:var(--hover)}
+  .hk-card .wf-row.on{background:var(--tint)}
   .hk-card .wf-name{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     font-size:0.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hk-card .wf-row.on .wf-name{font-weight:600}
-  .hk-card .wf-name.is-failed{color:#c0392b}
-  .hk-card .wf-name.kind-live{color:#1d4ed8;font-weight:600}
-  .hk-card .wf-track{position:relative;height:0.85rem;background:#f1f3f5;
+  .hk-card .wf-name.is-failed{color:var(--danger)}
+  .hk-card .wf-name.kind-live{color:var(--accent-strong);font-weight:600}
+  .hk-card .wf-track{position:relative;height:0.85rem;background:var(--hover);
     border-radius:3px;overflow:hidden}
   .hk-card .wf-bar{position:absolute;top:0;bottom:0;border-radius:3px;background:#98a2b3}
   .hk-card .wf-bar.is-failed{background:#e8746f}
@@ -750,40 +750,40 @@ _STYLE = """
   @media (prefers-reduced-motion: reduce){.hk-card .wf-bar.kind-live{animation:none}}
   .hk-card .wf-tick{position:absolute;top:0;bottom:0;width:2px;background:#9aa3af}
   .hk-card .wf-tick.is-failed{background:#e8746f}
-  .hk-card .wf-undated{position:absolute;left:4px;font-size:0.68rem;color:#98a2b3}
-  .hk-card .wf-secs{font-size:0.76rem;color:#667085;text-align:right;
+  .hk-card .wf-undated{position:absolute;left:4px;font-size:0.68rem;color:var(--faint)}
+  .hk-card .wf-secs{font-size:0.76rem;color:var(--muted);text-align:right;
     font-variant-numeric:tabular-nums}
   table.hk-msgs{border-collapse:collapse;width:100%}
   .hk-msgs th{text-align:left;font-size:0.68rem;font-weight:700;text-transform:uppercase;
-    letter-spacing:0.05em;color:#9ca3af;padding:0 16px 4px 0}
+    letter-spacing:0.05em;color:var(--faint);padding:0 16px 4px 0}
   .hk-msgs td{padding:4px 16px 4px 0;vertical-align:top;font-size:0.84rem;
-    border-top:1px solid #f1f3f5}
+    border-top:1px solid var(--line)}
   .hk-msgs td:nth-child(-n+4){white-space:nowrap}
-  /* Who wrote a message is told by its row's tint: the user's are blue. */
+  /* The user's messages take the accent tint. */
   .hk-msgs td:first-child,.hk-msgs th:first-child{padding-left:8px}
   .hk-msgs tr.hk-msgs-part td{padding:10px 8px 4px;border-top:0;font-size:0.78rem;
-    color:#6b7280;white-space:normal}
-  .hk-msgs tr.is-user td{background:#eef4ff}
-  .hk-msgs tr.is-assistant td{background:#f8fafc}
-  .hk-msgs a{color:#2563eb;text-decoration:none}
+    color:var(--muted);white-space:normal}
+  .hk-msgs tr.is-user td{background:var(--tint)}
+  .hk-msgs tr.is-assistant td{background:var(--panel)}
+  .hk-msgs a{color:var(--accent);text-decoration:none}
   .hk-msgs summary{cursor:pointer}
   /* A chunk's body brings a card's padding; inside a pane it has the pane's. */
   .hk-result-body > .bd{padding:0}
   /* The Inspect header's parts, as on /assistant: the row's name, then what
      is going on in it, each behind a rule the box draws. */
   .hk-inspect .hd > span{align-self:stretch;display:flex;align-items:center;
-    margin:-10px 0;padding:10px 0 10px 12px;border-left:1px solid #e5e7eb}
+    margin:-10px 0;padding:10px 0 10px 12px;border-left:1px solid var(--line)}
   .hk-inspect .hd > span:empty{display:none}
   .hk-inspect h3{font-weight:400}
   #hk-crumb-label{font-family:ui-monospace,monospace;font-weight:600;white-space:nowrap;
-    color:#1a1a2e}
-  #hk-crumb-desc{color:#6b7280;min-width:0;overflow:hidden;text-overflow:ellipsis;
+    color:var(--text)}
+  #hk-crumb-desc{color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;
     white-space:nowrap}
   .hk-card .ev-pane{display:none}
   .hk-card .ev-pane.on{display:block}
-  .hk-btn{padding:7px 14px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;
-    font:inherit;font-size:0.86rem;cursor:pointer;color:#374151}
-  .hk-btn:hover{border-color:#9aa3af;color:#1a1a2e}
+  .hk-btn{padding:7px 14px;border:1px solid var(--border);border-radius:6px;background:var(--surface);
+    font:inherit;font-size:0.86rem;cursor:pointer;color:var(--body)}
+  .hk-btn:hover{border-color:var(--border);color:var(--text)}
 </style>
 """
 
@@ -1699,22 +1699,22 @@ _ROOM_PAGE = """
 <title>Room chunks &mdash; rainbox</title>
 <link rel="stylesheet" href="/static/ui-modal.css">
 <style>
-  .hk-topic-name{font:inherit;font-weight:600;color:#1a1a2e;background:none;text-align:left;
+  .hk-topic-name{font:inherit;font-weight:600;color:var(--text);background:none;text-align:left;
                  border:1px solid transparent;border-radius:6px;padding:2px 6px;margin-left:-6px;cursor:pointer}
-  .hk-topic-name:hover{border-color:#cbd5e1;background:#f8fafc}
+  .hk-topic-name:hover{border-color:var(--border);background:var(--panel)}
   .hk-topics details{margin-top:2px}
-  .hk-topics summary{color:#667085;font-size:0.8rem;cursor:pointer}
-  .hk-topic-members{margin:4px 0 0;padding-left:1.2rem;color:#374151;font-size:0.85rem}
-  .hk-topic-field{display:block;font-size:0.8rem;color:#667085;margin:0 0 0.7em}
+  .hk-topics summary{color:var(--muted);font-size:0.8rem;cursor:pointer}
+  .hk-topic-members{margin:4px 0 0;padding-left:1.2rem;color:var(--body);font-size:0.85rem}
+  .hk-topic-field{display:block;font-size:0.8rem;color:var(--muted);margin:0 0 0.7em}
   .hk-topic-field select{display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:0.45em;
-                 border:1px solid #ccc;border-radius:6px;font:inherit;color:#1a1a2e;background:#fff}
+                 border:1px solid var(--border);border-radius:6px;font:inherit;color:var(--text);background:var(--surface)}
   .hk-topic-actions{display:flex;gap:8px;align-items:center;margin:0 0 14px}
-  .hk-suggestion{padding:10px 0;border-bottom:1px solid #eef0f4}
+  .hk-suggestion{padding:10px 0;border-bottom:1px solid var(--line)}
   .hk-suggestion:last-child{border-bottom:none}
-  .hk-suggestion summary{color:#667085;font-size:0.8rem;cursor:pointer}
+  .hk-suggestion summary{color:var(--muted);font-size:0.8rem;cursor:pointer}
   .hk-suggestion-actions{display:flex;gap:8px;margin-top:8px}
   .ui-modal .hk-topic-field input[type=text]{display:block;width:100%;box-sizing:border-box;margin-top:3px;
-                 padding:0.5em;border:1px solid #ccc;border-radius:6px;font:inherit;color:#1a1a2e}
+                 padding:0.5em;border:1px solid var(--border);border-radius:6px;font:inherit;color:var(--text)}
 </style>
 """ + _STYLE + BLOCKS_STYLE + """
 {% include "_nav.html" %}

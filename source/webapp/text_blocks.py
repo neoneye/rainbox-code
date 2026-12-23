@@ -48,39 +48,39 @@ BLOCKS_STYLE = """
 <style>
   .tb-scope .ev-block{margin-bottom:0.7rem}
   .tb-scope .ev-block h5{margin:0 0 0.2rem;font-size:0.68rem;font-weight:700;
-    letter-spacing:0.05em;text-transform:uppercase;color:#6b7280}
+    letter-spacing:0.05em;text-transform:uppercase;color:var(--muted)}
   .tb-scope details.ev-block > summary{font-size:0.68rem;font-weight:700;
-    text-transform:uppercase;letter-spacing:0.05em;color:#6b7280;cursor:pointer;
+    text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);cursor:pointer;
     margin-bottom:0.15rem;-webkit-user-select:none;user-select:none}
-  .tb-scope details.ev-block > summary:hover{color:#1a1a2e}
-  .tb-scope .ev-pre{margin:0;padding:10px 12px;background:#f8fafc;
-    border:1px solid #eef0f4;border-radius:6px;
+  .tb-scope details.ev-block > summary:hover{color:var(--text)}
+  .tb-scope .ev-pre{margin:0;padding:10px 12px;background:var(--panel);
+    border:1px solid var(--line);border-radius:6px;
     font-family:ui-monospace,Menlo,monospace;font-size:0.78rem;
-    white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;color:#1a1a2e}
+    white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;color:var(--text)}
   /* A long block is cut to a few lines with a toggle under it, so the page
      is the only thing that scrolls. */
   .tb-scope .ev-pre.clamped{overflow-y:hidden;
     -webkit-mask-image:linear-gradient(#000 72%, transparent);
     mask-image:linear-gradient(#000 72%, transparent)}
   .tb-scope .ev-more{display:block;margin:0.25rem 0 0;padding:0;border:0;
-    background:none;font:inherit;font-size:0.72rem;color:#2563eb;cursor:pointer;
+    background:none;font:inherit;font-size:0.72rem;color:var(--accent);cursor:pointer;
     -webkit-user-select:none;user-select:none}
   .tb-scope .ev-more:hover{text-decoration:underline}
   .tb-scope .ev-acts{display:inline-flex;gap:0.35rem;align-items:center;
     margin-left:0.5rem;vertical-align:middle}
   .tb-scope .ev-view{display:inline-flex;vertical-align:middle;
-    border:1px solid #e5e7eb;border-radius:5px;overflow:hidden}
-  .tb-scope .ev-view button{border:0;background:#fff;cursor:pointer;font:inherit;
+    border:1px solid var(--line);border-radius:5px;overflow:hidden}
+  .tb-scope .ev-view button{border:0;background:var(--surface);cursor:pointer;font:inherit;
     font-size:0.62rem;font-weight:400;letter-spacing:0.03em;text-transform:lowercase;
-    color:#98a2b3;padding:0 0.4rem;line-height:1.5}
-  .tb-scope .ev-view button + button{border-left:1px solid #e5e7eb}
-  .tb-scope .ev-view button:hover{color:#1a1a2e;background:#f3f4f6}
-  .tb-scope .ev-view button.on{background:#eef2ff;color:#2563eb;font-weight:600}
-  .tb-scope .ev-copy{border:1px solid #e5e7eb;border-radius:5px;background:#fff;
+    color:var(--faint);padding:0 0.4rem;line-height:1.5}
+  .tb-scope .ev-view button + button{border-left:1px solid var(--line)}
+  .tb-scope .ev-view button:hover{color:var(--text);background:var(--hover)}
+  .tb-scope .ev-view button.on{background:var(--tint);color:var(--accent);font-weight:600}
+  .tb-scope .ev-copy{border:1px solid var(--line);border-radius:5px;background:var(--surface);
     cursor:pointer;font:inherit;font-size:0.62rem;font-weight:400;
-    letter-spacing:0.03em;text-transform:lowercase;color:#98a2b3;
+    letter-spacing:0.03em;text-transform:lowercase;color:var(--faint);
     padding:0 0.4rem;line-height:1.5}
-  .tb-scope .ev-copy:hover{color:#1a1a2e;background:#f3f4f6}
+  .tb-scope .ev-copy:hover{color:var(--text);background:var(--hover)}
   .tb-toast{position:fixed;bottom:18px;right:18px;max-width:420px;
     background:#1f2937;color:#fff;padding:10px 14px;border-radius:8px;
     font-size:0.84rem;opacity:0;pointer-events:none;transition:opacity 0.2s;
