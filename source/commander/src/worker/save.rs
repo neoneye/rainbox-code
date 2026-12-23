@@ -162,13 +162,13 @@ fn a_copy_carries_everything(metadata: &Metadata, file: &AbsolutePath) -> bool {
     let (access_control, extended_attributes) = list_and_attributes(metadata, file);
     // Only a list that was read and is empty counts as none: what could not be asked about
     // may be there.
-    let has_none = |found: Option<Vec<String>>| found.is_some_and(|entries| entries.is_empty());
+    let has_no_list = access_control.is_some_and(|entries| entries.is_empty());
     match Desktop::of_this_build() {
         // The copy is a clone there: it has the attributes, but not the list.
-        Desktop::MacOs => has_none(access_control),
+        Desktop::MacOs => has_no_list,
         // Elsewhere the copy has the permission bits and nothing more.
         Desktop::Other | Desktop::Windows => {
-            has_none(access_control) && has_none(extended_attributes)
+            has_no_list && extended_attributes.is_some_and(|attributes| attributes.is_empty())
         }
     }
 }

@@ -13,16 +13,18 @@
 //! attributes (macOS marks a downloaded file with one). They are asked of the system's own
 //! tools too: `ls` on macOS, which writes the list and the attributes in one run, and
 //! `lsattr`, `getfacl` and `getfattr` elsewhere. A tool that is not there, or that fails,
-//! leaves its part of the answer out.
+//! leaves its part of the answer out. An attribute can hold data nothing else shows, so each
+//! is told with its size and with what `hidden_data` takes it for.
 
 use std::fs::{self, Metadata};
 use std::os::unix::fs::MetadataExt;
 use std::process::{Command, Stdio};
 
 use crate::path::AbsolutePath;
-use crate::protocol::{Holder, ItemPermissions, Line, RunsAs};
+use crate::protocol::{ExtendedAttribute, Holder, ItemPermissions, Line, RunsAs};
 use crate::worker::desktop::Desktop;
 use crate::worker::failure_from;
+use crate::worker::hidden_data::attribute;
 
 /// The bits of a mode that are permissions: read, write and execute for the owner, the group
 /// and everyone else, and above them set-user-id, set-group-id and the sticky bit.
@@ -116,12 +118,11 @@ pub fn numbers_in(written: &str) -> Option<Vec<u32>> {
         .collect()
 }
 
-/// The entries of the access control list and the names of the extended attributes of the
-/// item at `path`, which `metadata` is of; each is `None` when the system could not be asked.
+/// The entries of the access control list and the extended attributes of the item at `path`, which `metadata` is of; each is `None` when the system could not be asked.
 pub fn list_and_attributes(
     metadata: &Metadata,
     path: &AbsolutePath,
-) -> (Option<Vec<String>>, Option<Vec<String>>) {
+) -> (Option<Vec<String>>, Option<Vec<ExtendedAttribute>>) {
     let beside = beside_the_bits(Desktop::of_this_build(), metadata, path, false);
     (beside.access_control, beside.extended_attributes)
 }
@@ -132,7 +133,7 @@ pub fn list_and_attributes(
 struct BesideTheBits {
     flags: Option<Vec<String>>,
     access_control: Option<Vec<String>>,
-    extended_attributes: Option<Vec<String>>,
+    extended_attributes: Option<Vec<ExtendedAttribute>>,
 }
 
 /// The flags, the access control list and the extended attributes of the item `metadata` is
@@ -162,7 +163,7 @@ fn beside_the_bits(
             let listed = output_of(program, &arguments)
                 .and_then(|written| macos_listed_in(&written, metadata.ino()));
             let (access_control, extended_attributes) = match listed {
-                Some((entries, names)) => (Some(entries), Some(names)),
+                Some((entries, attributes)) => (Some(entries), Some(attributes)),
                 None => (None, None),
             };
             BesideTheBits {
@@ -186,9 +187,17 @@ fn beside_the_bits(
                 // an item whose list says no more than its permission bits do.
                 access_control: ask("getfacl", &["-c", "-s", "-p"])
                     .map(|written| lines_that_are_no_comment(&written)),
-                // The names in every namespace, and not the values.
-                extended_attributes: ask("getfattr", &["--absolute-names", "-m", "-"])
-                    .map(|written| lines_that_are_no_comment(&written)),
+                // The names in every namespace, with the values, which tell the sizes. It
+                // fails when one value may not be read, and is then asked for the names.
+                extended_attributes: ask(
+                    "getfattr",
+                    &["--absolute-names", "-m", "-", "-d", "-e", "hex"],
+                )
+                .map(|written| getfattr_values_in(&written))
+                .or_else(|| {
+                    ask("getfattr", &["--absolute-names", "-m", "-"])
+                        .map(|written| getfattr_names_in(&written))
+                }),
             }
         }
         Desktop::Windows => BesideTheBits::default(),
@@ -254,26 +263,29 @@ pub fn macos_list_command(path: &str) -> (&'static str, Vec<String>) {
     ("/bin/ls", vec!["-ldei@q".to_string(), path.to_string()])
 }
 
-/// The entries of the access control list and the names of the extended attributes in what
-/// that `ls` wrote. Under the line of the item itself, an attribute is a line that begins
+/// The entries of the access control list and the extended attributes in what that `ls`
+/// wrote. Under the line of the item itself, an attribute is a line that begins
 /// with a tab, with its size after another tab; an entry is a line with its number and a
 /// colon before it, ` 0: group:everyone deny delete`.
 ///
 /// `None` when `ls` wrote about another file than the one the worker read, which has the
 /// number `file_number`: a name in `/dev/fd` stands for one file to the worker and for
 /// another to `ls`, and what `ls` says about its own is nothing to tell about the item.
-pub fn macos_listed_in(written: &str, file_number: u64) -> Option<(Vec<String>, Vec<String>)> {
+pub fn macos_listed_in(
+    written: &str,
+    file_number: u64,
+) -> Option<(Vec<String>, Vec<ExtendedAttribute>)> {
     let of_the_item = written.lines().next()?;
     let number_written = of_the_item.split_whitespace().next()?.parse::<u64>().ok()?;
     if number_written != file_number {
         return None;
     }
     let mut entries: Vec<String> = Vec::new();
-    let mut attributes: Vec<String> = Vec::new();
+    let mut attributes: Vec<ExtendedAttribute> = Vec::new();
     for line in written.lines().skip(1) {
-        if let Some(attribute) = line.strip_prefix('\t') {
-            let name = attribute.split('\t').next().unwrap_or(attribute);
-            attributes.push(name.to_string());
+        if let Some(told) = line.strip_prefix('\t') {
+            let (name, size) = told.split_once('\t').unwrap_or((told, ""));
+            attributes.push(attribute(name, size.trim().parse::<u64>().ok()));
             continue;
         }
         if let Some((number, entry)) = line.trim_start().split_once(": ") {
@@ -327,6 +339,30 @@ pub fn lsattr_flags_in(written: &str) -> Vec<String> {
                 None => letter.to_string(),
             },
         )
+        .collect()
+}
+
+/// The attributes in what `getfattr` wrote with their values in hexadecimal: a line with
+/// `name=0x68656c6c6f` for each, two digits to a byte, and the name alone for one that
+/// holds nothing. A `=` in a name is written `\075`, so the first one ends the name.
+pub fn getfattr_values_in(written: &str) -> Vec<ExtendedAttribute> {
+    lines_that_are_no_comment(written)
+        .iter()
+        .map(|line| match line.split_once('=') {
+            Some((name, value)) => {
+                let digits = value.strip_prefix("0x").map(str::len);
+                attribute(name, digits.map(|count| count as u64 / 2))
+            }
+            None => attribute(line, Some(0)),
+        })
+        .collect()
+}
+
+/// The attributes in what `getfattr` wrote without their values: a name on each line.
+fn getfattr_names_in(written: &str) -> Vec<ExtendedAttribute> {
+    lines_that_are_no_comment(written)
+        .iter()
+        .map(|name| attribute(name, None))
         .collect()
 }
 
@@ -485,7 +521,10 @@ mod tests {
                     "group:everyone deny delete",
                     "user:you inherited allow read,write"
                 ]),
-                texts(&["com.apple.provenance", "com.example.note"])
+                vec![
+                    attribute("com.apple.provenance", Some(11)),
+                    attribute("com.example.note", Some(5))
+                ]
             ))
         );
         // What is written about another file than the worker's is no answer.
@@ -534,6 +573,25 @@ mod tests {
             texts(&["user.note", "security.selinux"])
         );
         assert_eq!(lines_that_are_no_comment(""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_sizes_of_attributes_are_counted_from_the_values_getfattr_writes() {
+        assert_eq!(
+            getfattr_values_in(
+                "# file: /home/you/notes.txt\nuser.note=0x68656c6c6f\nuser.empty\n\
+                 user.odd\\075name=0x00\n\n"
+            ),
+            vec![
+                attribute("user.note", Some(5)),
+                attribute("user.empty", Some(0)),
+                attribute("user.odd\\075name", Some(1))
+            ]
+        );
+        assert_eq!(
+            getfattr_names_in("# file: /home/you/notes.txt\nsecurity.selinux\n\n"),
+            vec![attribute("security.selinux", None)]
+        );
     }
 
     #[test]

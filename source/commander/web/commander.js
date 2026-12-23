@@ -1348,8 +1348,8 @@
   // line that lists flags, entries or attributes has 'list'. `answer`
   // is what the Commander said about its permissions. An item has its permissions, its
   // owner and its group, and what the system keeps beside those: its flags,
-  // the entries of its access control list, and the names of its extended
-  // attributes. One of these three that has nothing in it says "none", and
+  // the entries of its access control list, and its extended attributes, each
+  // with its size. One of these three that has nothing in it says "none", and
   // one the system could not be asked about is left out. The entries and the
   // attributes are one to a line. A symlink has all of it of its own, and
   // beside that those of what it points at, when it points at something.
@@ -1382,11 +1382,45 @@
       };
       addList('flags', permissions.flags, ', ');
       addList('ACL', permissions.access_control, '\n');
-      addList('XAttr', permissions.extended_attributes, '\n');
+      addList('XAttr', permissions.extended_attributes && permissions.extended_attributes.map(attributeInWords), '\n');
       return lines;
     };
     if (!row.link) return linesOf('', answer.item);
     return linesOf('Symlink', answer.item).concat(answer.target ? linesOf('Target', answer.target) : []);
+  }
+
+  // An extended attribute: its name with its size beside, "com.apple.macl
+  // (72 B)", or the name alone when the size is not known.
+  function attributeInWords(attribute) {
+    return attribute.name + (attribute.size === null ? '' : ' (' + formatSize(attribute.size) + ')');
+  }
+
+  // The warning of the inspector's info about data that an item carries out
+  // of sight: its resource fork, and extended attributes that are no usual
+  // notes. The Commander says which those are. Each is a name with its size.
+  // null when there is none. For a symlink it is about what the link points
+  // at too, and says which of the two has it.
+  function hiddenDataWarning(row, answer) {
+    const found = [];
+    const look = (whose, permissions) => {
+      ((permissions && permissions.extended_attributes) || []).forEach(attribute => {
+        if (attribute.kind === 'ordinary') return;
+        found.push({
+          name: whose + (attribute.kind === 'resource_fork' ? 'Resource fork' : attribute.name),
+          size: attribute.size === null ? 'size not known' : sizeInWords(attribute.size),
+        });
+      });
+    };
+    look(row.link ? 'Symlink: ' : '', answer.item);
+    if (row.link) look('Target: ', answer.target);
+    if (!found.length) return null;
+    const what = row.link ? 'symlink' : row.kind === 'dir' || row.kind === 'up' ? 'directory' : 'file';
+    return {
+      heading: 'Suspicious: this ' + what + (row.link ? ' or its target' : '') + ' carries hidden data',
+      found,
+      why: 'It is stored beside the content, where no size counts it and no other view shows it. '
+        + 'Malware hides code this way. It can also be harmless: old Mac files, custom icons and some programs use it.',
+    };
   }
 
   // Why the Commander may not read a file, in sentences, from the file's
@@ -2010,7 +2044,7 @@
       iconOf, fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, PICKER_MODES, pickerChoice, pickerChoiceInWords,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
       lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, pageOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
-      kindInWords, whyNoContent, linkFacts, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, sizeInWords, whyNotReadable,
+      kindInWords, whyNoContent, linkFacts, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, hiddenDataWarning, sizeInWords, whyNotReadable,
     };
     return;
   }
@@ -3318,6 +3352,25 @@
     it.el.body.replaceChildren(box);
   }
 
+  // The box that says that an item carries data out of sight.
+  function drawHiddenDataWarning(warning) {
+    const box = document.createElement('div');
+    box.className = 'cmd-hidden-data';
+    const heading = document.createElement('strong');
+    heading.textContent = '\u26a0\ufe0e ' + warning.heading;
+    const list = document.createElement('ul');
+    warning.found.forEach(({ name, size }) => {
+      const line = document.createElement('li'), code = document.createElement('code');
+      code.textContent = name;
+      line.append(code, ' \u2014 ' + size);
+      list.append(line);
+    });
+    const why = document.createElement('p');
+    why.textContent = warning.why;
+    box.append(heading, list, why);
+    return box;
+  }
+
   // A directory, or something else that has no content to show.
   async function showInfo(it) {
     const { row, el } = it;
@@ -3390,7 +3443,9 @@
       }
       dl.append(dt, dd);
     });
-    el.body.replaceChildren(dl);
+    // Data that is out of sight is told first, over everything else.
+    const warning = allowed.type === 'permissions' ? hiddenDataWarning(row, allowed) : null;
+    el.body.replaceChildren(...(warning ? [drawHiddenDataWarning(warning)] : []), dl);
   }
 
   function setDirMode(mode) {

@@ -2060,7 +2060,8 @@ fn the_inspector_tells_who_holds_an_item_and_for_a_symlink_also_its_target() {
         "commander.js",
         &format!(
             "m.permissionFacts({{link:null}}, {{item:Object.assign({own}, {{flags:['hidden','restricted'],\
-             access_control:[],extended_attributes:['com.example.note','com.example.other']}}),target:null}}).slice(3)"
+             access_control:[],extended_attributes:[{{name:'com.example.note',size:5,kind:'unexpected'}},\
+             {{name:'com.example.other',size:null,kind:'ordinary'}}]}}),target:null}}).slice(3)"
         ),
     )
     .unwrap();
@@ -2070,7 +2071,7 @@ fn the_inspector_tells_who_holds_an_item_and_for_a_symlink_also_its_target() {
             // A list with something in it says that it is drawn as a list; "none" is words.
             ["Flags", "hidden, restricted", "list"],
             ["ACL", "none"],
-            ["XAttr", "com.example.note\ncom.example.other", "list"]
+            ["XAttr", "com.example.note (5 B)\ncom.example.other", "list"]
         ])
     );
     // A label that is written short is written out for the pointer that rests on it.
@@ -2123,6 +2124,63 @@ fn the_inspector_tells_who_holds_an_item_and_for_a_symlink_also_its_target() {
     )
     .unwrap();
     assert_eq!(broken, json!(3));
+}
+
+#[test]
+fn data_that_an_item_carries_out_of_sight_is_warned_about() {
+    let holding = |attributes: &str| {
+        format!(
+            "{{mode:0o644,owner:{{id:501,name:'you'}},group:{{id:20,name:'staff'}},\
+             extended_attributes:{attributes}}}"
+        )
+    };
+    let warning = |row: &str, item: &str, target: &str| {
+        node_value(
+            "commander.js",
+            &format!("m.hiddenDataWarning({row}, {{item:{item},target:{target}}})"),
+        )
+    };
+    let ordinary = holding("[{name:'com.apple.quarantine',size:57,kind:'ordinary'}]");
+    let hiding = holding(
+        "[{name:'com.apple.quarantine',size:57,kind:'ordinary'},\
+          {name:'com.apple.ResourceFork',size:20000,kind:'resource_fork'},\
+          {name:'payload',size:null,kind:'unexpected'}]",
+    );
+    let file = "{kind:'file',link:null}";
+    let Some(of_ordinary) = warning(file, &ordinary, "null") else {
+        return;
+    };
+    // Usual notes, no attributes, and attributes that could not be read: no warning.
+    assert_eq!(of_ordinary, Value::Null);
+    for none in ["[]", "null"] {
+        assert_eq!(
+            warning(file, &holding(none), "null").unwrap(),
+            Value::Null,
+            "{none}"
+        );
+    }
+
+    let of_file = warning(file, &hiding, "null").unwrap();
+    assert!(of_file["heading"]
+        .as_str()
+        .unwrap()
+        .starts_with("Suspicious: this file "));
+    assert_eq!(
+        of_file["found"],
+        json!([
+            {"name": "Resource fork", "size": "20.0 kB (20 000 bytes)"},
+            {"name": "payload", "size": "size not known"}
+        ])
+    );
+    let of_directory = warning("{kind:'dir',link:null}", &hiding, "null").unwrap();
+    assert!(of_directory["heading"]
+        .as_str()
+        .unwrap()
+        .contains("directory"));
+
+    // A symlink is warned about for what it points at, and says that it is there.
+    let of_link = warning("{kind:'file',link:'docs'}", &ordinary, &hiding).unwrap();
+    assert_eq!(of_link["found"][0]["name"], json!("Target: Resource fork"));
 }
 
 /// The two rows of Open's page for `openers` (a JavaScript value) and `failure`, as

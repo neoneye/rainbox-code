@@ -243,9 +243,32 @@ pub struct ItemPermissions {
     /// The entries of the item's access control list, as the system writes them; empty for
     /// an item that has no list. `None` when the system could not be asked.
     pub access_control: Option<Vec<String>>,
-    /// The names of the item's extended attributes. `None` when the system could not be
-    /// asked.
-    pub extended_attributes: Option<Vec<String>>,
+    /// The item's extended attributes, among them its resource fork and its named streams.
+    /// `None` when the system could not be asked.
+    pub extended_attributes: Option<Vec<ExtendedAttribute>>,
+}
+
+/// Bytes that an item carries beside its content, under a name of their own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtendedAttribute {
+    /// Its name, as the system's own tool writes it.
+    pub name: String,
+    /// How many bytes it holds. `None` when the system did not say.
+    pub size: Option<u64>,
+    /// What it is taken for.
+    pub kind: AttributeKind,
+}
+
+/// What an extended attribute is taken for, by its name and its size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AttributeKind {
+    /// A note that the system or a common program keeps.
+    Ordinary,
+    /// The resource fork of macOS, a second content beside the one that is shown.
+    ResourceFork,
+    /// Data under a name that is not a usual one, or more of it than such a note has.
+    Unexpected,
 }
 
 /// Who the Commander is to the system: the user its worker runs as, and the groups that
@@ -1388,7 +1411,11 @@ mod tests {
                     group: Holder { id: 20, name: None },
                     flags: Some(vec!["hidden".into()]),
                     access_control: Some(vec!["group:everyone deny delete".into()]),
-                    extended_attributes: None,
+                    extended_attributes: Some(vec![ExtendedAttribute {
+                        name: "com.apple.ResourceFork".into(),
+                        size: Some(300),
+                        kind: AttributeKind::ResourceFork,
+                    }]),
                 }),
                 target: None,
                 runs_as: Some(Box::new(RunsAs {

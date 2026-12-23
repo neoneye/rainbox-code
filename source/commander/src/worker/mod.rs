@@ -11,6 +11,7 @@ pub mod duplicate;
 pub mod extract;
 mod file_kind;
 pub mod follow;
+mod hidden_data;
 mod insight;
 mod items;
 mod list;

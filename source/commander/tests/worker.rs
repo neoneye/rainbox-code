@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 
 use commander::path::AbsolutePath;
 use commander::protocol::{
-    ByteRange, BytesAt, Entry, EntryKind, FailureKind, FileVersion, Finding, FollowChange, Kept,
-    Line, Operation, RequestedRange, SearchAs, SearchIn, TreeNode, Written, MAX_EDITED,
+    AttributeKind, ByteRange, BytesAt, Entry, EntryKind, ExtendedAttribute, FailureKind,
+    FileVersion, Finding, FollowChange, Kept, Line, Operation, RequestedRange, SearchAs, SearchIn,
+    TreeNode, Written, MAX_EDITED,
 };
 use common::{
     fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_environment,
@@ -268,7 +269,7 @@ fn macos_tells_the_flags_the_access_control_list_and_the_extended_attributes() {
     assert_eq!(of_plain.flags, Some(vec![]));
     assert_eq!(of_plain.access_control, Some(vec![]));
     let attributes = of_plain.extended_attributes.expect("the attributes");
-    assert!(!attributes.contains(&"com.example.note".to_string()));
+    assert!(!attributes.iter().any(|a| a.name == "com.example.note"));
 
     let (of_marked, _) = permissions_of(&marked);
     assert_eq!(of_marked.flags, Some(vec!["hidden".to_string()]));
@@ -281,7 +282,11 @@ fn macos_tells_the_flags_the_access_control_list_and_the_extended_attributes() {
         .clone()
         .expect("the attributes");
     assert!(
-        attributes.contains(&"com.example.note".to_string()),
+        attributes.contains(&ExtendedAttribute {
+            name: "com.example.note".to_string(),
+            size: Some(5),
+            kind: AttributeKind::Unexpected,
+        }),
         "{attributes:?}"
     );
 
@@ -290,8 +295,52 @@ fn macos_tells_the_flags_the_access_control_list_and_the_extended_attributes() {
     assert_eq!(of_link.flags, Some(vec![]));
     assert_eq!(of_link.access_control, Some(vec![]));
     let attributes = of_link.extended_attributes.expect("the attributes");
-    assert!(!attributes.contains(&"com.example.note".to_string()));
+    assert!(!attributes.iter().any(|a| a.name == "com.example.note"));
     assert_eq!(target, Some(of_marked));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_tells_a_resource_fork_with_its_size_and_ordinary_notes_apart() {
+    let directory = fresh_directory("permissions-hidden-data").real();
+    let file = directory.join("notes.txt");
+    fs::write(&file, "x").unwrap();
+    fs::write(file.join("..namedfork/rsrc"), [7u8; 20_000]).unwrap();
+    assert!(ran(
+        "/usr/bin/xattr",
+        &[
+            "-w",
+            "com.apple.TextEncoding",
+            "utf-8;134217984",
+            file.to_str().unwrap()
+        ]
+    ));
+    let (of_file, _) = permissions_of(&file);
+    let attributes = of_file.extended_attributes.expect("the attributes");
+    let kind_and_size = |name: &str| {
+        let found = attributes.iter().find(|a| a.name == name);
+        found.map(|a| (a.kind, a.size))
+    };
+    assert_eq!(
+        kind_and_size("com.apple.ResourceFork"),
+        Some((AttributeKind::ResourceFork, Some(20_000)))
+    );
+    assert_eq!(
+        kind_and_size("com.apple.TextEncoding"),
+        Some((AttributeKind::Ordinary, Some(15)))
+    );
+    // A directory has no resource fork, and other data can be put on it all the same.
+    let folder = directory.join("shared");
+    fs::create_dir(&folder).unwrap();
+    assert!(ran(
+        "/usr/bin/xattr",
+        &["-w", "payload", "hello", folder.to_str().unwrap()]
+    ));
+    let (of_folder, _) = permissions_of(&folder);
+    let attributes = of_folder.extended_attributes.expect("the attributes");
+    assert!(attributes
+        .iter()
+        .any(|a| a.name == "payload" && a.kind == AttributeKind::Unexpected));
 }
 
 #[test]

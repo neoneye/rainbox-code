@@ -51,7 +51,7 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/downloads`: how far the downloads are that the page follows, and the count of what was sent of each | `src/server/downloads.rs` |
 | `/api/extract` and `/api/compress`: an archive unpacked beside it, and items packed into a new archive | `src/server/archive.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`, `receive.rs`, `extract.rs`, `compress.rs`; `archive.rs` for what the last two share: the kinds of archive, and how a program that unpacks or packs is started and listened to; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`, `receive.rs`, `extract.rs`, `compress.rs`; `archive.rs` for what the last two share: the kinds of archive, and how a program that unpacks or packs is started and listened to; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `hidden_data.rs` for which extended attributes are suspicious, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -1771,8 +1771,8 @@ out.
 Under them is what the system keeps beside the permission bits and that also
 decides what may be done with an item: its flags (`hidden`, `uchg`,
 `restricted`), the entries of its access control list
-(`group:everyone deny delete`), and the names of its extended attributes
-(`com.apple.quarantine`). On macOS the flags are read from the item and named
+(`group:everyone deny delete`), and its extended attributes, each with its size
+(`com.apple.quarantine (57 B)`). On macOS the flags are read from the item and named
 as `ls -lO` and `chflags` name them, and one run of `ls -ldei@q` writes the list
 and the attributes; elsewhere `lsattr`, `getfacl` and `getfattr` are asked,
 and a flag is told as its letter with what it stands for (`i (immutable)`).
@@ -1823,6 +1823,33 @@ the cloud is not read, because reading it would fetch it; the line below the
 map says how many there were. What is under 1/4000 of the whole is gathered as
 "smaller items". Of each directory only the 200 largest files are kept by
 name.
+
+### Hidden data
+
+An item can carry bytes beside its content: a resource fork, a named stream of a
+Windows disk, or an extended attribute. No size counts them and no view of the
+content shows them, so something can be hidden there. macOS shows a resource
+fork and a named stream as extended attributes too, so one look at those finds
+all three. When there is something suspicious among them, the `info` of the
+item, a file or a directory, begins with a red box that says so, names each with
+its size, and says that it can be harmless too. For a symlink the box covers
+the link and what it points at, and says which of the two has it.
+
+The worker decides what is suspicious (`src/worker/hidden_data.rs`):
+
+- A resource fork always is.
+- An attribute is not when its name begins as those of the system or of a few
+  common programs do, and it is no larger than such notes are: 16 KiB for the
+  system's, 1 KiB for a program's.
+- Every other attribute is.
+
+Most downloaded files have an attribute or two, so a warning about each would
+soon be read by nobody. The price is that a small attribute given a name like
+the system's raises no warning. It is still in the `XAttr` lines with its size,
+as every attribute is. On Linux the sizes come from `getfattr`; when it cannot
+read the values, only the names decide. A file that macOS keeps compressed has its
+compressed content in a resource fork, which the system does not list, and
+that raises no warning.
 
 ## State
 
