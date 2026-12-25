@@ -1780,6 +1780,55 @@ fn a_directory_is_measured_over_http() {
 }
 
 #[test]
+fn the_sizes_of_a_directory_and_a_comparison_are_told_over_http() {
+    let directory = common::fresh_directory("sizes-over-http");
+    std::fs::write(directory.join("notes.txt"), vec![b'x'; 10_000]).expect("write a file");
+    let other = common::fresh_directory("compared-over-http");
+    let server = TestServer::start();
+    let (left, right) = (encoded(text_of(&directory)), encoded(text_of(&other)));
+    match server.get(&format!("/api/sizes?path={left}")).last_line() {
+        Line::Sizes { bytes, items, .. } => {
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].bytes, bytes);
+        }
+        other => panic!("no sizes: {other:?}"),
+    }
+    let address = format!("/api/compare?left={left}&right={right}&by=date");
+    match server.get(&address).last_line() {
+        Line::Compared { comparison, .. } => {
+            assert_eq!(comparison.groups.only_left.items, 1);
+            assert_eq!(comparison.differences[0].path, "notes.txt");
+        }
+        other => panic!("not a comparison: {other:?}"),
+    }
+    for (address, message) in [
+        ("/api/sizes".to_string(), "a path is required"),
+        (
+            format!("/api/compare?left={left}&by=date"),
+            "a left and a right path are required",
+        ),
+        (
+            format!("/api/compare?left={left}&right={right}"),
+            "by must be date or contents",
+        ),
+        (
+            format!("/api/treemap?path={left}&zone=noon"),
+            "zone must be moments with minutes, as 0:60,922582800:120",
+        ),
+    ] {
+        let answer = server.get(&address);
+        assert_eq!(answer.status, 400, "{address}");
+        assert_eq!(
+            error_text_of(&answer.last_line(), FailureKind::Other),
+            message,
+            "{address}"
+        );
+    }
+    let zoned = format!("/api/treemap?path={left}&zone=0:-300,922582800:-240");
+    assert_eq!(server.get(&zoned).status, 200);
+}
+
+#[test]
 fn a_file_is_read_through_for_its_insight_over_http() {
     let directory = common::fresh_directory("insight-over-http");
     std::fs::write(directory.join("abc.txt"), "abc").expect("write a file");

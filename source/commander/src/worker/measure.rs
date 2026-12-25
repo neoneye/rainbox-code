@@ -26,7 +26,8 @@ use std::time::Duration;
 
 use crate::locking::lock;
 use crate::path::AbsolutePath;
-use crate::protocol::{write_line, Line, TreeNode};
+use crate::protocol::{write_line, Line, SizeOfItem, TreeNode, ZoneChange};
+use crate::worker::ages::Ages;
 use crate::worker::failure_from;
 
 /// More threads than this read no faster and leave less for everyone else.
@@ -104,6 +105,10 @@ struct Scan {
     changed: Condvar,
     /// The files with several names that were counted, by device and inode.
     linked: Mutex<HashSet<(u64, u64)>>,
+    /// The files by their times, when that is asked for.
+    ages: Option<Mutex<Ages>>,
+    /// The directory that is measured.
+    root: PathBuf,
     /// The devices that are read; a directory on any other is left out.
     devices: Vec<u64>,
     /// A directory that is not read a second time.
@@ -143,15 +148,98 @@ pub(crate) fn in_the_cloud(_metadata: &fs::Metadata) -> bool {
 
 /// Measures `directory`, writing `Progress` lines and then a `Tree` line, or one `Error` line
 /// when it cannot be read. The exit code is not zero after an error, and when a line cannot be
-/// written, which ends the scan.
-pub fn measure(directory: &AbsolutePath, output: &mut dyn Write) -> ExitCode {
+/// written, which ends the scan. `zone` is what the reader's clock is ahead of UTC.
+pub fn measure(
+    directory: &AbsolutePath,
+    zone: Vec<ZoneChange>,
+    output: &mut dyn Write,
+) -> ExitCode {
+    let Some(scan) = scan(directory, Some(Ages::new(zone)), output) else {
+        return ExitCode::FAILURE;
+    };
+    let items = scan.items.load(Relaxed);
+    let cloud_files = scan.cloud_files.load(Relaxed);
+    let cloud_directories = scan.cloud_directories.load(Relaxed);
+    let unreadable = scan.unreadable.load(Relaxed);
+    let (largest, days) = scan
+        .ages
+        .map(|ages| ages.into_inner().unwrap_or_else(PoisonError::into_inner))
+        .unwrap_or_default()
+        .finish();
+    let directories = added_up(scan.work);
+    // The tree's bytes: what is on this disk, and the files in the cloud with their sizes.
+    let whole = directories[0].bytes;
+    let cloud_bytes = directories[0].cloud_bytes;
+    let smallest = (whole / SMALLEST_PART).max(1);
+    let tree = Line::Tree {
+        items,
+        bytes: whole - cloud_bytes,
+        cloud_bytes,
+        cloud_files,
+        cloud_directories,
+        unreadable,
+        root: Box::new(node_of(&directories, 0, smallest)),
+        largest,
+        days,
+    };
+    match write_line(output, &tree) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}
+
+/// Measures `directory` as `measure` does, and answers with a `Sizes` line: what each item in
+/// it takes up. A directory that is not read, being on another disk or in the cloud, is left
+/// out, and so are files beyond the largest, which take up next to nothing of the whole.
+pub fn sizes(directory: &AbsolutePath, output: &mut dyn Write) -> ExitCode {
+    let Some(scan) = scan(directory, None, output) else {
+        return ExitCode::FAILURE;
+    };
+    let directories = added_up(scan.work);
+    let top = &directories[0];
+    let below = top.directories.iter().map(|index| {
+        let directory = &directories[*index];
+        (&directory.name, directory.bytes)
+    });
+    let files = top.files.iter().map(|file| (&file.name, file.bytes));
+    let line = Line::Sizes {
+        path: directory.clone(),
+        bytes: top.bytes,
+        items: below
+            .chain(files)
+            .map(|(name, bytes)| SizeOfItem {
+                name: name.clone(),
+                bytes,
+            })
+            .collect(),
+    };
+    match write_line(output, &line) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}
+
+/// The directories of a scan that is done, with what is below each added to it.
+fn added_up(work: Mutex<Work>) -> Vec<Directory> {
+    let mut directories = work
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner)
+        .directories;
+    add_up(&mut directories);
+    directories
+}
+
+/// Reads everything below `directory`, writing `Progress` lines, and counts the files by their
+/// times in `ages` when it is given. `None` after an `Error` line, when the directory cannot be
+/// read, and when a line could not be written.
+fn scan(directory: &AbsolutePath, ages: Option<Ages>, output: &mut dyn Write) -> Option<Scan> {
     let root = directory.as_path();
     let metadata = fs::metadata(root).and_then(|metadata| fs::read_dir(root).map(|_| metadata));
     let metadata = match metadata {
         Ok(metadata) => metadata,
         Err(error) => {
             let _ = write_line(output, &failure_from(&error, "read", directory));
-            return ExitCode::FAILURE;
+            return None;
         }
     };
     // The Mac's startup disk is two volumes that look like one. From the top both are read,
@@ -179,6 +267,8 @@ pub fn measure(directory: &AbsolutePath, output: &mut dyn Write) -> ExitCode {
         }),
         changed: Condvar::new(),
         linked: Mutex::default(),
+        ages: ages.map(Mutex::new),
+        root: root.to_path_buf(),
         devices,
         skipped,
         items: AtomicU64::new(0),
@@ -190,36 +280,7 @@ pub fn measure(directory: &AbsolutePath, output: &mut dyn Write) -> ExitCode {
         readers_ended: Mutex::new(0),
         reader_ended: Condvar::new(),
     };
-    if !scan.read_all(output) {
-        return ExitCode::FAILURE;
-    }
-    let items = scan.items.load(Relaxed);
-    let cloud_files = scan.cloud_files.load(Relaxed);
-    let cloud_directories = scan.cloud_directories.load(Relaxed);
-    let unreadable = scan.unreadable.load(Relaxed);
-    let mut directories = scan
-        .work
-        .into_inner()
-        .unwrap_or_else(PoisonError::into_inner)
-        .directories;
-    add_up(&mut directories);
-    // The tree's bytes: what is on this disk, and the files in the cloud with their sizes.
-    let whole = directories[0].bytes;
-    let cloud_bytes = directories[0].cloud_bytes;
-    let smallest = (whole / SMALLEST_PART).max(1);
-    let tree = Line::Tree {
-        items,
-        bytes: whole - cloud_bytes,
-        cloud_bytes,
-        cloud_files,
-        cloud_directories,
-        unreadable,
-        root: Box::new(node_of(&directories, 0, smallest)),
-    };
-    match write_line(output, &tree) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(_) => ExitCode::FAILURE,
-    }
+    scan.read_all(output).then_some(scan)
 }
 
 impl Scan {
@@ -300,6 +361,8 @@ impl Scan {
     fn read(&self, directory_index: usize, path: &Path) {
         let mut files: Vec<MeasuredFile> = Vec::new();
         let mut subdirectories: Vec<(String, PathBuf)> = Vec::new();
+        // The regular files with their times: name, bytes and when it was last modified.
+        let mut dated: Vec<(String, u64, i64)> = Vec::new();
         let Ok(entries) = fs::read_dir(path) else {
             self.unreadable.fetch_add(1, Relaxed);
             return;
@@ -339,11 +402,21 @@ impl Scan {
                 metadata.blocks() * 512
             };
             self.bytes.fetch_add(bytes, Relaxed);
+            if self.ages.is_some() && metadata.is_file() {
+                dated.push((name.clone(), bytes, metadata.mtime()));
+            }
             files.push(MeasuredFile {
                 name,
                 bytes,
                 in_cloud,
             });
+        }
+        if let Some(ages) = &self.ages {
+            let below = path.strip_prefix(&self.root).unwrap_or(path);
+            let mut ages = lock(ages);
+            for (name, bytes, mtime) in dated {
+                ages.take(below, &name, bytes, mtime);
+            }
         }
         files.sort_by_key(|file| std::cmp::Reverse(file.bytes));
         let others = files.split_off(files.len().min(FILES_PER_DIRECTORY));

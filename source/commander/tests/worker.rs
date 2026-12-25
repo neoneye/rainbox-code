@@ -11,9 +11,10 @@ use std::time::{Duration, Instant};
 
 use commander::path::AbsolutePath;
 use commander::protocol::{
-    AttributeKind, ByteRange, BytesAt, Entry, EntryKind, ExtendedAttribute, FailureKind,
-    FileVersion, Finding, FollowChange, Kept, Line, Operation, RequestedRange, SearchAs, SearchIn,
-    TreeNode, Written, MAX_EDITED,
+    AttributeKind, ByteRange, BytesAt, ComparedBy, Comparison, Day, Entry, EntryKind,
+    ExtendedAttribute, FailureKind, FileVersion, Finding, FollowChange, HowDifferent, Kept, Line,
+    Operation, PartKind, RequestedRange, SearchAs, SearchIn, TreeNode, Written, ZoneChange,
+    MAX_EDITED,
 };
 use common::{
     fresh_directory, run_worker, run_worker_for_bytes, run_worker_with_environment,
@@ -1113,6 +1114,7 @@ fn a_home_that_cannot_be_resolved_runs_no_page() {
 fn tree_of(directory: &Path) -> Line {
     let lines = run_worker(&Operation::Measure {
         directory: absolute(directory),
+        zone: Vec::new(),
     });
     let (last, before) = lines.split_last().expect("at least one line");
     assert!(
@@ -1176,6 +1178,7 @@ fn measure_counts_like_du() {
         cloud_directories,
         unreadable,
         root,
+        ..
     } = tree_of(&directory)
     else {
         unreachable!()
@@ -1226,6 +1229,217 @@ fn measure_gathers_small_items() {
     );
 }
 
+/// Gives `file` the time `seconds` after 1970 as the one it was last modified at.
+fn set_modified(file: &Path, seconds: u64) {
+    fs::File::options()
+        .write(true)
+        .open(file)
+        .and_then(|file| file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(seconds)))
+        .expect("set the time");
+}
+
+#[test]
+fn measure_tells_the_largest_files_and_the_days_they_were_modified_on() {
+    let directory = fresh_directory("measure-ages");
+    fs::create_dir(directory.join("below")).unwrap();
+    // The last second of 1998 in UTC, and noon of the day after.
+    for (name, bytes, seconds) in [
+        ("old.bin", 100_000, 915_148_799),
+        ("below/new.bin", 50_000, 915_192_000),
+    ] {
+        fs::write(directory.join(name), vec![b'x'; bytes]).unwrap();
+        set_modified(&directory.join(name), seconds);
+    }
+    symlink("old.bin", directory.join("link")).unwrap();
+    let Line::Tree { largest, days, .. } = tree_of(&directory) else {
+        unreachable!()
+    };
+    let files: Vec<(&str, i64)> = largest
+        .iter()
+        .map(|file| (file.path.as_str(), file.mtime))
+        .collect();
+    assert_eq!(
+        files,
+        [("old.bin", 915_148_799), ("below/new.bin", 915_192_000)]
+    );
+    let by_day =
+        |days: &[Day]| -> Vec<(i64, u64)> { days.iter().map(|day| (day.day, day.files)).collect() };
+    assert_eq!(by_day(&days), [(10_591, 1), (10_592, 1)]);
+    // Where the clock is an hour ahead, both are of the same day.
+    let lines = run_worker(&Operation::Measure {
+        directory: absolute(&directory),
+        zone: vec![ZoneChange {
+            from: 0,
+            minutes_ahead: 60,
+        }],
+    });
+    match lines.last() {
+        Some(Line::Tree { days, .. }) => assert_eq!(by_day(days), [(10_592, 2)]),
+        other => panic!("not a tree: {other:?}"),
+    }
+}
+
+#[test]
+fn sizes_tell_what_each_item_takes_with_everything_below_it() {
+    let directory = fresh_directory("sizes");
+    fs::create_dir_all(directory.join("a").join("b")).unwrap();
+    fs::create_dir(directory.join("empty")).unwrap();
+    fs::write(
+        directory.join("a").join("b").join("deep"),
+        vec![b'x'; 300_000],
+    )
+    .unwrap();
+    fs::write(directory.join("top.txt"), vec![b'x'; 100_000]).unwrap();
+    let lines = run_worker(&Operation::Sizes {
+        directory: absolute(&directory),
+    });
+    let Some(Line::Sizes { bytes, items, .. }) = lines.last() else {
+        panic!("no sizes: {lines:?}");
+    };
+    let of = |name: &str| items.iter().find(|item| item.name == name).unwrap().bytes;
+    assert!(of("a") >= 300_000);
+    assert!((100_000..300_000).contains(&of("top.txt")));
+    assert_eq!(of("empty"), 0);
+    assert_eq!(items.len(), 3);
+    assert_eq!(items.iter().map(|item| item.bytes).sum::<u64>(), *bytes);
+}
+
+/// What `Compare` finds between two directories.
+fn comparison_of(left: &Path, right: &Path, by: ComparedBy) -> Comparison {
+    let mut lines = run_worker(&Operation::Compare {
+        left: absolute(left),
+        right: absolute(right),
+        by,
+    });
+    match lines.pop() {
+        Some(Line::Compared { comparison, .. }) => *comparison,
+        other => panic!("not a comparison: {other:?}"),
+    }
+}
+
+#[test]
+fn compare_tells_how_two_directories_differ() {
+    let directory = fresh_directory("compare");
+    let (left, right) = (directory.join("left"), directory.join("right"));
+    for side in [&left, &right] {
+        fs::create_dir_all(side.join("both")).unwrap();
+    }
+    fs::create_dir_all(left.join("mine").join("deep")).unwrap();
+    fs::create_dir(right.join("empty")).unwrap();
+    let write = |file: &Path, content: &str, seconds: u64| {
+        fs::write(file, content).unwrap();
+        set_modified(file, seconds);
+    };
+    write(&left.join("mine/deep/one.txt"), "12345", 1000);
+    write(&left.join("mine/two.txt"), "123", 1000);
+    // Two seconds apart is the same time; the size settles the rest.
+    write(&left.join("both/same.txt"), "same", 1000);
+    write(&right.join("both/same.txt"), "same", 1002);
+    write(&left.join("both/later.txt"), "longer now", 5000);
+    write(&right.join("both/later.txt"), "short", 1000);
+    write(&left.join("both/earlier.txt"), "short", 1000);
+    write(&right.join("both/earlier.txt"), "longer now", 5000);
+    // The same text with another date, and another text of the same length and date.
+    write(&left.join("copied.txt"), "text", 1000);
+    write(&right.join("copied.txt"), "text", 9000);
+    write(&left.join("sneaky.txt"), "aaaa", 1000);
+    write(&right.join("sneaky.txt"), "bbbb", 1000);
+    // A file on one side and a directory on the other.
+    write(&left.join("kind"), "", 1000);
+    fs::create_dir(right.join("kind")).unwrap();
+    for side in [&left, &right] {
+        symlink("both", side.join("same-link")).unwrap();
+    }
+    symlink("both", left.join("other-link")).unwrap();
+    symlink("empty", right.join("other-link")).unwrap();
+
+    let hows = |found: &Comparison| -> Vec<(String, HowDifferent)> {
+        found
+            .differences
+            .iter()
+            .map(|difference| (difference.path.clone(), difference.how))
+            .collect()
+    };
+    let expected = |pairs: &[(&str, HowDifferent)]| -> Vec<(String, HowDifferent)> {
+        pairs
+            .iter()
+            .map(|(path, how)| (path.to_string(), *how))
+            .collect()
+    };
+    use HowDifferent::*;
+    let by_date = comparison_of(&left, &right, ComparedBy::Date);
+    assert_eq!(
+        hows(&by_date),
+        expected(&[
+            ("both/earlier.txt", NewerRight),
+            ("both/later.txt", NewerLeft),
+            ("copied.txt", NewerRight),
+            ("kind", Different),
+            ("mine", OnlyLeft),
+            ("other-link", Different),
+            ("empty", OnlyRight),
+        ])
+    );
+    // A directory on one side stands for the files in it, and an empty one for itself.
+    let groups = &by_date.groups;
+    assert_eq!((groups.only_left.items, groups.only_left.bytes), (2, 8));
+    assert_eq!((groups.only_right.items, groups.only_right.bytes), (1, 0));
+    assert_eq!(groups.same.items, 3);
+    assert_eq!((by_date.unread, by_date.not_listed), (0, 0));
+
+    let by_contents = comparison_of(&left, &right, ComparedBy::Contents);
+    assert_eq!(
+        hows(&by_contents),
+        expected(&[
+            ("both/earlier.txt", NewerRight),
+            ("both/later.txt", NewerLeft),
+            ("kind", Different),
+            ("mine", OnlyLeft),
+            ("other-link", Different),
+            ("sneaky.txt", Different),
+            ("empty", OnlyRight),
+        ])
+    );
+}
+
+#[test]
+fn a_directory_that_cannot_be_compared_is_an_error() {
+    let directory = fresh_directory("compare-nowhere");
+    let (_, error) = failure_of(&Operation::Compare {
+        left: absolute(&directory),
+        right: AbsolutePath::try_from("/nowhere".to_string()).unwrap(),
+        by: ComparedBy::Date,
+    });
+    assert!(error.contains("/nowhere"), "{error}");
+}
+
+#[test]
+fn a_log_has_a_timeline_and_the_parts_of_a_file_are_told() {
+    let directory = fresh_directory("insight-log");
+    let file = directory.join("app.log");
+    let mut text = String::new();
+    for minute in 0..50 {
+        let level = if minute == 30 { "ERROR" } else { "INFO" };
+        text.push_str(&format!("1999-05-06 07:{minute:02}:00 {level} a line\n"));
+    }
+    fs::write(&file, &text).unwrap();
+    let lines = run_worker(&Operation::Insight {
+        file: absolute(&file),
+    });
+    let Some(Line::Insight { insight, .. }) = lines.last() else {
+        panic!("not an insight: {lines:?}");
+    };
+    let timeline = insight.timeline.as_ref().expect("a timeline");
+    assert_eq!((timeline.step, timeline.dated), (60, 50));
+    assert_eq!(timeline.errors.iter().sum::<u64>(), 1);
+    assert_eq!(timeline.errors[30], 1);
+    assert!(insight
+        .strip
+        .parts
+        .iter()
+        .all(|part| *part == PartKind::Text));
+}
+
 #[test]
 fn measure_ends_when_nobody_reads() {
     use std::io::{BufRead, BufReader, Write};
@@ -1237,6 +1451,7 @@ fn measure_ends_when_nobody_reads() {
         .unwrap();
     let mut input = serde_json::to_vec(&Operation::Measure {
         directory: AbsolutePath::try_from("/".to_string()).unwrap(),
+        zone: Vec::new(),
     })
     .unwrap();
     input.push(b'\n');
@@ -1271,6 +1486,7 @@ fn measure_ends_when_nobody_reads() {
 fn a_directory_that_cannot_be_measured_is_an_error() {
     let lines = run_worker(&Operation::Measure {
         directory: AbsolutePath::try_from("/nowhere".to_string()).unwrap(),
+        zone: Vec::new(),
     });
     match lines.last() {
         Some(Line::Error { error, .. }) => assert!(error.contains("/nowhere"), "{error}"),

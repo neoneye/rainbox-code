@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 
 use crate::path::AbsolutePath;
-use crate::protocol::{FailureKind, Operation, SearchAs, SearchIn};
+use crate::protocol::{ComparedBy, FailureKind, Operation, SearchAs, SearchIn, ZoneChange};
 use crate::server::access::{judge, Asker, Verdict};
 use crate::server::archive::{answer_compress, answer_extract};
 use crate::server::create::answer_create;
@@ -254,6 +254,8 @@ fn route(request: IncomingRequest, shared: &Shared) {
         Route::ApiList => api_list(request, shared),
         Route::ApiFile => api_file(request, shared),
         Route::ApiTreemap => api_treemap(request, shared),
+        Route::ApiSizes => api_sizes(request, shared),
+        Route::ApiCompare => api_compare(request, shared),
         Route::ApiSearch => api_search(request, shared),
         Route::ApiFollow => api_follow(request, shared),
         Route::ApiText => api_text(request, shared),
@@ -329,15 +331,71 @@ fn api_file(request: IncomingRequest, shared: &Shared) {
     }
 }
 
-/// `/api/treemap?path=P`: what the directory takes up on the disk; the path is required, and an
-/// empty path is no path.
+/// `/api/treemap?path=P&zone=Z`: what the directory takes up on the disk, and when its files
+/// were last modified; the path is required, and an empty path is no path. The zone says what
+/// the reader's clock is ahead of UTC (`zone_changes`); without one the days are those of UTC.
 fn api_treemap(request: IncomingRequest, shared: &Shared) {
     let Some(text) = request.query_value("path").filter(|text| !text.is_empty()) else {
         return bad_request(request, "a path is required");
     };
+    let Some(zone) = zone_changes(&request.query_value("zone").unwrap_or_default()) else {
+        return bad_request(
+            request,
+            "zone must be moments with minutes, as 0:60,922582800:120",
+        );
+    };
     match AbsolutePath::from_request(&text, &shared.home) {
-        Ok(directory) => run(request, shared, Operation::Measure { directory }),
+        Ok(directory) => run(request, shared, Operation::Measure { directory, zone }),
         Err(refusal) => bad_request(request, &refusal.to_string()),
+    }
+}
+
+/// The changes of a clock as a request has them: `FROM:MINUTES` with commas between them, where
+/// FROM is in seconds since 1970 and MINUTES is what the clock is ahead of UTC from then on.
+/// `None` when the text is anything else; an empty text has no changes.
+fn zone_changes(text: &str) -> Option<Vec<ZoneChange>> {
+    text.split(',')
+        .filter(|_| !text.is_empty())
+        .map(|change| {
+            let (from, minutes) = change.split_once(':')?;
+            Some(ZoneChange {
+                from: from.parse().ok()?,
+                minutes_ahead: minutes.parse().ok()?,
+            })
+        })
+        .collect()
+}
+
+/// `/api/sizes?path=P`: what each item of the directory takes up on the disk; the path is
+/// required, and an empty path is no path.
+fn api_sizes(request: IncomingRequest, shared: &Shared) {
+    let Some(text) = request.query_value("path").filter(|text| !text.is_empty()) else {
+        return bad_request(request, "a path is required");
+    };
+    match AbsolutePath::from_request(&text, &shared.home) {
+        Ok(directory) => run(request, shared, Operation::Sizes { directory }),
+        Err(refusal) => bad_request(request, &refusal.to_string()),
+    }
+}
+
+/// `/api/compare?left=P&right=P&by=HOW`: how two directories differ, by the size and the date
+/// of the files (`by=date`) or by what is in them (`by=contents`). All three are required, and
+/// an empty path is none.
+fn api_compare(request: IncomingRequest, shared: &Shared) {
+    let path = |name| request.query_value(name).filter(|text| !text.is_empty());
+    let (Some(left), Some(right)) = (path("left"), path("right")) else {
+        return bad_request(request, "a left and a right path are required");
+    };
+    let by = match request.query_value("by").as_deref() {
+        Some("date") => ComparedBy::Date,
+        Some("contents") => ComparedBy::Contents,
+        _ => return bad_request(request, "by must be date or contents"),
+    };
+    let left = AbsolutePath::from_request(&left, &shared.home);
+    let right = AbsolutePath::from_request(&right, &shared.home);
+    match (left, right) {
+        (Ok(left), Ok(right)) => run(request, shared, Operation::Compare { left, right, by }),
+        (Err(refusal), _) | (_, Err(refusal)) => bad_request(request, &refusal.to_string()),
     }
 }
 

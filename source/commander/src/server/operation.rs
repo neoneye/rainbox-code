@@ -270,7 +270,11 @@ impl Operations {
         let mut command = match operation {
             // Reading a whole tree is long work, and so is reading a large file through: they
             // give way to everything else.
-            Operation::Measure { .. } | Operation::Search { .. } | Operation::Insight { .. } => {
+            Operation::Measure { .. }
+            | Operation::Sizes { .. }
+            | Operation::Compare { .. }
+            | Operation::Search { .. }
+            | Operation::Insight { .. } => {
                 let mut command = Command::new("nice");
                 command.args(["-n", "10"]).arg(&self.worker_program);
                 command

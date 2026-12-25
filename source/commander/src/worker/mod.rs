@@ -1,8 +1,10 @@
 //! The worker: reads one operation, does the disk work, and writes lines.
 
 mod access;
+mod ages;
 mod archive;
 mod assess;
+mod compare;
 pub mod compress;
 mod copy_tree;
 mod create;
@@ -29,7 +31,9 @@ pub mod reveal;
 pub mod save;
 pub mod search;
 mod send_file;
+mod strip;
 pub mod survey;
+mod timeline;
 mod transfer;
 pub mod trash;
 mod volume;
@@ -99,7 +103,13 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             url_path,
             range,
         } => return send_file::send_run_file(&folder, &url_path, range, output),
-        Operation::Measure { directory } => return measure::measure(&directory, output),
+        Operation::Measure { directory, zone } => {
+            return measure::measure(&directory, zone, output)
+        }
+        Operation::Sizes { directory } => return measure::sizes(&directory, output),
+        Operation::Compare { left, right, by } => {
+            return compare::compare(&left, &right, by, output)
+        }
         Operation::Insight { file } => return insight::insight(&file, output),
         Operation::Search {
             directory,

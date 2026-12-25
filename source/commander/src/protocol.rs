@@ -22,8 +22,22 @@ pub enum Operation {
     List { directory: AbsolutePath },
     /// Up to MAX_PART bytes of a regular file.
     ReadPart { file: AbsolutePath, offset: u64 },
-    /// What a directory takes up on the disk.
-    Measure { directory: AbsolutePath },
+    /// What a directory takes up on the disk, and when its files were last modified.
+    Measure {
+        directory: AbsolutePath,
+        /// What the reader's clock is ahead of UTC, for telling which day a file is of. Empty
+        /// for a clock that goes by UTC.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        zone: Vec<ZoneChange>,
+    },
+    /// What each item of a directory takes up on the disk, with everything below it.
+    Sizes { directory: AbsolutePath },
+    /// How two directories differ, with everything below them. It only reads.
+    Compare {
+        left: AbsolutePath,
+        right: AbsolutePath,
+        by: ComparedBy,
+    },
     /// Whether `file` is a page that may be run, and the folder it gets.
     ResolvePage {
         file: AbsolutePath,
@@ -390,6 +404,97 @@ pub struct ByteRange {
     pub last: u64,
 }
 
+/// How far a clock is ahead of UTC from a moment on: a change to or from summer time, or of the
+/// zone itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZoneChange {
+    /// The moment, in seconds since 1970.
+    pub from: i64,
+    pub minutes_ahead: i32,
+}
+
+/// By what two files of the same name and size are taken to be the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComparedBy {
+    /// By the time they were last modified.
+    Date,
+    /// By every byte of them.
+    Contents,
+}
+
+/// How an item of one directory differs from the one of the same name in the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HowDifferent {
+    /// Only one side has it.
+    OnlyLeft,
+    OnlyRight,
+    /// Two files that differ, one of them modified later.
+    NewerLeft,
+    NewerRight,
+    /// They differ, and no time says which is newer; or they are not of one kind.
+    Different,
+}
+
+/// An item as it is on one side.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SideOfDifference {
+    /// The size of a file, or of everything in a directory.
+    pub bytes: u64,
+    /// When it was last modified, in seconds since 1970.
+    pub mtime: f64,
+}
+
+/// One difference between two directories.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Difference {
+    /// Where it is, from the compared directories on.
+    pub path: String,
+    pub how: HowDifferent,
+    /// What it is; on the left when the two sides are not the same kind.
+    pub kind: EntryKind,
+    /// How many items it stands for: more than one for a directory only one side has.
+    pub items: u64,
+    pub left: Option<SideOfDifference>,
+    pub right: Option<SideOfDifference>,
+}
+
+/// So many items, and the bytes in them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupCount {
+    pub items: u64,
+    pub bytes: u64,
+}
+
+/// How many items there are of each `HowDifferent`, and how many are the same.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Groups {
+    pub only_left: GroupCount,
+    pub only_right: GroupCount,
+    pub newer_left: GroupCount,
+    pub newer_right: GroupCount,
+    pub different: GroupCount,
+    pub same: GroupCount,
+}
+
+/// What `Compare` found.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Comparison {
+    pub groups: Groups,
+    /// The first differences, by directory and name.
+    pub differences: Vec<Difference>,
+    /// How many more there are.
+    pub not_listed: u64,
+    /// How many directories or items could not be read.
+    pub unread: u64,
+    /// How many directories were left out, being on another disk or in the cloud.
+    pub left_out: u64,
+    /// How many pairs of files were to be compared by their contents and were judged by their
+    /// dates, because their contents are in the cloud or may not be read.
+    pub by_date_only: u64,
+}
+
 /// What a directory entry is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -573,6 +678,46 @@ pub struct Strings {
     pub first: Vec<String>,
 }
 
+/// What a part of a file is, by the bytes in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PartKind {
+    /// Characters that can be read.
+    Text,
+    /// One and the same byte over and over: zeros, usually.
+    Filler,
+    /// Bytes that hold about as much as bytes can: compressed or encrypted.
+    Dense,
+    /// Anything else, such as a program or numbers.
+    Other,
+}
+
+/// What is where in a file: the kind of each of its parts, from its first byte to its last.
+/// All parts but the last are `part_length` bytes long.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Strip {
+    pub part_length: u64,
+    pub parts: Vec<PartKind>,
+}
+
+/// When the lines of a log were written, by the dates in them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Timeline {
+    /// When the first bar begins, in seconds since 1970, of the time as the lines have it: no
+    /// time zone is looked at. When `without_year`, its year says nothing.
+    pub start: i64,
+    /// How many seconds a bar stands for.
+    pub step: u64,
+    /// How many lines have a time in each bar.
+    pub lines: Vec<u64>,
+    /// How many of them speak of an error.
+    pub errors: Vec<u64>,
+    /// How many lines have a date in all.
+    pub dated: u64,
+    /// Whether the dates are written without a year.
+    pub without_year: bool,
+}
+
 /// What `Insight` found in a file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FileInsight {
@@ -583,6 +728,9 @@ pub struct FileInsight {
     /// For text in ASCII or UTF-8.
     pub text: Option<TextFacts>,
     pub bytes: ByteFacts,
+    pub strip: Strip,
+    /// For a text whose lines have dates, as those of a log do.
+    pub timeline: Option<Timeline>,
     /// For bytes that are no text.
     pub strings: Option<Strings>,
 }
@@ -635,6 +783,33 @@ pub enum TreeNode {
         #[serde(rename = "cloud", default, skip_serializing_if = "is_zero")]
         cloud_bytes: u64,
     },
+}
+
+/// A file with the time it was last modified, in seconds since 1970. Its bytes are what they are
+/// in the size tree, and its path goes from the measured directory on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DatedFile {
+    pub path: String,
+    pub bytes: u64,
+    pub mtime: i64,
+}
+
+/// The files that were last modified on one day.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Day {
+    /// Which day it is where the reader is: how many days after 1970-01-01.
+    pub day: i64,
+    pub files: u64,
+    pub bytes: u64,
+    /// The largest of them, the largest first.
+    pub largest: Vec<DatedFile>,
+}
+
+/// An item of a measured directory with what it takes up, everything below it included.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SizeOfItem {
+    pub name: String,
+    pub bytes: u64,
 }
 
 /// One line on the way to the page.
@@ -695,6 +870,25 @@ pub enum Line {
         /// The tree, whose bytes are `bytes` and `cloud_bytes` together. Boxed, so that a
         /// line stays small to hand around.
         root: Box<TreeNode>,
+        /// The largest files on any level, the largest first.
+        largest: Vec<DatedFile>,
+        /// The days on which files were last modified, the earliest first.
+        days: Vec<Day>,
+    },
+    /// The answer of `Sizes`: every directory that was read, and the largest files. `bytes` is
+    /// what all items take together, counted as the size tree counts.
+    Sizes {
+        path: AbsolutePath,
+        bytes: u64,
+        items: Vec<SizeOfItem>,
+    },
+    /// The answer of `Compare`.
+    Compared {
+        left: AbsolutePath,
+        right: AbsolutePath,
+        by: ComparedBy,
+        /// Boxed, so that a line stays small to hand around.
+        comparison: Box<Comparison>,
     },
     /// The answer of `Insight`. `size` is how many bytes were read, which is the size of the
     /// file unless it was written to meanwhile.
@@ -950,7 +1144,12 @@ impl Operation {
     /// The directory the operation is about; for a file, the directory it is in.
     pub fn place(&self) -> AbsolutePath {
         match self {
-            Operation::List { directory } | Operation::Measure { directory } => directory.clone(),
+            Operation::List { directory }
+            | Operation::Measure { directory, .. }
+            | Operation::Sizes { directory }
+            | Operation::Compare {
+                left: directory, ..
+            } => directory.clone(),
             Operation::ReadPart { file, .. }
             | Operation::ResolvePage { file, .. }
             | Operation::SendFile { file, .. }
@@ -1081,6 +1280,18 @@ mod tests {
             },
             Operation::Measure {
                 directory: path("/a"),
+                zone: vec![ZoneChange {
+                    from: 915_148_800,
+                    minutes_ahead: -300,
+                }],
+            },
+            Operation::Sizes {
+                directory: path("/a"),
+            },
+            Operation::Compare {
+                left: path("/a"),
+                right: path("/b"),
+                by: ComparedBy::Contents,
             },
             Operation::Insight {
                 file: path("/a/b.txt"),
@@ -1288,6 +1499,18 @@ mod tests {
                     different: 2,
                     histogram,
                 },
+                strip: Strip {
+                    part_length: 256,
+                    parts: vec![PartKind::Text, PartKind::Filler],
+                },
+                timeline: Some(Timeline {
+                    start: 915_148_800,
+                    step: 60,
+                    lines: vec![3, 0, 9],
+                    errors: vec![0, 0, 2],
+                    dated: 12,
+                    without_year: false,
+                }),
                 strings: Some(Strings {
                     count: 1,
                     first: vec!["a string".into()],
@@ -1360,6 +1583,44 @@ mod tests {
                 cloud_directories: 2,
                 unreadable: 1,
                 root: Box::new(tree),
+                largest: vec![DatedFile {
+                    path: "c".into(),
+                    bytes: 100,
+                    mtime: 915_148_700,
+                }],
+                days: vec![Day {
+                    day: 10_591,
+                    files: 1,
+                    bytes: 100,
+                    largest: vec![],
+                }],
+            },
+            Line::Sizes {
+                path: path("/a"),
+                bytes: 5,
+                items: vec![SizeOfItem {
+                    name: "b".into(),
+                    bytes: 5,
+                }],
+            },
+            Line::Compared {
+                left: path("/a"),
+                right: path("/b"),
+                by: ComparedBy::Date,
+                comparison: Box::new(Comparison {
+                    differences: vec![Difference {
+                        path: "c/d.txt".into(),
+                        how: HowDifferent::OnlyLeft,
+                        kind: EntryKind::File,
+                        items: 1,
+                        left: Some(SideOfDifference {
+                            bytes: 5,
+                            mtime: 915_148_700.25,
+                        }),
+                        right: None,
+                    }],
+                    ..Comparison::default()
+                }),
             },
             an_insight_line(),
             Line::Page {

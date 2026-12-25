@@ -16,6 +16,10 @@ pub enum Route {
     ApiFile,
     /// `/api/treemap`: a directory's sizes.
     ApiTreemap,
+    /// `/api/sizes`: what each item of a directory takes up.
+    ApiSizes,
+    /// `/api/compare`: how two directories differ.
+    ApiCompare,
     /// `/api/search`: the names or the lines below a directory that have a text.
     ApiSearch,
     /// `/api/follow`: the end of a file, and what is added to it.
@@ -66,12 +70,14 @@ pub enum Route {
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 28] = [
+    pub const ALL: [Route; 30] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
         Route::ApiFile,
         Route::ApiTreemap,
+        Route::ApiSizes,
+        Route::ApiCompare,
         Route::ApiSearch,
         Route::ApiFollow,
         Route::ApiText,
@@ -147,6 +153,8 @@ impl Route {
             ["api", "list"] => Some(Route::ApiList),
             ["api", "file"] => Some(Route::ApiFile),
             ["api", "treemap"] => Some(Route::ApiTreemap),
+            ["api", "sizes"] => Some(Route::ApiSizes),
+            ["api", "compare"] => Some(Route::ApiCompare),
             ["api", "search"] => Some(Route::ApiSearch),
             ["api", "follow"] => Some(Route::ApiFollow),
             ["api", "text"] => Some(Route::ApiText),
@@ -231,6 +239,14 @@ mod tests {
         assert_eq!(
             Route::find(&names(&["api", "treemap"])),
             Some(Route::ApiTreemap)
+        );
+        assert_eq!(
+            Route::find(&names(&["api", "sizes"])),
+            Some(Route::ApiSizes)
+        );
+        assert_eq!(
+            Route::find(&names(&["api", "compare"])),
+            Some(Route::ApiCompare)
         );
         assert_eq!(
             Route::find(&names(&["api", "search"])),

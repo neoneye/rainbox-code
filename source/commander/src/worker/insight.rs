@@ -15,6 +15,8 @@ use crate::protocol::{
 use crate::worker::failure_from;
 use crate::worker::file_kind::{content_kind, HEAD};
 use crate::worker::progress::Reporter;
+use crate::worker::strip::StripCount;
+use crate::worker::timeline::TimelineCount;
 
 /// How many bytes are read at a time.
 const PIECE: usize = 1024 * 1024;
@@ -38,7 +40,8 @@ pub fn insight(file: &AbsolutePath, output: &mut dyn Write) -> ExitCode {
         }
     };
     let mut checksums = checksum::Running::start();
-    let mut facts = Facts::default();
+    let size = opened.metadata().map_or(0, |metadata| metadata.len());
+    let mut facts = Facts::new(size);
     let mut piece = vec![0u8; PIECE];
     let mut bytes_read: u64 = 0;
     let mut reporter = Reporter::new(output);
@@ -107,23 +110,28 @@ struct Facts {
     utf8: Utf8Reader,
     /// What is counted of the text they make.
     text: TextCount,
+    /// The dates in the lines of that text.
+    timeline: TimelineCount,
+    /// What the parts of the file are.
+    strip: StripCount,
     /// The runs of printable characters among the bytes.
     strings: StringsCount,
 }
 
-impl Default for Facts {
-    fn default() -> Facts {
+impl Facts {
+    /// Nothing counted yet, of a file that has `size` bytes as the disk says.
+    fn new(size: u64) -> Facts {
         Facts {
             head: Vec::new(),
             histogram: [0; 256],
             utf8: Utf8Reader::default(),
             text: TextCount::default(),
+            timeline: TimelineCount::default(),
+            strip: StripCount::new(size),
             strings: StringsCount::default(),
         }
     }
-}
 
-impl Facts {
     /// Takes the next bytes of the file.
     fn take(&mut self, bytes: &[u8]) {
         if self.head.len() < HEAD {
@@ -134,11 +142,15 @@ impl Facts {
             self.histogram[usize::from(*byte)] += 1;
         }
         self.strings.take(bytes);
+        self.strip.take(bytes);
         // Bytes that are no UTF-8, or hold a zero, are no text that is counted here: once
         // that is known, the text is not read on.
         if !self.utf8.broken && self.histogram[0] == 0 {
-            let text = &mut self.text;
-            self.utf8.take(bytes, |piece| text.take(piece));
+            let (text, timeline) = (&mut self.text, &mut self.timeline);
+            self.utf8.take(bytes, |piece| {
+                text.take(piece);
+                timeline.take(piece);
+            });
         }
     }
 
@@ -229,6 +241,8 @@ impl Facts {
             encoding,
             text: is_text.then(|| self.text.finish()),
             bytes,
+            strip: self.strip.finish(is_text),
+            timeline: is_text.then(|| self.timeline.finish()).flatten(),
             strings: (encoding == Encoding::NoText).then(|| self.strings.finish()),
         }
     }
@@ -450,7 +464,7 @@ mod tests {
     /// What is found in `bytes` of a file called `name`, taken `piece` bytes at a time.
     fn found_in(bytes: &[u8], piece: usize, name: &str) -> FileInsight {
         let mut checksums = checksum::Running::start();
-        let mut facts = Facts::default();
+        let mut facts = Facts::new(bytes.len() as u64);
         for part in bytes.chunks(piece) {
             checksums.take(part);
             facts.take(part);
