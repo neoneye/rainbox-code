@@ -1539,6 +1539,20 @@
     return Math.min(shown, count - 2);
   }
 
+  // The rows of the menu of the tab at `index` of `count`, in the panel on
+  // `side` (0 is the left one). What cannot be done is there and off: a panel
+  // keeps its only tab.
+  function tabMenuRows(index, count, side) {
+    const row = (id, label, detail, available) => ({ id, label, detail, available });
+    return [
+      row('duplicate', 'Duplicate tab', '', true),
+      row('left', 'Move left', '', index > 0),
+      row('right', 'Move right', '', index < count - 1),
+      row('side', 'Move side', side === 0 ? 'to the right panel' : 'to the left panel', count > 1),
+      row('close', 'Close', '', count > 1),
+    ];
+  }
+
   // The tabs a panel starts with: those of `saved`, what the browser kept of
   // it ({shown, tabs: [{path, sort, sizeBars}]}, or anything), with the tab
   // of the directory `path` shown. When no tab has that directory the shown
@@ -1985,7 +1999,7 @@
       sections: [
         { title: null, rows: [
           { keys: ['Tab'], does: 'Switch to the other panel.' },
-          { keys: ['Shift Tab'], does: 'Show the next tab of the panel, and after the last the first. A tab is opened with + over the panel, and closed with ×.' },
+          { keys: ['Shift Tab'], does: 'Show the next tab of the panel, and after the last the first. A tab is opened with + over the panel, and closed with ×. A click on the shown tab opens its menu, which also moves it, to the other panel too.' },
           { keys: ['↑', '↓'], does: 'Move the cursor one row up or down.' },
           { keys: ['Enter'], does: 'Open the directory under the cursor.' },
           { keys: ['Shift Backspace'], does: 'Go to the parent directory. The cursor lands on the directory that was left.' },
@@ -2196,7 +2210,7 @@
       iconOf, fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, PICKER_MODES, pickerChoice, pickerChoiceInWords,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
       lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, pageOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
-      tabLabels, shownAfterClosing, tabsKept,
+      tabLabels, shownAfterClosing, tabMenuRows, tabsKept,
       COMPARE_GROUPS, groupsFound, groupAfter, comparisonInWords, isComparisonOf, pairInWords, placeOfDifference,
       kindInWords, whyNoContent, linkFacts, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, hiddenDataWarning, sizeInWords, whyNotReadable,
     };
@@ -2229,7 +2243,10 @@
   function buildPage(element) {
     const side = name => `
       <section class="cmd-side" id="cmd-${name}" aria-label="${name} panel">
-        <div class="cmd-tabs" data-el="tabs" role="tablist" aria-label="Tabs of the ${name} panel"></div>
+        <div class="cmd-tabbar">
+          <div class="cmd-tabs" data-el="tabs" role="tablist" aria-label="Tabs of the ${name} panel"></div>
+          <div class="cmd-picker-menu cmd-tab-menu" data-el="tabMenu" role="menu" aria-label="What to do with the tab" hidden></div>
+        </div>
         <div class="cmd-view" data-view="files">
           <div class="cmd-filter" data-el="filterBar" hidden>
             <div class="cmd-filter-top">
@@ -2879,12 +2896,13 @@
     return nameAfterKey(p.filter ? p.filter.text : '', event.key) !== null;
   }
 
-  // The menu of a picker of the filter that is open, in whichever panel:
-  // the one of when the list is filtered, or the one of what the filter
-  // shows of the files. With it comes what choosing a row of it does. null
-  // when none is open.
-  function openFilterMenu() {
+  // The menu over a list that is open, in whichever panel: the one of a tab,
+  // the one of when the list is filtered, or the one of what the filter shows
+  // of the files. With it comes what choosing a row of it does. null when
+  // none is open.
+  function openListMenu() {
     for (const p of panels) {
+      if (!p.el.tabMenu.hidden) return { menu: p.el.tabMenu, choose: row => chooseForTab(p, row.dataset.does) };
       if (!p.el.filterUseMenu.hidden) return { menu: p.el.filterUseMenu, choose: row => setFilterUse(p, row.dataset.use) };
       if (!p.el.filterKindMenu.hidden) return { menu: p.el.filterKindMenu, choose: row => setFilterKind(p, row.dataset.kind) };
     }
@@ -3277,6 +3295,7 @@
       tab.dataset.tab = index;
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-selected', String(index === p.shown));
+      tab.setAttribute('aria-haspopup', 'menu');
       tab.title = paths[index] || 'the home directory';
       tab.append(span('label', label));
       if (several) {
@@ -3380,13 +3399,14 @@
     showTab(p, (p.shown + 1) % p.tabs.length);
   }
 
-  // Opens a tab beside the shown one, with the same directory, the cursor
+  // Opens a tab beside the one at `index`, with the same directory, the cursor
   // where it is, and nothing selected or filtered.
-  function openTab(p) {
+  function openTab(p, index) {
     if (p.path === null) return;
     putTabAway(p);
-    const from = p.tabs[p.shown];
-    p.tabs.splice(++p.shown, 0, Object.assign({}, from, { marks: new Set(), filter: null, leftAt: new Map(from.leftAt) }));
+    const from = p.tabs[index];
+    p.shown = index + 1;
+    p.tabs.splice(p.shown, 0, Object.assign({}, from, { marks: new Set(), filter: null, leftAt: new Map(from.leftAt) }));
     takeTab(p);
   }
 
@@ -3399,6 +3419,69 @@
     if (wasShown) { takeTab(p); return; }
     renderTabs(p);
     rememberTabs();
+  }
+
+  // Moves a tab one place along its strip: `by` is -1 or 1. The tab that is
+  // shown stays shown.
+  function moveTab(p, index, by) {
+    const to = index + by;
+    if (p.path === null || !p.tabs[to]) return;
+    p.tabs.splice(to, 0, ...p.tabs.splice(index, 1));
+    if (p.shown === index) p.shown = to;
+    else if (p.shown === to) p.shown = index;
+    renderTabs(p);
+    rememberTabs();
+  }
+
+  // Moves a tab to the other panel, beside the tab that is shown there. It is
+  // shown, as it was left, and the keyboard goes along with it. An inspector
+  // over that panel is hidden, and one with an edit that is not saved stays:
+  // then the tab does too. The only tab of a panel stays.
+  function moveTabAcross(p, index) {
+    const to = panels[other(panels.indexOf(p))];
+    if (p.path === null || to.path === null || p.tabs.length === 1 || !uncover(to)) return;
+    putTabAway(p);
+    putTabAway(to);
+    const wasShown = index === p.shown;
+    p.shown = shownAfterClosing(p.shown, index, p.tabs.length);
+    to.tabs.splice(++to.shown, 0, ...p.tabs.splice(index, 1));
+    if (wasShown) takeTab(p); else renderTabs(p);
+    takeTab(to);
+  }
+
+  // Opens the menu of a tab, under it.
+  function openTabMenu(p, index) {
+    closePicker();
+    const menu = p.el.tabMenu;
+    menu.dataset.tab = index;
+    menu.replaceChildren(...tabMenuRows(index, p.tabs.length, panels.indexOf(p)).map(({ id, label, detail, available }) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.dataset.does = id;
+      row.disabled = !available;
+      row.setAttribute('role', 'menuitem');
+      row.append(document.createElement('b'), span('', detail));
+      row.firstChild.textContent = label;
+      return row;
+    }));
+    const line = document.createElement('div');
+    line.className = 'cmd-picker-line';
+    menu.lastChild.before(line);
+    menu.hidden = false;
+    // From the left edge of the tab, as far as the panel has room for it.
+    const bar = menu.parentElement.getBoundingClientRect();
+    const left = p.el.tabs.children[index].getBoundingClientRect().left - bar.left;
+    menu.style.left = Math.max(0, Math.min(left, bar.width - menu.offsetWidth - 6)) + 'px';
+  }
+
+  // Does what a row of the menu of a tab says, with that tab.
+  function chooseForTab(p, does) {
+    const index = Number(p.el.tabMenu.dataset.tab);
+    if (does === 'duplicate') openTab(p, index);
+    else if (does === 'left') moveTab(p, index, -1);
+    else if (does === 'right') moveTab(p, index, 1);
+    else if (does === 'side') moveTabAcross(p, index);
+    else if (does === 'close') closeTab(p, index);
   }
 
   // ---- inspector ----------------------------------------------------------
@@ -4327,8 +4410,9 @@
     });
   }
 
-  // The rows of a picker's menu that the inspected file has.
-  const pickerRows = menu => Array.from(menu.querySelectorAll('button')).filter(row => !row.hidden);
+  // The rows of a menu that can be chosen: a picker hides those that the
+  // inspected file does not have, and the menu of a tab has some that are off.
+  const pickerRows = menu => Array.from(menu.querySelectorAll('button')).filter(row => !row.hidden && !row.disabled);
 
   // Whether the menu of the picker is open.
   const pickerIsOpen = () => !!item && !item.el.pickerMenu.hidden;
@@ -4355,10 +4439,11 @@
     pointAtPickerRow(menu, rows.find(row => row.classList.contains('on')) || rows[0]);
   }
 
-  // Closes the menu of a picker, in whichever panel one is open: the one of
-  // how a file is shown, and the two of the filter.
+  // Closes the menu that is open, in whichever panel: the one of how a file is
+  // shown, the two of the filter, and the one of a tab.
   function closePicker() {
     panels.forEach(p => {
+      p.el.tabMenu.hidden = true;
       p.el.pickerMenu.hidden = true;
       p.el.pickerButton.setAttribute('aria-expanded', 'false');
       p.el.filterUseMenu.hidden = true;
@@ -7041,7 +7126,7 @@
     else if (chosen.id === 'newtab') {
       const listing = wizard.listing;
       closeWizard();
-      openTab(listing);
+      openTab(listing, listing.shown);
     }
     else if (chosen.id === 'closetab') {
       const listing = wizard.listing;
@@ -7946,9 +8031,9 @@
       if (pickerKey(e, item.el.pickerMenu, row => chooseMode(row.dataset.mode))) { e.preventDefault(); return; }
       if (!modifierAlone) closePicker();
     }
-    // So does the menu of a picker of the filter, also while the field of
-    // the filter bar has the keyboard.
-    const choosing = openFilterMenu();
+    // So does the menu of a tab and that of a picker of the filter, also
+    // while the field of the filter bar has the keyboard.
+    const choosing = openListMenu();
     if (choosing && !keyIsTheHosts(e)) {
       if (pickerKey(e, choosing.menu, choosing.choose)) { e.preventDefault(); return; }
       if (!modifierAlone) closePicker();
@@ -8012,11 +8097,12 @@
     if (used) e.preventDefault();
   }
   document.addEventListener('keydown', onKey);
-  // A press of the mouse beside the picker closes its menu. So does the
+  // A press of the mouse beside the picker closes its menu. The strip of tabs
+  // closes it by itself, when the press has become a click. So does the
   // keyboard leaving the page, which is all that is seen here of a press in
   // a page that runs in the inspector.
   document.addEventListener('mousedown', e => {
-    if (!(e.target.closest && e.target.closest('.cmd-picker'))) closePicker();
+    if (!(e.target.closest && e.target.closest('.cmd-picker, .cmd-tabbar'))) closePicker();
   });
   window.addEventListener('blur', closePicker);
   // The button of the help sheet, on the line of keys under the panels. Its
@@ -8133,23 +8219,49 @@
 
   panels.forEach(p => {
     p.root.addEventListener('mousedown', () => setActive(panels.indexOf(p)));
-    // The strip of tabs. A click there takes the keyboard from no field, and
-    // the middle button closes a tab, as it does in a browser.
-    p.el.tabs.addEventListener('mousedown', e => e.preventDefault());
+    // The strip of tabs. A click there takes the keyboard from no field. A
+    // click on a tab shows it, and on the one that is shown opens its menu, or
+    // closes it. The right button opens the menu of any tab, and the middle
+    // button closes a tab, as it does in a browser.
+    p.el.tabs.parentElement.addEventListener('mousedown', e => e.preventDefault());
     const tabAt = e => {
       const tab = e.target.closest('.cmd-tab');
       return tab ? Number(tab.dataset.tab) : -1;
     };
     p.el.tabs.addEventListener('click', e => {
+      // On a Mac a click with Ctrl is the right button, and has opened a menu.
+      if (e.ctrlKey) return;
       const index = tabAt(e);
+      const hadMenu = !p.el.tabMenu.hidden && Number(p.el.tabMenu.dataset.tab) === index;
+      const covered = p.inspectorView.hidden === false;
+      closePicker();
       if (index < 0 && !e.target.closest('.add')) return;
       if (!uncover(p)) return;
-      if (index < 0) openTab(p);
+      if (index < 0) openTab(p, p.shown);
       else if (e.target.closest('.close')) closeTab(p, index);
-      else showTab(p, index);
+      else if (index !== p.shown) showTab(p, index);
+      else if (!hadMenu && !covered && p.path !== null) openTabMenu(p, index);
     });
     p.el.tabs.addEventListener('auxclick', e => {
-      if (e.button === 1 && tabAt(e) >= 0 && uncover(p)) closeTab(p, tabAt(e));
+      if (e.button !== 1 || tabAt(e) < 0) return;
+      closePicker();
+      if (uncover(p)) closeTab(p, tabAt(e));
+    });
+    p.el.tabs.addEventListener('contextmenu', e => {
+      const index = tabAt(e);
+      if (index < 0) return;
+      e.preventDefault();
+      if (uncover(p) && p.path !== null) openTabMenu(p, index);
+    });
+    p.el.tabMenu.addEventListener('click', e => {
+      const row = e.target.closest('button');
+      if (!row) return;
+      closePicker();
+      chooseForTab(p, row.dataset.does);
+    });
+    p.el.tabMenu.addEventListener('mousemove', e => {
+      const row = e.target.closest('button');
+      if (row && !row.disabled) pointAtPickerRow(p.el.tabMenu, row);
     });
     const rowIndex = e => {
       const row = e.target.closest('.cmd-row');

@@ -814,6 +814,17 @@ before when it was the last. The only tab cannot be closed. A click on the
 strip of a panel that the inspector covers hides the inspector first, or does
 nothing while that has an edit that is not saved.
 
+A click on the shown tab opens a menu under it, and the right button of the
+mouse opens the menu of any tab. *Duplicate tab* is `+` for that tab, *Move
+left* and *Move right* move it one place along the strip, and *Close* closes
+it. *Move side* moves it to the other panel, beside the tab shown there. It is
+shown there as it was left, with its cursor and its selection, and the keyboard
+goes along. An inspector over that panel is hidden first, and while it has an
+edit that is not saved the tab stays where it is. What cannot be done is off:
+the only tab of a panel can be neither moved nor closed. The arrows, Enter and
+Esc work in the menu as in that of a picker, and a second click on the tab
+closes it.
+
 A tab keeps its directory, its cursor, its selection, how far its lists were
 scrolled, the name it is filtered by, its order and its size bars. *When* a list is
 filtered, the picker in the head, is the panel's. A tab that is shown again is

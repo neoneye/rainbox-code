@@ -20,7 +20,7 @@
 /* The tabs of a panel, over its head. The shown one has the ground of the head and runs into it. The
    tabs share the width when there are many, as long as their names can be read, and then the strip scrolls. */
 .cmd-tabs{flex:none;display:flex;align-items:stretch;gap:1px;height:30px;box-sizing:border-box;padding:4px 6px 0;
-  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;background:var(--cmd-hover);
+  overflow-x:auto;overflow-y:hidden;scroll-padding:0 34px 0 6px;scrollbar-width:none;background:var(--cmd-hover);
   box-shadow:inset 0 -1px 0 var(--cmd-line);color:var(--cmd-muted);font-size:0.875rem;user-select:none}
 .cmd-tabs::-webkit-scrollbar{display:none}
 .cmd-tab{flex:0 1 auto;display:flex;align-items:center;gap:4px;min-width:96px;max-width:220px;box-sizing:border-box;padding:0 10px;
@@ -33,10 +33,18 @@
 .cmd-tabs button:hover{background:var(--cmd-line-strong);color:var(--cmd-text)}
 .cmd-tab .close{width:16px;height:16px;margin-right:-5px;opacity:0}
 .cmd-tab.on .close,.cmd-tab:hover .close{opacity:1}
-/* + stays in sight at the end of a strip that scrolls. The tabs pass behind it. */
+/* + stays in sight at the end of a strip that scrolls. The tabs pass behind it, and the padding of
+   the strip's scrolling keeps the shown one beside it. */
 .cmd-tabs .add{position:sticky;right:-6px;align-self:center;width:24px;height:22px;margin-left:3px;background:var(--cmd-hover);font-size:1rem}
+.cmd-tabbar{flex:none;position:relative}
+/* The menu of a tab: names, and beside one of them where it goes. Its rows have no mark and no key. */
+.cmd-picker-menu.cmd-tab-menu{top:100%}
+.cmd-picker-menu.cmd-tab-menu button{grid-template-columns:auto auto;justify-content:start;padding:4px 14px 4px 10px}
+.cmd-picker-menu.cmd-tab-menu button::before{content:none}
+.cmd-tab-menu button:disabled{opacity:.45;cursor:default}
+.cmd-tab-menu button[data-does=close]{color:light-dark(#b91c1c,#ff9ca7)}
 /* The strip of a panel that the inspector covers: none of its tabs is what the panel shows. */
-.cmd-tabs:has(~ .cmd-view[data-view=files][hidden]){opacity:.6}
+.cmd-tabbar:has(~ .cmd-view[data-view=files][hidden]){opacity:.6}
 /* The head of the panel with the keyboard is tinted with the accent and stands on a line of it;
    the head of the other panel is grey. */
 .cmd-head{display:flex;align-items:center;gap:8px;height:40px;box-sizing:border-box;padding:0 12px;

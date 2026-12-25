@@ -4209,3 +4209,33 @@ fn the_only_tab_of_a_panel_cannot_be_closed() {
         ])
     );
 }
+
+#[test]
+fn the_menu_of_a_tab_offers_what_its_place_and_panel_allow() {
+    let Some(rows) = node_value(
+        "commander.js",
+        "(() => { const off = (...place) => m.tabMenuRows(...place).filter(row => !row.available).map(row => row.id); \
+           return [m.tabMenuRows(0, 2, 0).map(row => row.label), off(0,1,0), off(0,3,0), off(1,3,0), off(2,3,0), \
+             [0, 1].map(side => m.tabMenuRows(0, 2, side).find(row => row.id === 'side').detail)]; })()",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        rows,
+        json!([
+            [
+                "Duplicate tab",
+                "Move left",
+                "Move right",
+                "Move side",
+                "Close"
+            ],
+            // The only tab of a panel stays in it.
+            ["left", "right", "side", "close"],
+            ["left"],
+            [],
+            ["right"],
+            ["to the right panel", "to the left panel"]
+        ])
+    );
+}
