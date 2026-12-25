@@ -51,6 +51,13 @@ pub struct AnswerHead {
     pub length: BodyLength,
 }
 
+/// The header that has the client close the connection after the answer. tiny_http gives each
+/// connection a thread for as long as it is open, and when several are opened at the same moment
+/// it can leave one without a thread until another closes. A browser keeps up to six open after
+/// their answers, and a script of the page then waits half a minute or more. A connection that
+/// closes gives its thread to the one that waits.
+const CLOSE_AFTER_ANSWER: &str = "Connection: close\r\n";
+
 /// How an answer's body goes onto the connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Framing {
@@ -169,14 +176,14 @@ impl IncomingRequest {
         self.inner.as_reader().read(piece)
     }
 
-    /// Sends the status line and headers at once, and gives the body to write. An answer in
+    /// Sends the status line and headers at once, and gives the body to write. Every answer asks
+    /// for the connection to be closed after it (`CLOSE_AFTER_ANSWER`). An answer in
     /// lines that HTTP/1.0 with keep-alive cannot frame is answered with a 505 `Error` line
     /// instead, and the body given drops what is written to it.
     pub fn answer(self, head: AnswerHead) -> std::io::Result<AnswerBody> {
         let is_http_1_0 = *self.inner.http_version() == tiny_http::HTTPVersion(1, 0);
         let is_head = self.method() == Method::Head;
         let connection = self.header("connection");
-        let closes = connection_closes(is_http_1_0, connection);
         let lines = lines_framing(is_http_1_0, connection);
         let mut writer = self.inner.into_writer();
         let mut text = status_and_date(head.status);
@@ -196,7 +203,7 @@ impl IncomingRequest {
                 }
                 LinesFraming::Plain => Framing::Plain,
                 LinesFraming::Refused => {
-                    write_lines_refused(&mut writer, closes, is_head)?;
+                    write_lines_refused(&mut writer, is_head)?;
                     return Ok(AnswerBody {
                         writer,
                         framing: Framing::Dropped,
@@ -210,9 +217,7 @@ impl IncomingRequest {
                 Framing::Dropped
             }
         };
-        if closes {
-            text.push_str("Connection: close\r\n");
-        }
+        text.push_str(CLOSE_AFTER_ANSWER);
         text.push_str("\r\n");
         writer.write_all(text.as_bytes())?;
         writer.flush()?;
@@ -232,7 +237,7 @@ enum LinesFraming {
     Refused,
 }
 
-/// Whether tiny_http closes the connection after this answer, decided as it decides it: the
+/// Whether tiny_http closes the connection itself after this answer, decided as it decides it: the
 /// `Connection` header holds `close` or `upgrade`, or the request is HTTP/1.0 and the header is
 /// missing or does not hold `keep-alive`.
 fn connection_closes(is_http_1_0: bool, connection: Option<&str>) -> bool {
@@ -265,7 +270,7 @@ fn status_and_date(status: u16) -> String {
 
 /// Writes a whole 505 answer with one `Error` line, for an answer in lines that the connection
 /// cannot frame.
-fn write_lines_refused(writer: &mut dyn Write, closes: bool, is_head: bool) -> std::io::Result<()> {
+fn write_lines_refused(writer: &mut dyn Write, is_head: bool) -> std::io::Result<()> {
     let mut body = Vec::new();
     write_line(
         &mut body,
@@ -277,9 +282,7 @@ fn write_lines_refused(writer: &mut dyn Write, closes: bool, is_head: bool) -> s
     let mut text = status_and_date(505);
     text.push_str("Content-Type: application/x-ndjson\r\n");
     text.push_str(&format!("Content-Length: {}\r\n", body.len()));
-    if closes {
-        text.push_str("Connection: close\r\n");
-    }
+    text.push_str(CLOSE_AFTER_ANSWER);
     text.push_str("\r\n");
     let mut bytes = text.into_bytes();
     if !is_head {

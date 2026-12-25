@@ -226,6 +226,22 @@ fn options_are_checked() {
 }
 
 #[test]
+fn every_answer_has_the_client_close_the_connection() {
+    // A connection that stays open keeps a thread that another one may be waiting for.
+    let server = TestServer::start();
+    for (path, status) in [
+        ("/", 200),
+        ("/static/commander.js", 200),
+        ("/static/missing.js", 404),
+        ("/api/list?path=/", 200),
+    ] {
+        let answer = server.request("GET", path, &[("Connection", "keep-alive")], b"");
+        assert_eq!(answer.status, status, "{path}");
+        assert_eq!(answer.header("connection"), Some("close"), "{path}");
+    }
+}
+
+#[test]
 fn http_1_0_with_keep_alive_gets_a_known_length() {
     use std::io::{BufRead, BufReader, Read, Write};
 
@@ -253,7 +269,6 @@ fn http_1_0_with_keep_alive_gets_a_known_length() {
         if line.is_empty() {
             break;
         }
-        assert!(!line.eq_ignore_ascii_case("connection: close"), "{line}");
         if let Some((name, value)) = line.split_once(':') {
             if name.eq_ignore_ascii_case("content-length") {
                 length = value.trim().parse::<usize>().ok();

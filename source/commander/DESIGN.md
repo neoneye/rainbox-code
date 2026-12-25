@@ -2143,7 +2143,10 @@ and without a limit on its size (an upload is as large as its file), and
 closes its connection to the server when the browser closes its own,
 which is what ends a disk operation. It sends `Connection: close`, because an
 answer in lines needs HTTP/1.1, or a connection that closes after the answer;
-HTTP/1.0 with keep-alive is refused with a 505. The README shows nginx. Rainbox
+HTTP/1.0 with keep-alive is refused with a 505. The README shows nginx. The
+server answers every request with `Connection: close` too, since `tiny_http`
+gives an open connection a thread of its own and can leave one of several that
+are opened together without, until another closes. Rainbox
 does it in `services/commander_host.py` (one server per web app process, built
 with cargo when missing or older than its source, rebuilt while serving when a
 source changes) and `webapp/commander_views.py` (the prefix, and the names
