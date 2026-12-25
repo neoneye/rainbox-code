@@ -141,9 +141,9 @@ of a long read until that worker's next write.
 | ↑ ↓ PageUp PageDown Home End | move the cursor | scroll |
 | Option + ↑ and Option + ↓ on a Mac, Alt + ↑ and Alt + ↓ on Windows and Linux | the cursor a page up or down, as PageUp and PageDown do; for a keyboard without those keys | scroll a page |
 | Cmd + ↑ and Cmd + ↓ on a Mac, Ctrl + ↑ and Ctrl + ↓ on Windows and Linux, Ctrl + Home and Ctrl + End | the cursor to the first or the last row, as Home and End do; the first two pairs are for a keyboard without those keys | scroll to the top or the end |
-| ← → | — | scroll sideways |
+| ← → | among thumbnails, the tile before or after | scroll sideways |
 | Shift + those | select the rows the cursor leaves, one at a press of ↑ or ↓ | scroll |
-| Enter | open the directory | — |
+| Enter | open the directory, or show the image on the full screen | show the image on the full screen |
 | Shift + Enter | list the directory in the other panel; the keyboard and the cursor stay, and an inspector there is hidden | — |
 | Shift + Backspace | parent directory, cursor on the one just left | — |
 | Backspace | take back the last letter typed in the list (see the filter picker, under Filter); with nothing typed, nothing | zoom out of the treemap |
@@ -232,7 +232,7 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare, New tab, Close tab and Create symlink, the
+   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare, New tab, Close tab, Create symlink and Thumbnails, the
    first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
@@ -250,7 +250,7 @@ three pages, and its title says where in them the reader is:
    panel's list, Go to about where a panel is, and Search about the directory a panel lists, so they are never off. New directory, New file and Upload are about
    the directory a panel lists and need no item. Download needs a file among the items, and Extract a file whose name says an archive.
    Favorites is about where a panel is, as Go to is, and is off only on a page whose host keeps no favorites.
-   Size bars is about a panel's list, and Compare about the directories of both panels, so it is off while one of them lists none or both list the same.
+   Size bars and Thumbnails are about a panel's list, and Compare about the directories of both panels, so it is off while one of them lists none or both list the same.
    New tab and Close tab are about the tabs of a panel, and Close tab is off while there is one.
    Create symlink is off only when neither the directory of the item nor the one of the other panel can take the link.
 2. **Action → Delete** says what the chosen action would do, and names the
@@ -260,7 +260,7 @@ three pages, and its title says where in them the reader is:
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
    is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Search, Extract, Compress, Favorites, Compare and Create symlink are
-   started from their second page, and Swap, Copy path, Reload, Download, Upload, Size bars, New tab and Close tab from the list. Open's third page is
+   started from their second page, and Swap, Copy path, Reload, Download, Upload, Size bars, Thumbnails, New tab and Close tab from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
 
@@ -542,6 +542,36 @@ are asked for. Each directory that is listed is then measured (`GET
 the measuring is, Esc stops it, and listing another directory gives it up. The
 sizes of files in that column stay what they are, their length; the bars go by
 what is used on the disk, as the treemap does.
+
+**Thumbnails** draws the panel's list as tiles: a small picture of each image
+over its name, and the drawing of every other item. The button with four
+squares in the panel's head does the same as the action, and once more brings
+the rows back. A tile is the same element as a row, at the same place in the
+list, so the cursor, the selection, the filter and every action are what they
+are with rows. ← and → go by one tile, ↑ and ↓ by a line of them, and a page is
+the lines that are seen, less one. Size bars are drawn in rows only. The
+browser keeps it with the tab.
+
+The page makes the small pictures, since the program has no library for
+images: the browser loads the file (`/files`), and it is drawn at 256 pixels
+and kept, up to 2,000 of them, under its path, date and size, so an image that
+was changed gets a new one. Only tiles in sight are made, three at a time. An
+image that the browser cannot show, that does not come within 20 seconds, or
+whose file is over 64 MiB keeps its drawing. Reading an image whose content is
+in the cloud makes the system fetch it, as inspecting it does.
+
+**The viewer** shows one image on the full screen. Enter or a double click on
+an image in a list opens it, with rows and with tiles, and Enter or a click on
+the image does in the inspector. ← and → show the image before and after it in
+the panel's order and through its filter, and stop at the ends; the keys that
+go to the top and the bottom show the first and the last. Esc, Enter, Space
+and the button × close it, and so does leaving the full screen with a key of
+the browser's; the cursor is then on the image that was seen last. The images
+beside the one that is seen are loaded ahead, and no others are held. Where the
+browser refuses the full screen the viewer fills the window. The name, the
+place among the images, the measures and the size stand under the image, with
+buttons at its sides; they fade, with the pointer, when nothing is touched for
+2.5 seconds. While it is open it takes every key, and no thumbnails are made.
 
 **Compare** tells how the directories of the two panels differ, with
 everything below them. The page **Action → Compare** compares as it opens,

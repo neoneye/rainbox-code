@@ -81,7 +81,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compare", true],
             ["newtab", true],
             ["closetab", true],
-            ["symlink", true]
+            ["symlink", true],
+            ["thumbnails", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
@@ -113,7 +114,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compare", true],
             ["newtab", true],
             ["closetab", true],
-            ["symlink", false]
+            ["symlink", false],
+            ["thumbnails", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -144,7 +146,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compare", true],
             ["newtab", true],
             ["closetab", true],
-            ["symlink", true]
+            ["symlink", true],
+            ["thumbnails", true]
         ]))
     );
     // Both panels list the same directory.
@@ -175,7 +178,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compare", true],
             ["newtab", true],
             ["closetab", true],
-            ["symlink", true]
+            ["symlink", true],
+            ["thumbnails", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -206,7 +210,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compare", true],
             ["newtab", true],
             ["closetab", true],
-            ["symlink", true]
+            ["symlink", true],
+            ["thumbnails", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -238,7 +243,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compare", true],
             ["newtab", true],
             ["closetab", true],
-            ["symlink", false]
+            ["symlink", false],
+            ["thumbnails", true]
         ]))
     );
 }
@@ -295,7 +301,8 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
             ["newtab", true, null],
             ["closetab", true, null],
             // The other panel can take the link.
-            ["symlink", true, null]
+            ["symlink", true, null],
+            ["thumbnails", true, null]
         ])
     );
     // The other panel lists such a directory: nothing can be transferred to it.
@@ -607,6 +614,7 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(false),
+            &json!(false),
         ]
     );
     // Rename is not kept to the Commander's own machine, as Delete is not.
@@ -771,7 +779,8 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["compare", true, false],
             ["newtab", true, true],
             ["closetab", true, true],
-            ["symlink", false, false]
+            ["symlink", false, false],
+            ["thumbnails", true, true]
         ])
     );
 }
@@ -1475,7 +1484,7 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
         round_trip,
         json!([
             true, true, true, true, true, true, true, true, true, true, false, false, false, false,
-            false, false, false, false, false, false, false, false, false, false, false
+            false, false, false, false, false, false, false, false, false, false, false, false
         ])
     );
 }
@@ -1553,7 +1562,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     assert_eq!(actions_with_letters("q"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(25));
+    assert_eq!(all.as_array().map(Vec::len), Some(26));
 }
 
 #[test]
@@ -2850,14 +2859,13 @@ fn the_keys_that_move_a_page_are_told_from_the_browsers() {
 
 #[test]
 fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
-    // [available, why, detail] of Download and of Upload, which come before the last eight
-    // choices.
+    // [available, why, detail] of Download and of Upload.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-10, -8).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+                 .slice(15, 17).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
             ),
         )
     };
@@ -2940,13 +2948,13 @@ fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
 
 #[test]
 fn extract_is_for_one_archive_and_compress_for_what_is_selected() {
-    // [id, available, why, detail] of Extract and of Compress, the two choices before the last six.
+    // [id, available, why, detail] of Extract and of Compress.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-8, -6).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+                 .slice(17, 19).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
             ),
         )
     };
@@ -3673,14 +3681,13 @@ fn of_what_is_dropped_on_a_panel_the_files_are_uploaded() {
 
 #[test]
 fn favorites_is_there_where_the_host_keeps_favorites() {
-    // [id, label, available, why, asksFirst, atOnce] of Favorites, which comes before the last five
-    // choices.
+    // [id, label, available, why, asksFirst, atOnce] of Favorites.
     let last = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-6).map(choice => [choice.id, choice.label, choice.available, choice.why, choice.asksFirst, choice.atOnce])[0]"
+                 .slice(19).map(choice => [choice.id, choice.label, choice.available, choice.why, choice.asksFirst, choice.atOnce])[0]"
             ),
         )
     };
@@ -3906,14 +3913,71 @@ fn the_wizard_has_no_action_that_filters() {
 }
 
 #[test]
+fn thumbnails_are_shown_and_taken_away_by_the_same_choice() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[false, true].map(thumbnails => { const one = m.actionChoices({where:'files',count:0,destination:null,thumbnails})\
+           .find(choice => choice.id === 'thumbnails'); return [one.available, one.atOnce, one.detail]; })",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            [true, true, "shows the images here as small pictures"],
+            [true, true, "lists the items in rows again"]
+        ])
+    );
+}
+
+#[test]
+fn the_viewer_goes_through_the_files_that_are_images() {
+    let Some(value) = node_value(
+        "commander.js",
+        "m.imagesOf([{name:'..',kind:'up'}, {name:'a.PNG',kind:'file'}, {name:'b.png',kind:'dir'},\
+           {name:'c.txt',kind:'file'}, {name:'d.jpg',kind:'file',broken:true}, {name:'e.webp',kind:'file'}])\
+         .map(row => row.name)",
+    ) else {
+        return;
+    };
+    assert_eq!(value, json!(["a.PNG", "e.webp"]));
+}
+
+#[test]
+fn the_arrows_go_among_tiles_as_they_stand_in_lines() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[['ArrowLeft', 5, 4], ['ArrowRight', 5, 4], ['ArrowUp', 5, 4], ['ArrowDown', 5, 4],\
+          ['ArrowUp', 2, 4], ['ArrowUp', 0, 1], ['Enter', 5, 4]].map(one => m.stepAmongTiles(...one))",
+    ) else {
+        return;
+    };
+    // Up from the first line stays; in a list with one in a line it goes past the start, where
+    // Shift selects the first row.
+    assert_eq!(value, json!([4, 6, 1, 9, 2, -1, null]));
+}
+
+#[test]
+fn a_small_picture_keeps_its_shape_and_is_never_larger_than_the_image() {
+    let Some(value) = node_value(
+        "commander.js",
+        "[[4000, 3000], [3000, 4000], [100, 50], [9000, 3]].map(([w, h]) => {\
+           const size = m.thumbnailSize(w, h, 256); return [size.width, size.height]; })",
+    ) else {
+        return;
+    };
+    assert_eq!(value, json!([[256, 192], [192, 256], [100, 50], [256, 1]]));
+}
+
+#[test]
 fn size_bars_are_on_or_off_and_compare_needs_two_directories() {
-    // [available, why, atOnce, detail] of Size bars and Compare, which come before the last three choices.
+    // [available, why, atOnce, detail] of Size bars and Compare.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{where:'files',count:0,destination:null,onThisMachine:true,{situation}}})\
-                 .slice(-5, -3).map(choice => [choice.available, choice.why, choice.atOnce, choice.detail])"
+                 .slice(20, 22).map(choice => [choice.available, choice.why, choice.atOnce, choice.detail])"
             ),
         )
     };
@@ -4404,7 +4468,7 @@ fn closing_a_tab_shows_the_one_after_it_or_the_one_before_at_the_end() {
 fn the_tabs_of_an_earlier_visit_are_there_with_the_asked_directory_shown() {
     let Some(kept) = node_value(
         "commander.js",
-        "(() => { const saved = {shown:1, tabs:[{path:'/a',sort:'size',sizeBars:true},{path:'/b',sort:'none'},{path:5}]}; \
+        "(() => { const saved = {shown:1, tabs:[{path:'/a',sort:'size',sizeBars:true,thumbnails:true},{path:'/b',sort:'none'},{path:5}]}; \
            return ['/b', '/a', '/c', ''].map(path => { const kept = m.tabsKept(saved, path); \
              return [kept.shown, kept.tabs.map(tab => tab.path)]; }) \
            .concat([m.tabsKept(saved, '/a').tabs, m.tabsKept(null, '/a'), m.tabsKept({shown:7,tabs:[{path:'/a'}]}, '/a').shown, \
@@ -4421,8 +4485,8 @@ fn the_tabs_of_an_earlier_visit_are_there_with_the_asked_directory_shown() {
             [1, ["/a", "/c"]],
             [1, ["/a", "/b"]],
             [
-                { "path": "/a", "sort": "size", "sizeBars": true },
-                { "path": "/b", "sort": "name", "sizeBars": false }
+                { "path": "/a", "sort": "size", "sizeBars": true, "thumbnails": true },
+                { "path": "/b", "sort": "name", "sizeBars": false, "thumbnails": false }
             ],
             { "shown": 0, "tabs": [{ "path": "/a" }] },
             0,
@@ -4435,7 +4499,7 @@ fn the_tabs_of_an_earlier_visit_are_there_with_the_asked_directory_shown() {
 fn the_only_tab_of_a_panel_cannot_be_closed() {
     let Some(last) = node_value(
         "commander.js",
-        "m.actionChoices({where:'files',count:0,destination:null,onlyTab:true}).slice(-3, -1)\
+        "m.actionChoices({where:'files',count:0,destination:null,onlyTab:true}).slice(22, 24)\
          .map(choice => [choice.id, choice.available, choice.why, choice.atOnce])",
     ) else {
         return;
@@ -4491,7 +4555,7 @@ fn a_symlink_is_put_in_the_other_panel_or_beside_its_item_where_either_can_take_
           {where:'inspector',count:1,destination:'/a'}, \
           {where:'files',count:2,destination:'/b'}] \
          .map(situation => [m.symlinkPlaces(situation).filter(place => !place.why).map(place => place.id).join(), \
-           m.actionChoices(situation).slice(-1)[0].why])",
+           m.actionChoices(situation)[24].why])",
     ) else {
         return;
     };

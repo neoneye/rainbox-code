@@ -161,6 +161,32 @@
     return null;
   }
 
+  // The rows among `rows` that are images, which the viewer goes through.
+  function imagesOf(rows) {
+    return rows.filter(row => row.kind === 'file' && !row.broken && mediaKind(row.name) === 'image');
+  }
+
+  // Where an arrow key takes the cursor from the tile `at`, in a list drawn
+  // as tiles with `columns` of them in a line; null for another key. Up from
+  // the first line stays, where a line has several. The place may be beyond
+  // either end of the list.
+  function stepAmongTiles(key, at, columns) {
+    switch (key) {
+      case 'ArrowLeft': return at - 1;
+      case 'ArrowRight': return at + 1;
+      case 'ArrowUp': return at < columns && columns > 1 ? at : at - columns;
+      case 'ArrowDown': return at + columns;
+      default: return null;
+    }
+  }
+
+  // The measures of an image of `width` by `height` pixels when it is made
+  // small: no side longer than `longest`, and never larger than it is.
+  function thumbnailSize(width, height, longest) {
+    const share = Math.min(1, longest / Math.max(width, height));
+    return { width: Math.max(1, Math.round(width * share)), height: Math.max(1, Math.round(height * share)) };
+  }
+
   // The mode a file opens in: as what it is for an image or a sound, hex when the first bytes hold a zero (text does
   // not), markdown or html by its name, raw otherwise.
   function defaultMode(name, bytes) {
@@ -390,6 +416,7 @@
   // into a new archive in their directory, whose name says its kind.
   // Favorites takes a panel to one of the directories the host keeps as
   // favorites, so it needs no item; it is off where the host keeps none.
+  // Thumbnails draws the list of a panel as tiles with small pictures.
   // Size bars and Compare are about the directories the panels list: bars
   // behind the rows of a list, and what differs between the two. An
   // action that is added goes to the end of the list, so that the digits of
@@ -460,6 +487,8 @@
       choice('closetab', 'Close tab', 'and shows the one beside it',
         situation.onlyTab ? 'The panel has only this tab.' : null, false, true),
       choice('symlink', 'Create symlink', 'makes a link that leads to it', nothing || notOneLink || noPlace, false),
+      choice('thumbnails', 'Thumbnails', situation.thumbnails
+        ? 'lists the items in rows again' : 'shows the images here as small pictures', null, false, true),
     ];
   }
 
@@ -1627,7 +1656,7 @@
   }
 
   // The tabs a panel starts with: those of `saved`, what the browser kept of
-  // it ({shown, tabs: [{path, sort, sizeBars}]}, or anything), with the tab
+  // it ({shown, tabs: [{path, sort, sizeBars, thumbnails}]}, or anything), with the tab
   // of the directory `path` shown. When no tab has that directory the shown
   // one gets it; an empty path asks for none.
   function tabsKept(saved, path) {
@@ -1637,6 +1666,7 @@
         path: tab.path,
         sort: SORT_ORDERS.some(order => order.id === tab.sort) ? tab.sort : 'name',
         sizeBars: tab.sizeBars === true,
+        thumbnails: tab.thumbnails === true,
       }));
     if (!tabs.length) return { shown: 0, tabs: [{ path }] };
     let shown = Number.isInteger(saved.shown) && tabs[saved.shown] ? saved.shown : 0;
@@ -2089,7 +2119,7 @@
           { keys: ['Tab'], does: 'Switch to the other panel.' },
           { keys: ['Shift Tab'], does: 'Show the next tab of the panel, and after the last the first. A tab is opened with + over the panel, and closed with ×. A click on the shown tab opens its menu, which also moves it, to the other panel too.' },
           { keys: ['↑', '↓'], does: 'Move the cursor one row up or down.' },
-          { keys: ['Enter'], does: 'Open the directory under the cursor.' },
+          { keys: ['Enter'], does: 'Open the directory under the cursor, or show the image under it on the full screen.' },
           { keys: ['Shift Backspace'], does: 'Go to the parent directory. The cursor lands on the directory that was left.' },
           { keys: ['a … z', '0 … 9', '. _ -'], does: 'Filter the list by a name: only the items that have what is typed are shown. Letters, digits and the signs that are usual in names are typed. Backspace takes one back, and Esc all of them. This is while the picker Filter in the head of the panel is on auto.' },
           { keys: ['Space'], does: 'Inspect the item under the cursor: the other panel shows what is in it. Space again hides the inspector.' },
@@ -2105,7 +2135,7 @@
           { keys: ['Shift Space'], does: 'Open the Action wizard on what is selected, or on the item under the cursor when nothing is selected. Shift Space again closes it.' },
         ] },
         { title: 'In the Action wizard', rows: [
-          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare, New tab, Close tab, Create symlink.' },
+          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare, New tab, Close tab, Create symlink, Thumbnails.' },
           { keys: ['1 … 9', '0'], does: 'Choose the action with that digit before its name.' },
           { keys: ['letters'], does: 'Type letters of an action’s name to find it.' },
           { keys: ['fav', 'Enter'], does: 'Favorites: the directories kept as favorites, where this page keeps any. Choose one as an action is chosen, with ↑ ↓, its digit or letters of its name, and Enter lists it in the panel.' },
@@ -2131,6 +2161,14 @@
           { keys: ['Shift'], does: 'With any of the keys above: select the rows on the way.' },
           { keys: ['Shift Enter'], does: 'List the directory under the cursor in the other panel.' },
         ] },
+        { title: 'Thumbnails', rows: [
+          { keys: ['thumb', 'Enter'], does: 'In the Action wizard: show the list as tiles with small pictures of the images, or as rows again. The button with four squares over the list does the same.' },
+          { keys: ['←', '→'], does: 'Among the tiles: go to the one before or after. ↑ and ↓ go a line of tiles up or down.' },
+        ] },
+        { title: 'An image on the full screen', rows: [
+          { keys: ['←', '→'], does: 'Show the image before or after it in the list. The keys that go to the top and the bottom show the first and the last.' },
+          { keys: ['Esc'], does: 'Close it, as Enter and Space do. The cursor is then on the image that was seen last.' },
+        ] },
         { title: 'Esc', rows: [
           { keys: ['Esc'], does: 'Stop a wait: a directory, a file or an action that takes its time.' },
           { keys: ['Esc'], does: 'In a file panel that waits for nothing: clear the selection.' },
@@ -2144,7 +2182,7 @@
           { keys: ['1'], does: 'Info: the facts about the file or the directory.' },
           { keys: ['2', '3'], does: 'Raw, the file as text, and hex, its bytes. For a directory, 2 is the treemap of what takes up the space, and 3 is age: its files by how old and how large they are.' },
           { keys: ['4', '5', '6'], does: 'Markdown, html with its scripts off, and run, the page with its scripts. For a directory, 4 is the calendar of the days its files were last modified on.' },
-          { keys: ['7'], does: 'The image, the sound or the video, for a file that is one.' },
+          { keys: ['7'], does: 'The image, the sound or the video, for a file that is one. Enter shows the image on the full screen.' },
           { keys: ['0'], does: 'Auto: the file as what it is, the way it opens by itself. The picker in the inspector\'s head lists these ways of showing the content, and says which is chosen.' },
           { keys: ['8'], does: 'Follow: the end of the file, and what is added to it as it is written.' },
           { keys: ['9'], does: 'Insight: the file read through, for its checksums, what it really is, and what its text and its bytes are made of. A file of 1 MB or more is read when you ask: with its button, or Enter here.' },
@@ -2285,7 +2323,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, byteAsCharacter, HEX_ROW_LENGTH, hexColumnOf, textColumnOf, byteAtHexColumn, withNibble,
-      runsOfBytes, sameVersion, hexEditFoot, formatSize, mediaKind, defaultMode, languagesOn, languageOf, lastLine, resultOf, answerOf,
+      runsOfBytes, sameVersion, hexEditFoot, formatSize, mediaKind, imagesOf, stepAmongTiles, thumbnailSize, defaultMode, languagesOn, languageOf, lastLine, resultOf, answerOf,
       SEARCH_PLACES, SEARCH_READINGS, choiceAfter, pathBelow, searchingInWords, searchInWords,
       actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, FILTER_USES, filterUseKept, nameAfterKey, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, symlinkName, symlinkPlaces, SYMLINK_TARGETS, SORT_ORDERS, extensionOf, sortEntries,
@@ -2360,6 +2398,8 @@
           <div class="cmd-head">
             <span class="cmd-path"><bdi data-el="path"></bdi></span>
             <span class="cmd-picker">
+              <button type="button" class="cmd-picker-button cmd-look" data-el="look" aria-pressed="false"
+                title="Show thumbnails" aria-label="Show thumbnails"></button>
               <button type="button" class="cmd-picker-button cmd-filter-use" data-el="filterUseButton" aria-haspopup="true" aria-expanded="false"
                 title="Choose when this list is filtered by a typed name"><span class="word">Filter</span><span class="how" data-el="filterUseLabel"></span><span class="arrow" aria-hidden="true">▾</span></button>
               <span class="cmd-picker-menu at-end no-keys" data-el="filterUseMenu" hidden></span>
@@ -2440,6 +2480,7 @@
   const ICON_AUDIO = ICON('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>');
   const ICON_VIDEO = ICON('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>');
   const ICON_ARCHIVE = ICON('<path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M10 12h4"/>');
+  const ICON_TILES = ICON('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>');
   // The drawing before a row's name, by what `iconOf` says the row is.
   const ICONS = { up: ICON_UP, dir: ICON_DIR, image: ICON_IMAGE, audio: ICON_AUDIO, video: ICON_VIDEO, archive: ICON_ARCHIVE, file: ICON_FILE };
   const STORE_KEY = 'commander.paths';
@@ -2480,6 +2521,8 @@
       request: null,     // the open request (an AbortController), at most one
       waiting: false,    // whether the foot says that the request waits
       asked: 0,          // the newest listing asked for; older answers are dropped
+      thumbnails: false, // whether the list is drawn as tiles with small pictures
+      thumbnailWatch: null, // what tells which of the tiles are in sight
       sizeBars: false,   // whether the rows have bars that say what takes up the space
       sizes: null,       // what was measured for them: {all, of: name -> bytes}
       sizesSaid: '',     // what the foot says about the measuring
@@ -3123,7 +3166,11 @@
       list.append(row);
     });
     p.el.list.replaceChildren(list);
+    p.el.list.classList.toggle('tiles', p.thumbnails);
+    p.el.look.classList.toggle('on', p.thumbnails);
+    p.el.look.setAttribute('aria-pressed', String(p.thumbnails));
     showSizes(p);
+    showThumbnails(p);
     p.el.list.scrollTop = 0;
     renderState(p);   // scrolls to the cursor
   }
@@ -3213,6 +3260,279 @@
     measureSizes(p);
   }
 
+  // ---- thumbnails ----
+  //
+  // The rows of a list drawn as tiles, each with its picture over its name.
+  // A tile is the same element as a row, at the same place in the list, so
+  // the cursor, the selection and the filter are what they are with rows. The
+  // small pictures are made here: the browser loads an image and draws it at
+  // the size of a tile.
+
+  // The longest side of a small picture, in pixels: twice that of a tile's
+  // place for it, for a screen that has two pixels to one of the page.
+  const THUMBNAIL_SIDE = 256;
+  // How many are made at once, and how many are kept.
+  const THUMBNAILS_AT_ONCE = 3;
+  const THUMBNAILS_KEPT = 2000;
+  // The longest wait for an image, in milliseconds, and the largest file that
+  // is read for one, in bytes.
+  const THUMBNAIL_LONGEST = 20 * 1000;
+  const THUMBNAIL_LARGEST = 64 * 1024 * 1024;
+
+  // The small pictures that were made, as addresses the page can show, oldest
+  // first; the tiles that are in sight and wait for theirs, as { row, place };
+  // and how many are being made.
+  const thumbnails = { made: new Map(), wanted: [], making: 0 };
+
+  // By what a picture is known: a file that was changed gets another.
+  const thumbnailKey = row => row.mtime + ' ' + row.size + ' ' + row.path;
+
+  function putThumbnail(place, address) {
+    const picture = document.createElement('img');
+    picture.alt = '';
+    picture.draggable = false;
+    picture.src = address;
+    place.replaceChildren(picture);
+    place.classList.add('pictured');
+  }
+
+  // Gives the tiles of a panel their pictures: at once those that were made
+  // before, and the others when they come into sight.
+  function showThumbnails(p) {
+    if (p.thumbnailWatch) p.thumbnailWatch.disconnect();
+    p.thumbnailWatch = null;
+    if (!p.thumbnails) return;
+    const jobs = new Map();
+    const watch = p.thumbnailWatch = new IntersectionObserver(seen => {
+      seen.forEach(({ target, isIntersecting }) => {
+        const job = jobs.get(target);
+        thumbnails.wanted = thumbnails.wanted.filter(one => one !== job);
+        if (isIntersecting && !job.place.classList.contains('pictured')) thumbnails.wanted.push(job);
+      });
+      makeThumbnails();
+    }, { root: p.el.list, rootMargin: '200px 0px' });
+    const images = new Set(imagesOf(p.rows));
+    [...p.el.list.children].forEach((tile, index) => {
+      const row = p.rows[index];
+      if (!images.has(row) || row.size > THUMBNAIL_LARGEST) return;
+      const place = tile.querySelector('.ico'), made = thumbnails.made.get(thumbnailKey(row));
+      if (made) { putThumbnail(place, made); return; }
+      jobs.set(tile, { row, place });
+      watch.observe(tile);
+    });
+  }
+
+  // Makes the pictures that are waited for, a few at a time, and none while
+  // the viewer is open: it has the disk for itself.
+  function makeThumbnails() {
+    while (!viewer && thumbnails.making < THUMBNAILS_AT_ONCE && thumbnails.wanted.length) {
+      const { row, place } = thumbnails.wanted.shift();
+      // The list was drawn anew.
+      if (!place.isConnected) continue;
+      const key = thumbnailKey(row);
+      thumbnails.making++;
+      Promise.resolve(thumbnails.made.get(key) || makeThumbnail(row)).then(address => {
+        keepThumbnail(key, address);
+        putThumbnail(place, address);
+      }, () => { /* the tile keeps its drawing */ }).then(() => {
+        thumbnails.making--;
+        makeThumbnails();
+      });
+    }
+  }
+
+  function keepThumbnail(key, address) {
+    thumbnails.made.set(key, address);
+    if (thumbnails.made.size <= THUMBNAILS_KEPT) return;
+    const [oldest, itsAddress] = thumbnails.made.entries().next().value;
+    thumbnails.made.delete(oldest);
+    if (itsAddress.startsWith('blob:')) URL.revokeObjectURL(itsAddress);
+  }
+
+  // The address of a small picture of the image `row`. Fails when the browser
+  // cannot show the image, and when it takes too long.
+  async function makeThumbnail(row) {
+    const image = new Image();
+    image.src = fileUrl(row.path);
+    let timer = null;
+    try {
+      // Decoded beside the page, so that drawing it does not hold the page up.
+      await Promise.race([image.decode(), new Promise((_, giveUp) => {
+        timer = setTimeout(() => giveUp(new Error('the image did not come')), THUMBNAIL_LONGEST);
+      })]);
+    } catch (error) {
+      image.src = '';   // stops the loading
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+    // An SVG file that says no measures is drawn by the browser at any size.
+    if (!image.naturalWidth || !image.naturalHeight) return fileUrl(row.path);
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas, thumbnailSize(image.naturalWidth, image.naturalHeight, THUMBNAIL_SIDE));
+    const drawing = canvas.getContext('2d');
+    drawing.imageSmoothingQuality = 'high';
+    drawing.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.85));
+    if (!blob) throw new Error('the picture could not be made');
+    return URL.createObjectURL(blob);
+  }
+
+  // Draws the list of a panel as tiles, or as rows again.
+  function toggleThumbnails(p) {
+    if (p.path === null) return;
+    p.thumbnails = !p.thumbnails;
+    renderRows(p);
+    rememberTabs();
+  }
+
+  // How many tiles stand in a line of the list.
+  function tilesInLine(p) {
+    return getComputedStyle(p.el.list).gridTemplateColumns.split(' ').length;
+  }
+
+  // ---- the viewer ----
+  //
+  // One image on the full screen, and the way to the images beside it in the
+  // list. Where the browser refuses the full screen it fills the window.
+
+  // The viewer while it is open:
+  //   p        the panel whose images it goes through
+  //   images   their rows, in the order of the list
+  //   at       which of them is seen
+  //   held     the images that are loaded: path -> <img>, of the one that is
+  //            seen and those beside it
+  //   full     whether the browser has given it the full screen
+  let viewer = null;
+  // How long the words and the buttons stay when nothing is touched, in
+  // milliseconds.
+  const VIEWER_IDLE = 2500;
+
+  // Opens the image `row` of a panel. Returns whether it is one.
+  function openViewer(p, row) {
+    const images = imagesOf(p.rows), at = images.findIndex(one => one.path === (row && row.path));
+    if (at < 0 || viewer) return at >= 0;
+    const box = document.createElement('div');
+    box.className = 'cmd-viewer';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Image');
+    const stage = span('stage', ''), says = span('says', '');
+    says.setAttribute('aria-live', 'polite');
+    const button = (name, sign, title, does) => {
+      const one = document.createElement('button');
+      one.type = 'button';
+      one.className = name;
+      one.textContent = sign;
+      one.title = title;
+      one.setAttribute('aria-label', title);
+      one.addEventListener('click', does);
+      return one;
+    };
+    const before = button('before', '\u2039', 'The image before (\u2190)', () => showInViewer(viewer.at - 1));
+    const after = button('after', '\u203a', 'The image after (\u2192)', () => showInViewer(viewer.at + 1));
+    box.append(stage, before, after, button('close', '\u00d7', 'Close (Esc)', closeViewer), says);
+    // A click must not take the keyboard, nor reach the panels.
+    box.addEventListener('mousedown', event => { event.preventDefault(); event.stopPropagation(); });
+    box.addEventListener('mousemove', wakeViewer);
+    root.append(box);
+    viewer = { p, images, at, held: new Map(), full: false, idle: null, box, stage, says, before, after };
+    if (box.requestFullscreen) box.requestFullscreen().catch(() => {});
+    showInViewer(at);
+    return true;
+  }
+
+  // The full screen is left with a key of the browser's too, which this page
+  // is not told of: the viewer goes with it.
+  document.addEventListener('fullscreenchange', () => {
+    if (!viewer) return;
+    if (document.fullscreenElement === viewer.box) viewer.full = true;
+    else if (viewer.full) closeViewer();
+  });
+
+  // Shows the image `to` of the viewer's, when there is one, and loads those
+  // beside it.
+  function showInViewer(to) {
+    const { images, stage, held } = viewer;
+    wakeViewer();
+    if (!images[to]) return;
+    viewer.at = to;
+    const near = [to, to + 1, to - 1].filter(index => images[index]).map(index => images[index]);
+    // The others are let go, and one that is still loading is stopped.
+    held.forEach((image, path) => {
+      if (near.some(row => row.path === path)) return;
+      held.delete(path);
+      image.src = '';
+    });
+    near.forEach(row => { if (!held.has(row.path)) held.set(row.path, imageForViewer(row)); });
+    const image = held.get(images[to].path);
+    stage.replaceChildren(image.dataset.failed ? viewerFailure(images[to]) : image);
+    viewer.before.disabled = to === 0;
+    viewer.after.disabled = to === images.length - 1;
+    sayInViewer();
+  }
+
+  function imageForViewer(row) {
+    const image = document.createElement('img');
+    image.alt = row.name;
+    image.draggable = false;
+    const isSeen = () => viewer && viewer.held.get(row.path) === image && viewer.images[viewer.at] === row;
+    image.addEventListener('load', () => { if (isSeen()) sayInViewer(); });
+    image.addEventListener('error', () => {
+      image.dataset.failed = 'yes';
+      if (isSeen()) viewer.stage.replaceChildren(viewerFailure(row));
+    });
+    image.src = fileUrl(row.path);
+    return image;
+  }
+
+  const viewerFailure = row => note('This browser cannot show ' + row.name + '.');
+
+  // The words under the image: its name, its place among the others, its
+  // measures once it has come, and the size of its file.
+  function sayInViewer() {
+    const { images, at, held, says } = viewer, row = images[at], image = held.get(row.path);
+    says.replaceChildren(span('name', row.name), span('', [
+      (at + 1) + ' of ' + images.length,
+      image.naturalWidth ? image.naturalWidth + ' \u00d7 ' + image.naturalHeight : '',
+      formatSize(row.size),
+    ].filter(Boolean).join(' \u00b7 ')));
+  }
+
+  // Shows the words, the buttons and the pointer, and takes them away again
+  // after a while.
+  function wakeViewer() {
+    clearTimeout(viewer.idle);
+    const { box } = viewer;
+    box.classList.remove('idle');
+    viewer.idle = setTimeout(() => box.classList.add('idle'), VIEWER_IDLE);
+  }
+
+  // Closes the viewer, with the panel's cursor on the image that was seen last.
+  function closeViewer() {
+    const { p, images, at, held, box, idle } = viewer;
+    viewer = null;
+    clearTimeout(idle);
+    held.forEach(image => { image.src = ''; });
+    if (document.fullscreenElement === box) document.exitFullscreen().catch(() => {});
+    box.remove();
+    const index = p.rows.findIndex(row => row.path === images[at].path);
+    if (index >= 0 && index !== p.cursor) moveCursor(p, index, false);
+    makeThumbnails();
+  }
+
+  // A key pressed while the viewer is open. Returns whether it was used:
+  // every key is, so that nothing happens behind the image, but for the keys
+  // with a modifier and the function keys, which are the browser's.
+  function viewerKey(e) {
+    const end = endOfPanelKey(e);
+    if (!end && (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || /^F\d+$/.test(e.key))) return false;
+    if (end) showInViewer(end === 'top' ? 0 : viewer.images.length - 1);
+    else if (e.key === 'ArrowLeft') showInViewer(viewer.at - 1);
+    else if (e.key === 'ArrowRight') showInViewer(viewer.at + 1);
+    else if (['Escape', 'Enter', ' '].includes(e.key)) { if (!e.repeat) closeViewer(); }
+    return true;
+  }
+
   function rememberSizeBars() {
     try { localStorage.setItem(SIZE_BARS_KEY, JSON.stringify(panels.map(p => p.sizeBars))); } catch (e) {}
     rememberTabs();
@@ -3269,7 +3589,7 @@
 
   function enterDir(p) {
     const r = p.rows[p.cursor];
-    if (!r) return;
+    if (!r || openViewer(p, r)) return;
     if (r.kind === 'up') goUp(p);
     else if (r.kind === 'dir') openDir(p, r.path);
   }
@@ -3359,8 +3679,8 @@
     const kept = panels.map(p => ({
       shown: p.shown,
       tabs: p.tabs.map((tab, index) => {
-        const { path, sort, sizeBars } = index === p.shown ? p : tab;
-        return { path, sort, sizeBars };
+        const { path, sort, sizeBars, thumbnails } = index === p.shown ? p : tab;
+        return { path, sort, sizeBars, thumbnails };
       }),
     }));
     try { history.replaceState({ commanderTabs: kept }, '', address); } catch (e) {}
@@ -3422,6 +3742,7 @@
       path: p.path, parent: p.parent, locked: p.locked, listed: p.listed,
       cursorName: under ? under.name : null, marks: p.marks, filter: p.filter,
       leftAt: p.leftAt, sort: p.sort, sizeBars: p.sizeBars, sizes: p.sizes, sizesSaid: p.sizesSaid,
+      thumbnails: p.thumbnails,
     };
   }
 
@@ -3441,6 +3762,7 @@
     p.leftAt = tab.leftAt || new Map();
     p.sort = tab.sort || 'name';
     p.sizeBars = !!tab.sizeBars;
+    p.thumbnails = !!tab.thumbnails;
     p.sizes = tab.sizes || null;
     // A measuring that was under way has been stopped, and starts again below.
     p.sizesSaid = p.sizes ? tab.sizesSaid : '';
@@ -5590,7 +5912,11 @@
       // The waiting line may have taken the player's place, so `current` no longer holds.
       if (item === it && it.mode === mode) el.body.replaceChildren(note(why || 'This browser cannot show the file as ' + mode + '. Raw and hex show its bytes.'));
     });
-    if (mode === 'image') media.alt = it.row.name;
+    if (mode === 'image') {
+      media.alt = it.row.name;
+      media.title = 'Show on the full screen';
+      media.addEventListener('click', () => openViewer(panels[other(inspectorSide)], it.row));
+    }
     else { media.controls = true; media.preload = 'metadata'; }
     media.src = fileUrl(it.row.path);
     const div = document.createElement('div');
@@ -5845,6 +6171,7 @@
       onThisMachine: THIS_MACHINE.includes(location.hostname),
       favorites: FAVORITES_URL !== null,
       sizeBars: originPanel.sizeBars,
+      thumbnails: originPanel.thumbnails,
       unlisted: panels.some(panel => panel.path === null),
       sameInBoth: panels[0].path === panels[1].path,
       onlyTab: originPanel.tabs.length === 1,
@@ -7388,7 +7715,8 @@
 
   // Starts the chosen action on its last page: Reveal, Rename, Duplicate,
   // Sort, Delete, Copy, Move, Extract, Compress, Open with a chosen app, or
-  // Swap, Copy path, Reload, Download and Upload, whose last page is the list.
+  // Swap, Copy path, Reload, Size bars, Thumbnails, Download and Upload, whose
+  // last page is the list.
   function wizardRun() {
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.running || wizard.finished) return;
@@ -7398,6 +7726,11 @@
       const listing = wizard.listing;
       closeWizard();
       toggleSizeBars(listing);
+    }
+    else if (chosen.id === 'thumbnails') {
+      const listing = wizard.listing;
+      closeWizard();
+      toggleThumbnails(listing);
     }
     else if (chosen.id === 'sort') {
       const listing = wizard.listing, order = SORT_ORDERS[wizard.sortChosen].id;
@@ -8153,6 +8486,7 @@
     else if (e.key === 'Escape' && inspector.waiting) { if (!e.repeat) stop(inspector); }
     else if (e.key === 'Backspace') { if (item && item.treemap) item.treemap.zoomOut(); }
     // Enter is the button "Analyze this file", while insight offers it.
+    else if (e.key === 'Enter' && item && item.mode === 'image') { if (!e.repeat) openViewer(panels[other(inspectorSide)], item.row); }
     else if (e.key === 'Enter' && item && item.mode === 'insight' && item.insightOffered) { if (!e.repeat) analyze(item); }
     else return false;
     return true;
@@ -8164,16 +8498,20 @@
 
   function filesKey(e) {
     const p = panels[active];
-    const page = Math.max(1, Math.floor(p.el.list.clientHeight / ROW_HEIGHT) - 1);
+    // A list of rows is a list of tiles with one in each line.
+    const columns = p.thumbnails ? tilesInLine(p) : 1;
+    const line = p.thumbnails && p.el.list.children[0] ? p.el.list.children[0].offsetHeight : ROW_HEIGHT;
+    const page = Math.max(1, Math.floor(p.el.list.clientHeight / line) - 1) * columns;
     const end = endOfPanelKey(e);
     const paged = pageOfKey(e);
-    const by = paged ? (paged === 'up' ? -page : page) : { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    const step = p.thumbnails || !['ArrowLeft', 'ArrowRight'].includes(e.key) ? stepAmongTiles(e.key, p.cursor, columns) : null;
+    const to = paged ? p.cursor + (paged === 'up' ? -page : page) : step;
     if (end) moveCursor(p, end === 'top' ? 0 : p.rows.length - 1, e.shiftKey ? 'through' : false);
     // The field of the filter bar is the row over the list.
-    else if (e.key === 'ArrowUp' && !paged && !e.shiftKey && p.cursor === 0 && p.filter) p.el.filterField.focus();
-    else if (by) moveCursor(p, p.cursor + by, e.shiftKey ? 'passed' : false);
+    else if (e.key === 'ArrowUp' && !paged && !e.shiftKey && p.cursor < columns && p.filter) p.el.filterField.focus();
+    else if (to !== null) moveCursor(p, to, e.shiftKey ? 'passed' : false);
     else if (e.key === 'Enter' && e.shiftKey) enterDirInOther(p);
-    else if (e.key === 'Enter') enterDir(p);
+    else if (e.key === 'Enter') { if (!e.repeat || p.rows[p.cursor].kind !== 'file') enterDir(p); }
     else if (e.key === 'Backspace' && e.shiftKey) goUp(p);
     // Backspace by itself takes back a letter typed in the list, which is
     // done before the key gets here, and does nothing else.
@@ -8309,6 +8647,11 @@
   }
 
   function onKey(e) {
+    // The viewer covers everything, and takes every key.
+    if (viewer) {
+      if (viewerKey(e)) e.preventDefault();
+      return;
+    }
     // The help sheet takes every key while it is shown, wherever the
     // keyboard is behind it.
     if (help) {
@@ -8574,10 +8917,13 @@
       }
       inspectCurrent();
     });
+    p.el.look.innerHTML = ICON_TILES;
+    p.el.look.addEventListener('mousedown', e => e.preventDefault());
+    p.el.look.addEventListener('click', () => toggleThumbnails(p));
     p.el.list.addEventListener('dblclick', e => {
       if (rowIndex(e) < 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
       const kind = p.rows[p.cursor].kind;
-      if (kind === 'dir' || kind === 'up') enterDir(p);
+      if (kind === 'dir' || kind === 'up' || imagesOf([p.rows[p.cursor]]).length) enterDir(p);
       else if (!inspecting()) toggleInspector();
     });
     // A clicked button must not take the keyboard: Space would press it again.
@@ -8736,7 +9082,7 @@
     const { shown, tabs } = tabsKept(tabsBefore[index], first[index]);
     p.tabs = tabs;
     p.shown = shown;
-    if (tabs[shown].sort) { p.sort = tabs[shown].sort; p.sizeBars = tabs[shown].sizeBars; }
+    if (tabs[shown].sort) { p.sort = tabs[shown].sort; p.sizeBars = tabs[shown].sizeBars; p.thumbnails = tabs[shown].thumbnails; }
     renderTabs(p);
   });
   // The first listing waits for the rest of the page; whatever cannot be
