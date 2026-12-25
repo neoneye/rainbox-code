@@ -46,7 +46,7 @@
       <use href="#ripples" stroke="#b8c5ff" fill="none"/>
       <use href="#forest" fill="#141e44"/>
     </g>
-    <g id="workbench">
+    <g id="gray">
       <path fill="#aaa" d="M0 0h240v136H0z"/>
       <path fill="#b8b8b8" d="M0 52h240v43H0z"/>
       <circle cx="75" cy="39" r="17" fill="#ecce2c"/>

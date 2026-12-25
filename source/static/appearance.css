@@ -1,6 +1,6 @@
 /* System mode follows the browser, including changes while a page is open.
    The same scheme drives native controls, scrollbars and the UI palette.
-   Workbench is a mode of its own, below: the grey of an Amiga's desktop. */
+   Gray is a mode of its own, below. */
 :root {
   color-scheme: light dark;
   --surface: light-dark(#fff, #161a23);
@@ -42,11 +42,11 @@
 }
 :root[data-theme="day"] { color-scheme: light }
 :root[data-theme="night"] { color-scheme: dark }
-/* Workbench: black on grey. The accent is the color of what is active, as the blue was of the
-   active window, and yellow is the color of what is marked or needs a look. The ground is mid
-   grey, so text in a color is much darker here than on white. The accent color of the settings
-   is still a choice; its blue is Workbench's own. */
-:root[data-theme="workbench"] {
+/* Gray: black on gray, after the desktop of the Amiga. The accent is the color of what is
+   active, as the blue was of the active window there, and yellow is the color of what is marked
+   or needs a look. The ground is mid gray, so text in a color is much darker here than on white.
+   The accent color of the settings is still a choice; its blue is a grayer one here. */
+:root[data-theme="gray"] {
   color-scheme: light;
   --surface: #b8b8b8;
   --panel: #aaa;
@@ -75,7 +75,7 @@
   --accent-border: var(--accent);
   scrollbar-color: #666 #a0a0a0;
 }
-:root[data-theme="workbench"] ::selection { background: #ecce2c; color: #000 }
+:root[data-theme="gray"] ::selection { background: #ecce2c; color: #000 }
 :root[data-size="small"] { font-size: 87.5% }
 :root[data-size="large"] { font-size: 112.5% }
 :root[data-size="larger"] { font-size: 125% }
@@ -110,7 +110,7 @@ body .cm-s-default :is(.cm-header, .cm-link), body .hljs-attr { color: var(--acc
 body .cm-s-default :is(.cm-string, .cm-url), body .hljs-string { color: var(--success) }
 body .cm-s-default :is(.cm-quote, .cm-comment), body .hljs-comment { color: var(--muted) }
 body .cm-s-default :is(.cm-tag, .cm-atom), body :is(.hljs-number, .hljs-literal) { color: var(--purple) }
-:root[data-theme="workbench"] body :is(.hljs-keyword, .hljs-type, .hljs-deletion) { color: var(--danger) }
-:root[data-theme="workbench"] body :is(.hljs-title, .hljs-section) { color: var(--purple) }
-:root[data-theme="workbench"] body :is(.hljs-built_in, .hljs-symbol, .hljs-bullet) { color: var(--warning) }
-:root[data-theme="workbench"] body :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-addition) { color: var(--success) }
+:root[data-theme="gray"] body :is(.hljs-keyword, .hljs-type, .hljs-deletion) { color: var(--danger) }
+:root[data-theme="gray"] body :is(.hljs-title, .hljs-section) { color: var(--purple) }
+:root[data-theme="gray"] body :is(.hljs-built_in, .hljs-symbol, .hljs-bullet) { color: var(--warning) }
+:root[data-theme="gray"] body :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-addition) { color: var(--success) }

@@ -79,7 +79,7 @@ APPEARANCE_TEMPLATE = """
     <fieldset>
       <legend>Color mode</legend>
       <div class="modes">
-        {% for theme in ('day', 'night', 'workbench', 'system') %}
+        {% for theme in ('day', 'night', 'gray', 'system') %}
         <label>
           <input type="radio" name="theme" value="{{ theme }}" {% if theme == 'system' %}checked{% endif %}>
           <span class="mode">
@@ -89,7 +89,7 @@ APPEARANCE_TEMPLATE = """
         </label>
         {% endfor %}
       </div>
-      <p>Workbench is grey, with yellow for what is marked. System follows your device’s light or dark mode.</p>
+      <p>System follows your device’s light or dark mode.</p>
     </fieldset>
     <div class="preferences">
       <fieldset>

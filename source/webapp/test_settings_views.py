@@ -127,7 +127,7 @@ def test_appearance_is_listed_and_offers_the_browser_preferences():
     body = client.get("/settings/appearance").get_data(as_text=True)
     assert 'href="/settings/appearance" class="pp-active"' in body
     for name, choices in (
-        ("theme", {"day", "night", "workbench", "system"}),
+        ("theme", {"day", "night", "gray", "system"}),
         ("accent", {"blue", "violet", "rose", "orange", "teal"}),
         ("size", {"small", "default", "large", "larger"}),
     ):
