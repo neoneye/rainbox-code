@@ -134,6 +134,7 @@ of a long read until that worker's next write.
 | Key | In a file panel | In the inspector |
 |---|---|---|
 | Tab | switch to the other panel | the same |
+| Shift + Tab | the next tab of the panel, and after the last the first | the next tab of the list beside it |
 | ↑ ↓ PageUp PageDown Home End | move the cursor | scroll |
 | Option + ↑ and Option + ↓ on a Mac, Alt + ↑ and Alt + ↓ on Windows and Linux | the cursor a page up or down, as PageUp and PageDown do; for a keyboard without those keys | scroll a page |
 | Cmd + ↑ and Cmd + ↓ on a Mac, Ctrl + ↑ and Ctrl + ↓ on Windows and Linux, Ctrl + Home and Ctrl + End | the cursor to the first or the last row, as Home and End do; the first two pairs are for a keyboard without those keys | scroll to the top or the end |
@@ -161,7 +162,7 @@ of a long read until that worker's next write.
 **The help sheet.** The button *keybindings*, which is all that stands on
 the line under the panels, and the key ? show a sheet over both panels that explains
 every key, in four tabs: **1 basic** has the keys that are enough to get
-around (Tab, ↑ ↓, Enter, Shift + Backspace, the letters, digits and signs that filter a list, Space), **2 medium** has selecting and
+around (Tab, Shift + Tab, ↑ ↓, Enter, Shift + Backspace, the letters, digits and signs that filter a list, Space), **2 medium** has selecting and
 Shift + Space with the keys of the Action wizard, **3 advanced** has all
 the others: the faster ways to move, what Esc does where, the keys of the
 inspector and of an edit, and **4 unavailable** has the keys the Commander
@@ -183,6 +184,8 @@ Commander is chosen outside of these:
 |---|---|
 | Cmd + ← and Cmd + → on a Mac, Alt + ← and Alt + → on Windows and Linux | the browser goes back and forward in its history |
 | Cmd + a digit on a Mac, Ctrl or Alt + a digit on Windows and Linux | the browser jumps to the tab with that number |
+| Ctrl + Tab | the browser goes to its next tab |
+| Cmd or Ctrl + T, and Cmd or Ctrl + W | the browser opens and closes a tab |
 | Ctrl + ← and Ctrl + → | macOS changes desktop |
 | Cmd + Space | macOS opens Spotlight |
 | the Windows key with anything | Windows and the Linux desktops keep it for themselves; with an arrow it moves the window |
@@ -226,7 +229,7 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars and Compare, the
+   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare, New tab and Close tab, the
    first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
@@ -245,6 +248,7 @@ three pages, and its title says where in them the reader is:
    the directory a panel lists and need no item. Download needs a file among the items, and Extract a file whose name says an archive.
    Favorites is about where a panel is, as Go to is, and is off only on a page whose host keeps no favorites.
    Size bars is about a panel's list, and Compare about the directories of both panels, so it is off while one of them lists none or both list the same.
+   New tab and Close tab are about the tabs of a panel, and Close tab is off while there is one.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
    for Copy and Move it looks at everything that would.
@@ -252,7 +256,7 @@ three pages, and its title says where in them the reader is:
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
    is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Search, Extract, Compress, Favorites and Compare are
-   started from their second page, and Swap, Copy path, Reload, Download, Upload and Size bars from the list. Open's third page is
+   started from their second page, and Swap, Copy path, Reload, Download, Upload, Size bars, New tab and Close tab from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
 
@@ -756,7 +760,7 @@ Enter does it, because nothing on the disk changes and doing it again undoes
 it. Each panel keeps its cursor, its selection and how far it is scrolled. The
 inspector goes along with the side it is on, with what it shows: a sound keeps
 playing and a running page keeps running. The keyboard goes along with the
-panel that has it. The address of the page then names the two directories the
+panel that has it, and the tabs go along with theirs. The address of the page then names the two directories the
 other way round. Nothing is asked of the Commander for it.
 
 **Copy path** puts the full paths of the items on the clipboard, as text: one
@@ -788,6 +792,35 @@ Moving without Shift keeps what is selected, so several separate
 ranges can be selected. While Shift is held the range shrinks again when the
 cursor goes back. A range that starts on a selected item deselects instead.
 Opening another directory clears the selection. `..` cannot be selected.
+
+## Tabs
+
+Over each panel is a strip of tabs, and each tab lists a directory. The strip
+is there with one tab too, so that nothing moves when a second is opened. A tab
+is called after its directory; where two directories have one name, as much of
+the path as tells them apart stands in front (`left/docs`, `right/docs`). The
+whole path shows when the pointer rests on a tab. When there are many the tabs
+get narrower, and then the strip scrolls.
+
+Shift + Tab shows the next tab of the panel, and after the last the first,
+since Ctrl + Tab is the browser's. While the inspector has the keyboard it is a
+tab of the list beside it, and the inspector shows what is under the cursor
+there. In the text of a file that is edited the key is the browser's.
+
+`+` at the end of the strip, and *New tab* in the Action wizard, open a tab
+beside the shown one with the same directory. `×` on a tab, the middle button
+of the mouse, and *Close tab* close one: the tab after it is shown, or the one
+before when it was the last. The only tab cannot be closed. A click on the
+strip of a panel that the inspector covers hides the inspector first, or does
+nothing while that has an edit that is not saved.
+
+A tab keeps its directory, its cursor, its selection, how far its lists were
+scrolled, the name it is filtered by, its order and its size bars. *When* a list is
+filtered, the picker in the head, is the panel's. A tab that is shown again is
+there at once as it was left, and its directory is then read again, as Reload
+does it, since other programs may have changed it meanwhile. When it cannot be
+read any more the old list stays, and the foot says why. What a tab was waiting
+for is stopped when another is shown.
 
 ## Delete
 
@@ -1941,7 +1974,13 @@ that raises no warning.
 
 Both directories are in the URL (`?left=…&right=…`), replaced as the reader
 moves, so Back leaves the page in one step. Without them the page opens the
-directories last shown in this browser, or home. The order each panel lists in
+directories last shown in this browser, or home. The tabs of both panels, each
+with its directory, its order and whether it has size bars, are kept in the
+browser's storage, and with the page's entry in the browser's history, so that a
+reload gives a window its own tabs when another window has others. A URL with a
+directory that one of the tabs has shows that tab; any other directory takes
+the place of the one in the shown tab. A tab other than the shown one is listed
+when it is first shown. The order each panel lists in
 is kept in the browser's storage too, and is not in the URL. So are when each
 panel filters its list (auto, off or on), the mode the inspector last showed a
 file in, the one it last showed a directory in, and whether a sound or a video

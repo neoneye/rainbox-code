@@ -422,6 +422,9 @@
       choice('sizes', 'Size bars', situation.sizeBars
         ? 'takes the bars away' : 'shows what takes up the space here', null, false, true),
       choice('compare', 'Compare', 'left panel \u2194 right panel, and what differs', notTwo, false),
+      choice('newtab', 'New tab', 'this directory once more, in a tab of its own', null, false, true),
+      choice('closetab', 'Close tab', 'and shows the one beside it',
+        situation.onlyTab ? 'The panel has only this tab.' : null, false, true),
     ];
   }
 
@@ -1512,6 +1515,52 @@
     return parts.join(' — ');
   }
 
+  // ---- tabs ----
+
+  // What the tabs of a panel are called: each after its directory, with the
+  // directories above in front as far as it takes to tell two apart that have
+  // one name.
+  function tabLabels(paths) {
+    const names = paths.map(path => path.split('/').filter(name => name !== ''));
+    const label = (index, length) => names[index].slice(-length).join('/') || paths[index] || 'home';
+    return paths.map((path, index) => {
+      let length = 1;
+      while (length < names[index].length &&
+        paths.some((other, at) => other !== path && label(at, length) === label(index, length))) length++;
+      return label(index, length);
+    });
+  }
+
+  // Which of `count` tabs is shown after the one at `closed` is gone, while
+  // the one at `shown` was: the same one, or for the shown one itself the one
+  // after it, and the one before when it was the last.
+  function shownAfterClosing(shown, closed, count) {
+    if (closed < shown) return shown - 1;
+    return Math.min(shown, count - 2);
+  }
+
+  // The tabs a panel starts with: those of `saved`, what the browser kept of
+  // it ({shown, tabs: [{path, sort, sizeBars}]}, or anything), with the tab
+  // of the directory `path` shown. When no tab has that directory the shown
+  // one gets it; an empty path asks for none.
+  function tabsKept(saved, path) {
+    const tabs = (saved && Array.isArray(saved.tabs) ? saved.tabs : [])
+      .filter(tab => tab && typeof tab.path === 'string' && tab.path !== '')
+      .map(tab => ({
+        path: tab.path,
+        sort: SORT_ORDERS.some(order => order.id === tab.sort) ? tab.sort : 'name',
+        sizeBars: tab.sizeBars === true,
+      }));
+    if (!tabs.length) return { shown: 0, tabs: [{ path }] };
+    let shown = Number.isInteger(saved.shown) && tabs[saved.shown] ? saved.shown : 0;
+    if (path && tabs[shown].path !== path) {
+      const same = tabs.findIndex(tab => tab.path === path);
+      if (same >= 0) shown = same;
+      else tabs[shown].path = path;
+    }
+    return { shown, tabs };
+  }
+
   // ---- comparing the two panels ----
 
   // By what two files of one name and size are taken to be the same, as the
@@ -1936,6 +1985,7 @@
       sections: [
         { title: null, rows: [
           { keys: ['Tab'], does: 'Switch to the other panel.' },
+          { keys: ['Shift Tab'], does: 'Show the next tab of the panel, and after the last the first. A tab is opened with + over the panel, and closed with ×.' },
           { keys: ['↑', '↓'], does: 'Move the cursor one row up or down.' },
           { keys: ['Enter'], does: 'Open the directory under the cursor.' },
           { keys: ['Shift Backspace'], does: 'Go to the parent directory. The cursor lands on the directory that was left.' },
@@ -1953,7 +2003,7 @@
           { keys: ['Shift Space'], does: 'Open the Action wizard on what is selected, or on the item under the cursor when nothing is selected. Shift Space again closes it.' },
         ] },
         { title: 'In the Action wizard', rows: [
-          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare.' },
+          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare, New tab, Close tab.' },
           { keys: ['1 … 9', '0'], does: 'Choose the action with that digit before its name.' },
           { keys: ['letters'], does: 'Type letters of an action’s name to find it.' },
           { keys: ['fav', 'Enter'], does: 'Favorites: the directories kept as favorites, where this page keeps any. Choose one as an action is chosen, with ↑ ↓, its digit or letters of its name, and Enter lists it in the panel.' },
@@ -2019,6 +2069,9 @@
           { keys: ['Alt ←', 'Alt →'], does: 'On Windows and Linux: the same.' },
           { keys: ['Cmd 1', 'Cmd 2', '…'], does: 'On a Mac: jump to the first tab of the browser, the second, and so on.' },
           { keys: ['Ctrl 1', 'Alt 1', '…'], does: 'On Windows and Linux: the same, with Ctrl or with Alt, whichever the browser has.' },
+          { keys: ['Ctrl Tab'], does: 'Goes to the next tab of the browser. Shift Tab is the key for the tabs of a panel.' },
+          { keys: ['Cmd T', 'Cmd W'], does: 'On a Mac: open and close a tab of the browser. The tabs of a panel have New tab and Close tab in the Action wizard.' },
+          { keys: ['Ctrl T', 'Ctrl W'], does: 'On Windows and Linux: the same.' },
           { keys: ['F3'], does: 'Opens the Find bar in Firefox.' },
           { keys: ['F5'], does: 'Reloads the page.' },
           { keys: ['F7'], does: 'Turns caret browsing on and off in Firefox.' },
@@ -2143,6 +2196,7 @@
       iconOf, fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, PICKER_MODES, pickerChoice, pickerChoiceInWords,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
       lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, pageOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
+      tabLabels, shownAfterClosing, tabsKept,
       COMPARE_GROUPS, groupsFound, groupAfter, comparisonInWords, isComparisonOf, pairInWords, placeOfDifference,
       kindInWords, whyNoContent, linkFacts, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, hiddenDataWarning, sizeInWords, whyNotReadable,
     };
@@ -2175,6 +2229,7 @@
   function buildPage(element) {
     const side = name => `
       <section class="cmd-side" id="cmd-${name}" aria-label="${name} panel">
+        <div class="cmd-tabs" data-el="tabs" role="tablist" aria-label="Tabs of the ${name} panel"></div>
         <div class="cmd-view" data-view="files">
           <div class="cmd-filter" data-el="filterBar" hidden>
             <div class="cmd-filter-top">
@@ -2279,6 +2334,7 @@
   // The drawing before a row's name, by what `iconOf` says the row is.
   const ICONS = { up: ICON_UP, dir: ICON_DIR, image: ICON_IMAGE, audio: ICON_AUDIO, video: ICON_VIDEO, archive: ICON_ARCHIVE, file: ICON_FILE };
   const STORE_KEY = 'commander.paths';
+  const TABS_KEY = 'commander.tabs';
   const AUTOPLAY_KEY = 'commander.autoplay';
   const SORT_KEY = 'commander.sort';
   const SIZE_BARS_KEY = 'commander.sizeBars';
@@ -2294,6 +2350,11 @@
       root: element, el,
       filesView: element.querySelector('[data-view=files]'),
       inspectorView: element.querySelector('[data-view=inspector]'),
+      // The panel's tabs, and which of them is shown. What belongs to the
+      // shown one is in the fields below, and its entry in the list is only
+      // brought up to date when another is shown (putTabAway).
+      tabs: [{ path: '' }],
+      shown: 0,
       path: null,
       rows: [],          // what is listed; the first is '..' except at the root
       parent: null,      // the directory above the listed one; null at the root
@@ -2616,22 +2677,31 @@
   // Show a directory. On failure the panel stays where it was and says why.
   // Returns the answer, or null when a newer one was asked for.
   async function openDir(p, path, cursorName) {
+    const d = await listFor(p, path);
+    if (d && d.type !== 'error') showListing(p, d, cursorName);
+    return d;
+  }
+
+  // Asks for the listing of a directory on behalf of a panel, whose foot says
+  // why when there is none. Returns the answer, or null when the panel asked
+  // for another one meanwhile.
+  async function listFor(p, path) {
     const ticket = ++p.asked;
     const d = await ask('list', { path }, p, { what: nameOf(path) });
     if (ticket !== p.asked) return null;
     if (d.type === 'error') {
       if (d.kind === 'stopped') showFoot(p, null, d.error);
       else showFoot(p, d.error);
-      return d;
     }
-    showListing(p, d, cursorName);
     return d;
   }
 
   // Puts the listing `d`, which the Commander answered with, in a panel: its
   // rows in the panel's order, nothing selected, and the cursor on the item
-  // called `cursorName`, or on the first row when there is no such item.
-  function showListing(p, d, cursorName) {
+  // called `cursorName`, or on the first row when there is no such item. With
+  // `keepSizes` what was measured for the bars of the rows is not measured
+  // anew.
+  function showListing(p, d, cursorName, keepSizes) {
     rememberScroll(p);
     // A name typed in the list was for the directory it was typed in.
     if (p.filterUse === 'auto' && p.filter && d.path !== p.path) {
@@ -2653,7 +2723,8 @@
     p.cursor = Math.max(0, p.rows.findIndex(r => r.name === cursorName));
     renderRows(p);
     scrollAsLeft(p);
-    measureSizes(p);
+    if (!keepSizes || !p.sizes) measureSizes(p);
+    renderTabs(p);
     rememberPaths();
     if (p === panels[active]) inspectCurrent();
   }
@@ -2832,8 +2903,8 @@
   // The keys the field of a filter bar does not take as typing. The field is
   // the row over the list: \u2193 and Enter give the keyboard to the list, as
   // \u2191 on the list's first row gives it to the field. Esc hides the filter,
-  // Tab goes to the other panel, and Shift + Space opens the wizard, as they
-  // do in the list, and Shift + Enter lists the directory under the cursor
+  // Tab goes to the other panel, Shift + Tab to the next tab, and Shift +
+  // Space opens the wizard, as they do in the list, and Shift + Enter lists the directory under the cursor
   // in the other panel, as it does there. Every other key is typed: Space is
   // a space of a name here, and does not open the inspector. Returns whether
   // the key was used.
@@ -2841,6 +2912,7 @@
     if (event.key === 'Escape') hideFilter(p);
     else if (event.key === 'Enter' && event.shiftKey) enterDirInOther(p);
     else if (event.key === 'ArrowDown' || event.key === 'Enter') p.el.filterField.blur();
+    else if (event.key === 'Tab' && event.shiftKey) { if (!event.repeat) { p.el.filterField.blur(); showNextTab(); } }
     else if (event.key === 'Tab') setActive(other(active));
     else if (event.key === ' ' && event.shiftKey) { if (!event.repeat) openWizard(); }
     else return false;
@@ -2866,10 +2938,14 @@
   // where it was, and the list stays scrolled as far as it was. What was
   // selected stays selected, except the items that are gone. When the
   // directory cannot be listed, the panel stays as it is and its foot says
-  // why.
-  async function reloadPanel(p) {
+  // why. With `keepSizes` what was measured, for its size bars and for the
+  // drawings of a directory, is kept as it is.
+  async function reloadPanel(p, keepSizes) {
     if (p.path === null) return;
-    measured = null;
+    if (!keepSizes) measured = null;
+    const answer = await listFor(p, p.path);
+    if (!answer || answer.type === 'error') return;
+    // Only now: the cursor may have moved while the directory was read.
     const list = p.el.list;
     const cursor = p.cursor;
     const under = p.rows[cursor];
@@ -2877,8 +2953,7 @@
     const scrolledTo = list.scrollTop;
     // How far below the top of what is shown the cursor's row is.
     const rowBelowTop = list.children[cursor] ? list.children[cursor].offsetTop - scrolledTo : 0;
-    const answer = await openDir(p, p.path, under ? under.name : null);
-    if (!answer || answer.type === 'error') return;
+    showListing(p, answer, under ? under.name : null, keepSizes);
     const stillThere = !!under && p.rows.some(row => row.name === under.name);
     if (!stillThere) p.cursor = Math.max(0, Math.min(cursor, p.rows.length - 1));
     p.marks = new Set(p.rows.filter(row => row.kind !== 'up' && marks.has(row.name)).map(row => row.name));
@@ -2895,6 +2970,7 @@
   // Each panel's order is kept in this browser's storage, left panel first.
   function rememberSort() {
     try { localStorage.setItem(SORT_KEY, JSON.stringify(panels.map(p => p.sort))); } catch (e) {}
+    rememberTabs();
   }
 
   // Shows a path in the head of a view: the directories it goes through in
@@ -3029,6 +3105,7 @@
 
   function rememberSizeBars() {
     try { localStorage.setItem(SIZE_BARS_KEY, JSON.stringify(panels.map(p => p.sizeBars))); } catch (e) {}
+    rememberTabs();
   }
 
   // What these rows are, in a line: "2 directories, 1 file, 6.1 kB in the files".
@@ -3143,9 +3220,185 @@
   // them, and in this browser's storage for a visit without any in the URL.
   function rememberPaths() {
     if (panels.some(p => p.path === null)) return;
-    const q = new URLSearchParams({ left: panels[0].path, right: panels[1].path });
-    history.replaceState(null, '', location.pathname + '?' + q.toString().replace(/%2F/g, '/'));
     try { localStorage.setItem(STORE_KEY, JSON.stringify(panels.map(p => p.path))); } catch (e) {}
+    rememberTabs();
+  }
+
+  // ---- tabs ---------------------------------------------------------------
+
+  // The tabs of both panels are kept in this browser's storage, for the next
+  // visit, and with the page in the browser's history, where a reload finds
+  // the tabs of this very window: another window may have written its own to
+  // the storage since. Of a tab only what a new visit can use is kept.
+  //
+  // This is where the URL is written too. Showing another tab changes several
+  // things that are remembered, one after the other, and a browser refuses a
+  // page that writes to its history too often, so it is written once, after
+  // all of them.
+  let remembering = false;
+  function rememberTabs() {
+    if (remembering) return;
+    remembering = true;
+    queueMicrotask(() => { remembering = false; writeTabs(); });
+  }
+
+  function writeTabs() {
+    if (panels.some(p => p.path === null)) return;
+    const q = new URLSearchParams({ left: panels[0].path, right: panels[1].path });
+    const address = location.pathname + '?' + q.toString().replace(/%2F/g, '/');
+    const kept = panels.map(p => ({
+      shown: p.shown,
+      tabs: p.tabs.map((tab, index) => {
+        const { path, sort, sizeBars } = index === p.shown ? p : tab;
+        return { path, sort, sizeBars };
+      }),
+    }));
+    try { history.replaceState({ commanderTabs: kept }, '', address); } catch (e) {}
+    try { localStorage.setItem(TABS_KEY, JSON.stringify(kept)); } catch (e) {}
+  }
+
+  // The tabs both panels had, as rememberTabs kept them, or null.
+  function tabsRemembered() {
+    if (history.state && Array.isArray(history.state.commanderTabs)) return history.state.commanderTabs;
+    try {
+      const saved = JSON.parse(localStorage.getItem(TABS_KEY));
+      return Array.isArray(saved) ? saved : null;
+    } catch (e) { return null; }
+  }
+
+  // Draws the strip of tabs over a panel. The strip is there with one tab
+  // too, so that nothing moves when a second is opened.
+  function renderTabs(p) {
+    const paths = p.tabs.map((tab, index) => index === p.shown && p.path !== null ? p.path : tab.path);
+    const several = p.tabs.length > 1;
+    p.el.tabs.replaceChildren(...tabLabels(paths).map((label, index) => {
+      const tab = document.createElement('div');
+      tab.className = 'cmd-tab' + (index === p.shown ? ' on' : '');
+      tab.dataset.tab = index;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(index === p.shown));
+      tab.title = paths[index] || 'the home directory';
+      tab.append(span('label', label));
+      if (several) {
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'close';
+        close.textContent = '\u00d7';
+        close.title = 'Close the tab ' + label;
+        close.setAttribute('aria-label', close.title);
+        tab.append(close);
+      }
+      return tab;
+    }));
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'add';
+    add.textContent = '+';
+    add.title = 'New tab, with this directory';
+    add.setAttribute('aria-label', add.title);
+    p.el.tabs.append(add);
+    const shown = p.el.tabs.children[p.shown];
+    if (several && shown) shown.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  // Notes in the list of tabs what the shown tab is like, before another is
+  // shown. A panel that could list nothing has nothing to note.
+  function putTabAway(p) {
+    if (p.path === null) return;
+    rememberScroll(p);
+    const under = p.rows[p.cursor];
+    p.tabs[p.shown] = {
+      path: p.path, parent: p.parent, locked: p.locked, listed: p.listed,
+      cursorName: under ? under.name : null, marks: p.marks, filter: p.filter,
+      leftAt: p.leftAt, sort: p.sort, sizeBars: p.sizeBars, sizes: p.sizes, sizesSaid: p.sizesSaid,
+    };
+  }
+
+  // Shows the tab of a panel that `p.shown` says: at once as it was left, and
+  // then its directory is read again, for what other programs did there
+  // meanwhile. A tab of an earlier visit has not been listed, and has the row
+  // of the directory above until it is, so there is a way out of one whose
+  // directory is gone.
+  function takeTab(p) {
+    const tab = p.tabs[p.shown];
+    // What the tab before was waiting for is not for this one.
+    [p, p.measuring].forEach(holder => { holder.asked++; stop(holder); holder.waiting = false; });
+    p.path = tab.path;
+    p.parent = tab.listed ? tab.parent : (tab.path === '/' ? null : tab.path.slice(0, tab.path.lastIndexOf('/')) || '/');
+    p.locked = !!tab.locked;
+    p.listed = tab.listed || [];
+    p.leftAt = tab.leftAt || new Map();
+    p.sort = tab.sort || 'name';
+    p.sizeBars = !!tab.sizeBars;
+    p.sizes = tab.sizes || null;
+    // A measuring that was under way has been stopped, and starts again below.
+    p.sizesSaid = p.sizes ? tab.sizesSaid : '';
+    // When a list is filtered is up to the panel, and may have changed.
+    p.filter = p.filterUse === 'off' ? null : tab.filter || null;
+    if (p.filterUse === 'on' && !p.filter) p.filter = { kind: 'all', mode: p.filterMatch, text: '' };
+    if (p.filterUse === 'auto' && p.filter && p.filter.text === '') p.filter = null;
+    p.rows = rowsInOrder(p);
+    p.marks = tab.marks || new Set();
+    p.gesture = null;
+    p.cursor = Math.max(0, p.rows.findIndex(row => row.name === tab.cursorName));
+    renderFilterBar(p);
+    renderRows(p);
+    scrollAsLeft(p);
+    renderTabs(p);
+    rememberPaths();
+    rememberSort();
+    rememberSizeBars();
+    inspectCurrent();
+    if (tab.listed) reloadPanel(p, true);
+    else openDir(p, tab.path);
+  }
+
+  // Makes sure a panel shows its list, which gets the keyboard: an inspector
+  // over it is hidden. False when that has an edit that is not saved, and
+  // stays.
+  function uncover(p) {
+    if (inspecting() && panels[inspectorSide] === p) {
+      toggleInspector();
+      if (inspecting()) return false;
+    }
+    setActive(panels.indexOf(p));
+    return true;
+  }
+
+  function showTab(p, index) {
+    if (p.path === null || index === p.shown || !p.tabs[index]) return;
+    putTabAway(p);
+    p.shown = index;
+    takeTab(p);
+  }
+
+  // Shift + Tab: the next tab of the panel with the keyboard, and after the
+  // last the first. While the inspector has the keyboard it is a tab of the
+  // list beside it, and the inspector shows what is under the cursor there.
+  function showNextTab() {
+    const p = panels[inspectorSide === active ? other(active) : active];
+    showTab(p, (p.shown + 1) % p.tabs.length);
+  }
+
+  // Opens a tab beside the shown one, with the same directory, the cursor
+  // where it is, and nothing selected or filtered.
+  function openTab(p) {
+    if (p.path === null) return;
+    putTabAway(p);
+    const from = p.tabs[p.shown];
+    p.tabs.splice(++p.shown, 0, Object.assign({}, from, { marks: new Set(), filter: null, leftAt: new Map(from.leftAt) }));
+    takeTab(p);
+  }
+
+  // Closes a tab. The only one stays.
+  function closeTab(p, index) {
+    if (p.path === null || p.tabs.length === 1) return;
+    const wasShown = index === p.shown;
+    p.shown = shownAfterClosing(p.shown, index, p.tabs.length);
+    p.tabs.splice(index, 1);
+    if (wasShown) { takeTab(p); return; }
+    renderTabs(p);
+    rememberTabs();
   }
 
   // ---- inspector ----------------------------------------------------------
@@ -5302,6 +5555,7 @@
       sizeBars: originPanel.sizeBars,
       unlisted: panels.some(panel => panel.path === null),
       sameInBoth: panels[0].path === panels[1].path,
+      onlyTab: originPanel.tabs.length === 1,
     });
     // The blocker lies over both panels and takes the mouse, so the panels
     // stay as they were when the wizard opened; the box lies in its middle.
@@ -6784,6 +7038,16 @@
       closeWizard();
       reloadPanel(listing);
     }
+    else if (chosen.id === 'newtab') {
+      const listing = wizard.listing;
+      closeWizard();
+      openTab(listing);
+    }
+    else if (chosen.id === 'closetab') {
+      const listing = wizard.listing;
+      closeWizard();
+      closeTab(listing, listing.shown);
+    }
     else if (chosen.id === 'goto') wizardGoTo();
     else if (chosen.id === 'favorites') {
       if (wizard.favoritesFailure) wizardFavorites();
@@ -7729,6 +7993,7 @@
     if (filtering) { if (filterKey(e, filtering)) e.preventDefault(); return; }
     let used = true;
     if (moving) used = inspectorSide === active ? inspectorKey(e) : filesKey(e);
+    else if (e.key === 'Tab' && e.shiftKey) { if (!e.repeat) showNextTab(); }
     else if (e.key === 'Tab') setActive(other(active));
     else if (e.key === ' ' && e.shiftKey) { if (!e.repeat) openWizard(); }
     else if (e.key === ' ') { if (!e.repeat) toggleInspector(); }
@@ -7868,6 +8133,24 @@
 
   panels.forEach(p => {
     p.root.addEventListener('mousedown', () => setActive(panels.indexOf(p)));
+    // The strip of tabs. A click there takes the keyboard from no field, and
+    // the middle button closes a tab, as it does in a browser.
+    p.el.tabs.addEventListener('mousedown', e => e.preventDefault());
+    const tabAt = e => {
+      const tab = e.target.closest('.cmd-tab');
+      return tab ? Number(tab.dataset.tab) : -1;
+    };
+    p.el.tabs.addEventListener('click', e => {
+      const index = tabAt(e);
+      if (index < 0 && !e.target.closest('.add')) return;
+      if (!uncover(p)) return;
+      if (index < 0) openTab(p);
+      else if (e.target.closest('.close')) closeTab(p, index);
+      else showTab(p, index);
+    });
+    p.el.tabs.addEventListener('auxclick', e => {
+      if (e.button === 1 && tabAt(e) >= 0 && uncover(p)) closeTab(p, tabAt(e));
+    });
     const rowIndex = e => {
       const row = e.target.closest('.cmd-row');
       return row ? Number(row.dataset.index) : -1;
@@ -8043,6 +8326,14 @@
   placePanels();
   setActive(0);
   const first = firstPaths();
+  const tabsBefore = tabsRemembered() || [];
+  panels.forEach((p, index) => {
+    const { shown, tabs } = tabsKept(tabsBefore[index], first[index]);
+    p.tabs = tabs;
+    p.shown = shown;
+    if (tabs[shown].sort) { p.sort = tabs[shown].sort; p.sizeBars = tabs[shown].sizeBars; }
+    renderTabs(p);
+  });
   // The first listing waits for the rest of the page; whatever cannot be
   // loaded is missed where it is used, and the panels list all the same.
   Promise.all([

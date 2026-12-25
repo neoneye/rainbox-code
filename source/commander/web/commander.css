@@ -17,6 +17,26 @@
 .cmd-side.at-right{border-left:1px solid var(--cmd-line-strong)}
 .cmd-view{flex:1;display:flex;flex-direction:column;min-height:0}
 .cmd-view[hidden]{display:none}
+/* The tabs of a panel, over its head. The shown one has the ground of the head and runs into it. The
+   tabs share the width when there are many, as long as their names can be read, and then the strip scrolls. */
+.cmd-tabs{flex:none;display:flex;align-items:stretch;gap:1px;height:30px;box-sizing:border-box;padding:4px 6px 0;
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;background:var(--cmd-hover);
+  box-shadow:inset 0 -1px 0 var(--cmd-line);color:var(--cmd-muted);font-size:0.875rem;user-select:none}
+.cmd-tabs::-webkit-scrollbar{display:none}
+.cmd-tab{flex:0 1 auto;display:flex;align-items:center;gap:4px;min-width:96px;max-width:220px;box-sizing:border-box;padding:0 10px;
+  border:1px solid transparent;border-bottom:0;border-radius:var(--cmd-radius) var(--cmd-radius) 0 0;cursor:default}
+.cmd-tab .label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmd-tab:hover:not(.on){background:var(--cmd-chrome)}
+.cmd-tab.on{border-color:var(--cmd-line-strong);background:var(--cmd-chrome);color:var(--cmd-text)}
+.cmd-side.active .cmd-tab.on{background:var(--cmd-accent-soft);font-weight:600}
+.cmd-tabs button{flex:none;padding:0;border:0;border-radius:4px;background:none;color:var(--cmd-muted);font:inherit;line-height:1;cursor:pointer}
+.cmd-tabs button:hover{background:var(--cmd-line-strong);color:var(--cmd-text)}
+.cmd-tab .close{width:16px;height:16px;margin-right:-5px;opacity:0}
+.cmd-tab.on .close,.cmd-tab:hover .close{opacity:1}
+/* + stays in sight at the end of a strip that scrolls. The tabs pass behind it. */
+.cmd-tabs .add{position:sticky;right:-6px;align-self:center;width:24px;height:22px;margin-left:3px;background:var(--cmd-hover);font-size:1rem}
+/* The strip of a panel that the inspector covers: none of its tabs is what the panel shows. */
+.cmd-tabs:has(~ .cmd-view[data-view=files][hidden]){opacity:.6}
 /* The head of the panel with the keyboard is tinted with the accent and stands on a line of it;
    the head of the other panel is grey. */
 .cmd-head{display:flex;align-items:center;gap:8px;height:40px;box-sizing:border-box;padding:0 12px;

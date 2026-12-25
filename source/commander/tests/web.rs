@@ -78,7 +78,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compress", true],
             ["favorites", false],
             ["sizes", true],
-            ["compare", true]
+            ["compare", true],
+            ["newtab", true],
+            ["closetab", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
@@ -107,7 +109,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compress", true],
             ["favorites", false],
             ["sizes", true],
-            ["compare", true]
+            ["compare", true],
+            ["newtab", true],
+            ["closetab", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -135,7 +139,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compress", true],
             ["favorites", false],
             ["sizes", true],
-            ["compare", true]
+            ["compare", true],
+            ["newtab", true],
+            ["closetab", true]
         ]))
     );
     // Both panels list the same directory.
@@ -163,7 +169,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compress", true],
             ["favorites", false],
             ["sizes", true],
-            ["compare", true]
+            ["compare", true],
+            ["newtab", true],
+            ["closetab", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -191,7 +199,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compress", true],
             ["favorites", false],
             ["sizes", true],
-            ["compare", true]
+            ["compare", true],
+            ["newtab", true],
+            ["closetab", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -220,7 +230,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["compress", false],
             ["favorites", false],
             ["sizes", true],
-            ["compare", true]
+            ["compare", true],
+            ["newtab", true],
+            ["closetab", true]
         ]))
     );
 }
@@ -273,7 +285,9 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
                 "The page this Commander is on keeps no favorites."
             ],
             ["sizes", true, null],
-            ["compare", true, null]
+            ["compare", true, null],
+            ["newtab", true, null],
+            ["closetab", true, null]
         ])
     );
     // The other panel lists such a directory: nothing can be transferred to it.
@@ -582,6 +596,8 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(false),
+            &json!(false),
+            &json!(false),
         ]
     );
     // Rename is not kept to the Commander's own machine, as Delete is not.
@@ -743,7 +759,9 @@ fn swap_and_copy_path_are_done_from_the_list() {
             // It is about where a panel is, and asks first which favorite to go to.
             ["favorites", false, false],
             ["sizes", true, true],
-            ["compare", true, false]
+            ["compare", true, false],
+            ["newtab", true, true],
+            ["closetab", true, true]
         ])
     );
 }
@@ -1447,7 +1465,7 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
         round_trip,
         json!([
             true, true, true, true, true, true, true, true, true, true, false, false, false, false,
-            false, false, false, false, false, false, false, false
+            false, false, false, false, false, false, false, false, false, false
         ])
     );
 }
@@ -1489,7 +1507,9 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
             "Compress",
             "Favorites",
             "Size bars",
-            "Compare"
+            "Compare",
+            "New tab",
+            "Close tab"
         ]))
     );
     assert_eq!(
@@ -1504,7 +1524,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     );
     assert_eq!(
         actions_with_letters("new"),
-        Some(json!(["New directory", "New file"]))
+        Some(json!(["New directory", "New file", "New tab"]))
     );
     assert_eq!(actions_with_letters("nf"), Some(json!(["New file"])));
     // The order counts, the case does not, and a space in a name is passed over.
@@ -1521,7 +1541,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     assert_eq!(actions_with_letters("q"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(22));
+    assert_eq!(all.as_array().map(Vec::len), Some(24));
 }
 
 #[test]
@@ -2745,7 +2765,7 @@ fn the_help_sheet_explains_the_keys_in_its_tabs() {
                .every(key => keysOf(m.KEY_HELP[2]).includes(key)), \
              rows.every(row => row.keys.length > 0 && row.does.endsWith('.')), \
              m.KEY_HELP.every(tab => tab.about.length > 0), \
-             ['Cmd \u{2190}', 'Alt \u{2190}', 'Ctrl \u{2192}', 'Cmd Space', 'Cmd 1', 'Ctrl 1', 'Win', 'F12', 'PageUp', '[', '{'] \
+             ['Cmd \u{2190}', 'Alt \u{2190}', 'Ctrl \u{2192}', 'Cmd Space', 'Ctrl Tab', 'Cmd T', 'Ctrl W', 'Cmd 1', 'Ctrl 1', 'Win', 'F12', 'PageUp', '[', '{'] \
                .every(key => keysOf(m.KEY_HELP[3]).includes(key))]; \
          })()",
     ) else {
@@ -2757,6 +2777,7 @@ fn the_help_sheet_explains_the_keys_in_its_tabs() {
             ["1 basic", "2 medium", "3 advanced", "4 unavailable"],
             [
                 "Tab",
+                "Shift Tab",
                 "\u{2191}",
                 "\u{2193}",
                 "Enter",
@@ -2817,14 +2838,14 @@ fn the_keys_that_move_a_page_are_told_from_the_browsers() {
 
 #[test]
 fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
-    // [available, why, detail] of Download and of Upload, which come before the last five
+    // [available, why, detail] of Download and of Upload, which come before the last seven
     // choices.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-7, -5).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+                 .slice(-9, -7).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
             ),
         )
     };
@@ -2907,13 +2928,13 @@ fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
 
 #[test]
 fn extract_is_for_one_archive_and_compress_for_what_is_selected() {
-    // [id, available, why, detail] of Extract and of Compress, the two choices before the last three.
+    // [id, available, why, detail] of Extract and of Compress, the two choices before the last five.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-5, -3).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+                 .slice(-7, -5).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
             ),
         )
     };
@@ -3640,14 +3661,14 @@ fn of_what_is_dropped_on_a_panel_the_files_are_uploaded() {
 
 #[test]
 fn favorites_is_there_where_the_host_keeps_favorites() {
-    // [id, label, available, why, asksFirst, atOnce] of Favorites, which comes before the last two
+    // [id, label, available, why, asksFirst, atOnce] of Favorites, which comes before the last four
     // choices.
     let last = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-3).map(choice => [choice.id, choice.label, choice.available, choice.why, choice.asksFirst, choice.atOnce])[0]"
+                 .slice(-5).map(choice => [choice.id, choice.label, choice.available, choice.why, choice.asksFirst, choice.atOnce])[0]"
             ),
         )
     };
@@ -3874,13 +3895,13 @@ fn the_wizard_has_no_action_that_filters() {
 
 #[test]
 fn size_bars_are_on_or_off_and_compare_needs_two_directories() {
-    // [available, why, atOnce, detail] of Size bars and Compare, the last two choices.
+    // [available, why, atOnce, detail] of Size bars and Compare, which come before the last two choices.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{where:'files',count:0,destination:null,onThisMachine:true,{situation}}})\
-                 .slice(-2).map(choice => [choice.available, choice.why, choice.atOnce, choice.detail])"
+                 .slice(-4, -2).map(choice => [choice.available, choice.why, choice.atOnce, choice.detail])"
             ),
         )
     };
@@ -4103,6 +4124,88 @@ fn what_tells_two_compared_directories_apart_is_said_first() {
             "b \u{2194} b/c, in /a",
             "/a \u{2194} /b",
             "x/docs \u{2194} y/docs, in /a"
+        ])
+    );
+}
+
+#[test]
+fn a_tab_is_called_after_its_directory_and_two_of_one_name_are_told_apart() {
+    let Some(labels) = node_value(
+        "commander.js",
+        "[['/a/docs','/','/b/music'], ['/a/docs','/b/docs','/a/docs'], ['/x/a/docs','/y/a/docs'], \
+          ['/docs','/a/docs'], ['']].map(m.tabLabels)",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        labels,
+        json!([
+            ["docs", "/", "music"],
+            // The same directory twice has one name twice.
+            ["a/docs", "b/docs", "a/docs"],
+            ["x/a/docs", "y/a/docs"],
+            ["docs", "a/docs"],
+            ["home"]
+        ])
+    );
+}
+
+#[test]
+fn closing_a_tab_shows_the_one_after_it_or_the_one_before_at_the_end() {
+    let Some(shown) = node_value(
+        "commander.js",
+        "[[1,1,3], [2,2,3], [2,0,3], [0,2,3], [0,0,2], [1,1,2]].map(three => m.shownAfterClosing(...three))",
+    ) else {
+        return;
+    };
+    assert_eq!(shown, json!([1, 1, 1, 0, 0, 0]));
+}
+
+#[test]
+fn the_tabs_of_an_earlier_visit_are_there_with_the_asked_directory_shown() {
+    let Some(kept) = node_value(
+        "commander.js",
+        "(() => { const saved = {shown:1, tabs:[{path:'/a',sort:'size',sizeBars:true},{path:'/b',sort:'none'},{path:5}]}; \
+           return ['/b', '/a', '/c', ''].map(path => { const kept = m.tabsKept(saved, path); \
+             return [kept.shown, kept.tabs.map(tab => tab.path)]; }) \
+           .concat([m.tabsKept(saved, '/a').tabs, m.tabsKept(null, '/a'), m.tabsKept({shown:7,tabs:[{path:'/a'}]}, '/a').shown, \
+             m.tabsKept({tabs:'x'}, '')]); })()",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        kept,
+        json!([
+            [1, ["/a", "/b"]],
+            [0, ["/a", "/b"]],
+            // No tab has the directory: the shown one gets it.
+            [1, ["/a", "/c"]],
+            [1, ["/a", "/b"]],
+            [
+                { "path": "/a", "sort": "size", "sizeBars": true },
+                { "path": "/b", "sort": "name", "sizeBars": false }
+            ],
+            { "shown": 0, "tabs": [{ "path": "/a" }] },
+            0,
+            { "shown": 0, "tabs": [{ "path": "" }] }
+        ])
+    );
+}
+
+#[test]
+fn the_only_tab_of_a_panel_cannot_be_closed() {
+    let Some(last) = node_value(
+        "commander.js",
+        "m.actionChoices({where:'files',count:0,destination:null,onlyTab:true}).slice(-2)\
+         .map(choice => [choice.id, choice.available, choice.why, choice.atOnce])",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        last,
+        json!([
+            ["newtab", true, null, true],
+            ["closetab", false, "The panel has only this tab.", true]
         ])
     );
 }
