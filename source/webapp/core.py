@@ -147,7 +147,7 @@ APPEARANCE_ASSETS = """
 (() => {
   const key = 'rainbox.appearance';
   const options = {
-    theme: ['system', 'day', 'night'],
+    theme: ['system', 'day', 'night', 'workbench'],
     size: ['default', 'small', 'large', 'larger'],
     accent: ['blue', 'violet', 'rose', 'orange', 'teal'],
   };

@@ -35,6 +35,14 @@ COMMANDER_TEMPLATE = """
     --cmd-accent:var(--accent);--cmd-accent-soft:var(--tint);--cmd-accent-tint:var(--selected);
     --cmd-text:var(--text);--cmd-muted:var(--muted);--cmd-faint:var(--faint);
     --cmd-line:var(--line);--cmd-line-strong:var(--border)}
+  /* The Commander's other colors are for a white or a black ground; on Workbench's grey they
+     are darker, and what is selected is yellow. */
+  :root[data-theme="workbench"] #commander{
+    --cmd-danger:var(--danger);--cmd-danger-soft:var(--danger-bg);
+    --cmd-mark:#ecce2c;--cmd-mark-text:#000;--cmd-mark-strong:#d6b400;
+    --cmd-image:#043c36;--cmd-audio:var(--purple);--cmd-video:#690b38;--cmd-archive:var(--warning);
+    --cmd-code-word:var(--danger);--cmd-code-name:var(--purple);--cmd-code-key:var(--success);
+    --cmd-code-text:#12356f;--cmd-code-value:#5c2a00;--cmd-code-aside:var(--faint)}
 </style>
 {% include "_nav.html" %}
 <div id="commander" data-favorites="{{ url_for('commander_favorites') }}" data-languages="{{ languages }}"></div>

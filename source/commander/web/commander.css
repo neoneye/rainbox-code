@@ -8,6 +8,12 @@
   --cmd-text:#1b1f26;--cmd-muted:#69707d;--cmd-faint:#9aa1ad;
   --cmd-line:#e6e8ec;--cmd-line-strong:#d3d7de;
   --cmd-surface:#fff;--cmd-chrome:#f7f8fa;--cmd-hover:#f3f4f7;
+  /* What failed or cannot be undone, what is selected or found, and the icons of the kinds of
+     files; the archives' color is also that of a warning. */
+  --cmd-danger:light-dark(#b91c1c,#ff9ca7);--cmd-danger-soft:light-dark(#fef2f2,#49252f);
+  --cmd-mark:light-dark(#fef3c7,#46341e);--cmd-mark-text:light-dark(#92400e,#f5ca88);--cmd-mark-strong:light-dark(#fde68a,#63441c);
+  --cmd-image:light-dark(#0d9488,#55cbbd);--cmd-audio:light-dark(#7c3aed,#b69aff);
+  --cmd-video:light-dark(#db2777,#f586b9);--cmd-archive:light-dark(#b45309,#f5ca88);
   --cmd-radius:6px;
   --cmd-shadow-button:0 1px 1px rgba(16,24,40,.05);
   --cmd-shadow-menu:0 8px 24px rgba(16,24,40,.14),0 1px 3px rgba(16,24,40,.08);
@@ -42,7 +48,7 @@
 .cmd-picker-menu.cmd-tab-menu button{grid-template-columns:auto auto;justify-content:start;padding:4px 14px 4px 10px}
 .cmd-picker-menu.cmd-tab-menu button::before{content:none}
 .cmd-tab-menu button:disabled{opacity:.45;cursor:default}
-.cmd-tab-menu button[data-does=close]{color:light-dark(#b91c1c,#ff9ca7)}
+.cmd-tab-menu button[data-does=close]{color:var(--cmd-danger)}
 /* The inspector has the whole panel: none of the tabs is what the panel shows. */
 .cmd-tabbar:has(~ .cmd-view[data-view=files][hidden]){display:none}
 /* The head of the panel with the keyboard is tinted with the accent and stands on a line of it;
@@ -196,21 +202,21 @@
 .cmd-row .ico.dir{color:var(--cmd-accent)}
 .cmd-row .ico.dir svg{fill:var(--cmd-accent-tint)}
 .cmd-row .ico.up{color:var(--cmd-muted)}
-.cmd-row .ico.image{color:light-dark(#0d9488,#55cbbd)}
-.cmd-row .ico.audio{color:light-dark(#7c3aed,#b69aff)}
-.cmd-row .ico.video{color:light-dark(#db2777,#f586b9)}
-.cmd-row .ico.archive{color:light-dark(#b45309,#f5ca88)}
+.cmd-row .ico.image{color:var(--cmd-image)}
+.cmd-row .ico.audio{color:var(--cmd-audio)}
+.cmd-row .ico.video{color:var(--cmd-video)}
+.cmd-row .ico.archive{color:var(--cmd-archive)}
 .cmd-row.dir .name{font-weight:600}
 .cmd-row .link{color:var(--cmd-muted);font-weight:400}
-.cmd-row.broken .name{color:light-dark(#b91c1c,#ff9ca7)}
-.cmd-row.marked{background:light-dark(#fef3c7,#46341e)}
-.cmd-row.marked .name{color:light-dark(#92400e,#f5ca88)}
+.cmd-row.broken .name{color:var(--cmd-danger)}
+.cmd-row.marked{background:var(--cmd-mark)}
+.cmd-row.marked .name{color:var(--cmd-mark-text)}
 .cmd-row.cursor{box-shadow:inset 0 0 0 1px var(--cmd-line-strong)}
 .cmd-side.active .cmd-row.cursor{background:var(--cmd-accent-tint);box-shadow:inset 0 0 0 1px var(--cmd-accent)}
-.cmd-side.active .cmd-row.cursor.marked{background:light-dark(#fde68a,#63441c)}
+.cmd-side.active .cmd-row.cursor.marked{background:var(--cmd-mark-strong)}
 .cmd-foot{height:30px;line-height:30px;padding:0 12px;border-top:1px solid var(--cmd-line);background:var(--cmd-chrome);
   color:var(--cmd-muted);font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cmd-foot.err{color:light-dark(#b91c1c,#ff9ca7)}
+.cmd-foot.err{color:var(--cmd-danger)}
 /* Stop, at the right of a foot that waits. */
 .cmd-foot button{float:right;margin:4px 0 0 8px;font:inherit;font-size:0.875rem;line-height:20px;padding:0 10px;
   border:1px solid var(--cmd-line-strong);border-radius:var(--cmd-radius);background:var(--cmd-surface);color:var(--cmd-text);cursor:pointer;
@@ -392,7 +398,7 @@
 .cmd-hexedit{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
 .cmd-hexedit>div{position:absolute;box-sizing:border-box}
 /* A changed byte, drawn over the one on the disk. */
-.cmd-hexmark{background:light-dark(#fde68a,#63441c);color:light-dark(#7c2d12,#ffe3bd);font-family:ui-monospace,monospace;font-size:0.9rem;white-space:pre}
+.cmd-hexmark{background:var(--cmd-mark-strong);color:light-dark(#7c2d12,#ffe3bd);font-family:ui-monospace,monospace;font-size:0.9rem;white-space:pre}
 /* The cursor: over the digits of its byte and over its character; the side that is typed into
    is framed, and a line stands under the digit that is written next. */
 .cmd-hexcursor{background:rgba(37,99,235,0.18)}
@@ -432,7 +438,7 @@
   border-radius:var(--cmd-radius);background:var(--cmd-surface);color:var(--cmd-text);cursor:pointer;box-shadow:var(--cmd-shadow-button)}
 .cmd-insight dd.copy button:hover{border-color:var(--cmd-accent);color:var(--cmd-accent)}
 /* Something about the file to look at: its name says another kind than its bytes. */
-.cmd-insight dd.warning{color:light-dark(#b45309,#f5ca88)}
+.cmd-insight dd.warning{color:var(--cmd-archive)}
 /* How often each value of a byte occurs: 256 bars standing on a line. */
 .cmd-histogram{display:flex;align-items:flex-end;height:84px;margin-top:12px;border-bottom:1px solid var(--cmd-line-strong)}
 .cmd-histogram i{flex:1;min-width:0;background:var(--cmd-accent);opacity:.85}
@@ -585,7 +591,7 @@
   font-family:ui-monospace,monospace;white-space:pre}
 .cmd-wizard-results .number{text-align:right;color:var(--cmd-faint)}
 .cmd-wizard-results .text{overflow:hidden;text-overflow:ellipsis}
-.cmd-wizard-results mark{border-radius:2px;background:light-dark(#fde68a,#63441c);color:inherit}
+.cmd-wizard-results mark{border-radius:2px;background:var(--cmd-mark-strong);color:inherit}
 /* The page of Compare: a bar with a segment for each group, the groups with their counts, and the differences. */
 .cmd-compare-bar{display:flex;gap:2px;height:16px;margin:10px 6px 6px}
 .cmd-compare-bar i{flex:0 1 0;min-width:3px;border-radius:3px}
@@ -604,11 +610,11 @@
 .difference.chosen{background:var(--cmd-accent-tint)}
 .cmd-compare-head{margin:8px 7px 0;font-size:0.85rem;color:var(--cmd-muted)}
 .cmd-compare-list{height:min(260px,30vh);margin-top:2px;scrollbar-gutter:stable}
-.cmd-wizard-hint{padding:0 6px;color:light-dark(#b91c1c,#ff9ca7);overflow-wrap:anywhere}
+.cmd-wizard-hint{padding:0 6px;color:var(--cmd-danger);overflow-wrap:anywhere}
 .cmd-wizard-hint:empty{display:none}
 /* What a delete would take, and the items that stay with the reason for each. */
 .cmd-wizard-total{padding:2px 6px;color:var(--cmd-muted)}
-.cmd-wizard-kept{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:light-dark(#fef2f2,#49252f);color:light-dark(#b91c1c,#ff9ca7);overflow-wrap:anywhere}
+.cmd-wizard-kept{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:var(--cmd-danger-soft);color:var(--cmd-danger);overflow-wrap:anywhere}
 .cmd-wizard-kept ul{margin:2px 0 0;padding:0 0 0 18px;max-height:140px;overflow:auto}
 .cmd-wizard-kept .more{list-style:none}
 /* Over the list of the panel that files are dragged over: what a drop there does, or, in
@@ -622,7 +628,7 @@
 /* What an upload or a download says once it is over: what went, how long it took, how fast. */
 .cmd-wizard-sent{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:light-dark(#f0fdf4,#153d33);color:light-dark(#166534,#89deb6);overflow-wrap:anywhere}
 /* What a copy or a move tells before it starts, and the bar that shows how far it is. */
-.cmd-wizard-warned{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:light-dark(#fffbeb,#46341e);color:light-dark(#92400e,#f5ca88);overflow-wrap:anywhere}
+.cmd-wizard-warned{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:light-dark(#fffbeb,#46341e);color:var(--cmd-mark-text);overflow-wrap:anywhere}
 .cmd-wizard-warned ul{margin:2px 0 0;padding:0 0 0 18px;max-height:140px;overflow:auto}
 .cmd-wizard-kept .examples,.cmd-wizard-warned .examples{font-size:0.875rem;opacity:0.8}
 .cmd-wizard-bar{height:8px;margin:8px 6px 2px;border-radius:4px;background:var(--cmd-line);overflow:hidden}
@@ -630,7 +636,7 @@
 /* Under what an action does: that it waits, with a Stop button, or what went wrong. */
 .cmd-wizard-outcome{padding:0 6px;overflow-wrap:anywhere}
 .cmd-wizard-outcome:empty{display:none}
-.cmd-wizard-outcome.failed{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:light-dark(#fef2f2,#49252f);color:light-dark(#b91c1c,#ff9ca7)}
+.cmd-wizard-outcome.failed{margin:6px;padding:8px 10px;border-radius:var(--cmd-radius);background:var(--cmd-danger-soft);color:var(--cmd-danger)}
 .cmd-wizard-outcome .cmd-scan{flex-direction:row;justify-content:flex-start;height:auto;padding:6px 0}
 .cmd-wizard-outcome .cmd-scan button{flex:none}
 .cmd-wizard-keys{padding:8px 6px 0;color:var(--cmd-muted);font-size:0.875rem}

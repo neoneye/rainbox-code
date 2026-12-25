@@ -43,7 +43,7 @@ SETTINGS_AREAS: tuple[SettingsArea, ...] = (
     SettingsArea("general", "settings_general_page", "General",
                  "Every area of Settings, with a line on what each is for"),
     SettingsArea("appearance", "settings_appearance_page", "Appearance",
-                 "Day or night mode, accent color and font size"),
+                 "Color mode, accent color and font size"),
     SettingsArea("profile", "profile_page", "Profile",
                  "The record of each person: name, language, formats, contact"),
     SettingsArea("prompt", "prompt_page", "Prompt",

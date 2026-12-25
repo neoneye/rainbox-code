@@ -1,5 +1,6 @@
 /* System mode follows the browser, including changes while a page is open.
-   The same scheme drives native controls, scrollbars and the UI palette. */
+   The same scheme drives native controls, scrollbars and the UI palette.
+   Workbench is a mode of its own, below: the grey of an Amiga's desktop. */
 :root {
   color-scheme: light dark;
   --surface: light-dark(#fff, #161a23);
@@ -41,6 +42,40 @@
 }
 :root[data-theme="day"] { color-scheme: light }
 :root[data-theme="night"] { color-scheme: dark }
+/* Workbench: black on grey. The accent is the color of what is active, as the blue was of the
+   active window, and yellow is the color of what is marked or needs a look. The ground is mid
+   grey, so text in a color is much darker here than on white. The accent color of the settings
+   is still a choice; its blue is Workbench's own. */
+:root[data-theme="workbench"] {
+  color-scheme: light;
+  --surface: #b8b8b8;
+  --panel: #aaa;
+  --hover: #a0a0a0;
+  --line: #969696;
+  --border: #666;
+  --text: #000;
+  --body: #141414;
+  --muted: #2b2b2b;
+  --faint: #323232;
+  --success: #0b4023;
+  --success-bg: #a9cdb1;
+  --danger: #6e0a16;
+  --danger-bg: #dda9a9;
+  --danger-border: #a04a50;
+  --warning: #472b00;
+  --warning-bg: #ecce2c;
+  --purple: #44197c;
+  --purple-bg: #c3b3dc;
+  --blue: #33629f;
+  --accent: color-mix(in srgb, var(--action) 52%, black);
+  --accent-strong: color-mix(in srgb, var(--action) 40%, black);
+  --tint: color-mix(in srgb, var(--action) 56%, white);
+  --selected: color-mix(in srgb, var(--action) 66%, white);
+  --selected-hover: color-mix(in srgb, var(--action) 74%, white);
+  --accent-border: var(--accent);
+  scrollbar-color: #666 #a0a0a0;
+}
+:root[data-theme="workbench"] ::selection { background: #ecce2c; color: #000 }
 :root[data-size="small"] { font-size: 87.5% }
 :root[data-size="large"] { font-size: 112.5% }
 :root[data-size="larger"] { font-size: 125% }
@@ -75,3 +110,7 @@ body .cm-s-default :is(.cm-header, .cm-link), body .hljs-attr { color: var(--acc
 body .cm-s-default :is(.cm-string, .cm-url), body .hljs-string { color: var(--success) }
 body .cm-s-default :is(.cm-quote, .cm-comment), body .hljs-comment { color: var(--muted) }
 body .cm-s-default :is(.cm-tag, .cm-atom), body :is(.hljs-number, .hljs-literal) { color: var(--purple) }
+:root[data-theme="workbench"] body :is(.hljs-keyword, .hljs-type, .hljs-deletion) { color: var(--danger) }
+:root[data-theme="workbench"] body :is(.hljs-title, .hljs-section) { color: var(--purple) }
+:root[data-theme="workbench"] body :is(.hljs-built_in, .hljs-symbol, .hljs-bullet) { color: var(--warning) }
+:root[data-theme="workbench"] body :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-addition) { color: var(--success) }
