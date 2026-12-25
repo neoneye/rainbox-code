@@ -229,8 +229,8 @@ mod tests {
         assert!(strip_of(b"", 1, true).parts.is_empty());
         assert_eq!(strip_of(b"abc", 1, true).parts, [PartKind::Text]);
         // A rest shorter than half a part goes with the part before it.
-        assert_eq!(strip_of(&[b'a', b'b'].repeat(180), 50, true).parts.len(), 1);
-        assert_eq!(strip_of(&[b'a', b'b'].repeat(200), 50, true).parts.len(), 2);
+        assert_eq!(strip_of(&b"ab".repeat(180), 50, true).parts.len(), 1);
+        assert_eq!(strip_of(&b"ab".repeat(200), 50, true).parts.len(), 2);
     }
 
     #[test]

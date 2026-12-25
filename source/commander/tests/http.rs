@@ -54,6 +54,7 @@ fn the_page_has_its_styles_and_libraries() {
     for (path, kind) in [
         ("/static/commander.css", "text/css"),
         ("/static/commander-treemap.js", "text/javascript"),
+        ("/static/commander-charts.js", "text/javascript"),
         ("/static/vendor/marked.min.js", "text/javascript"),
         ("/static/vendor/purify.min.js", "text/javascript"),
         ("/static/vendor/highlight.min.js", "text/javascript"),

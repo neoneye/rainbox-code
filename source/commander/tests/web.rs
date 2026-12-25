@@ -76,7 +76,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["upload", true],
             ["extract", false],
             ["compress", true],
-            ["favorites", false]
+            ["favorites", false],
+            ["sizes", true],
+            ["compare", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
@@ -103,7 +105,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["upload", true],
             ["extract", false],
             ["compress", true],
-            ["favorites", false]
+            ["favorites", false],
+            ["sizes", true],
+            ["compare", true]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -129,7 +133,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["upload", true],
             ["extract", false],
             ["compress", true],
-            ["favorites", false]
+            ["favorites", false],
+            ["sizes", true],
+            ["compare", true]
         ]))
     );
     // Both panels list the same directory.
@@ -155,7 +161,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["upload", true],
             ["extract", false],
             ["compress", true],
-            ["favorites", false]
+            ["favorites", false],
+            ["sizes", true],
+            ["compare", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -181,7 +189,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["upload", true],
             ["extract", false],
             ["compress", true],
-            ["favorites", false]
+            ["favorites", false],
+            ["sizes", true],
+            ["compare", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -208,7 +218,9 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["upload", true],
             ["extract", false],
             ["compress", false],
-            ["favorites", false]
+            ["favorites", false],
+            ["sizes", true],
+            ["compare", true]
         ]))
     );
 }
@@ -259,7 +271,9 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
                 "favorites",
                 false,
                 "The page this Commander is on keeps no favorites."
-            ]
+            ],
+            ["sizes", true, null],
+            ["compare", true, null]
         ])
     );
     // The other panel lists such a directory: nothing can be transferred to it.
@@ -565,7 +579,9 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(false),
-            &json!(false)
+            &json!(false),
+            &json!(false),
+            &json!(false),
         ]
     );
     // Rename is not kept to the Commander's own machine, as Delete is not.
@@ -725,7 +741,9 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["extract", false, false],
             ["compress", false, false],
             // It is about where a panel is, and asks first which favorite to go to.
-            ["favorites", false, false]
+            ["favorites", false, false],
+            ["sizes", true, true],
+            ["compare", true, false]
         ])
     );
 }
@@ -1126,8 +1144,10 @@ fn the_page_fetches_nothing_from_elsewhere() {
         let text = std::fs::read_to_string(&file).expect("a text file");
         // The address of a file on this machine, which Go to reads a path out of, is no
         // other site.
+        // Neither is the name of the kind of element a drawing is made of.
         let rest = text
             .replace("http://disk", "")
+            .replace("http://www.w3.org/2000/svg", "")
             .replace(r"/^https?:\/\//i", "")
             .replace("file:///", "");
         assert!(
@@ -1427,7 +1447,7 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
         round_trip,
         json!([
             true, true, true, true, true, true, true, true, true, true, false, false, false, false,
-            false, false, false, false, false, false
+            false, false, false, false, false, false, false, false
         ])
     );
 }
@@ -1467,7 +1487,9 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
             "Search",
             "Extract",
             "Compress",
-            "Favorites"
+            "Favorites",
+            "Size bars",
+            "Compare"
         ]))
     );
     assert_eq!(
@@ -1488,7 +1510,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     // The order counts, the case does not, and a space in a name is passed over.
     assert_eq!(
         actions_with_letters("op"),
-        Some(json!(["Copy", "Copy path", "Open", "Compress"]))
+        Some(json!(["Copy", "Copy path", "Open", "Compress", "Compare"]))
     );
     assert_eq!(actions_with_letters("po"), Some(json!(["Upload"])));
     assert_eq!(actions_with_letters("nepo"), Some(json!([])));
@@ -1499,7 +1521,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     assert_eq!(actions_with_letters("q"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(20));
+    assert_eq!(all.as_array().map(Vec::len), Some(22));
 }
 
 #[test]
@@ -1743,12 +1765,16 @@ fn the_picker_says_auto_for_a_file_shown_as_what_it_is() {
 fn the_kept_mode_for_directories_measures_only_a_directory_of_the_listing() {
     let Some(shown) = node_value(
         "commander.js",
-        "[['treemap','dir'], ['treemap','up'], ['treemap','other'], ['info','dir'], ['info','up']]\
+        "[['treemap','dir'], ['treemap','up'], ['treemap','other'], ['info','dir'], ['info','up'], \
+          ['age','dir'], ['calendar','dir'], ['calendar','up'], ['hex','dir']]\
          .map(([kept, kind]) => m.dirModeToShow(kept, kind))",
     ) else {
         return;
     };
-    assert_eq!(shown, json!(["treemap", "info", "info", "info", "info"]));
+    assert_eq!(
+        shown,
+        json!(["treemap", "info", "info", "info", "info", "age", "calendar", "info", "info"])
+    );
 
     // What the browser kept is used when it is a mode that is kept, and nothing else is.
     let read = node_value(
@@ -2791,14 +2817,14 @@ fn the_keys_that_move_a_page_are_told_from_the_browsers() {
 
 #[test]
 fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
-    // [available, why, detail] of Download and of Upload, which come before the last three
+    // [available, why, detail] of Download and of Upload, which come before the last five
     // choices.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-5, -3).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+                 .slice(-7, -5).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
             ),
         )
     };
@@ -2881,13 +2907,13 @@ fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
 
 #[test]
 fn extract_is_for_one_archive_and_compress_for_what_is_selected() {
-    // [id, available, why, detail] of Extract and of Compress, the two choices before the last.
+    // [id, available, why, detail] of Extract and of Compress, the two choices before the last three.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-3, -1).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+                 .slice(-5, -3).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
             ),
         )
     };
@@ -3613,14 +3639,15 @@ fn of_what_is_dropped_on_a_panel_the_files_are_uploaded() {
 }
 
 #[test]
-fn favorites_is_the_last_action_and_is_there_where_the_host_keeps_favorites() {
-    // [id, label, available, why, asksFirst, atOnce] of the last choice.
+fn favorites_is_there_where_the_host_keeps_favorites() {
+    // [id, label, available, why, asksFirst, atOnce] of Favorites, which comes before the last two
+    // choices.
     let last = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-1).map(choice => [choice.id, choice.label, choice.available, choice.why, choice.asksFirst, choice.atOnce])[0]"
+                 .slice(-3).map(choice => [choice.id, choice.label, choice.available, choice.why, choice.asksFirst, choice.atOnce])[0]"
             ),
         )
     };
@@ -3843,4 +3870,239 @@ fn the_wizard_has_no_action_that_filters() {
         return;
     };
     assert_eq!(value, json!([false, false]));
+}
+
+#[test]
+fn size_bars_are_on_or_off_and_compare_needs_two_directories() {
+    // [available, why, atOnce, detail] of Size bars and Compare, the last two choices.
+    let last_two = |situation: &str| {
+        node_value(
+            "commander.js",
+            &format!(
+                "m.actionChoices({{where:'files',count:0,destination:null,onThisMachine:true,{situation}}})\
+                 .slice(-2).map(choice => [choice.available, choice.why, choice.atOnce, choice.detail])"
+            ),
+        )
+    };
+    let Some(plain) = last_two("sizeBars:false") else {
+        return;
+    };
+    assert_eq!(
+        plain,
+        json!([
+            [true, null, true, "shows what takes up the space here"],
+            [
+                true,
+                null,
+                false,
+                "left panel \u{2194} right panel, and what differs"
+            ]
+        ])
+    );
+    let same = last_two("sizeBars:true,sameInBoth:true").unwrap();
+    assert_eq!(same[0][3], json!("takes the bars away"));
+    assert_eq!(same[1][1], json!("Both panels list the same directory."));
+    let unlisted = last_two("unlisted:true,sameInBoth:true").unwrap();
+    assert_eq!(
+        unlisted[1][1],
+        json!("One of the panels lists no directory.")
+    );
+}
+
+/// A comparison as the Commander answers it, for the page's functions about one.
+const A_COMPARISON: &str = "{groups:{only_left:{items:2,bytes:8},only_right:{items:0,bytes:0},\
+    newer_left:{items:0,bytes:0},newer_right:{items:1,bytes:5},different:{items:0,bytes:0},\
+    same:{items:3,bytes:9}},differences:[{},{}],not_listed:1200,unread:1,left_out:2,by_date_only:1}";
+
+#[test]
+fn a_comparison_is_said_in_words_and_its_groups_are_gone_through() {
+    let Some(words) = node_value(
+        "commander.js",
+        &format!("['date', 'contents'].map(by => m.comparisonInWords({A_COMPARISON}, by))"),
+    ) else {
+        return;
+    };
+    let rest = "2 directories on another disk or in the cloud were left out. \
+                1 directory or item could not be read. \
+                The first 2 differences are listed; there are 1,200 more.";
+    assert_eq!(
+        words,
+        json!([
+            format!("3 items differ, and 3 are the same. {rest}"),
+            format!(
+                "3 items differ, and 3 are the same. 1 file was judged by size and date, being in \
+                 the cloud or not readable. {rest}"
+            )
+        ])
+    );
+    // All of them, then the groups that hold differences, and round again; the same is none.
+    let round = node_value(
+        "commander.js",
+        &format!(
+            "[[null,1],['only_left',1],['newer_right',1],[null,-1]]\
+             .map(([shown, step]) => m.groupAfter({A_COMPARISON}, shown, step))"
+        ),
+    );
+    assert_eq!(
+        round,
+        Some(json!(["only_left", "newer_right", null, "newer_right"]))
+    );
+}
+
+#[test]
+fn a_comparison_is_kept_while_the_panels_are_at_one_place_below_what_was_compared() {
+    let Some(kept) = node_value(
+        "commander.js",
+        "[['/a','/b'], ['/a/x/y','/b/x/y'], ['/a/x','/b'], ['/b','/a'], ['/ab/x','/b/x'], ['/c','/c']]\
+         .map(([left, right]) => m.isComparisonOf({left:'/a',right:'/b'}, left, right))",
+    ) else {
+        return;
+    };
+    assert_eq!(kept, json!([true, true, false, false, false, false]));
+    assert_eq!(
+        node_value(
+            "commander.js",
+            "[m.placeOfDifference('/a','top.txt'), m.placeOfDifference('/a','x/y.txt'), m.placeOfDifference('/','x/y.txt')]"
+        ),
+        Some(json!([
+            { "directory": "/a", "name": "top.txt" },
+            { "directory": "/a/x", "name": "y.txt" },
+            { "directory": "/x", "name": "y.txt" }
+        ]))
+    );
+}
+
+#[test]
+fn the_parts_of_a_file_are_put_together_and_have_a_share() {
+    let Some(value) = node_value(
+        "commander-charts.js",
+        "(() => { const runs = m.runsOfParts({part_length:100, parts:['text','text','dense','text']}, 350);\
+           return [runs, m.sharesOfParts(runs, 350), m.percent(0.004), m.percent(0.5), m.percent(0)]; })()",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value[0],
+        json!([
+            { "kind": "text", "from": 0, "to": 200, "parts": 2 },
+            { "kind": "dense", "from": 200, "to": 300, "parts": 1 },
+            { "kind": "text", "from": 300, "to": 350, "parts": 1 }
+        ])
+    );
+    assert_eq!(value[1][0][0], json!("text"));
+    assert_eq!(value[1][1][0], json!("dense"));
+    assert!((value[1][0][1].as_f64().unwrap() - 250.0 / 350.0).abs() < 1e-9);
+    assert_eq!(value[2], json!("under 1%"));
+    assert_eq!(value[3], json!("50%"));
+    assert_eq!(value[4], json!("0%"));
+}
+
+#[test]
+fn a_bar_of_a_timeline_says_when_and_how_many_lines() {
+    let Some(words) = node_value(
+        "commander-charts.js",
+        "(() => { const t = {start:915184800, step:600, lines:[1,1200], errors:[0,1], without_year:false};\
+           return [m.barInWords(t, 0), m.barInWords(t, 1), m.barInWords({...t, step:86400, without_year:true}, 0),\
+             m.stepInWords(1), m.stepInWords(600), m.stepInWords(7*86400)]; })()",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        words,
+        json!([
+            "1999-01-01 10:00: 1 line",
+            "1999-01-01 10:10: 1,200 lines, 1 speaks of an error",
+            "01-01: 1 line",
+            "1 second",
+            "10 minutes",
+            "7 days"
+        ])
+    );
+}
+
+#[test]
+fn the_days_are_laid_out_by_year_and_the_most_files_are_the_darkest() {
+    let Some(years) = node_value(
+        "commander-charts.js",
+        "m.yearsOf([{day:10592,files:2},{day:10600,files:3},{day:10957,files:1}], 1)\
+         .map(year => [year.year, year.length, year.offset, year.files, year.days.length])",
+    ) else {
+        return;
+    };
+    // The first day of 1999 was a Friday, that of 2000 a Saturday; weeks begin on Monday here.
+    assert_eq!(years, json!([[2000, 366, 5, 1, 1], [1999, 365, 4, 5, 2]]));
+    assert_eq!(
+        node_value(
+            "commander-charts.js",
+            "[[1,1],[1,1000],[10,1000],[100,1000],[1000,1000]].map(([files, most]) => m.shadeOf(files, most))"
+        ),
+        Some(json!([4, 1, 2, 3, 4]))
+    );
+}
+
+#[test]
+fn the_changes_of_a_clock_are_found_to_the_minute() {
+    // An hour ahead, and two hours from the first of April 1999 at one in the morning.
+    let Some(zone) = node_value(
+        "commander-charts.js",
+        "m.zoneInWords(seconds => seconds >= 922928400 ? 120 : 60, 940000000)",
+    ) else {
+        return;
+    };
+    assert_eq!(zone, json!("0:60,922928400:120"));
+}
+
+#[test]
+fn old_files_are_drawn_at_the_left_and_large_ones_at_the_top() {
+    let Some(value) = node_value(
+        "commander-charts.js",
+        "(() => { const day = 86400, now = 915148800;\
+           const files = [{path:'old',bytes:1e9,mtime:now-900*day},{path:'new',bytes:1e3,mtime:now-2*day},\
+             {path:'empty',bytes:0,mtime:now},{path:'to come',bytes:1e6,mtime:now+day}];\
+           const placed = m.placeByAge(files, now, 400, 300), at = name => placed.dots.find(dot => dot.file.path === name);\
+           return [placed.dots.length, at('old').x < at('new').x, at('new').x < at('to come').x, at('old').y < at('new').y,\
+             placed.dots.every(dot => dot.x >= 0 && dot.x <= 400 && dot.y >= 0 && dot.y <= 300),\
+             placed.ages.map(age => age.label), m.nearestDot(placed.dots, at('old').x + 3, at('old').y, 24).file.path,\
+             m.nearestDot(placed.dots, 200, -500, 24), m.placeByAge([], now, 400, 300).dots,\
+             m.placeByAge([{path:'one',bytes:5,mtime:now-50*day}], now, 400, 300).ages]; })()",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            3,
+            true,
+            true,
+            true,
+            true,
+            [
+                "1 hour", "6 hours", "1 day", "1 week", "1 month", "3 months", "1 year", "2 years"
+            ],
+            "old",
+            null,
+            [],
+            [{ "x": 200, "label": "50 days" }]
+        ])
+    );
+}
+
+#[test]
+fn what_tells_two_compared_directories_apart_is_said_first() {
+    let Some(words) = node_value(
+        "commander.js",
+        "[['/a/b/left','/a/b/right'], ['/a/b','/a/b/c'], ['/a','/b'], ['/a/x/docs','/a/y/docs']]\
+         .map(([left, right]) => m.pairInWords({left, right}))",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        words,
+        json!([
+            "left \u{2194} right, in /a/b",
+            "b \u{2194} b/c, in /a",
+            "/a \u{2194} /b",
+            "x/docs \u{2194} y/docs, in /a"
+        ])
+    );
 }

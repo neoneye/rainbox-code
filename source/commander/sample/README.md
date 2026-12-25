@@ -14,6 +14,9 @@ files.
 | `media/tone.wav` | one second of a soft tone: audio mode, P, auto-play |
 | `site/index.html` | a page with a script: html mode leaves its heading, run mode changes it |
 | `sizes/` | files of 8 to 64 KiB, two of them one level down: the treemap, and zooming in it |
+| `texts/server.log` | a log of a morning in 1999 with errors at one time: the timeline of insight (9) |
+| `media/mixed.bin` | text, zeros, and noise after each other: the strip "What is where" of insight, and hex at a place that is clicked |
+| `compare/left/`, `compare/right/` | two directories that differ in every way: Compare |
 | `hangs/` | never answers when `slow-worker.sh` is the worker |
 
 ## Use it
@@ -35,6 +38,20 @@ Search. Inside files, `script` is on lines of `site/index.html`,
 `site/app.js` and `texts/page.md`, and of this file. In names, `txt` as exact
 text finds the text files on every level, and the regular expression
 `\.(png|wav)$` the two files of `media/`.
+
+## Compare
+
+Open `compare/left` and `compare/right` in the two panels; Shift + Space,
+`comp`, Enter compares them. Git keeps no times, so give the files theirs
+first, from this folder:
+
+```
+touch -t 199905060700 compare/*/same.txt compare/*/sub/also-same.txt compare/right/newer-left.txt compare/left/newer-right.txt compare/*/sneaky.txt
+touch -t 199905070700 compare/left/newer-left.txt compare/right/newer-right.txt
+```
+
+`sneaky.txt` has one length and one date on both sides and other text: by size
+and date it is the same, and by contents (Tab) it is different.
 
 ## A disk that does not answer
 

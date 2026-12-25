@@ -51,8 +51,8 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/downloads`: how far the downloads are that the page follows, and the count of what was sent of each | `src/server/downloads.rs` |
 | `/api/extract` and `/api/compress`: an archive unpacked beside it, and items packed into a new archive | `src/server/archive.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`, `receive.rs`, `extract.rs`, `compress.rs`; `archive.rs` for what the last two share: the kinds of archive, and how a program that unpacks or packs is started and listened to; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `hidden_data.rs` for which extended attributes are suspicious, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
-| Page shell, logic, treemap and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander.css` |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `compare.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`, `receive.rs`, `extract.rs`, `compress.rs`; `archive.rs` for what the last two share: the kinds of archive, and how a program that unpacks or packs is started and listened to; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `hidden_data.rs` for which extended attributes are suspicious, `ages.rs` for the times of the files a measuring sees, `strip.rs` and `timeline.rs` for the two drawings of Insight, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| Page shell, logic, treemap, the other drawings and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander-charts.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
 
@@ -65,14 +65,14 @@ The server never touches the disk it shows. Whatever is done there, a read or
 a change, is an *operation*, and each
 operation is a process of its own: the server starts `commander worker`, writes
 the operation to its standard input as one line of JSON, and relays what the
-worker writes. There are twenty-six operations: list a directory, read part of a
-file, read a file whole as text to be edited, follow what is added to a file, measure a directory, search below a directory for a text, tell an item's permissions and who owns it, read a file through for its checksums and what it is made of, check whether a file is a page that may run, send a
+worker writes. There are twenty-eight operations: list a directory, read part of a
+file, read a file whole as text to be edited, follow what is added to a file, measure a directory, tell what each item of a directory takes up, compare two directories, search below a directory for a text, tell an item's permissions and who owns it, read a file through for its checksums and what it is made of, check whether a file is a page that may run, send a
 file's bytes, send a file for a running page, reveal an item in the file
 manager, ask which apps open an item, open an item with one, assess what a
 delete would take, survey what a copy or a move would
 meet, move items to the Trash, rename an item, duplicate an item, make a new
 directory or file, copy or move items, save a text as the content of a file, write bytes over bytes of a file, receive a file that is uploaded, whose bytes follow the operation's line on the worker's standard input, unpack an archive, and pack items into an archive. Only the last ten change the disk. The worker answers in lines of JSON
-(a listing, an error, progress, a find, a step of a following, a text, a tree, an insight), or with a header line followed by raw
+(a listing, an error, progress, a find, a step of a following, a text, a tree, sizes, a comparison, an insight), or with a header line followed by raw
 bytes.
 
 The reason is that work on a disk can hang for good: a network volume that has
@@ -117,7 +117,7 @@ refused as busy too, with "the server cannot start another thread; try
 again". A worker's output is read in pieces of up to 64 KiB and four pieces at
 most are kept ahead of the reader, so a browser that reads slowly holds the
 worker back instead of filling the server's memory. A worker that measures a
-directory for the treemap, or searches one, runs at a low priority
+directory, compares two, or searches one, runs at a low priority
 (`nice -n 10`), and so does the matching program a search starts.
 
 **Ending.** With `--exit-with-parent` the server watches its standard input;
@@ -153,7 +153,7 @@ of a long read until that worker's next write.
 | 9 | a digit of a typed name | insight: a file read through, for its checksums, what it really is, and what it is made of |
 | E | edit what is shown: the text of a file in `raw`, its bytes in `hex`; in a list whose filter is on auto it is a letter of a name | edit what is shown |
 | Cmd + S or Ctrl + S | save, while a file is edited | the same |
-| 1 2 | a digit of a typed name | info, treemap (while inspecting a directory) |
+| 1 2 3 4 | a digit of a typed name | info, treemap, age, calendar (while inspecting a directory) |
 | P | play or pause a sound or a video that is inspected; in a list whose filter is on auto it is a letter of a name | play or pause |
 | Esc | stop a wait, else show every item again in a list that typed letters filter, else clear the selection | stop a wait; it does not hide the inspector, which Space does |
 | ? | show the help sheet of the keys | the same |
@@ -226,7 +226,7 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress and Favorites, the
+   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars and Compare, the
    first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
@@ -244,14 +244,15 @@ three pages, and its title says where in them the reader is:
    panel's list, Go to about where a panel is, and Search about the directory a panel lists, so they are never off. New directory, New file and Upload are about
    the directory a panel lists and need no item. Download needs a file among the items, and Extract a file whose name says an archive.
    Favorites is about where a panel is, as Go to is, and is off only on a page whose host keeps no favorites.
+   Size bars is about a panel's list, and Compare about the directories of both panels, so it is off while one of them lists none or both list the same.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
    for Copy and Move it looks at everything that would.
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
-   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Search, Extract, Compress and Favorites are
-   started from their second page, and Swap, Copy path, Reload, Download and Upload from the list. Open's third page is
+   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Search, Extract, Compress, Favorites and Compare are
+   started from their second page, and Swap, Copy path, Reload, Download, Upload and Size bars from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
 
@@ -498,6 +499,44 @@ The names `.` and `..` in a path are followed on the page, and doubled
 slashes and one at the end are left out, since the Commander takes a path
 without them. Go to has no digit as its key: it is reached with ↑ ↓, or by
 typing `g`.
+
+**Size bars** puts a bar behind each row of the panel's list, as long as the
+item's share of what the directory takes up, and gives the directories their
+size in the column of sizes. The action does it at once, and once more takes
+the bars away; the browser keeps it for each panel, and Swap takes it along.
+What a directory takes up has to be measured, so there are no bars until they
+are asked for. Each directory that is listed is then measured (`GET
+/api/sizes?path=P`) while the list can be used: the line under it says how far
+the measuring is, Esc stops it, and listing another directory gives it up. The
+sizes of files in that column stay what they are, their length; the bars go by
+what is used on the disk, as the treemap does.
+
+**Compare** tells how the directories of the two panels differ, with
+everything below them. The page **Action → Compare** compares as it opens,
+since that only reads (`GET /api/compare?left=P&right=P&by=HOW`). Items are
+matched by name on every level, and each is in one of six groups: only in the
+left panel, only in the right one, newer in the left, newer in the right,
+different with neither newer, or the same. A bar has a segment for each group,
+as long as it has items; under it are the groups with their counts and sizes,
+and then the differences, the first 2,000 of them.
+
+- By *size and date* two files are the same when their sizes are equal and
+  their times are no more than two seconds apart, which is as exactly as a
+  disk formatted as FAT keeps a time. By *contents* files of equal size are
+  read side by side until they differ, and a date only says which one is newer.
+  Tab goes from one to the other and compares again; R compares again as it is.
+- A directory that only one side has is one difference, which says how many
+  items are in it. Links are compared by where they point and are not followed.
+- ← → choose which group the list shows, ↑ ↓ choose a difference, and Enter
+  shows it in both panels: each lists the directory it is in, with the cursor
+  on it where that side has it. The page opens with the same comparison again
+  after that, so that the reader can go through the differences one by one.
+- What cannot be read is counted and said. A directory on another disk, or
+  still in the cloud, is left out. A file whose content is in the cloud is not
+  read, since that would fetch it, and is judged by its size and date.
+
+Compare changes nothing; Copy is what takes an item to the other side. It is
+off when a panel lists no directory, or both list the same one.
 
 **Favorites** takes a panel to a directory that is kept at hand: the panel the
 wizard was opened on, or from the inspector the one beside it. The Commander
@@ -1377,8 +1416,8 @@ a page that needs them: there it asks for itself.
 The modes of an inspected item are of two sorts, and a line stands between
 them in the inspector's head. `info`, the first, tells about the item: its
 name, what it is, its times and who may do what with it. The modes after it
-show what is in the item: the content of a file, and for a directory the
-treemap. `insight`, the last of them, shows no content but what reading all of
+show what is in the item: the content of a file, and for a directory three
+drawings of what a measuring finds in it: `treemap`, `age` and `calendar`. `insight`, the last of them, shows no content but what reading all of
 it tells. What stands in the head goes on in a second row where the inspector
 is too narrow for it all.
 
@@ -1409,7 +1448,7 @@ directories (`commander.fileInspectionMode` and `commander.dirInspectionMode`
 in its local storage), and the next item opens in it, so that the reader can
 move down a listing looking at the same thing in every item.
 
-- For a directory the kept mode is `info` or `treemap`. With `treemap` kept, a
+- For a directory the kept mode is `info`, `treemap`, `age` or `calendar`. With one of the last three kept, a
   directory under the cursor is measured without being asked for, and moving
   on stops the measuring. The row of the directory above always opens as
   `info`: the cursor is on it whenever a directory is entered, and it holds
@@ -1497,6 +1536,25 @@ content. The view has these sections:
   text has one line more than it has line feeds, unless it ends with one. The
   carriage return of a CRLF is no part of its line, and a byte-order mark no
   character of the text.
+- **When its lines were written**, for a text whose lines begin with a time, as
+  those of a log do: a bar for each stretch of time, as high as it has lines,
+  the lines that speak of an error in red at its foot. A line is dated when a
+  date with a time stands near its start: `1999-12-31 23:59:58` (also with `/`
+  or `T`), `31/Dec/1999:23:59:58` as web servers write it, or
+  `Dec 31 23:59:58` as syslog does. Times are taken as they are written.
+  Syslog leaves out the year: a month that goes back by more than half a year
+  begins the next one, and the page shows none. A line speaks of an error when
+  it holds a word such as `error`, `fatal` or `panic`; for a line of a web
+  server its status decides, one of 500 and up. The section is there when at
+  least 8 lines and a tenth of all of them are dated, over more than a second.
+  The bars are 240 at most, each a round step wide, from a second up.
+- **What is where**: a band from the first byte of the file to its last, in
+  the colors of what is there: text, compressed or encrypted bytes, one byte
+  repeated (zeros, usually), or other bytes. The file is divided into at most
+  512 parts of one length, none under 256 bytes, and each is told by its own
+  counts. Pointing at the band says what is there and from where to where. A
+  click shows twelve rows of hex from that place, under the band. The hex
+  mode reads a file from its top, so the band does not lead into it.
 - **Bytes**: the entropy in bits per byte, with what bytes that hold so much
   usually are (near 8, compressed or encrypted; around 4 to 5, text); how many
   of the 256 values occur; how many bytes are zero and how many printable; and
@@ -1801,7 +1859,7 @@ only its own. When an item was made is left out where the system or the disk
 does not keep it. `treemap` measures everything under
 it and shows what takes up the space on the disk; a click zooms into a
 directory. A large tree takes a minute, so it is started only when it is asked
-for, or when `treemap` is the kept mode for directories.
+for, or when `treemap`, `age` or `calendar` is the kept mode for directories.
 
 The measuring is a worker like the others, so that it can be killed, and it
 runs at a low priority with four threads. Its life is tied to the request:
@@ -1823,6 +1881,34 @@ the cloud is not read, because reading it would fetch it; the line below the
 map says how many there were. What is under 1/4000 of the whole is gathered as
 "smaller items". Of each directory only the 200 largest files are kept by
 name.
+
+### Age and calendar
+
+A measuring looks at the time of every file anyway, so its answer has two more
+things in it, and `age` (key 3) and `calendar` (key 4) are drawn from them.
+The page keeps the last measuring for five minutes: going from one of the
+three drawings to another does not measure again, nor does coming back from a
+file that a click led to. The line below then says when the directory was
+measured, with a button that measures it anew. A list that is read again
+forgets it.
+
+`age` draws a dot for each of the 1,000 largest files: how long ago it was
+last modified across, the oldest at the left, and what it takes up on the disk
+up, both by the logarithm. What is both old and large is at the upper left,
+which the treemap cannot say. Pointing near a dot names its file; a click
+lists the file's directory in the other panel, with the cursor on the file.
+
+`calendar` draws the days on which files were last modified: a year to a
+block, the latest first, a week to a column, a day to a square, darker the
+more files it has, by the logarithm. A click on a day lists its eight largest
+files under the year, and each leads to the file. A file has only the time of
+its last change, so a day says what was left as it is since then, not all that
+was done on it.
+
+A day is a day where the reader is. The program has no table of the world's
+clocks, so the page sends with its request what its own clock is ahead of UTC,
+and since when (`zone`), and the worker counts by that. Links, and what is no
+regular file, are in neither drawing.
 
 ### Hidden data
 

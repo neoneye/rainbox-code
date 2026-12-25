@@ -173,14 +173,15 @@
   // The inspection mode the browser keeps for files, and the one it keeps for
   // directories: the reader's last choice, which the next item opens in.
   //
-  // For a directory that is info or treemap. For a file it is one of five.
+  // For a directory that is info, or one of the three drawings that a
+  // measuring makes: treemap, age and calendar. For a file it is one of five.
   // Info shows what is known about the file and insight what reading it
   // through tells, the others its content: raw and hex show every file that
   // way, and preview shows each file as what it is, the mode it opens in by
   // itself (an image as an image, a page as html, markdown formatted, text
   // raw, bytes that are no text as hex).
   const FILE_MODES_KEPT = ['info', 'insight', 'raw', 'hex', 'preview'];
-  const DIR_MODES_KEPT = ['info', 'treemap'];
+  const DIR_MODES_KEPT = ['info', 'treemap', 'age', 'calendar'];
 
   // What is kept when the reader chooses `mode` for a file that opens by
   // itself as `usual`. Choosing the mode a file opens in anyway asks for
@@ -247,7 +248,7 @@
   // the cursor is on whenever a directory is entered and which holds far
   // more, and not a special file, which has nothing to measure.
   function dirModeToShow(kept, kind) {
-    return kept === 'treemap' && kind === 'dir' ? 'treemap' : 'info';
+    return kind === 'dir' && DIR_MODES_KEPT.includes(kept) ? kept : 'info';
   }
 
   // `stored` when it is one of `modes`, and `otherwise` when it is not: what
@@ -346,7 +347,9 @@
   // beside it, under a name the wizard asks for, and Compress packs the items
   // into a new archive in their directory, whose name says its kind.
   // Favorites takes a panel to one of the directories the host keeps as
-  // favorites, so it needs no item; it is off where the host keeps none. An
+  // favorites, so it needs no item; it is off where the host keeps none.
+  // Size bars and Compare are about the directories the panels list: bars
+  // behind the rows of a list, and what differs between the two. An
   // action that is added goes to the end of the list, so that the digits of
   // the actions before it stay what they were.
   function actionChoices(situation) {
@@ -385,6 +388,9 @@
     if (situation.count > 1) noArchive = 'Extract unpacks one archive, and ' + situation.count + ' are selected.';
     else if (!situation.archive) noArchive = 'Extract unpacks a file whose name ends in ' + ARCHIVE_ENDINGS_IN_WORDS + '.';
     const noFavorites = situation.favorites ? null : 'The page this Commander is on keeps no favorites.';
+    let notTwo = null;
+    if (situation.unlisted) notTwo = 'One of the panels lists no directory.';
+    else if (situation.sameInBoth) notTwo = 'Both panels list the same directory.';
     const choice = (id, label, detail, why, asksFirst, atOnce) =>
       ({ id, label, detail, available: !why, why: why || null, asksFirst, atOnce: !!atOnce });
     const there = 'to ' + (situation.destination || 'the other panel');
@@ -413,6 +419,9 @@
       choice('extract', 'Extract', 'unpacks the archive beside it', nothing || noArchive || lockedHere, false),
       choice('compress', 'Compress', 'packs into a zip, tgz, tar or gz file here', nothing || lockedHere, false),
       choice('favorites', 'Favorites', 'goes to a directory you keep at hand', noFavorites, false),
+      choice('sizes', 'Size bars', situation.sizeBars
+        ? 'takes the bars away' : 'shows what takes up the space here', null, false, true),
+      choice('compare', 'Compare', 'left panel \u2194 right panel, and what differs', notTwo, false),
     ];
   }
 
@@ -627,7 +636,9 @@
   // being a label, what is said, and when it is drawn in a way of its own
   // how ('copy': with a button that copies it; 'warning': as something to
   // look at). The section of the bytes has the counts for its drawing, and
-  // that of the strings the strings. `found` is what the Commander found.
+  // that of the strings the strings. The timeline of a log and the strip of
+  // the parts of the file are sections that are only a drawing. `found` is
+  // what the Commander found.
   function insightSections(name, size, found) {
     const count = number => number.toLocaleString('en-US');
     const orNone = (number, one, many) => number ? plural(number, one, many) : 'none';
@@ -665,6 +676,10 @@
         ['Beyond ASCII', orNone(text.beyond_ascii, 'character', 'characters')],
         ['Control characters', orNone(text.control_characters, 'character', 'characters')],
       ] });
+    }
+    if (found.timeline) sections.push({ title: 'When its lines were written', timeline: found.timeline, facts: [] });
+    if (found.strip && found.strip.parts.length) {
+      sections.push({ title: 'What is where', strip: found.strip, facts: [] });
     }
     const bytes = found.bytes;
     sections.push({ title: 'Bytes', histogram: bytes.histogram, facts: [
@@ -1497,6 +1512,89 @@
     return parts.join(' — ');
   }
 
+  // ---- comparing the two panels ----
+
+  // By what two files of one name and size are taken to be the same, as the
+  // page of Compare offers it and the Commander is asked for it.
+  const COMPARE_WAYS = [
+    { id: 'date', label: 'Size and date' },
+    { id: 'contents', label: 'Contents' },
+  ];
+
+  // The groups of a comparison, in the order they are drawn, with what each
+  // is called. All but the last are differences.
+  const COMPARE_GROUPS = [
+    { id: 'only_left', label: 'Only in the left panel' },
+    { id: 'only_right', label: 'Only in the right panel' },
+    { id: 'newer_left', label: 'Newer in the left panel' },
+    { id: 'newer_right', label: 'Newer in the right panel' },
+    { id: 'different', label: 'Different, and neither is newer' },
+    { id: 'same', label: 'The same' },
+  ];
+
+  // The groups of `comparison` that hold anything.
+  function groupsFound(comparison) {
+    return COMPARE_GROUPS.filter(group => comparison.groups[group.id].items > 0);
+  }
+
+  // The group whose differences are listed after `shown` (null for all of
+  // them), going `step` (1 or -1) round the groups there are any of.
+  function groupAfter(comparison, shown, step) {
+    const groups = [null].concat(groupsFound(comparison).map(group => group.id).filter(id => id !== 'same'));
+    return groups[(groups.indexOf(shown) + step + groups.length) % groups.length];
+  }
+
+  // What a comparison comes to, in a sentence or a few.
+  function comparisonInWords(comparison, by) {
+    const groups = comparison.groups;
+    const differ = COMPARE_GROUPS.filter(group => group.id !== 'same')
+      .reduce((sum, group) => sum + groups[group.id].items, 0);
+    const said = [];
+    if (differ) said.push(plural(differ, 'item differs', 'items differ') + ', and ' + plural(groups.same.items, 'is', 'are') + ' the same.');
+    else if (groups.same.items) said.push('No differences: ' + plural(groups.same.items, 'item is', 'items are') + ' the same.');
+    else said.push('No differences: there are no items in either.');
+    if (by === 'contents' && comparison.by_date_only) {
+      said.push(plural(comparison.by_date_only, 'file was', 'files were') + ' judged by size and date, being in the cloud or not readable.');
+    }
+    if (comparison.left_out) {
+      said.push(plural(comparison.left_out, 'directory', 'directories') + ' on another disk or in the cloud ' +
+        (comparison.left_out === 1 ? 'was' : 'were') + ' left out.');
+    }
+    if (comparison.unread) said.push(plural(comparison.unread, 'directory or item', 'directories or items') + ' could not be read.');
+    if (comparison.not_listed) {
+      said.push('The first ' + plural(comparison.differences.length, 'difference is', 'differences are') + ' listed; there are ' +
+        comparison.not_listed.toLocaleString('en-US') + ' more.');
+    }
+    return said.join(' ');
+  }
+
+  // Whether the last comparison is still about what the panels list: the two
+  // directories themselves, or the same place below each of them, where the
+  // reader is after a difference was shown in the panels.
+  function isComparisonOf(last, left, right) {
+    const below = (directory, path) => path === directory ? '' : pathBelow(directory, path);
+    const [ofLeft, ofRight] = [below(last.left, left), below(last.right, right)];
+    return ofLeft === ofRight && !ofLeft.startsWith('/');
+  }
+
+  // Two directories in a line, with what tells them apart first, since the
+  // end of a long line is cut: "left \u2194 right, in /a/compare".
+  function pairInWords({ left, right }) {
+    const ours = left.split('/'), theirs = right.split('/');
+    let same = 0;
+    while (same < Math.min(ours.length, theirs.length) - 1 && ours[same] === theirs[same]) same++;
+    if (same < 2) return left + ' \u2194 ' + right;
+    return ours.slice(same).join('/') + ' \u2194 ' + theirs.slice(same).join('/') + ', in ' + ours.slice(0, same).join('/');
+  }
+
+  // Where a difference is below one of the compared directories: the
+  // directory it is in, and its name.
+  function placeOfDifference(directory, path) {
+    const cut = path.lastIndexOf('/');
+    const base = directory.replace(/\/$/, '');
+    return { directory: cut < 0 ? directory : base + '/' + path.slice(0, cut), name: path.slice(cut + 1) };
+  }
+
   // What an assessment says about files that are kept in the cloud: such a
   // file has its size and takes no room on this disk, so the items take less
   // here than the files hold. null when no file is in the cloud.
@@ -1855,10 +1953,11 @@
           { keys: ['Shift Space'], does: 'Open the Action wizard on what is selected, or on the item under the cursor when nothing is selected. Shift Space again closes it.' },
         ] },
         { title: 'In the Action wizard', rows: [
-          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload.' },
+          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare.' },
           { keys: ['1 … 9', '0'], does: 'Choose the action with that digit before its name.' },
           { keys: ['letters'], does: 'Type letters of an action’s name to find it.' },
           { keys: ['fav', 'Enter'], does: 'Favorites: the directories kept as favorites, where this page keeps any. Choose one as an action is chosen, with ↑ ↓, its digit or letters of its name, and Enter lists it in the panel.' },
+          { keys: ['comp', 'Enter'], does: 'Compare: how the directories of the two panels differ. ↑ ↓ choose a difference and Enter shows it in both panels, ← → choose which differences are listed, Tab compares by contents instead of size and date, and R compares again.' },
           { keys: ['Enter'], does: 'Go on with the chosen action.' },
           { keys: ['Esc'], does: 'Go back one page, and close the wizard from its first page.' },
         ] },
@@ -1890,8 +1989,8 @@
           { keys: ['Tab'], does: 'Give the inspector the keyboard. The keys with a digit, which choose how the item is shown, are read only while it has it: in a list a digit is typed into a name.' },
           { keys: ['↑', '↓', '←', '→'], does: 'Scroll, when the inspector has the keyboard. The keys that move a page, and to the top and the bottom, scroll too.' },
           { keys: ['1'], does: 'Info: the facts about the file or the directory.' },
-          { keys: ['2', '3'], does: 'Raw, the file as text, and hex, its bytes. For a directory, 2 is the treemap of what takes up the space.' },
-          { keys: ['4', '5', '6'], does: 'Markdown, html with its scripts off, and run, the page with its scripts.' },
+          { keys: ['2', '3'], does: 'Raw, the file as text, and hex, its bytes. For a directory, 2 is the treemap of what takes up the space, and 3 is age: its files by how old and how large they are.' },
+          { keys: ['4', '5', '6'], does: 'Markdown, html with its scripts off, and run, the page with its scripts. For a directory, 4 is the calendar of the days its files were last modified on.' },
           { keys: ['7'], does: 'The image, the sound or the video, for a file that is one.' },
           { keys: ['0'], does: 'Auto: the file as what it is, the way it opens by itself. The picker in the inspector\'s head lists these ways of showing the content, and says which is chosen.' },
           { keys: ['8'], does: 'Follow: the end of the file, and what is added to it as it is written.' },
@@ -2044,6 +2143,7 @@
       iconOf, fileModeToKeep, fileModeToShow, dirModeToShow, keptMode, PICKER_MODES, pickerChoice, pickerChoiceInWords,
       FOLLOW_KEEPS, piecesToLetGo, followChangeInWords, followSkippedInWords, followFoot,
       lineEndingOf, textForEditing, textToSave, offsetForEditing, saveKeyName, isSaveKey, endOfKey, pageOfKey, KEY_HELP, helpTabOfKey, timeOfDay, unsavedInWords, withNameForPath, editFoot,
+      COMPARE_GROUPS, groupsFound, groupAfter, comparisonInWords, isComparisonOf, pairInWords, placeOfDifference,
       kindInWords, whyNoContent, linkFacts, timeFacts, timeAgo, permissionLetters, labelInFull, permissionsInWords, holderInWords, permissionFacts, hiddenDataWarning, sizeInWords, whyNotReadable,
     };
     return;
@@ -2107,6 +2207,8 @@
             <span class="cmd-modes" data-el="dirModes" hidden>
               <button type="button" data-mode="info" title="Show the facts about the directory (1)"><kbd>1</kbd>info</button>
               <button type="button" data-mode="treemap" title="Measure everything in it, and show what takes up the space (2)"><kbd>2</kbd>treemap</button>
+              <button type="button" data-mode="age" title="Measure everything in it, and show its files by how old and how large they are (3)"><kbd>3</kbd>age</button>
+              <button type="button" data-mode="calendar" title="Measure everything in it, and show the days its files were last modified on (4)"><kbd>4</kbd>calendar</button>
             </span>
             <span class="cmd-modes" data-el="modes">
               <button type="button" data-mode="info" title="Show the facts about the file: its size, its times, and who may do what with it (1)"><kbd>1</kbd>info</button>
@@ -2179,6 +2281,7 @@
   const STORE_KEY = 'commander.paths';
   const AUTOPLAY_KEY = 'commander.autoplay';
   const SORT_KEY = 'commander.sort';
+  const SIZE_BARS_KEY = 'commander.sizeBars';
   const FILTER_USE_KEY = 'commander.filterUse';
   const FILE_MODE_KEY = 'commander.fileInspectionMode';
   const DIR_MODE_KEY = 'commander.dirInspectionMode';
@@ -2207,6 +2310,12 @@
       request: null,     // the open request (an AbortController), at most one
       waiting: false,    // whether the foot says that the request waits
       asked: 0,          // the newest listing asked for; older answers are dropped
+      sizeBars: false,   // whether the rows have bars that say what takes up the space
+      sizes: null,       // what was measured for them: {all, of: name -> bytes}
+      sizesSaid: '',     // what the foot says about the measuring
+      // The measuring holds a request of its own, so that the panel can list
+      // another directory meanwhile. It says how far it is in the foot's line.
+      measuring: { request: null, waiting: false, asked: 0, place: { inFoot: true, put: () => {} } },
     };
     // The panel waits in its foot.
     panel.place = { inFoot: true, put: box => {
@@ -2227,6 +2336,11 @@
     panels.forEach((panel, index) => {
       if (SORT_ORDERS.some(order => order.id === saved[index])) panel.sort = saved[index];
     });
+  } catch (e) {}
+  // And with bars behind its rows when it had them.
+  try {
+    const saved = JSON.parse(localStorage.getItem(SIZE_BARS_KEY));
+    panels.forEach((panel, index) => { panel.sizeBars = saved[index] === true; });
   } catch (e) {}
   // And each filters its list when it did then. A panel whose filter was on
   // starts with the bar over its list.
@@ -2524,6 +2638,9 @@
       p.filter = null;
       renderFilterBar(p);
     }
+    // The sizes are of the directory that was listed; read again, the list
+    // keeps them until they are measured anew.
+    if (d.path !== p.path) p.sizes = null;
     p.path = d.path;
     p.parent = d.parent;
     // Whether the Commander may not change the directory. Only a plain no
@@ -2536,6 +2653,7 @@
     p.cursor = Math.max(0, p.rows.findIndex(r => r.name === cursorName));
     renderRows(p);
     scrollAsLeft(p);
+    measureSizes(p);
     rememberPaths();
     if (p === panels[active]) inspectCurrent();
   }
@@ -2751,6 +2869,7 @@
   // why.
   async function reloadPanel(p) {
     if (p.path === null) return;
+    measured = null;
     const list = p.el.list;
     const cursor = p.cursor;
     const under = p.rows[cursor];
@@ -2818,6 +2937,7 @@
       list.append(row);
     });
     p.el.list.replaceChildren(list);
+    showSizes(p);
     p.el.list.scrollTop = 0;
     renderState(p);   // scrolls to the cursor
   }
@@ -2830,15 +2950,85 @@
       els[i].classList.toggle('marked', p.marks.has(p.rows[i].name));
     }
     if (els[p.cursor]) els[p.cursor].scrollIntoView({ block: 'nearest' });
+    showFoot(p, null, stateInWords(p));
+  }
+
+  // What the line under a list says while nothing is the matter.
+  function stateInWords(p) {
     const items = p.rows.filter(r => r.kind !== 'up');
     const marked = items.filter(r => p.marks.has(r.name));
     // An order other than by name is named at the end of the line.
     const order = SORT_ORDERS.find(one => one.id === p.sort);
     // What the filter keeps from showing is counted at the end.
     const hidden = p.listed.length - items.length;
-    showFoot(p, null, (marked.length ? 'Selected: ' : '') + summaryOf(marked.length ? marked : items) +
+    return (marked.length ? 'Selected: ' : '') + summaryOf(marked.length ? marked : items) +
       (order && order.id !== 'name' ? ' \u00b7 sorted by ' + order.by : '') +
-      (hidden > 0 ? ' \u00b7 ' + plural(hidden, 'item', 'items') + ' hidden by the filter' : ''));
+      (hidden > 0 ? ' \u00b7 ' + plural(hidden, 'item', 'items') + ' hidden by the filter' : '') +
+      (p.sizeBars && p.sizesSaid ? ' \u00b7 ' + p.sizesSaid : '');
+  }
+
+  // ---- size bars ----
+
+  // Draws behind each row of a panel how much of the directory it takes up,
+  // and gives the directories their size, as far as that was measured.
+  function showSizes(p) {
+    const sizes = p.sizeBars ? p.sizes : null;
+    [...p.el.list.children].forEach((element, index) => {
+      const row = p.rows[index];
+      const bytes = sizes && row.kind !== 'up' ? sizes.of.get(row.name) : undefined;
+      const share = bytes && sizes.all ? bytes / sizes.all : 0;
+      element.classList.toggle('sized', share > 0);
+      element.style.setProperty('--share', 100 * share + '%');
+      if (row.kind === 'dir') element.querySelector('.size').textContent = bytes === undefined ? '' : formatSize(bytes);
+    });
+  }
+
+  // Says in the foot how the measuring goes, unless the foot says that the
+  // panel waits or what went wrong.
+  function saySizes(p, words) {
+    p.sizesSaid = words;
+    if (!p.waiting && p.path !== null && !p.el.foot.classList.contains('err')) showFoot(p, null, stateInWords(p));
+  }
+
+  // Measures the directory a panel lists, for the bars of its rows. It is
+  // given up when the panel lists another directory, with Esc, and when the
+  // bars are taken away.
+  async function measureSizes(p) {
+    stop(p.measuring);
+    if (!p.sizeBars || p.path === null) return;
+    const ticket = ++p.measuring.asked, path = p.path;
+    saySizes(p, 'measuring \u2026');
+    const answer = await ask('sizes', { path }, p.measuring, {
+      after: Infinity,
+      onLine: line => {
+        if (line.type === 'progress' && ticket === p.measuring.asked) {
+          saySizes(p, 'measuring \u2026 ' + plural(line.items, 'item', 'items'));
+        }
+      },
+    });
+    if (ticket !== p.measuring.asked || p.path !== path || !p.sizeBars) return;
+    if (answer.type === 'sizes') {
+      p.sizes = { all: answer.bytes, of: new Map(answer.items.map(item => [item.name, item.bytes])) };
+      showSizes(p);
+      saySizes(p, formatSize(answer.bytes) + ' on the disk');
+    } else {
+      saySizes(p, answer.kind === 'stopped' ? 'measuring stopped' : 'not measured');
+    }
+  }
+
+  // Puts bars behind the rows of a panel, or takes them away.
+  function toggleSizeBars(p) {
+    p.sizeBars = !p.sizeBars;
+    p.sizes = null;
+    p.sizesSaid = '';
+    rememberSizeBars();
+    showSizes(p);
+    renderState(p);
+    measureSizes(p);
+  }
+
+  function rememberSizeBars() {
+    try { localStorage.setItem(SIZE_BARS_KEY, JSON.stringify(panels.map(p => p.sizeBars))); } catch (e) {}
   }
 
   // What these rows are, in a line: "2 directories, 1 file, 6.1 kB in the files".
@@ -2946,6 +3136,7 @@
     placePanels();
     rememberPaths();
     rememberSort();
+    rememberSizeBars();
   }
 
   // Both directories are in the URL, so a reload or a copied link returns to
@@ -3319,11 +3510,36 @@
     return box;
   }
 
+  // How many rows of hex are shown for a place in the strip.
+  const ROWS_AT_A_PLACE = 12;
+  // The request for the bytes at such a place: one of its own, since the
+  // inspector goes on showing the insight meanwhile.
+  const byteReader = { request: null, waiting: false, asked: 0, place: { inFoot: true, put: () => {} } };
+
+  // Shows the bytes of the file of `it` from the row that holds `offset`, in
+  // the element `there` under the strip.
+  async function showBytesAt(it, offset, there) {
+    const ticket = ++byteReader.asked;
+    const from = offset - offset % 16;
+    const answer = await ask('file', { path: it.row.path, offset: from }, byteReader, { after: Infinity });
+    if (ticket !== byteReader.asked) return;
+    if (answer.type !== 'file_part') {
+      there.replaceChildren(note(answer.type === 'error' ? answer.error : 'the reading ended early'));
+      return;
+    }
+    const bytes = Uint8Array.from(atob(answer.data).slice(0, 16 * ROWS_AT_A_PLACE), c => c.charCodeAt(0));
+    const rows = document.createElement('pre');
+    rows.className = 'cmd-insight-strings hex';
+    rows.textContent = bytes.length ? hexRows(bytes, from).trimEnd() : 'The file ends before this place by now.';
+    there.replaceChildren(rows);
+  }
+
   // Draws what was found in the file of `it`.
   function drawInsight(it) {
     const box = document.createElement('div');
     box.className = 'cmd-insight';
-    insightSections(it.row.name, it.insight.size, it.insight.insight).forEach(section => {
+    insightSections(it.row.name, it.insight.size, it.insight.insight)
+      .filter(section => window.commanderCharts || !(section.timeline || section.strip)).forEach(section => {
       const title = document.createElement('h3');
       title.textContent = section.title;
       const dl = document.createElement('dl');
@@ -3340,7 +3556,12 @@
         }
         dl.append(dt, dd);
       });
-      box.append(title, dl);
+      box.append(title);
+      if (section.facts.length) box.append(dl);
+      if (section.timeline) box.append(commanderCharts.timeline(section.timeline));
+      if (section.strip) {
+        box.append(commanderCharts.strip(section.strip, it.insight.size, formatSize, (offset, there) => showBytesAt(it, offset, there)));
+      }
       if (section.histogram) box.append(histogramOf(section.histogram));
       if (section.strings && section.strings.length) {
         const strings = document.createElement('pre');
@@ -3454,51 +3675,100 @@
     it.mode = mode;
     it.treemap = null;
     it.el.dirModes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
-    it.el.body.classList.toggle('framed', mode === 'treemap');
+    it.el.body.classList.toggle('framed', mode === 'treemap' || mode === 'age');
     it.el.body.scrollTop = 0;
     it.el.itemFoot.textContent = '';
-    if (mode === 'treemap') showTreemap(it);
-    else showInfo(it);
+    if (mode === 'info') showInfo(it);
+    else showMeasured(it);
   }
 
-  // Measuring a large directory takes a while, so it runs only when asked
-  // for, or when treemap is the kept mode for directories, says how far it is, and can be stopped: by the button, by Esc, or by
-  // looking at anything else. Closing the request is what kills the process
-  // that reads the disk.
-  async function showTreemap(it) {
-    if (!window.commanderTreemap) {
-      it.el.body.replaceChildren(note('The treemap could not be loaded. Reload the page to try again.'));
+  // The last measuring of a directory: its path, what the Commander answered,
+  // how many seconds it took, and when it was done. Treemap, age and calendar
+  // are drawn from the same one, so going between them does not measure
+  // again. It is used for a few minutes, since a click in a drawing goes to a
+  // file and the reader comes back; a panel that is read again forgets it.
+  let measured = null;
+  const MEASURED_KEPT_FOR = 5 * 60 * 1000;
+
+  // The three drawings of a measured directory. Measuring a large directory
+  // takes a while, so it runs only when asked for, or when one of the three
+  // is the kept mode for directories, says how far it is, and can be stopped:
+  // by the button, by Esc, or by looking at anything else. Closing the
+  // request is what kills the process that reads the disk.
+  async function showMeasured(it) {
+    const mode = it.mode, path = it.row.path;
+    if (mode === 'treemap' ? !window.commanderTreemap : !window.commanderCharts) {
+      it.el.body.replaceChildren(note('The ' + mode + ' could not be loaded. Reload the page to try again.'));
       return;
     }
-    const ticket = ++inspector.asked;
-    const started = performance.now();
-    const name = nameOf(it.row.path);
-    let progress = null;
-    it.el.body.replaceChildren();
-    const answer = await ask('treemap', { path: it.row.path }, inspector, {
-      after: 0,
-      onLine: line => { if (line.type === 'progress') progress = line; },
-      text: seconds => progress
-        ? 'Measuring ' + name + ' … ' + progress.items.toLocaleString() + ' items'
-        : 'Waiting for ' + name + ' … ' + seconds + ' s',
-    });
-    if (ticket !== inspector.asked || item !== it) return;
-    if (answer.type !== 'tree') {
-      startAgain(it, answer.type === 'error' ? answer.error : 'the measuring ended early',
-        () => setDirMode('treemap'));
-      return;
+    const kept = measured && measured.path === path && Date.now() - measured.at < MEASURED_KEPT_FOR;
+    if (!kept) {
+      const ticket = ++inspector.asked;
+      const started = performance.now();
+      const name = nameOf(path);
+      let progress = null;
+      it.el.body.replaceChildren();
+      const now = Date.now() / 1000;
+      const zone = window.commanderCharts
+        ? commanderCharts.zoneInWords(seconds => -new Date(seconds * 1000).getTimezoneOffset(), now + 366 * 24 * 3600) : '';
+      const answer = await ask('treemap', { path, zone }, inspector, {
+        after: 0,
+        onLine: line => { if (line.type === 'progress') progress = line; },
+        text: seconds => progress
+          ? 'Measuring ' + name + ' … ' + progress.items.toLocaleString() + ' items'
+          : 'Waiting for ' + name + ' … ' + seconds + ' s',
+      });
+      if (ticket !== inspector.asked || item !== it) return;
+      if (answer.type !== 'tree') {
+        startAgain(it, answer.type === 'error' ? answer.error : 'the measuring ended early',
+          () => setDirMode(mode));
+        return;
+      }
+      measured = { path, answer, seconds: (performance.now() - started) / 1000, at: Date.now() };
     }
+    drawMeasured(it, measured, kept);
+  }
+
+  function drawMeasured(it, { path, answer, seconds, at }, kept) {
     const box = document.createElement('div');
-    box.className = 'cmd-tree';
+    box.className = it.mode === 'calendar' ? 'cmd-calendar' : 'cmd-tree';
     it.el.body.replaceChildren(box);
-    it.treemap = commanderTreemap.show(box, answer.root, it.row.path, formatSize);
-    it.el.itemFoot.textContent = measuredInWords(answer, (performance.now() - started) / 1000);
+    const open = file => goToFile(joinPath(path, file.path));
+    const files = answer.days.reduce((sum, day) => sum + day.files, 0);
+    let which = '';
+    if (it.mode === 'treemap') {
+      it.treemap = commanderTreemap.show(box, answer.root, path, formatSize);
+    } else if (it.mode === 'age') {
+      const now = Date.now() / 1000;
+      commanderCharts.age(box, answer.largest, {
+        formatSize, open,
+        tell: file => file.path + ' \u2014 ' + formatSize(file.bytes) + ', modified ' + formatTime(file.mtime) + ' (' + timeAgo(file.mtime, now) + ')',
+      });
+      if (answer.largest.length < files) {
+        which = 'the ' + answer.largest.length.toLocaleString('en-US') + ' largest of ' + plural(files, 'file', 'files') + ' \u2014 ';
+      }
+    } else {
+      commanderCharts.calendar(box, answer.days, { formatSize, open });
+    }
+    const again = againButton('Measure again', () => {
+      measured = null;
+      if (item === it) setDirMode(it.mode);
+    });
+    it.el.itemFoot.replaceChildren(...(kept ? [again] : []), which + measuredInWords(answer, seconds) +
+      (kept ? ' \u2014 measured ' + timeAgo(at / 1000, Date.now() / 1000) : ''));
+  }
+
+  // Lists the directory a file is in, in the panel beside the inspector, with
+  // the cursor on the file, which the inspector then shows.
+  function goToFile(path) {
+    if (!inspecting()) return;
+    openDir(panels[other(inspectorSide)], path.slice(0, path.lastIndexOf('/')) || '/', nameOf(path));
   }
 
   function setMode(mode) {
     const it = item;
     if (it && isDir(it.row)) {
-      if (mode === 'info' || mode === 'treemap') setDirMode(mode);
+      if (DIR_MODES_KEPT.includes(mode)) setDirMode(mode);
       return;
     }
     // The info of a file is not made of its content, so a file that could not
@@ -5029,6 +5299,9 @@
       fileManager: fileManagerName(navigator.userAgent),
       onThisMachine: THIS_MACHINE.includes(location.hostname),
       favorites: FAVORITES_URL !== null,
+      sizeBars: originPanel.sizeBars,
+      unlisted: panels.some(panel => panel.path === null),
+      sameInBoth: panels[0].path === panels[1].path,
     });
     // The blocker lies over both panels and takes the mouse, so the panels
     // stay as they were when the wizard opened; the box lies in its middle.
@@ -5068,6 +5341,7 @@
     wizard = {
       fromInspector, subject, origin, destination, choices, blocker, box, outcome, field, hint, bar, siblings,
       results, search: newSearch(),
+      comparing: { by: COMPARE_WAYS[0].id, found: null, group: null, shown: [], chosen: 0, list: wizardPart('div', 'cmd-wizard-results cmd-compare-list') },
       listing, sortChosen: Math.max(0, SORT_ORDERS.findIndex(order => order.id === listing.sort)),
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
       step: 'choose',
@@ -5221,7 +5495,7 @@
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.step === 'choose' || !chosen) return false;
     const named = NAME_ACTIONS[chosen.id];
-    return ['sort', 'goto', 'search', 'upload', 'favorites'].includes(chosen.id) || (!!named && !!named.makes);
+    return ['sort', 'goto', 'search', 'upload', 'favorites', 'compare'].includes(chosen.id) || (!!named && !!named.makes);
   }
 
   // Whether the page that is shown is the one of Favorites, which has a list
@@ -5291,6 +5565,12 @@
   function onSearchPage() {
     const chosen = wizard.choices[wizard.chosen];
     return wizard.step === 'review' && !!chosen && chosen.id === 'search';
+  }
+
+  // Whether the page that is shown is the one of Compare.
+  function onComparePage() {
+    const chosen = wizard.choices[wizard.chosen];
+    return wizard.step === 'review' && !!chosen && chosen.id === 'compare';
   }
 
   // The page of Sort: the orders, one to a row.
@@ -5482,6 +5762,7 @@
     // How far the finds of a search are scrolled, read before the list is
     // taken off the page to be put on it again, which scrolls it to its top.
     const findsScrolled = wizard.results.scrollTop;
+    const differencesScrolled = wizard.comparing.list.scrollTop;
     const body = wizardPart('div', 'cmd-wizard-body');
     // The last row: the way back at its left, the way on at its right.
     const buttons = wizardPart('div', 'cmd-wizard-buttons');
@@ -5603,6 +5884,18 @@
       wizard.nameButton = wizardButton('Enter', chosen.label, wizardRun);
       buttons.append(wizard.running ? stopIt() : back(), wizard.nameButton);
       searchFieldTyped();
+    } else if (wizard.step === 'review' && chosen.id === 'compare') {
+      // How the directories of the two panels differ: a bar with a segment
+      // for each group, the groups with their counts, and the differences.
+      // Enter shows the chosen one in both panels. While the comparing runs,
+      // Esc stops it.
+      const comparing = wizard.comparing;
+      body.append(searchOption('Go by', COMPARE_WAYS, comparing.by, 'Tab', wizardCompare),
+        ...comparisonParts(), outcomeOfWizard());
+      buttons.append(wizard.running ? stopIt() : back());
+      if (!wizard.running) buttons.append(wizardButton('R', 'Compare again', () => { wizardCompare(comparing.by); }));
+      buttons.append(wizardButton('Enter', 'Show in both panels',
+        !wizard.running && comparing.shown[comparing.chosen] ? wizardRun : null));
     } else if (wizard.step === 'review' && chosen.id === 'sort') {
       // The orders, with the one the panel is in chosen. Enter sorts.
       const keys = wizardPart('div', 'cmd-wizard-keys');
@@ -5722,10 +6015,12 @@
     body.dataset.step = wizard.step;
     // The page of Search is wider, for the lines that were found, and so is
     // the page of Favorites, for the paths.
-    wizard.box.classList.toggle('wide', onSearchPage() || onFavoritesPage());
+    wizard.box.classList.toggle('wide', onSearchPage() || onFavoritesPage() || onComparePage());
     wizard.box.replaceChildren(
       wizardPart('div', 'cmd-wizard-title', wizardTitle()),
-      wizardPart('div', 'cmd-wizard-about', onPanelPage() ? wizard.listing.path : subjectLine()),
+      wizardPart('div', 'cmd-wizard-about', onComparePage()
+        ? pairInWords(wizard.comparing.found || { left: panels[0].path, right: panels[1].path })
+        : onPanelPage() ? wizard.listing.path : subjectLine()),
       body, buttons);
     body.scrollTop = bodyScrolled;
     // The chosen action is scrolled to, so the arrows never leave what is seen.
@@ -5739,6 +6034,11 @@
     }
     // The finds of a search are scrolled as they were.
     wizard.results.scrollTop = findsScrolled;
+    if (wizard.comparing.list.isConnected) {
+      wizard.comparing.list.scrollTop = differencesScrolled;
+      const row = wizard.comparing.list.querySelector('.chosen');
+      if (row) row.scrollIntoView({ block: 'nearest' });
+    }
     if (wizard.field.isConnected) {
       wizard.field.focus();
       wizard.field.setSelectionRange(caret[0], caret[1]);
@@ -6178,6 +6478,171 @@
     renderWizard();
   }
 
+  // ---- Compare ----
+
+  // The last comparison: the directories, the way they were compared, what
+  // was found, and when. The page of Compare opens with it while the panels
+  // still list those directories, or one place below both, so that the reader
+  // can go from difference to difference.
+  let lastComparison = null;
+  const COMPARISON_KEPT_FOR = 30 * 60 * 1000;
+
+  // The page of Compare opens: with the last comparison, or with a new one.
+  function comparePageOpens() {
+    const last = lastComparison;
+    if (last && Date.now() - last.at < COMPARISON_KEPT_FOR && isComparisonOf(last, panels[0].path, panels[1].path)) {
+      showComparison(last, last.group, last.chosen);
+    } else {
+      wizardCompare(wizard.comparing.by);
+    }
+  }
+
+  // Compares the directories of the two panels. It starts as the page opens,
+  // since it only reads, and can be stopped. After a difference was shown in
+  // the panels, it is the directories that were compared that are compared
+  // again, not the place below them that the panels list since.
+  async function wizardCompare(by) {
+    const mine = wizard;
+    if (mine.running) return;
+    const ticket = ++mine.asked;
+    const last = mine.comparing.found;
+    const [left, right] = last ? [last.left, last.right] : panels.map(panel => panel.path);
+    Object.assign(mine.comparing, { by, shown: [], chosen: 0, group: null, stale: true });
+    mine.running = true;
+    mine.failure = null;
+    mine.outcome.replaceChildren();   // what the request before left there
+    let far = { items: 0, bytes: 0 };
+    renderWizard();
+    const answer = await ask('compare', { left, right, by }, mine, {
+      after: 0,
+      onLine: line => { if (line.type === 'progress') far = line; },
+      text: () => 'Comparing \u2026 ' + plural(far.items, 'item', 'items') + (far.bytes ? ', ' + formatSize(far.bytes) + ' read' : ''),
+    });
+    if (wizard !== mine || ticket !== mine.asked) return;   // closed, or left
+    mine.running = false;
+    if (answer.type === 'compared') {
+      lastComparison = { left: answer.left, right: answer.right, by, comparison: answer.comparison, at: Date.now(), group: null, chosen: 0 };
+      showComparison(lastComparison, null, 0);
+    } else if (answer.type === 'error') {
+      mine.failure = answer.kind === 'stopped' ? 'Stopped.' : answer.error;
+    } else {
+      mine.failure = 'The comparing ended early.';
+    }
+    renderWizard();
+  }
+
+  // Puts a comparison on the page, with the differences of `group` listed, or
+  // all of them for null, and the one at `chosen` chosen.
+  function showComparison(found, group, chosen) {
+    const comparing = wizard.comparing;
+    const shown = found.comparison.differences.filter(difference => !group || difference.how === group);
+    Object.assign(comparing, { by: found.by, found, group, shown, stale: false });
+    comparing.list.replaceChildren(...shown.map((difference, index) => {
+      const row = wizardPart('div', 'difference');
+      const path = wizardPart('span', 'path');
+      path.append(wizardPart('bdi', '', difference.path + (difference.kind === 'dir' ? '/' : '')));
+      if (difference.items > 1) path.append(wizardPart('span', 'items', plural(difference.items, 'item', 'items')));
+      const side = one => wizardPart('span', 'side', one ? formatSize(one.bytes) : '\u2014');
+      row.title = difference.path + ['left', 'right'].map(name => difference[name]
+        ? '\n' + name + ': ' + formatSize(difference[name].bytes) + ', modified ' + formatTime(difference[name].mtime) : '').join('');
+      row.append(wizardPart('i', 'cc-' + difference.how), path, side(difference.left), side(difference.right));
+      row.addEventListener('click', () => chooseDifference(index));
+      row.addEventListener('dblclick', () => { chooseDifference(index); wizardShowDifference(); });
+      return row;
+    }));
+    comparing.list.scrollTop = 0;
+    chooseDifference(chosen);
+  }
+
+  function chooseDifference(index) {
+    const comparing = wizard.comparing, rows = comparing.list.children;
+    comparing.chosen = Math.max(0, Math.min(rows.length - 1, index));
+    [...rows].forEach((row, at) => row.classList.toggle('chosen', at === comparing.chosen));
+    if (rows[comparing.chosen] && comparing.list.isConnected) rows[comparing.chosen].scrollIntoView({ block: 'nearest' });
+    Object.assign(comparing.found, { group: comparing.group, chosen: comparing.chosen });
+  }
+
+  // What the page of Compare shows of the comparison.
+  function comparisonParts() {
+    const comparing = wizard.comparing;
+    if (!comparing.found || comparing.stale) return [];
+    const { comparison, by, at } = comparing.found, groups = groupsFound(comparison);
+    const parts = [];
+    if (groups.length) {
+      const bar = wizardPart('div', 'cmd-compare-bar');
+      bar.setAttribute('aria-hidden', 'true');   // the counts under it say the same
+      const table = wizardPart('div', 'cmd-compare-groups');
+      groups.forEach(group => {
+        const { items, bytes } = comparison.groups[group.id];
+        const segment = wizardPart('i', 'cc-' + group.id);
+        segment.style.flexGrow = items;
+        bar.append(segment);
+        const row = wizardPart('button', comparing.group === group.id ? 'on' : '');
+        row.type = 'button';
+        row.disabled = group.id === 'same';
+        row.append(wizardPart('i', 'cc-' + group.id), wizardPart('span', 'label', group.label),
+          wizardPart('span', 'number', plural(items, 'item', 'items')), wizardPart('span', 'number', formatSize(bytes)));
+        row.addEventListener('click', () => {
+          showComparison(comparing.found, comparing.group === group.id ? null : group.id, 0);
+          renderWizard();
+        });
+        table.append(row);
+      });
+      parts.push(bar, table);
+    }
+    const old = Date.now() - at > 60000 ? ' Compared ' + timeAgo(at / 1000, Date.now() / 1000) + '.' : '';
+    parts.push(wizardPart('div', 'cmd-wizard-total', comparisonInWords(comparison, by) + old));
+    if (comparison.differences.length) {
+      const head = wizardPart('div', 'cmd-compare-head difference');
+      head.append(wizardPart('i', ''), wizardPart('span', 'path', ''), wizardPart('span', 'side', 'Left'), wizardPart('span', 'side', 'Right'));
+      const keys = wizardPart('div', 'cmd-wizard-keys');
+      keys.append(wizardPart('kbd', '', '\u2191 \u2193'), ' choose  ', wizardPart('kbd', '', '\u2190 \u2192'), ' which differences are listed');
+      parts.push(head, comparing.list, keys);
+    }
+    return parts;
+  }
+
+  // The keys the page of Compare has beside Enter and Esc. Returns whether
+  // the key was one of these.
+  function compareKey(event) {
+    const comparing = wizard.comparing;
+    if (event.key === 'Tab' || event.key === 'r' || event.key === 'R') {
+      if (event.repeat || event.metaKey || event.ctrlKey) return true;
+      wizardCompare(event.key === 'Tab' ? choiceAfter(COMPARE_WAYS, comparing.by) : comparing.by);
+      return true;
+    }
+    if (wizard.running || !comparing.found || comparing.stale) return false;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      showComparison(comparing.found, groupAfter(comparing.found.comparison, comparing.group, event.key === 'ArrowRight' ? 1 : -1), 0);
+      renderWizard();
+      return true;
+    }
+    const last = comparing.shown.length, end = endOfKey(event), page = pageOfKey(event);
+    let steps = { ArrowUp: -1, ArrowDown: 1, PageUp: -8, PageDown: 8, Home: -last, End: last }[event.key];
+    if (end) steps = end === 'top' ? -last : last;
+    else if (page) steps = page === 'up' ? -8 : 8;
+    if (steps === undefined) return false;
+    chooseDifference(comparing.chosen + steps);
+    return true;
+  }
+
+  // Shows the chosen difference in both panels: each lists the directory it
+  // is in, with the cursor on it where that side has it. An inspector over a
+  // panel is hidden first.
+  function wizardShowDifference() {
+    const { found, shown, chosen } = wizard.comparing;
+    const difference = shown[chosen];
+    if (!difference || wizard.running || keptByUnsavedEdit()) return;
+    closeWizard();
+    if (inspecting()) toggleInspector();
+    ['left', 'right'].forEach((side, index) => {
+      const place = placeOfDifference(found[side], difference.path);
+      openDir(panels[index], place.directory, difference[side] ? place.name : null);
+    });
+    // The keyboard goes to a panel that has the item.
+    setActive(difference[active === 0 ? 'left' : 'right'] ? active : other(active));
+  }
+
   // Puts a name in the field as its page opens: the item's own for Rename,
   // one for the copy for Duplicate, with the part before the ending selected;
   // none for a new item.
@@ -6233,6 +6698,7 @@
     if (chosen.id === 'goto' && wizard.step === 'review') pathFieldOpens();
     if (chosen.id === 'search' && wizard.step === 'review') searchFieldOpens();
     if (chosen.id === 'favorites' && wizard.step === 'review') wizardFavorites();
+    if (chosen.id === 'compare' && wizard.step === 'review') comparePageOpens();
   }
 
   // What Esc does: to the page before, and out of the wizard from its first
@@ -6302,6 +6768,12 @@
     const chosen = wizard.choices[wizard.chosen];
     if (wizard.running || wizard.finished) return;
     if (chosen.id === 'swap') { closeWizard(); swapPanels(); }
+    else if (chosen.id === 'compare') wizardShowDifference();
+    else if (chosen.id === 'sizes') {
+      const listing = wizard.listing;
+      closeWizard();
+      toggleSizeBars(listing);
+    }
     else if (chosen.id === 'sort') {
       const listing = wizard.listing, order = SORT_ORDERS[wizard.sortChosen].id;
       closeWizard();
@@ -6859,6 +7331,7 @@
   // ({on, to}) the cursor of the panel `on` goes to `to`, wherever it was: an
   // item that was made.
   async function listAgain(directory, cursorGoes) {
+    measured = null;
     await Promise.all(panels.filter(panel => panel.path === directory).map(async panel => {
       const cursor = panel.cursor;
       const under = panel.rows[cursor];
@@ -6909,6 +7382,7 @@
     }
     // The page of Search reads some keys of its own, also from its field.
     if (onSearchPage() && searchKey(event)) return true;
+    if (onComparePage() && compareKey(event)) return true;
     const inField = event.target === wizard.field;
     if (inField && !['Enter', 'Escape', 'Tab'].includes(event.key)) return false;
     const numbered = wizard.choices[choiceOfKey(event.key)];
@@ -7013,7 +7487,7 @@
   const MEDIA_KEY = '7';
   // The key of auto: the file as what it is, whichever mode that is.
   const AUTO_KEY = '0';
-  const DIR_MODES = { 1: 'info', 2: 'treemap' };
+  const DIR_MODES = { 1: 'info', 2: 'treemap', 3: 'age', 4: 'calendar' };
 
   // Which end of a panel a key goes to: the keys of `endOfKey`, and Home and
   // End by themselves.
@@ -7063,6 +7537,7 @@
     // done before the key gets here, and does nothing else.
     else if (e.key === 'Backspace') { /* nothing to take back */ }
     else if (e.key === 'Escape' && p.waiting) stop(p);
+    else if (e.key === 'Escape' && p.measuring.request) stop(p.measuring);
     // Esc shows every item again in a list that typed letters filter.
     else if (e.key === 'Escape' && p.filterUse === 'auto' && p.filter) hideFilter(p);
     else if (e.key === 'Escape') { p.marks = new Set(); p.gesture = null; renderState(p); }
@@ -7573,6 +8048,7 @@
   Promise.all([
     loadStyle('vendor/github.min.css'),
     loadScript('commander-treemap.js'),
+    loadScript('commander-charts.js'),
     loadScript('vendor/marked.min.js'),
     loadScript('vendor/purify.min.js'),
     loadScript('vendor/highlight.min.js'),

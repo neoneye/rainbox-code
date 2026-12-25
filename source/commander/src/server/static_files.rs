@@ -18,6 +18,10 @@ const EMBEDDED: &[(&str, &[u8])] = &[
         include_bytes!("../../web/commander-treemap.js"),
     ),
     (
+        "commander-charts.js",
+        include_bytes!("../../web/commander-charts.js"),
+    ),
+    (
         "vendor/marked.min.js",
         include_bytes!("../../web/vendor/marked.min.js"),
     ),

@@ -121,6 +121,11 @@
 .cmd-row .name{overflow:hidden;text-overflow:ellipsis}
 .cmd-row .size,.cmd-row .time{text-align:right}
 .cmd-row .size,.cmd-row .time{color:var(--cmd-muted);font-size:0.9rem;font-variant-numeric:tabular-nums}
+/* How much of the directory the row takes up, behind it: over the row's own color, so that it shows
+   under the cursor and in a selection too, and under its text. */
+.cmd-row.sized{position:relative;isolation:isolate}
+.cmd-row.sized::before{content:"";position:absolute;z-index:-1;left:0;top:3px;bottom:3px;width:var(--share);
+  border-radius:0 4px 4px 0;background:color-mix(in srgb,var(--cmd-accent) 17%,transparent)}
 /* The drawing before a name: grey for a file, in the accent and filled for a directory, and in
    a color of its own for an image, a sound, a video and an archive. */
 .cmd-row .ico{display:inline-flex;color:var(--cmd-faint)}
@@ -199,6 +204,74 @@
 .tm-legend{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 10px;color:var(--cmd-muted);font-size:0.85rem}
 .tm-legend span{display:inline-flex;align-items:center;gap:5px}
 .tm-legend i{width:.85em;height:.85em;border-radius:3px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cmd-text) 16%,transparent)}
+/* The other drawings (commander-charts.js). The colors of the kinds are in one order, blue, orange, aqua,
+   yellow, magenta, in which those that stand beside each other are told apart by the color-blind too;
+   grey is for what there is nothing to say about. */
+.cmd-root{--cc-1:light-dark(#257de0,#338ced);--cc-2:light-dark(#f47230,#e76624);--cc-3:light-dark(#00b894,#00a888);
+  --cc-4:light-dark(#f2a600,#d28e05);--cc-5:light-dark(#ee7fac,#e24d8b);--cc-error:#dc3c3d;
+  --cc-shade1:light-dark(#b6d5f8,#0f4a96);--cc-shade2:light-dark(#6aabf1,#1b64be);
+  --cc-shade3:light-dark(#257de0,#519ced);--cc-shade4:light-dark(#0f4a96,#b6d5f8)}
+.cc-text,.cc-only_left,.cc-line{background:var(--cc-1)}
+.cc-dense,.cc-only_right{background:var(--cc-2)}
+.cc-other,.cc-newer_left{background:var(--cc-3)}
+.cc-newer_right{background:var(--cc-4)}
+.cc-different{background:var(--cc-5)}
+.cc-filler,.cc-same{background:var(--cmd-line-strong)}
+.cc-error{background:var(--cc-error)}
+/* What the pointer is on. The line keeps its height, so that nothing under it moves. */
+.cc-told{height:1.5em;line-height:1.5em;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--cmd-muted);font-size:0.9em}
+.cc-told.on{color:var(--cmd-text)}
+.cc-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;color:var(--cmd-muted);font-size:0.9em}
+.cc-legend span{display:inline-flex;align-items:center;gap:5px}
+.cc-legend i{width:.85em;height:.85em;border-radius:3px}
+/* The parts of a file, and the place in it that was clicked on. */
+.cc-strip{position:relative;display:flex;height:34px;margin-top:12px;border-radius:4px;overflow:hidden;cursor:pointer}
+.cc-strip i{flex:0 1 0;min-width:0}
+.cc-strip b{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--cmd-text);box-shadow:0 0 0 1px var(--cmd-surface)}
+.cc-there .hex{white-space:pre;overflow-x:auto;overflow-wrap:normal}
+/* The lines of a log by time: bars that stand on a line, the errors at their foot. */
+.cc-timeline{display:flex;align-items:stretch;height:110px;margin-top:12px;border-bottom:1px solid var(--cmd-line-strong)}
+.cc-timeline i{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end}
+.cc-timeline i:hover{background:var(--cmd-hover)}
+.cc-timeline u{display:block;flex:none;background:var(--cc-1)}
+.cc-timeline b{display:block;flex:none;background:var(--cc-error)}
+.cc-timeline u:not([style*=" 0"])+b:not([style*=" 0"]){margin-top:1px}
+.cc-timeline:not(:has(i:nth-child(100))) i{padding:0 1px}
+.cc-axis{display:flex;justify-content:space-between;margin-top:2px;font-family:ui-monospace,monospace;font-size:0.8em;color:var(--cmd-muted)}
+/* The files by age and size. */
+.cmd-tree>.cc-told{flex:none;margin:0;padding:6px 12px 2px}
+.cc-age{flex:1;min-height:0;overflow:hidden}
+.cc-age.on{cursor:pointer}
+.cc-age svg{display:block}
+.cc-age text,.cc-year text{fill:var(--cmd-muted);font-size:12px;font-variant-numeric:tabular-nums}
+.cc-grid{stroke:var(--cmd-line);stroke-width:1}
+.cc-age circle{fill:var(--cc-1);fill-opacity:.55;stroke:var(--cmd-surface);stroke-width:1}
+.cc-age circle.cc-ring{fill:none;stroke:var(--cmd-text);stroke-width:2;pointer-events:none}
+/* The days files were last modified on. */
+.cc-top{position:sticky;top:-10px;z-index:1;margin:-10px -10px 0;padding:8px 10px 4px;background:var(--cmd-surface)}
+.cc-scale{display:inline-flex;align-items:center;gap:3px;margin:6px 0 0;color:var(--cmd-muted);font-size:0.85rem}
+.cc-scale i{width:11px;height:11px;border-radius:2px}
+.cc-scale i:first-of-type{margin-left:4px}
+.cc-scale i:last-of-type{margin-right:4px}
+.cc-year{max-width:860px;margin-top:14px}
+.cc-year h3{display:inline;margin:0;font-size:1rem;font-weight:600}
+.cc-count{margin-left:10px;color:var(--cmd-muted);font-size:0.9rem}
+.cc-year svg{display:block;width:100%;margin-top:4px}
+.cc-year text{font-size:10px}
+.cc-empty{fill:var(--cmd-hover)}
+.cc-shade1{fill:var(--cc-shade1);background:var(--cc-shade1)}
+.cc-shade2{fill:var(--cc-shade2);background:var(--cc-shade2)}
+.cc-shade3{fill:var(--cc-shade3);background:var(--cc-shade3)}
+.cc-shade4{fill:var(--cc-shade4);background:var(--cc-shade4)}
+.cc-year rect{cursor:pointer}
+.cc-year rect:hover,.cc-year rect.on{stroke:var(--cmd-text);stroke-width:1.5}
+.cc-day{margin:4px 0;font-weight:600}
+.cc-files button{display:flex;gap:12px;width:100%;padding:3px 6px;border:0;border-radius:4px;background:none;color:var(--cmd-accent);
+  font:inherit;font-size:0.9rem;text-align:left;cursor:pointer}
+.cc-files button:hover{background:var(--cmd-hover)}
+.cc-files .path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.cc-files .size{color:var(--cmd-muted);font-variant-numeric:tabular-nums}
 .cmd-body pre.cmd-text{margin:0;font-family:ui-monospace,monospace;font-size:0.9rem;line-height:1.45}
 .cmd-body pre.raw{white-space:pre-wrap;overflow-wrap:anywhere}
 .cmd-body pre.hex{white-space:pre}
@@ -429,6 +502,24 @@
 .cmd-wizard-results .number{text-align:right;color:var(--cmd-faint)}
 .cmd-wizard-results .text{overflow:hidden;text-overflow:ellipsis}
 .cmd-wizard-results mark{border-radius:2px;background:light-dark(#fde68a,#63441c);color:inherit}
+/* The page of Compare: a bar with a segment for each group, the groups with their counts, and the differences. */
+.cmd-compare-bar{display:flex;gap:2px;height:16px;margin:10px 6px 6px}
+.cmd-compare-bar i{flex:0 1 0;min-width:3px;border-radius:3px}
+.cmd-compare-groups{margin:0 6px}
+.cmd-compare-groups button{display:grid;grid-template-columns:12px minmax(0,1fr) 110px 90px;gap:8px;align-items:center;width:100%;
+  padding:2px 6px;border:0;border-radius:4px;background:none;color:var(--cmd-text);font:inherit;font-size:0.9rem;text-align:left;cursor:pointer}
+.cmd-compare-groups button:disabled{cursor:default}
+.cmd-compare-groups button:hover:not(:disabled){background:var(--cmd-hover)}
+.cmd-compare-groups button.on{background:var(--cmd-accent-tint)}
+.cmd-compare-groups i,.difference i{width:12px;height:12px;border-radius:3px}
+.cmd-compare-groups .number{text-align:right;color:var(--cmd-muted);font-variant-numeric:tabular-nums}
+.difference{display:grid;grid-template-columns:12px minmax(0,1fr) 80px 80px;gap:8px;align-items:center;padding:1px 8px}
+.difference .path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.difference .items{margin-left:8px;color:var(--cmd-muted)}
+.difference .side{text-align:right;color:var(--cmd-muted);font-variant-numeric:tabular-nums}
+.difference.chosen{background:var(--cmd-accent-tint)}
+.cmd-compare-head{margin:8px 7px 0;font-size:0.85rem;color:var(--cmd-muted)}
+.cmd-compare-list{height:min(260px,30vh);margin-top:2px;scrollbar-gutter:stable}
 .cmd-wizard-hint{padding:0 6px;color:light-dark(#b91c1c,#ff9ca7);overflow-wrap:anywhere}
 .cmd-wizard-hint:empty{display:none}
 /* What a delete would take, and the items that stay with the reason for each. */
