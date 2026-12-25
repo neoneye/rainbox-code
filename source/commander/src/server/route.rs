@@ -52,6 +52,8 @@ pub enum Route {
     ApiDuplicate,
     /// `/api/create`: a new, empty directory or file.
     ApiCreate,
+    /// `/api/symlink`: a new symlink to an item.
+    ApiSymlink,
     /// `/api/survey`: what copying or moving some items to another directory would meet.
     ApiSurvey,
     /// `/api/transfer`: items copied or moved to another directory.
@@ -70,7 +72,7 @@ pub enum Route {
 
 impl Route {
     /// Every route.
-    pub const ALL: [Route; 30] = [
+    pub const ALL: [Route; 31] = [
         Route::Page,
         Route::StaticFile,
         Route::ApiList,
@@ -94,6 +96,7 @@ impl Route {
         Route::ApiRename,
         Route::ApiDuplicate,
         Route::ApiCreate,
+        Route::ApiSymlink,
         Route::ApiSurvey,
         Route::ApiTransfer,
         Route::ApiUpload,
@@ -106,7 +109,7 @@ impl Route {
     /// Whether the route takes a POST: those that start something on this machine, and those
     /// about the items of a directory, and the one that carries the text of a file. Of all
     /// the routes only `ApiSave`, `ApiPatch`, `ApiTrash`, `ApiRename`, `ApiDuplicate`,
-    /// `ApiCreate`, `ApiTransfer`, `ApiUpload`, `ApiExtract` and `ApiCompress` change the disk.
+    /// `ApiCreate`, `ApiSymlink`, `ApiTransfer`, `ApiUpload`, `ApiExtract` and `ApiCompress` change the disk.
     pub fn takes_post(&self) -> bool {
         matches!(
             self,
@@ -121,6 +124,7 @@ impl Route {
                 | Route::ApiRename
                 | Route::ApiDuplicate
                 | Route::ApiCreate
+                | Route::ApiSymlink
                 | Route::ApiSurvey
                 | Route::ApiTransfer
                 | Route::ApiUpload
@@ -171,6 +175,7 @@ impl Route {
             ["api", "rename"] => Some(Route::ApiRename),
             ["api", "duplicate"] => Some(Route::ApiDuplicate),
             ["api", "create"] => Some(Route::ApiCreate),
+            ["api", "symlink"] => Some(Route::ApiSymlink),
             ["api", "survey"] => Some(Route::ApiSurvey),
             ["api", "transfer"] => Some(Route::ApiTransfer),
             ["api", "upload"] => Some(Route::ApiUpload),
@@ -193,7 +198,7 @@ mod tests {
     }
 
     #[test]
-    fn sixteen_routes_take_a_post_and_the_rest_only_read_with_get() {
+    fn seventeen_routes_take_a_post_and_the_rest_only_read_with_get() {
         let posted: Vec<Route> = Route::ALL
             .into_iter()
             .filter(|route| route.method() == Method::Post)
@@ -212,6 +217,7 @@ mod tests {
                 Route::ApiRename,
                 Route::ApiDuplicate,
                 Route::ApiCreate,
+                Route::ApiSymlink,
                 Route::ApiSurvey,
                 Route::ApiTransfer,
                 Route::ApiUpload,

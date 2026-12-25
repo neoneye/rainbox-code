@@ -354,10 +354,7 @@
   // the actions before it stay what they were.
   function actionChoices(situation) {
     const nothing = situation.count === 0 ? 'Nothing is selected.' : null;
-    let nowhere = null;
-    if (situation.where === 'inspector') nowhere = 'The other panel lists the directory this item is in.';
-    else if (situation.destination === null) nowhere = 'The other panel lists no directory, so there is nowhere to transfer to.';
-    else if (situation.sameDirectory) nowhere = 'Both panels list the same directory.';
+    const nowhere = whyNowhere(situation);
     let notOne = null;
     if (situation.count > 1) notOne = 'Reveal shows one item, and ' + situation.count + ' are selected.';
     else if (!situation.onThisMachine) notOne = 'Reveal opens a window on the machine the Commander runs on, and this browser is on another.';
@@ -368,16 +365,11 @@
     let notOneOpen = null;
     if (situation.count > 1) notOneOpen = 'Open opens one item, and ' + situation.count + ' are selected.';
     else if (!situation.onThisMachine) notOneOpen = 'Open starts an app on the machine the Commander runs on, and this browser is on another.';
-    // The directory is not named: its path stands over the panel, and the
-    // sentence is under several choices at once.
-    let lockedHere = null;
-    if (situation.originLocked) {
-      lockedHere = situation.where === 'inspector'
-        ? 'The Commander may not write in the directory this item is in.'
-        : 'The Commander may not write in this directory.';
-    }
-    const lockedThere = situation.destinationLocked
-      ? 'The Commander may not write in the directory of the other panel.' : null;
+    const lockedHere = whyLockedHere(situation), lockedThere = whyLockedThere(situation);
+    const notOneLink = situation.count > 1
+      ? 'A symlink leads to one item, and ' + situation.count + ' are selected.' : null;
+    // A symlink needs only one of the two directories to take it.
+    const noPlace = symlinkPlaces(situation).every(place => place.why) ? lockedHere : null;
     let noFile = null;
     if (!situation.files) {
       noFile = situation.count > 1
@@ -425,8 +417,47 @@
       choice('newtab', 'New tab', 'this directory once more, in a tab of its own', null, false, true),
       choice('closetab', 'Close tab', 'and shows the one beside it',
         situation.onlyTab ? 'The panel has only this tab.' : null, false, true),
+      choice('symlink', 'Create symlink', 'makes a link that leads to it', nothing || notOneLink || noPlace, false),
     ];
   }
+
+  // Why nothing can be put in the directory of the other panel, of the
+  // `situation` that actionChoices takes: null when it lists one that is
+  // another than the items'.
+  function whyNowhere(situation) {
+    if (situation.where === 'inspector') return 'The other panel lists the directory this item is in.';
+    if (situation.destination === null) return 'The other panel lists no directory, so there is nowhere to transfer to.';
+    return situation.sameDirectory ? 'Both panels list the same directory.' : null;
+  }
+
+  // Why the directory of the items may not be changed, and the one of the
+  // other panel. The directory is not named: its path stands over the panel,
+  // and the sentence is under several choices at once.
+  function whyLockedHere(situation) {
+    if (!situation.originLocked) return null;
+    return situation.where === 'inspector'
+      ? 'The Commander may not write in the directory this item is in.'
+      : 'The Commander may not write in this directory.';
+  }
+  function whyLockedThere(situation) {
+    return situation.destinationLocked ? 'The Commander may not write in the directory of the other panel.' : null;
+  }
+
+  // Where a symlink to an item can be put. The first place that has no `why`
+  // is the one its page opens with.
+  function symlinkPlaces(situation) {
+    return [
+      { id: 'other', label: 'in the other panel', why: whyNowhere(situation) || whyLockedThere(situation) },
+      { id: 'here', label: 'beside the item', why: whyLockedHere(situation) },
+    ];
+  }
+
+  // How a symlink says where its item is. `about` tells what that means when
+  // one of the two is moved.
+  const SYMLINK_TARGETS = [
+    { id: 'full', label: 'full path', about: 'The link still works when it is moved, and no longer when the item is.' },
+    { id: 'relative', label: 'relative path', about: 'The link still works when it is moved together with the item, and no longer when only one of them is.' },
+  ];
 
   // The endings of a name that say an archive, and the kind each says. An
   // ending that another one ends in comes before it, so that ".tar.gz" is
@@ -1768,11 +1799,26 @@
   // and "notes copy 2.txt" and so on while an item in `taken` has that name,
   // or an unfinished copy (the name with ".partial" added) is in its way.
   function duplicateName(name, isDirectory, taken) {
+    return nameWithWord(name, isDirectory, 'copy',
+      offered => !taken.includes(offered) && !taken.includes(offered + '.partial'));
+  }
+
+  // The name a symlink to the item called `name` is offered: the item's own
+  // where no item in `taken` has it, and "notes link.txt", "notes link 2.txt"
+  // and so on where one does, as the item itself does beside it.
+  function symlinkName(name, isDirectory, taken) {
+    const isFree = offered => !taken.includes(offered);
+    return isFree(name) ? name : nameWithWord(name, isDirectory, 'link', isFree);
+  }
+
+  // The first name that `isFree` lets through, of `name` with `word` before
+  // its ending, and then with a number from 2 on after the word.
+  function nameWithWord(name, isDirectory, word, isFree) {
     const cut = stemLength(name, isDirectory);
     const stem = name.slice(0, cut), ending = name.slice(cut);
     for (let number = 1; ; number++) {
-      const offered = stem + ' copy' + (number > 1 ? ' ' + number : '') + ending;
-      if (!taken.includes(offered) && !taken.includes(offered + '.partial')) return offered;
+      const offered = stem + ' ' + word + (number > 1 ? ' ' + number : '') + ending;
+      if (isFree(offered)) return offered;
     }
   }
 
@@ -2017,10 +2063,11 @@
           { keys: ['Shift Space'], does: 'Open the Action wizard on what is selected, or on the item under the cursor when nothing is selected. Shift Space again closes it.' },
         ] },
         { title: 'In the Action wizard', rows: [
-          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare, New tab, Close tab.' },
+          { keys: ['↑', '↓'], does: 'Choose an action: Delete, Copy, Move, Reveal, Rename, Swap, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare, New tab, Close tab, Create symlink.' },
           { keys: ['1 … 9', '0'], does: 'Choose the action with that digit before its name.' },
           { keys: ['letters'], does: 'Type letters of an action’s name to find it.' },
           { keys: ['fav', 'Enter'], does: 'Favorites: the directories kept as favorites, where this page keeps any. Choose one as an action is chosen, with ↑ ↓, its digit or letters of its name, and Enter lists it in the panel.' },
+          { keys: ['sym', 'Enter'], does: 'Create symlink: a link that leads to the item. Tab chooses whether it is put in the other panel or beside the item, and Shift Tab whether it has the full path or a relative one.' },
           { keys: ['comp', 'Enter'], does: 'Compare: how the directories of the two panels differ. ↑ ↓ choose a difference and Enter shows it in both panels, ← → choose which differences are listed, Tab compares by contents instead of size and date, and R compares again.' },
           { keys: ['Enter'], does: 'Go on with the chosen action.' },
           { keys: ['Esc'], does: 'Go back one page, and close the wizard from its first page.' },
@@ -2199,7 +2246,7 @@
       runsOfBytes, sameVersion, hexEditFoot, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
       SEARCH_PLACES, SEARCH_READINGS, choiceAfter, pathBelow, searchingInWords, searchInWords,
       actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, FILTER_USES, filterUseKept, nameAfterKey, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
-      duplicateName, SORT_ORDERS, extensionOf, sortEntries,
+      duplicateName, symlinkName, symlinkPlaces, SYMLINK_TARGETS, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       downloadable, downloadedInWords, uploadPlan, carriesFiles, droppedPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
       archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses, linesCounted, lineCount, shareScrolled, percentInWords, rowsOfHex,
@@ -2488,11 +2535,11 @@
   //   options.onLine   is given each line as it comes
   // What is asked for with a POST: what starts something on the machine the
   // Commander runs on, and what is about the items of a directory. Only
-  // `save`, `patch`, `trash`, `rename`, `duplicate`, `create` and `transfer`
+  // `save`, `patch`, `trash`, `rename`, `duplicate`, `create`, `transfer` and `symlink`
   // change the disk. `save` carries the text of a file, and `patch` the bytes
   // that were changed in it. An upload is a POST too, and changes the disk; it
   // carries a file instead of JSON, so it is sent by sendFile.
-  const POSTED = ['save', 'patch', 'run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'create', 'survey', 'transfer', 'extract', 'compress'];
+  const POSTED = ['save', 'patch', 'run', 'reveal', 'openers', 'open', 'assess', 'trash', 'rename', 'duplicate', 'create', 'survey', 'transfer', 'extract', 'compress', 'symlink'];
 
   async function ask(name, params, holder, options) {
     options = options || {};
@@ -5568,6 +5615,9 @@
   //               says why what is in it cannot be used
   //   siblings    the names of the items in `origin`, which a new name must
   //               not be one of
+  //   symlink     what the page of Create symlink keeps: the places the link
+  //               can be put in, the one that is chosen (`into`), how it says
+  //               where the item is (`target`), and the name that was offered
   //   failure     what went wrong with the counting or the action
   //   result      what the Trash, the copy or the move answered, when some
   //               items stayed
@@ -5625,7 +5675,7 @@
     const origin = originPanel.path;
     let destination = panels[other(active)].path;
     if (inspecting() && !fromInspector) destination = null;   // the inspector is there
-    const choices = actionChoices({
+    const situation = {
       where: fromInspector ? 'inspector' : 'files',
       count: subject.length,
       files: downloadable(subject).length,
@@ -5641,7 +5691,8 @@
       unlisted: panels.some(panel => panel.path === null),
       sameInBoth: panels[0].path === panels[1].path,
       onlyTab: originPanel.tabs.length === 1,
-    });
+    };
+    const choices = actionChoices(situation);
     // The blocker lies over both panels and takes the mouse, so the panels
     // stay as they were when the wizard opened; the box lies in its middle.
     const blocker = document.createElement('div');
@@ -5680,6 +5731,7 @@
     wizard = {
       fromInspector, subject, origin, destination, choices, blocker, box, outcome, field, hint, bar, siblings,
       results, search: newSearch(),
+      symlink: { places: symlinkPlaces(situation), into: null, target: lastSymlinkTarget, offered: '' },
       comparing: { by: COMPARE_WAYS[0].id, found: null, group: null, shown: [], chosen: 0, list: wizardPart('div', 'cmd-wizard-results cmd-compare-list') },
       listing, sortChosen: Math.max(0, SORT_ORDERS.findIndex(order => order.id === listing.sort)),
       chosen: choices.findIndex(choice => choice.available),   // -1 when none is
@@ -6174,6 +6226,7 @@
       const label = wizardPart('label', 'cmd-wizard-field');
       label.append(wizardPart('span', '', asks + ':'), wizard.field);
       body.append(label, wizard.hint);
+      if (action.options) body.append(...action.options());
       if (action.stays && wizard.sent) body.append(wizardPart('div', 'cmd-wizard-sent', wizard.sent));
       if (action.stays && wizard.running && wizard.total) body.append(wizard.bar);
       body.append(outcomeOfWizard());
@@ -6393,11 +6446,50 @@
     return button;
   }
 
-  // The six actions whose page is the field for a name. Rename asks for the
+  // How the last symlink of this page was made to say where its item is,
+  // which the next one starts with.
+  let lastSymlinkTarget = SYMLINK_TARGETS[0].id;
+
+  // The panel that lists the directory the symlink is put in, and the names
+  // that are taken there.
+  function symlinkPanel() {
+    return wizard.symlink.into === 'other' ? panels[other(active)] : wizard.listing;
+  }
+  const namesBesideSymlink = () => symlinkPanel().listed.map(entry => entry.name);
+
+  // Chooses where the symlink is put. The name in the field is offered anew
+  // for that place, unless it was changed.
+  function putSymlink(into) {
+    const untouched = wizard.field.value === wizard.symlink.offered;
+    wizard.symlink.into = into;
+    if (untouched) nameFieldFilled();
+  }
+
+  // The keys of the page of Create symlink, where the field has no use for
+  // them: Tab goes to the other place, when the link can be put there, and
+  // Shift + Tab to the other way to say where the item is.
+  function symlinkKey(event) {
+    if (event.key !== 'Tab') return false;
+    if (wizard.running) return true;
+    const symlink = wizard.symlink;
+    if (event.shiftKey) symlink.target = choiceAfter(SYMLINK_TARGETS, symlink.target);
+    else putSymlink(choiceAfter(symlink.places.filter(place => !place.why), symlink.into));
+    renderWizard();
+    return true;
+  }
+
+  // Whether the page that is shown is the one of Create symlink.
+  function onSymlinkPage() {
+    const chosen = wizard.choices[wizard.chosen];
+    return wizard.step === 'review' && !!chosen && chosen.id === 'symlink';
+  }
+
+  // The seven actions whose page is the field for a name. Rename asks for the
   // item's new name; Duplicate for the name of the copy, and offers one; New
   // directory and New file for the name of what they make, and offer none.
-  // Extract asks for the name of what the archive is unpacked as, and
-  // Compress for the name of the archive, and both offer one.
+  // Extract asks for the name of what the archive is unpacked as, Compress
+  // for the name of the archive, and Create symlink for the name of the link,
+  // and all three offer one.
   //   asks      what the field is for, before the item's name
   //   makes     for an action that makes a new item: what it is, 'directory'
   //             or 'file'. Such an action is about the panel's directory and
@@ -6412,6 +6504,11 @@
   //             own for Rename, none for Duplicate
   //   check     whether the name in the field can be used, where that is more
   //             than renameCheck
+  //   options   what the page has under the field besides, as elements
+  //   panel     for an action that does not work in the directory of the
+  //             items: the panel that lists the one it does
+  //   asked     what is sent of it to the Commander, where that is more than
+  //             the item and the name
   //   stays     for an action whose page stays when it is done, and shows how
   //             far it is while it runs (wizardArchive); the others close
   //   waiting   what the page says while the Commander works on it
@@ -6458,6 +6555,31 @@
       offered: () => '',
       own: () => '',
       waiting: () => ({ what: 'the new file' }),
+      stopped: to => 'Stopped. ' + to + ' may have been made by then.',
+    },
+    symlink: {
+      asks: 'Name of the symlink to',
+      request: 'symlink', answer: 'created',
+      offered: row => symlinkName(row.name, row.kind === 'dir', namesBesideSymlink()),
+      own: () => '',
+      check: typed => {
+        const check = renameCheck('', typed, namesBesideSymlink());
+        if (check.why && wizard.symlink.into === 'other') check.why = check.why.replace(/ here\.$/, ' in the other panel.');
+        return check;
+      },
+      options: () => {
+        const symlink = wizard.symlink;
+        return [
+          searchOption('Put it', symlink.places, symlink.into, 'Tab', putSymlink),
+          searchOption('Target', SYMLINK_TARGETS, symlink.target, 'Shift Tab', id => { symlink.target = id; }),
+          wizardPart('div', 'cmd-wizard-keys', SYMLINK_TARGETS.find(target => target.id === symlink.target).about),
+        ];
+      },
+      panel: symlinkPanel,
+      asked: (row, to) => ({
+        directory: wizard.origin, name: row.name, in: symlinkPanel().path, to, target: wizard.symlink.target,
+      }),
+      waiting: () => ({ what: 'the symlink' }),
       stopped: to => 'Stopped. ' + to + ' may have been made by then.',
     },
     extract: {
@@ -6701,7 +6823,8 @@
   // (`what`), a button for each of `choices` with the one whose id is
   // `chosenId` marked, and the key that goes to the next of them. `choose`
   // takes the id of a button that is clicked. Nothing is chosen while a
-  // search runs.
+  // search runs, and a choice that says `why` is off. The page of Create
+  // symlink has such rows too.
   function searchOption(what, choices, chosenId, keyName, choose) {
     const row = wizardPart('div', 'cmd-wizard-options');
     const buttons = wizardPart('span', 'set');
@@ -6712,7 +6835,8 @@
       button.type = 'button';
       button.setAttribute('role', 'radio');
       button.setAttribute('aria-checked', String(choice.id === chosenId));
-      button.disabled = wizard.running;
+      button.disabled = wizard.running || !!choice.why;
+      if (choice.why) button.title = choice.why;
       button.addEventListener('click', () => { choose(choice.id); renderWizard(); });
       buttons.append(button);
     });
@@ -6986,10 +7110,15 @@
   // one for the copy for Duplicate, with the part before the ending selected;
   // none for a new item.
   function nameFieldOpens() {
+    if (onSymlinkPage()) wizard.symlink.into = wizard.symlink.places.find(place => !place.why).id;
+    nameFieldFilled();
+  }
+
+  function nameFieldFilled() {
     const row = wizard.subject[0];
     const action = nameAction();
     const offered = action.offered(row, wizard.siblings, wizard.subject);
-    wizard.field.value = offered;
+    wizard.symlink.offered = wizard.field.value = offered;
     wizard.field.readOnly = false;
     wizard.field.setSelectionRange(0, action.selected
       ? action.selected(offered, row)
@@ -7151,8 +7280,9 @@
     else if (isTransfer(chosen) && mayTransfer(wizard.survey)) wizardTransfer();
   }
 
-  // Renames the item to the name in the field, makes a copy of it under that
-  // name, or makes a new directory or file of that name. The wizard closes
+  // Renames the item to the name in the field, makes a copy of it or a
+  // symlink to it under that name, or makes a new directory or file of that
+  // name. The wizard closes
   // when that is done, and the panels that list the directory list it again,
   // with the cursor on the item under its new name, on the copy, or on the
   // new item. A refusal stays on the page, in the Commander's
@@ -7173,18 +7303,23 @@
     renderWizard();
     // What is asked: a new item of a kind under the name, or the item under
     // its name and the name it or its copy is to have.
-    const asked = action.makes
-      ? { directory: mine.origin, name: to, kind: action.makes }
-      : { directory: mine.origin, name: row.name, to };
+    let asked = { directory: mine.origin, name: row && row.name, to };
+    if (action.makes) asked = { directory: mine.origin, name: to, kind: action.makes };
+    else if (action.asked) asked = action.asked(row, to);
+    const madeIn = action.panel ? action.panel() : null;
+    const directory = madeIn ? madeIn.path : mine.origin;
+    if (mine.choices[mine.chosen].id === 'symlink') lastSymlinkTarget = mine.symlink.target;
     const answer = await ask(action.request, asked, mine, action.waiting(row));
     const done = answer.type === action.answer;
     const stillOpen = wizard === mine && ticket === mine.asked;
     if (stillOpen && done) closeWizard();
     // The cursor goes to the item under its new name or to the copy, where it
-    // was on the item; and to a new item in the panel the wizard was opened on.
+    // was on the item; to a new item in the panel the wizard was opened on; and
+    // to a symlink in the panel that lists the directory it was put in.
     let cursorGoes = null;
-    if (done) cursorGoes = action.makes ? { on: mine.listing, to } : { from: row.name, to };
-    await listAgain(mine.origin, cursorGoes);
+    if (done && madeIn) cursorGoes = { on: madeIn, to };
+    else if (done) cursorGoes = action.makes ? { on: mine.listing, to } : { from: row.name, to };
+    await listAgain(directory, cursorGoes);
     if (!stillOpen || done || wizard !== mine || ticket !== mine.asked) return;   // done, closed, or left
     mine.running = false;
     mine.field.readOnly = false;
@@ -7732,6 +7867,7 @@
     // The page of Search reads some keys of its own, also from its field.
     if (onSearchPage() && searchKey(event)) return true;
     if (onComparePage() && compareKey(event)) return true;
+    if (onSymlinkPage() && symlinkKey(event)) return true;
     const inField = event.target === wizard.field;
     if (inField && !['Enter', 'Escape', 'Tab'].includes(event.key)) return false;
     const numbered = wizard.choices[choiceOfKey(event.key)];

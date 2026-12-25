@@ -33,6 +33,7 @@ pub mod search;
 mod send_file;
 mod strip;
 pub mod survey;
+mod symlink;
 mod timeline;
 mod transfer;
 pub mod trash;
@@ -84,6 +85,13 @@ pub fn run(input: &mut dyn BufRead, output: &mut dyn Write) -> ExitCode {
             name,
             kind,
         } => create::create(&directory, &name, kind),
+        Operation::Symlink {
+            directory,
+            name,
+            destination,
+            new_name,
+            target,
+        } => symlink::symlink(&directory, &name, &destination, &new_name, target),
         Operation::Receive {
             directory,
             name,

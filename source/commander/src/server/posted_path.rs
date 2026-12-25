@@ -5,7 +5,9 @@
 //! machine and no other.
 
 use crate::path::AbsolutePath;
-use crate::protocol::{BytesAt, FailureKind, FileVersion, NewItem, OpenWith, MAX_EDITED};
+use crate::protocol::{
+    BytesAt, FailureKind, FileVersion, NewItem, OpenWith, SymlinkTarget, MAX_EDITED,
+};
 use crate::server::http::IncomingRequest;
 
 /// The longest body that names one path.
@@ -249,6 +251,61 @@ pub fn posted_new_item(
         ));
     }
     Ok((directory, name, kind))
+}
+
+/// What a POST that makes a symlink carries.
+pub struct PostedSymlink {
+    /// The directory the item is in.
+    pub directory: AbsolutePath,
+    /// The name of the item the link leads to.
+    pub name: String,
+    /// The directory the link is made in.
+    pub destination: AbsolutePath,
+    /// The name of the link.
+    pub new_name: String,
+    /// How the link says where the item is.
+    pub target: SymlinkTarget,
+}
+
+/// The symlink that a POST of `{"directory": D, "name": N, "in": I, "to": M, "target": T}`
+/// asks for: M in the directory I, to the item N of D, with T `"full"` or `"relative"`. The
+/// directories are made absolute against `home`, and N and M are each one name of an item.
+pub fn posted_symlink(
+    request: &mut IncomingRequest,
+    home: &AbsolutePath,
+) -> Result<PostedSymlink, Refusal> {
+    let required = || {
+        Refusal::new(
+            FailureKind::Other,
+            "a directory, a name, a directory for the link, its name and a target, \"full\" or \"relative\", are required",
+        )
+    };
+    let posted = posted_json(request, MAX_BODY_OF_A_PATH).ok_or_else(required)?;
+    let directory_in = |field: &str| {
+        let text = text_field(&posted, field).ok_or_else(required)?;
+        AbsolutePath::from_request(&text, home)
+            .map_err(|refusal| Refusal::new(FailureKind::Other, refusal.to_string()))
+    };
+    let directory = directory_in("directory")?;
+    let name_in = |field: &str| {
+        let name = text_field(&posted, field).ok_or_else(required)?;
+        if directory.child(&name).is_none() {
+            let message = format!("not a name an item can have: {name:?}");
+            return Err(Refusal::new(FailureKind::Other, message));
+        }
+        Ok(name)
+    };
+    Ok(PostedSymlink {
+        name: name_in("name")?,
+        destination: directory_in("in")?,
+        new_name: name_in("to")?,
+        target: match text_field(&posted, "target").as_deref() {
+            Some("full") => SymlinkTarget::Full,
+            Some("relative") => SymlinkTarget::Relative,
+            _ => return Err(required()),
+        },
+        directory,
+    })
 }
 
 /// The file, the text it is to hold and the version it must still be, which a POST of

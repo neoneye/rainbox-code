@@ -80,7 +80,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["sizes", true],
             ["compare", true],
             ["newtab", true],
-            ["closetab", true]
+            ["closetab", true],
+            ["symlink", true]
         ])
     );
     // Several items: Reveal shows one, Rename names one, Duplicate copies one, and Open
@@ -111,7 +112,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["sizes", true],
             ["compare", true],
             ["newtab", true],
-            ["closetab", true]
+            ["closetab", true],
+            ["symlink", false]
         ]))
     );
     // The other panel shows the inspector: nowhere to transfer to.
@@ -141,7 +143,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["sizes", true],
             ["compare", true],
             ["newtab", true],
-            ["closetab", true]
+            ["closetab", true],
+            ["symlink", true]
         ]))
     );
     // Both panels list the same directory.
@@ -171,7 +174,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["sizes", true],
             ["compare", true],
             ["newtab", true],
-            ["closetab", true]
+            ["closetab", true],
+            ["symlink", true]
         ]))
     );
     // From the inspector: its item, and the other panel is where that item is.
@@ -201,7 +205,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["sizes", true],
             ["compare", true],
             ["newtab", true],
-            ["closetab", true]
+            ["closetab", true],
+            ["symlink", true]
         ]))
     );
     // Nothing to act on ('..' under the cursor and nothing selected): the panels can still
@@ -232,7 +237,8 @@ fn the_action_wizard_offers_what_the_panels_allow() {
             ["sizes", true],
             ["compare", true],
             ["newtab", true],
-            ["closetab", true]
+            ["closetab", true],
+            ["symlink", false]
         ]))
     );
 }
@@ -287,7 +293,9 @@ fn a_directory_that_may_not_be_changed_holds_back_what_would_change_it() {
             ["sizes", true, null],
             ["compare", true, null],
             ["newtab", true, null],
-            ["closetab", true, null]
+            ["closetab", true, null],
+            // The other panel can take the link.
+            ["symlink", true, null]
         ])
     );
     // The other panel lists such a directory: nothing can be transferred to it.
@@ -598,6 +606,7 @@ fn reveal_is_for_a_browser_on_the_commanders_machine_and_is_started_without_a_pa
             &json!(false),
             &json!(false),
             &json!(false),
+            &json!(false),
         ]
     );
     // Rename is not kept to the Commander's own machine, as Delete is not.
@@ -761,7 +770,8 @@ fn swap_and_copy_path_are_done_from_the_list() {
             ["sizes", true, true],
             ["compare", true, false],
             ["newtab", true, true],
-            ["closetab", true, true]
+            ["closetab", true, true],
+            ["symlink", false, false]
         ])
     );
 }
@@ -1465,7 +1475,7 @@ fn only_digits_are_keys_of_the_wizards_choices_and_the_tenth_has_the_key_0() {
         round_trip,
         json!([
             true, true, true, true, true, true, true, true, true, true, false, false, false, false,
-            false, false, false, false, false, false, false, false, false, false
+            false, false, false, false, false, false, false, false, false, false, false
         ])
     );
 }
@@ -1509,7 +1519,8 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
             "Size bars",
             "Compare",
             "New tab",
-            "Close tab"
+            "Close tab",
+            "Create symlink"
         ]))
     );
     assert_eq!(
@@ -1519,7 +1530,8 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
             "Reveal",
             "Rename",
             "New directory",
-            "New file"
+            "New file",
+            "Create symlink"
         ]))
     );
     assert_eq!(
@@ -1541,7 +1553,7 @@ fn typed_letters_narrow_the_wizards_list_to_the_names_that_have_them_in_order() 
     assert_eq!(actions_with_letters("q"), Some(json!([])));
     // Nothing typed leaves every action.
     let all = actions_with_letters("").unwrap();
-    assert_eq!(all.as_array().map(Vec::len), Some(24));
+    assert_eq!(all.as_array().map(Vec::len), Some(25));
 }
 
 #[test]
@@ -2838,14 +2850,14 @@ fn the_keys_that_move_a_page_are_told_from_the_browsers() {
 
 #[test]
 fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
-    // [available, why, detail] of Download and of Upload, which come before the last seven
+    // [available, why, detail] of Download and of Upload, which come before the last eight
     // choices.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-9, -7).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+                 .slice(-10, -8).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
             ),
         )
     };
@@ -2928,13 +2940,13 @@ fn download_is_for_files_and_upload_for_a_directory_that_may_be_written_to() {
 
 #[test]
 fn extract_is_for_one_archive_and_compress_for_what_is_selected() {
-    // [id, available, why, detail] of Extract and of Compress, the two choices before the last five.
+    // [id, available, why, detail] of Extract and of Compress, the two choices before the last six.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-7, -5).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
+                 .slice(-8, -6).map(choice => [choice.id, choice.available, choice.why, choice.detail])"
             ),
         )
     };
@@ -3661,14 +3673,14 @@ fn of_what_is_dropped_on_a_panel_the_files_are_uploaded() {
 
 #[test]
 fn favorites_is_there_where_the_host_keeps_favorites() {
-    // [id, label, available, why, asksFirst, atOnce] of Favorites, which comes before the last four
+    // [id, label, available, why, asksFirst, atOnce] of Favorites, which comes before the last five
     // choices.
     let last = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{destination:null,sameDirectory:false,onThisMachine:true,{situation}}})\
-                 .slice(-5).map(choice => [choice.id, choice.label, choice.available, choice.why, choice.asksFirst, choice.atOnce])[0]"
+                 .slice(-6).map(choice => [choice.id, choice.label, choice.available, choice.why, choice.asksFirst, choice.atOnce])[0]"
             ),
         )
     };
@@ -3895,13 +3907,13 @@ fn the_wizard_has_no_action_that_filters() {
 
 #[test]
 fn size_bars_are_on_or_off_and_compare_needs_two_directories() {
-    // [available, why, atOnce, detail] of Size bars and Compare, which come before the last two choices.
+    // [available, why, atOnce, detail] of Size bars and Compare, which come before the last three choices.
     let last_two = |situation: &str| {
         node_value(
             "commander.js",
             &format!(
                 "m.actionChoices({{where:'files',count:0,destination:null,onThisMachine:true,{situation}}})\
-                 .slice(-4, -2).map(choice => [choice.available, choice.why, choice.atOnce, choice.detail])"
+                 .slice(-5, -3).map(choice => [choice.available, choice.why, choice.atOnce, choice.detail])"
             ),
         )
     };
@@ -4196,7 +4208,7 @@ fn the_tabs_of_an_earlier_visit_are_there_with_the_asked_directory_shown() {
 fn the_only_tab_of_a_panel_cannot_be_closed() {
     let Some(last) = node_value(
         "commander.js",
-        "m.actionChoices({where:'files',count:0,destination:null,onlyTab:true}).slice(-2)\
+        "m.actionChoices({where:'files',count:0,destination:null,onlyTab:true}).slice(-3, -1)\
          .map(choice => [choice.id, choice.available, choice.why, choice.atOnce])",
     ) else {
         return;
@@ -4236,6 +4248,63 @@ fn the_menu_of_a_tab_offers_what_its_place_and_panel_allow() {
             [],
             ["right"],
             ["to the right panel", "to the left panel"]
+        ])
+    );
+}
+
+#[test]
+fn a_symlink_is_put_in_the_other_panel_or_beside_its_item_where_either_can_take_it() {
+    let Some(places) = node_value(
+        "commander.js",
+        "[{where:'files',count:1,destination:'/b'}, \
+          {where:'files',count:1,destination:'/b',destinationLocked:true}, \
+          {where:'files',count:1,destination:'/b',originLocked:true}, \
+          {where:'files',count:1,destination:'/a',sameDirectory:true}, \
+          {where:'files',count:1,destination:null,originLocked:true}, \
+          {where:'inspector',count:1,destination:'/a'}, \
+          {where:'files',count:2,destination:'/b'}] \
+         .map(situation => [m.symlinkPlaces(situation).filter(place => !place.why).map(place => place.id).join(), \
+           m.actionChoices(situation).slice(-1)[0].why])",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        places,
+        json!([
+            ["other,here", null],
+            ["here", null],
+            ["other", null],
+            ["here", null],
+            ["", "The Commander may not write in this directory."],
+            ["here", null],
+            [
+                "other,here",
+                "A symlink leads to one item, and 2 are selected."
+            ]
+        ])
+    );
+}
+
+#[test]
+fn a_symlink_is_offered_the_name_of_its_item_where_that_is_free() {
+    let Some(names) = node_value(
+        "commander.js",
+        "[m.symlinkName('notes.txt', false, []), \
+          m.symlinkName('notes.txt', false, ['notes.txt']), \
+          m.symlinkName('notes.txt', false, ['notes.txt', 'notes link.txt']), \
+          m.symlinkName('site.v2', true, ['site.v2']), \
+          m.symlinkName('.profile', false, ['.profile'])]",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        names,
+        json!([
+            "notes.txt",
+            "notes link.txt",
+            "notes link 2.txt",
+            "site.v2 link",
+            ".profile link"
         ])
     );
 }

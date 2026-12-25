@@ -480,7 +480,7 @@
 /* Its rows scroll where the box would be taller than the page; its head and its buttons stay. */
 .cmd-wizard-title,.cmd-wizard-about,.cmd-wizard-buttons{flex:none}
 .cmd-wizard-body{min-height:0;overflow:auto;padding:8px 10px}
-.cmd-wizard-choice{display:grid;grid-template-columns:16px 112px minmax(0,1fr);gap:8px;align-items:baseline;
+.cmd-wizard-choice{display:grid;grid-template-columns:16px 124px minmax(0,1fr);gap:8px;align-items:baseline;
   padding:5px 7px;border:1px solid transparent;border-radius:var(--cmd-radius)}
 .cmd-wizard-choice kbd{font-family:inherit;font-weight:600;color:var(--cmd-muted)}
 .cmd-wizard-choice .label{font-weight:600}

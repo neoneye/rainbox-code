@@ -326,6 +326,7 @@ fn a_wrong_method_is_refused() {
         "/api/rename",
         "/api/duplicate",
         "/api/create",
+        "/api/symlink",
         "/api/survey",
         "/api/transfer",
         "/api/upload",
@@ -2505,6 +2506,67 @@ fn nothing_is_created_for_a_request_that_is_not_the_commanders_own() {
     let count_in = |place: &Path| std::fs::read_dir(place).expect("read it").count();
     assert_eq!(count_in(&directory), 0);
     assert_eq!(count_in(&outer), 1);
+}
+
+#[test]
+fn a_symlink_is_made_over_http_and_only_for_a_request_that_says_everything() {
+    let outer = common::fresh_directory("symlink-http").real();
+    let (from, to) = (outer.join("from"), outer.join("to"));
+    std::fs::create_dir(&from).expect("make a directory");
+    std::fs::create_dir(&to).expect("make a directory");
+    std::fs::write(from.join("notes.txt"), "the notes").expect("write a file");
+    let server = TestServer::start();
+    let valid = serde_json::json!({
+        "directory": text_of(&from), "name": "notes.txt",
+        "in": text_of(&to), "to": "notes.txt", "target": "relative",
+    });
+
+    // Without one of the five, with a target there is none of, or a name that is a path.
+    let mut refused = Vec::new();
+    for field in ["directory", "name", "in", "to", "target"] {
+        let mut body = valid.clone();
+        body.as_object_mut().expect("an object").remove(field);
+        refused.push(body);
+    }
+    for (field, value) in [
+        ("target", "hard"),
+        ("to", "../x"),
+        ("name", "a/b"),
+        ("in", "to"),
+    ] {
+        let mut body = valid.clone();
+        body[field] = value.into();
+        refused.push(body);
+    }
+    for body in refused {
+        let answer = post_json(&server, "/api/symlink", body.clone(), &[]);
+        assert_eq!(answer.status, 400, "{body}");
+    }
+    let headers = [("Content-Type", "text/plain")];
+    let answer = server.request(
+        "POST",
+        "/api/symlink",
+        &headers,
+        valid.to_string().as_bytes(),
+    );
+    assert_eq!(answer.status, 400);
+    let other_site = post_json(
+        &server,
+        "/api/symlink",
+        valid.clone(),
+        &[("Host", "evil.example")],
+    );
+    assert_eq!(other_site.status, 403);
+    assert_eq!(std::fs::read_dir(&to).expect("read it").count(), 0);
+
+    let answer = post_json(&server, "/api/symlink", valid, &[]);
+    assert_eq!(answer.status, 200);
+    match answer.last_line() {
+        Line::Created { path } => assert_eq!(path.as_path(), to.join("notes.txt")),
+        other => panic!("not made: {other:?}"),
+    }
+    let leads_to = std::fs::read_link(to.join("notes.txt")).expect("a link");
+    assert_eq!(leads_to, Path::new("../from/notes.txt"));
 }
 
 #[test]

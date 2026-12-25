@@ -2,11 +2,12 @@
 
 The Commander is a file manager with two panels, driven by the keyboard. It
 lists directories, shows files, searches them and measures what takes up
-space, and it changes the disk in eleven ways: **Delete** moves
+space, and it changes the disk in twelve ways: **Delete** moves
 items to the Trash, where they can be taken back from, **Rename** gives
 one item another name where it is, **Duplicate** makes a copy of one item
 beside it, **New directory** and **New file** make an empty item in the
-directory a panel lists, **Copy** and **Move** take items to the
+directory a panel lists, **Create symlink** makes a link that leads to one
+item, **Copy** and **Move** take items to the
 directory of the other panel, **Upload** writes files that are chosen in the
 browser into the directory a panel lists, **Extract** unpacks an archive
 beside it, **Compress** packs items into a new archive in their directory, and **Edit**, in the inspector, saves
@@ -46,12 +47,13 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | `/api/save` and `/api/patch`: a text written as the content of a file, and bytes written over bytes of one | `src/server/save.rs` |
 | `/api/duplicate`: a copy of an item, made beside it | `src/server/duplicate.rs` |
 | `/api/create`: a new, empty directory or file | `src/server/create.rs` |
+| `/api/symlink`: a new symlink to an item | `src/server/symlink.rs` |
 | `/api/survey` and `/api/transfer`: the two requests of Copy and Move | `src/server/transfer.rs` |
 | `/api/upload`: a file the browser sends, handed to a worker piece by piece | `src/server/upload.rs` |
 | `/api/downloads`: how far the downloads are that the page follows, and the count of what was sent of each | `src/server/downloads.rs` |
 | `/api/extract` and `/api/compress`: an archive unpacked beside it, and items packed into a new archive | `src/server/archive.rs` |
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
-| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `compare.rs`, `resolve_page.rs`, `permissions.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`, `receive.rs`, `extract.rs`, `compress.rs`; `archive.rs` for what the last two share: the kinds of archive, and how a program that unpacks or packs is started and listened to; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `hidden_data.rs` for which extended attributes are suspicious, `ages.rs` for the times of the files a measuring sees, `strip.rs` and `timeline.rs` for the two drawings of Insight, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
+| The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `compare.rs`, `resolve_page.rs`, `permissions.rs`, `symlink.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`, `receive.rs`, `extract.rs`, `compress.rs`; `archive.rs` for what the last two share: the kinds of archive, and how a program that unpacks or packs is started and listened to; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `hidden_data.rs` for which extended attributes are suspicious, `ages.rs` for the times of the files a measuring sees, `strip.rs` and `timeline.rs` for the two drawings of Insight, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap, the other drawings and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander-charts.js`, `web/commander.css` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
@@ -229,13 +231,13 @@ selected; opened in the inspector it acts on the inspected item. It has up to
 three pages, and its title says where in them the reader is:
 
 1. **Action** lists Delete (to the Trash), Copy, Move, Reveal, Rename, Swap,
-   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare, New tab and Close tab, the
+   Copy path, Duplicate, Sort, Reload, Open, New directory, New file, Go to, Search, Download, Upload, Extract, Compress, Favorites, Size bars, Compare, New tab, Close tab and Create symlink, the
    first ten each with a digit as its key, and greys out
    what cannot be done with a line that says why. Copy and Move need a directory to transfer to, which is the one the
    other panel lists, so they are off while the other panel shows the
    inspector, while both panels list the same directory, and in the inspector.
    Reveal shows one item, Rename names one, Duplicate copies one, Open
-   opens one and Extract unpacks one, so they are off when several are selected. A listing says
+   opens one, Extract unpacks one and Create symlink links to one, so they are off when several are selected. A listing says
    whether the Commander may change its directory (the worker asks the system
    with `test -w`, which counts the permission letters, the access control
    list and a disk that takes no writing), and in a directory that may not be
@@ -249,13 +251,14 @@ three pages, and its title says where in them the reader is:
    Favorites is about where a panel is, as Go to is, and is off only on a page whose host keeps no favorites.
    Size bars is about a panel's list, and Compare about the directories of both panels, so it is off while one of them lists none or both list the same.
    New tab and Close tab are about the tabs of a panel, and Close tab is off while there is one.
+   Create symlink is off only when neither the directory of the item nor the one of the other panel can take the link.
 2. **Action → Delete** says what the chosen action would do, and names the
    items when there are several. For Delete it also counts what would go, and
    for Copy and Move it looks at everything that would.
 3. **Action → Delete → Confirm** is the page where Delete is started. Copy
    and Move have such a page too. The button that starts the action is red
    on all three, because it changes the disk; no other button in the wizard
-   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Search, Extract, Compress, Favorites and Compare are
+   is. Reveal, Rename, Duplicate, Sort, New directory, New file, Go to, Search, Extract, Compress, Favorites, Compare and Create symlink are
    started from their second page, and Swap, Copy path, Reload, Download, Upload, Size bars, New tab and Close tab from the list. Open's third page is
    not a Confirm page: it is **Action → Open → Open With…**, the list of
    apps.
@@ -478,6 +481,30 @@ new), so a new item never takes the place of one that is there, also not of
 one that appears in the same moment, and not of a link that leads nowhere. On
 a disk that does not tell capitals apart, a name that differs from an item's
 only in its capitals is taken.
+
+**Create symlink** makes a symlink that leads to the one item. Its page is the
+field for the name of the link, with two choices under it. *Put it* says where:
+in the directory the other panel lists, which the page opens with when that can
+take it, or beside the item. *Target* says how the link tells where the item
+is: by its full path, or by a relative one from the directory of the link. A
+line under them says what that means when one of the two is moved. Tab goes to
+the other place and Shift + Tab to the other target, as they do on the page of
+Search, and a place that cannot take the link is off. The target that was used
+last is the one the next link starts with, until the page is loaded again.
+
+The name offered is the item's own where it is free, as it mostly is in the
+other panel, and `notes link.txt` for `notes.txt` beside it. It follows the
+place while it has not been changed. Enter makes the link and closes the
+wizard, and the cursor of the panel that lists it goes to it; the keyboard
+stays where it is.
+
+It is one operation, `Symlink` (`POST /api/symlink` with `{"directory": D,
+"name": N, "in": I, "to": M, "target": "full"}` or `"relative"`). The worker
+makes the link with the call of the system that makes it only when its name is
+free, so it never takes the place of an item. The item is not touched and is
+not followed: a link to a link leads to that link. The system reads `..` from
+where a link really is, so for a relative target the worker follows the links
+on the way to both directories first; a panel may list one under another path.
 
 **Go to** takes a panel to a path that is typed or pasted: the panel the
 wizard was opened on, or from the inspector the one beside it. Its page,
@@ -2022,8 +2049,8 @@ the host allows. Three checks, for every request:
    other name is not protected by it from pages elsewhere embedding its files;
    such a host must be served over HTTPS.
 
-Sixteen requests are POSTs. Fifteen of them must carry a body of type
-`application/json`, and the sixteenth, `/api/upload`, a file as
+Seventeen requests are POSTs. Sixteen of them must carry a body of type
+`application/json`, and the seventeenth, `/api/upload`, a file as
 `application/octet-stream`. No page elsewhere can send either type without
 asking first, a question this server never answers; the types a form can send
 are refused. Four of them, `/api/run`, `/api/reveal`,
@@ -2032,13 +2059,14 @@ runs on, or tell what is installed there, so they pass one check more: the `Host
 `127.0.0.1`, `[::1]`), whatever `--allowed-host` adds. Two are Delete's:
 `/api/assess` only reads, and `/api/trash` moves to the Trash. Two are Copy's
 and Move's: `/api/survey` only reads, and `/api/transfer` copies or moves. The
-other seven are `/api/rename`, `/api/duplicate`, `/api/create`, `/api/save`,
+other eight are `/api/rename`, `/api/duplicate`, `/api/create`,
+`/api/symlink`, `/api/save`,
 which carries the text of a file, `/api/patch`, which carries the bytes
-that were changed in one, `/api/extract` and `/api/compress`. Ten of the
-sixteen change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
-`/api/create`, `/api/transfer`, `/api/save`, `/api/patch`, `/api/upload`,
+that were changed in one, `/api/extract` and `/api/compress`. Eleven of the
+seventeen change the disk: `/api/trash`, `/api/rename`, `/api/duplicate`,
+`/api/create`, `/api/symlink`, `/api/transfer`, `/api/save`, `/api/patch`, `/api/upload`,
 `/api/extract` and `/api/compress`.
-Whoever is answered may read, delete, rename, duplicate, make new items, copy,
+Whoever is answered may read, delete, rename, duplicate, make new items and symlinks, copy,
 move, upload, unpack, pack and edit through the Commander, wherever the user it runs as may.
 
 A refusal is `403`, in one line saying that the Commander answers only a browser

@@ -22,6 +22,7 @@ pub mod run_host;
 pub mod save;
 pub mod static_files;
 pub mod stuck;
+pub mod symlink;
 pub mod transfer;
 pub mod upload;
 
@@ -51,6 +52,7 @@ use crate::server::route::Route;
 use crate::server::run_host::{answer_run, answer_run_host, RunFolders};
 use crate::server::save::{answer_patch, answer_save};
 use crate::server::static_files::StaticFiles;
+use crate::server::symlink::answer_symlink;
 use crate::server::transfer::{answer_survey, answer_transfer};
 use crate::server::upload::answer_upload;
 
@@ -277,6 +279,7 @@ fn route(request: IncomingRequest, shared: &Shared) {
         Route::ApiRename => answer_rename(&shared.operations, request, &shared.home),
         Route::ApiDuplicate => answer_duplicate(&shared.operations, request, &shared.home),
         Route::ApiCreate => answer_create(&shared.operations, request, &shared.home),
+        Route::ApiSymlink => answer_symlink(&shared.operations, request, &shared.home),
         Route::ApiSurvey => answer_survey(&shared.operations, request, &shared.home),
         Route::ApiTransfer => answer_transfer(&shared.operations, request, &shared.home),
         Route::ApiUpload => answer_upload(

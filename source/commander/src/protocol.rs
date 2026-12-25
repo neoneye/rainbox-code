@@ -104,6 +104,15 @@ pub enum Operation {
         name: String,
         kind: NewItem,
     },
+    /// A new symlink called `new_name`, made in `destination` unless an item has that name,
+    /// that leads to the item called `name` in `directory`.
+    Symlink {
+        directory: AbsolutePath,
+        name: String,
+        destination: AbsolutePath,
+        new_name: String,
+        target: SymlinkTarget,
+    },
     /// What copying the items called `names` in `directory` to the directory `destination`
     /// would meet, or moving them there when `moving`: how much there is, what the user
     /// should know, and what stands in the way. It only reads.
@@ -312,6 +321,16 @@ pub enum NewItem {
     Directory,
     /// A file of no bytes.
     File,
+}
+
+/// How a symlink says where the item it leads to is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SymlinkTarget {
+    /// By its path from the root. The link can be moved, and the item cannot.
+    Full,
+    /// By the way from the directory of the link. The two can be moved together.
+    Relative,
 }
 
 /// An application of the desktop that opens an item.
@@ -963,7 +982,7 @@ pub enum Line {
     Renamed { path: AbsolutePath },
     /// The answer of `Duplicate`: where the copy is.
     Duplicated { path: AbsolutePath },
-    /// The answer of `Create`: where the new item is.
+    /// The answer of `Create` and of `Symlink`: where the new item is.
     Created { path: AbsolutePath },
     /// The answer of `Receive`: where the new file is.
     Received { path: AbsolutePath },
@@ -1167,6 +1186,7 @@ impl Operation {
             | Operation::Rename { directory, .. }
             | Operation::Duplicate { directory, .. }
             | Operation::Create { directory, .. }
+            | Operation::Symlink { directory, .. }
             | Operation::Receive { directory, .. }
             | Operation::Extract { directory, .. }
             | Operation::Compress { directory, .. }
@@ -1371,6 +1391,13 @@ mod tests {
                 directory: path("/a"),
                 name: "notes.txt".into(),
                 kind: NewItem::File,
+            },
+            Operation::Symlink {
+                directory: path("/a"),
+                name: "b.txt".into(),
+                destination: path("/c"),
+                new_name: "b.txt".into(),
+                target: SymlinkTarget::Relative,
             },
             Operation::Receive {
                 directory: path("/a"),

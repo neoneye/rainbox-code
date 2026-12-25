@@ -2484,6 +2484,137 @@ fn a_new_directory_and_a_new_file_are_made_empty() {
     assert_eq!(listed_names(&directory), ["drafts", "my notes.txt"]);
 }
 
+/// What `Symlink` answers for a link called `new_name` in `destination` to the item called
+/// `name` in `directory`.
+fn symlinked(
+    directory: &Path,
+    name: &str,
+    destination: &Path,
+    new_name: &str,
+    target: commander::protocol::SymlinkTarget,
+) -> Line {
+    let lines = run_worker(&Operation::Symlink {
+        directory: absolute(directory),
+        name: name.to_string(),
+        destination: absolute(destination),
+        new_name: new_name.to_string(),
+        target,
+    });
+    assert_eq!(lines.len(), 1);
+    lines.into_iter().next().unwrap()
+}
+
+#[test]
+fn a_symlink_leads_to_its_item_by_the_full_path_or_from_where_it_is() {
+    use commander::protocol::SymlinkTarget::{Full, Relative};
+    let outer = fresh_directory("symlink").real();
+    let (from, to) = (outer.join("from"), outer.join("deep/to"));
+    fs::create_dir_all(from.join("folder")).unwrap();
+    fs::create_dir_all(&to).unwrap();
+    fs::write(from.join("notes.txt"), "the notes").unwrap();
+    std::os::unix::fs::symlink("missing", from.join("broken")).unwrap();
+    // The directory of the links, under another path: `..` from there would go elsewhere.
+    std::os::unix::fs::symlink(&to, outer.join("shortcut")).unwrap();
+
+    let full = from.join("notes.txt");
+    for (name, destination, new_name, target, leads_to) in [
+        ("notes.txt", &to, "full.txt", Full, full.as_path()),
+        (
+            "notes.txt",
+            &to,
+            "way.txt",
+            Relative,
+            Path::new("../../from/notes.txt"),
+        ),
+        (
+            "folder",
+            &to,
+            "folder",
+            Relative,
+            Path::new("../../from/folder"),
+        ),
+        // Beside the item, its name is the whole way.
+        (
+            "notes.txt",
+            &from,
+            "notes link.txt",
+            Relative,
+            Path::new("notes.txt"),
+        ),
+        // A link that leads nowhere is an item as well, and is what the new one leads to.
+        (
+            "broken",
+            &from,
+            "broken link",
+            Relative,
+            Path::new("broken"),
+        ),
+        (
+            "notes.txt",
+            &outer.join("shortcut"),
+            "real.txt",
+            Relative,
+            Path::new("../../from/notes.txt"),
+        ),
+    ] {
+        match symlinked(&from, name, destination, new_name, target) {
+            Line::Created { path } => assert_eq!(path.as_path(), destination.join(new_name)),
+            other => panic!("not made: {other:?}"),
+        }
+        assert_eq!(fs::read_link(destination.join(new_name)).unwrap(), leads_to);
+    }
+    for name in ["full.txt", "way.txt", "real.txt"] {
+        assert_eq!(fs::read_to_string(to.join(name)).unwrap(), "the notes");
+    }
+    assert!(to.join("folder").is_dir());
+}
+
+#[test]
+fn a_symlink_never_takes_the_place_of_an_item_and_needs_one_to_lead_to() {
+    use commander::protocol::SymlinkTarget::Full;
+    let directory = fresh_directory("symlink-refused").real();
+    fs::write(directory.join("notes.txt"), "the notes").unwrap();
+    fs::write(directory.join("taken.txt"), "taken").unwrap();
+    for name in ["taken.txt", "notes.txt"] {
+        match symlinked(&directory, "notes.txt", &directory, name, Full) {
+            Line::Error { error, .. } => {
+                assert!(
+                    error.starts_with("there is already an item called "),
+                    "{error}"
+                )
+            }
+            other => panic!("expected an error, got {other:?}"),
+        }
+    }
+    assert_eq!(
+        fs::read_to_string(directory.join("taken.txt")).unwrap(),
+        "taken"
+    );
+    assert_eq!(
+        fs::read_to_string(directory.join("notes.txt")).unwrap(),
+        "the notes"
+    );
+    match symlinked(&directory, "missing", &directory, "link", Full) {
+        Line::Error { kind, error } => {
+            assert_eq!(kind, FailureKind::NotFound);
+            assert!(error.starts_with("cannot link to "), "{error}");
+        }
+        other => panic!("expected an error, got {other:?}"),
+    }
+    for (name, new_name) in [("notes.txt", "a/b"), ("..", "link"), ("notes.txt", "")] {
+        match symlinked(&directory, name, &directory, new_name, Full) {
+            Line::Error { error, .. } => {
+                assert!(
+                    error.starts_with("not a name an item can have: "),
+                    "{error}"
+                )
+            }
+            other => panic!("expected an error, got {other:?}"),
+        }
+    }
+    assert_eq!(listed_names(&directory), ["notes.txt", "taken.txt"]);
+}
+
 #[test]
 fn a_new_item_never_takes_the_place_of_another() {
     use commander::protocol::NewItem;
