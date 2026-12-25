@@ -532,6 +532,11 @@ slashes and one at the end are left out, since the Commander takes a path
 without them. Go to has no digit as its key: it is reached with ↑ ↓, or by
 typing `g`.
 
+**Where the cursor is in a list.** At the right of the line under a list, drawn
+as rows or as thumbnails, stands how far down it the cursor is: 0% on the first
+row, 100% on the last and nowhere else. It goes by the rows that are shown, so
+a filter counts what it lets through. A wait or an error has the whole line.
+
 **Size bars** puts a bar behind each row of the panel's list, as long as the
 item's share of what the directory takes up, and gives the directories their
 size in the column of sizes. The action does it at once, and once more takes

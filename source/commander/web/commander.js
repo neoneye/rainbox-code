@@ -834,8 +834,14 @@
     return ofShown * Math.min(1, loaded / size);
   }
 
+  // How far down a list of `count` rows the cursor is, from 0 to 1: 0 on the
+  // first row and 1 on the last. The only row of a list is its last.
+  function shareOfList(cursor, count) {
+    return count < 2 ? 1 : cursor / (count - 1);
+  }
+
   // "38%" for a share from 0 to 1. Only the very end is 100%: a share just
-  // under it is 99%, so that 100% says the view is at the end of the file.
+  // under it is 99%, so that 100% says the end of the file or of the list.
   function percentInWords(share) {
     return Math.floor(100 * Math.max(0, Math.min(1, share))) + '%';
   }
@@ -2329,7 +2335,7 @@
       duplicateName, symlinkName, symlinkPlaces, SYMLINK_TARGETS, SORT_ORDERS, extensionOf, sortEntries,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       downloadable, downloadedInWords, uploadPlan, carriesFiles, droppedPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
-      archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses, linesCounted, lineCount, shareScrolled, percentInWords, rowsOfHex,
+      archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses, linesCounted, lineCount, shareScrolled, shareOfList, percentInWords, rowsOfHex,
       insightStartsAtOnce, analyzingInWords, countWithShare, encodingInWords, lineEndingsInWords, indentationInWords,
       entropyInWords, endingOfName, nameFitInWords, insightSections,
       keyOfChoice, choiceOfKey, cloudInWords, measuredInWords, openRows, hasLettersInOrder, isLetterKey, isNameKey, NAME_SIGNS,
@@ -3548,12 +3554,18 @@
   }
 
   // The line under the list. While the panel waits, the foot is the waiting
-  // line, and it stays until the answer comes.
+  // line, and it stays until the answer comes. At its right it says how far
+  // down the list the cursor is; an error has the whole line.
   function showFoot(p, error, text) {
     if (p.waiting) return;
     p.el.foot.classList.toggle('err', !!error);
     p.el.foot.textContent = error || text;
     p.el.foot.title = error || '';
+    if (error || !p.rows.length) return;
+    // Before the text, so that it keeps its place when the text is too long.
+    const place = span('cmd-foot-place', percentInWords(shareOfList(p.cursor, p.rows.length)));
+    place.title = 'How far down the list the cursor is: 0% on the first row, 100% on the last';
+    p.el.foot.prepend(place);
   }
 
   // Moves the cursor of a panel to the row `to`, or to the end of the list

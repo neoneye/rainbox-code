@@ -376,7 +376,8 @@
    padding at its sides), and the room under its last paragraph goes, since the mark is
    what comes after it. */
 .cmd-body:has(> .cmd-end-of-file) > .cmd-md{width:calc(100% - 52px);padding-bottom:6px}
-/* How far raw, hex or markdown is scrolled, at the right of the foot. */
+/* How far raw, hex or markdown is scrolled, and how far down a list the cursor is, at the right
+   of the foot. */
 .cmd-foot .cmd-foot-place{float:right;margin-left:12px;font-variant-numeric:tabular-nums;color:var(--cmd-text)}
 .cmd-follow-line{display:block;color:var(--cmd-muted)}
 /* The field of a file that is edited lays its text out as raw does (the same font, the same

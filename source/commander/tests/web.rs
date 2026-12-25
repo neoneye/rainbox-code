@@ -3348,6 +3348,18 @@ fn raw_is_scrolled_from_nothing_at_its_top_to_all_at_its_end() {
 }
 
 #[test]
+fn the_cursor_goes_from_nothing_on_the_first_row_to_all_on_the_last() {
+    let Some(shares) = node_value(
+        "commander.js",
+        "[[0, 1001], [181, 1001], [999, 1001], [1000, 1001], [0, 1], [1, 3]]\
+         .map(([cursor, count]) => m.percentInWords(m.shareOfList(cursor, count)))",
+    ) else {
+        return;
+    };
+    assert_eq!(shares, json!(["0%", "18%", "99%", "100%", "100%", "50%"]));
+}
+
+#[test]
 fn hex_has_a_row_for_every_sixteen_bytes() {
     let Some(rows) = node_value("commander.js", "[0, 1, 16, 17, 286000].map(m.rowsOfHex)") else {
         return;
