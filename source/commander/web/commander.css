@@ -43,8 +43,8 @@
 .cmd-picker-menu.cmd-tab-menu button::before{content:none}
 .cmd-tab-menu button:disabled{opacity:.45;cursor:default}
 .cmd-tab-menu button[data-does=close]{color:light-dark(#b91c1c,#ff9ca7)}
-/* The strip of a panel that the inspector covers: none of its tabs is what the panel shows. */
-.cmd-tabbar:has(~ .cmd-view[data-view=files][hidden]){opacity:.6}
+/* The inspector has the whole panel: none of the tabs is what the panel shows. */
+.cmd-tabbar:has(~ .cmd-view[data-view=files][hidden]){display:none}
 /* The head of the panel with the keyboard is tinted with the accent and stands on a line of it;
    the head of the other panel is grey. */
 .cmd-head{display:flex;align-items:center;gap:8px;height:40px;box-sizing:border-box;padding:0 12px;

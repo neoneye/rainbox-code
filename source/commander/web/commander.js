@@ -3709,7 +3709,8 @@
   }
 
   // Draws the strip of tabs over a panel. The strip is there with one tab
-  // too, so that nothing moves when a second is opened.
+  // too, so that nothing moves when a second is opened. The style sheet hides
+  // it while the inspector covers the panel.
   function renderTabs(p) {
     const paths = p.tabs.map((tab, index) => index === p.shown && p.path !== null ? p.path : tab.path);
     const several = p.tabs.length > 1;
@@ -3922,6 +3923,8 @@
       // Ends what it holds: a sound, or the scripts of a running page.
       panels[inspectorSide].el.body.replaceChildren();
       panels[inspectorSide].filesView.hidden = false;
+      // The strip of tabs is on the page again, and has the shown tab in sight.
+      renderTabs(panels[inspectorSide]);
       inspectorSide = null;
       item = null;
       wantedKey = wantedRow = null;
@@ -8881,25 +8884,26 @@
       if (e.ctrlKey) return;
       const index = tabAt(e);
       const hadMenu = !p.el.tabMenu.hidden && Number(p.el.tabMenu.dataset.tab) === index;
-      const covered = p.inspectorView.hidden === false;
       closePicker();
       if (index < 0 && !e.target.closest('.add')) return;
-      if (!uncover(p)) return;
+      setActive(panels.indexOf(p));
       if (index < 0) openTab(p, p.shown);
       else if (e.target.closest('.close')) closeTab(p, index);
       else if (index !== p.shown) showTab(p, index);
-      else if (!hadMenu && !covered && p.path !== null) openTabMenu(p, index);
+      else if (!hadMenu && p.path !== null) openTabMenu(p, index);
     });
     p.el.tabs.addEventListener('auxclick', e => {
       if (e.button !== 1 || tabAt(e) < 0) return;
       closePicker();
-      if (uncover(p)) closeTab(p, tabAt(e));
+      setActive(panels.indexOf(p));
+      closeTab(p, tabAt(e));
     });
     p.el.tabs.addEventListener('contextmenu', e => {
       const index = tabAt(e);
       if (index < 0) return;
       e.preventDefault();
-      if (uncover(p) && p.path !== null) openTabMenu(p, index);
+      setActive(panels.indexOf(p));
+      if (p.path !== null) openTabMenu(p, index);
     });
     p.el.tabMenu.addEventListener('click', e => {
       const row = e.target.closest('button');

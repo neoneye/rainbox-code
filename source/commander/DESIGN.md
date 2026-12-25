@@ -873,9 +873,9 @@ there. In the text of a file that is edited the key is the browser's.
 `+` at the end of the strip, and *New tab* in the Action wizard, open a tab
 beside the shown one with the same directory. `×` on a tab, the middle button
 of the mouse, and *Close tab* close one: the tab after it is shown, or the one
-before when it was the last. The only tab cannot be closed. A click on the
-strip of a panel that the inspector covers hides the inspector first, or does
-nothing while that has an edit that is not saved.
+before when it was the last. The only tab cannot be closed. While the
+inspector covers a panel the strip of that panel is hidden, and the file has
+its room.
 
 A click on the shown tab opens a menu under it, and the right button of the
 mouse opens the menu of any tab. *Duplicate tab* is `+` for that tab, *Move
@@ -1449,7 +1449,7 @@ of an item may remove it.
 
 ## Inspector
 
-It covers the opposite panel and follows the cursor. An image is shown, and
+It covers the opposite panel, its tabs too, and follows the cursor. An image is shown, and
 a sound or a video gets a player, by the file's extension. A sound or a video
 starts when it is inspected, unless **auto-play** under the player is turned off
 (remembered in the browser), and ends when the cursor moves on or the inspector

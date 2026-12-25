@@ -9,8 +9,8 @@ It is always there, with one tab too, so that a panel does not move when a
 second one is opened. A tab is called after its directory; two directories of
 one name have the one above in front (`left/docs`, `right/docs`). At the end is
 `+`, and a tab has `×` while there is more than one. The middle button of the
-mouse closes a tab. The strip of a panel that the inspector covers stays, so
-the heads of both panels stay level; a click there hides the inspector.
+mouse closes a tab. The strip of a panel that the inspector covers is hidden,
+and the file has its room.
 
 ## Keys
 
