@@ -170,6 +170,48 @@
     return /\.(md|markdown|mdown|mkd)$/i.test(name) ? 'markdown' : 'raw';
   }
 
+  // The languages that are colored, of `languages` (web/languages.json): those
+  // the list has on, but where `choices` says something else for one, as
+  // { swift: true, less: false }.
+  function languagesOn(languages, choices) {
+    return languages.filter(one => choices && typeof choices[one.id] === 'boolean' ? choices[one.id] : one.on);
+  }
+
+  // What stands at the end of the name of a copy or of an example, after the
+  // ending that says what the file is.
+  const ENDINGS_OF_A_COPY = /(?:\.(?:bak|backup|old|orig|example|sample|dist|template)|~)$/i;
+
+  // The language of `languages` that a file is in, or null: by its name, and
+  // when that says nothing by `start`, the first characters of its text.
+  //
+  // A whole name goes before an ending (`Cargo.lock` is TOML), and an ending
+  // before a name with something after it (`Dockerfile.dev`, `.env.local`).
+  function languageOf(name, start, languages) {
+    const plain = name.replace(ENDINGS_OF_A_COPY, '').toLowerCase();
+    const ending = plain.slice(plain.lastIndexOf('.') + 1);
+    const has = (list, test) => list.some(one => test(one.toLowerCase()));
+    return languages.find(one => has(one.names, whole => whole === plain)) ||
+      (plain.lastIndexOf('.') > 0 && languages.find(one => one.endings.includes(ending))) ||
+      languages.find(one => has(one.names, whole => plain.startsWith(whole + '.'))) ||
+      languageOfStart(start, languages);
+  }
+
+  // The language that the first line of a text names.
+  const STARTS = [
+    [/^#!.*\b(?:ba|z|k|da)?sh\b/, 'shell'],
+    [/^#!.*\bpython/, 'python'],
+    [/^#!.*\b(?:node|deno|bun)\b/, 'javascript'],
+    [/^#!.*\bruby\b/, 'ruby'],
+    [/^#!.*\bperl\b/, 'perl'],
+    [/^diff --git /, 'diff'],
+    [/^<\?xml\b/, 'xml'],
+    [/^<!doctype html\b/i, 'html'],
+  ];
+  function languageOfStart(start, languages) {
+    const found = STARTS.find(([begins]) => begins.test(start));
+    return (found && languages.find(one => one.id === found[1])) || null;
+  }
+
   // The inspection mode the browser keeps for files, and the one it keeps for
   // directories: the reader's last choice, which the next item opens in.
   //
@@ -2243,7 +2285,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       selectRange, hexRows, byteAsCharacter, HEX_ROW_LENGTH, hexColumnOf, textColumnOf, byteAtHexColumn, withNibble,
-      runsOfBytes, sameVersion, hexEditFoot, formatSize, mediaKind, defaultMode, lastLine, resultOf, answerOf,
+      runsOfBytes, sameVersion, hexEditFoot, formatSize, mediaKind, defaultMode, languagesOn, languageOf, lastLine, resultOf, answerOf,
       SEARCH_PLACES, SEARCH_READINGS, choiceAfter, pathBelow, searchingInWords, searchInWords,
       actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, FILTER_USES, filterUseKept, nameAfterKey, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
       duplicateName, symlinkName, symlinkPlaces, SYMLINK_TARGETS, SORT_ORDERS, extensionOf, sortEntries,
@@ -2283,6 +2325,12 @@
   // Where the favorites are read from: an address the host puts on the
   // element, as `data-favorites`. null on a page whose host keeps none.
   const FAVORITES_URL = root.dataset.favorites || null;
+  // Which languages are colored where the list of them (web/languages.json)
+  // says otherwise, as the page's host has them; none on a page whose host
+  // says nothing.
+  const LANGUAGE_CHOICES = JSON.parse(root.dataset.languages || '{}');
+  // The languages that raw text is colored in, once the list has been read.
+  let languages = [];
   root.classList.add('cmd-root');
   buildPage(root);
 
@@ -2375,15 +2423,12 @@
     });
   }
 
-  function loadStyle(name) {
-    return new Promise(resolve => {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = BASE + '/static/' + name;
-      link.addEventListener('load', () => resolve(true));
-      link.addEventListener('error', () => resolve(false));
-      (document.head || document.documentElement).append(link);
-    });
+  // Reads the list of languages. Without it every text stays plain.
+  async function loadLanguages() {
+    try {
+      const response = await fetch(BASE + '/static/languages.json');
+      if (response.ok) languages = languagesOn(await response.json(), LANGUAGE_CHOICES);
+    } catch (error) { /* the list could not be read */ }
   }
 
   const ICON = p => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
@@ -4216,6 +4261,7 @@
       it.el.body.replaceChildren(pre);
       it.decoder = new TextDecoder();
       it.lines = { breaks: 0, open: false };
+      it.colors = colorsOf(it);
       let offset = 0;
       it.parts.forEach(bytes => { appendPart(it, bytes, offset); offset += bytes.length; });
     }
@@ -4279,7 +4325,115 @@
     }
     const decoded = it.decoder.decode(bytes, { stream: offset + bytes.length < it.size });
     it.lines = linesCounted(it.lines, decoded);
-    it.el.body.firstChild.append(decoded);
+    const node = document.createTextNode(decoded);
+    it.el.body.firstChild.append(node);
+    colorPart(it, node);
+  }
+
+  // ---- The colors of raw text ----
+  //
+  // The text is shown plain, and the colors are put in when a worker has found
+  // them (commander-colors.js). The page never waits for it. The colors change
+  // no letter's place, so what is seen stays where it is.
+
+  // How many characters of a file are colored, to the end of the part that
+  // reaches it: each colored stretch is an element of the page.
+  const COLORED_MOST = 1024 * 1024;
+  // How long the worker may take over one part, in milliseconds. It loads the
+  // library in that time when it has just been started.
+  const COLORING_LONGEST = 3000;
+
+  // The worker, and the parts it has been sent and has not answered, oldest
+  // first: { worker, waiting: [{ it, colors, node }], timer }. Null while
+  // there is none.
+  let colorer = null;
+
+  // What is known of the coloring of the text that is shown: the grammar it
+  // is read with (null for none), how many characters were sent to be read,
+  // and `left`, why the rest of it stays plain ('size', 'slow' or 'library').
+  function colorsOf(it) {
+    if (it.mode !== 'raw') return null;
+    const start = new TextDecoder().decode(it.parts[0].subarray(0, 200));
+    const language = languageOf(it.row.name, start, languages);
+    return { grammar: language ? language.grammar : null, sent: 0, left: null };
+  }
+
+  // Sends the text of `node`, the next part of what `it` shows, to the worker.
+  function colorPart(it, node) {
+    const colors = it.colors;
+    if (!colors || !colors.grammar || colors.left || node.length === 0) return;
+    if (colors.sent >= COLORED_MOST) { colors.left = 'size'; return; }
+    const begin = colors.sent === 0;
+    // A worker that is still busy with a text that was left is ended, so that
+    // this one does not wait for it.
+    if (begin && colorer && colorer.waiting.length) endColorer();
+    if (!colorer) startColorer();
+    colors.sent += node.length;
+    colorer.waiting.push({ it, colors, node });
+    colorer.worker.postMessage({ begin, grammar: colors.grammar, text: node.data });
+    if (colorer.waiting.length === 1) watchColorer();
+  }
+
+  function startColorer() {
+    const worker = new Worker(BASE + '/static/commander-colors.js');
+    colorer = { worker, waiting: [], timer: null };
+    worker.addEventListener('message', event => {
+      const { it, colors, node } = colorer.waiting.shift();
+      clearTimeout(colorer.timer);
+      if (colorer.waiting.length) watchColorer();
+      if (it.colors === colors && node.isConnected) putColorsIn(node, event.data);
+    });
+    worker.addEventListener('error', event => {
+      event.preventDefault();
+      giveUpColoring('library');
+    });
+  }
+
+  function watchColorer() {
+    colorer.timer = setTimeout(() => giveUpColoring('slow'), COLORING_LONGEST);
+  }
+
+  function endColorer() {
+    clearTimeout(colorer.timer);
+    colorer.worker.terminate();
+    colorer = null;
+  }
+
+  // Ends the worker, and leaves the text it was reading as it is.
+  function giveUpColoring(why) {
+    const { it, colors } = colorer.waiting[0] || {};
+    endColorer();
+    if (!it) return;
+    colors.left = why;
+    if (item === it && it.mode === 'raw' && it.colors === colors) afterRender(it);
+  }
+
+  // Puts the colored stretches of a part in the place of its text.
+  function putColorsIn(node, { spans, kinds }) {
+    const text = node.data, drawn = document.createDocumentFragment();
+    let at = 0;
+    for (let i = 0; i < spans.length; i += 3) {
+      const from = spans[i], to = spans[i + 1];
+      if (from > at) drawn.append(text.slice(at, from));
+      const stretch = document.createElement('span');
+      stretch.className = 'hljs-' + kinds[spans[i + 2]];
+      stretch.textContent = text.slice(from, to);
+      drawn.append(stretch);
+      at = to;
+    }
+    if (at === 0) return;
+    if (at < text.length) drawn.append(text.slice(at));
+    node.replaceWith(drawn);
+  }
+
+  // Why a text that has a language is not colored, or not to its end; '' when
+  // it is.
+  function coloringInWords(it) {
+    const left = it.mode === 'raw' && it.colors ? it.colors.left : null;
+    if (left === 'size') return ' \u2014 colored as far as its first ' + formatSize(COLORED_MOST);
+    if (left === 'slow') return ' \u2014 not colored: finding the colors took too long';
+    if (left === 'library') return ' \u2014 not colored: the library for it could not be loaded';
+    return '';
   }
 
   // The modes that show a file from its top to its end, a part at a time,
@@ -4345,7 +4499,8 @@
     const lines = !shown ? '' : ' — ' + counted() + (it.loaded < it.size ? ' so far' : '');
     it.el.itemFoot.textContent = formatSize(it.size) + lines +
       (it.mode === 'html' ? ' — scripts are off, and nothing is loaded from the web' : '') +
-      (it.mode === 'markdown' && !window.hljs ? ' — code is not coloured: its library could not be loaded' : '') +
+      (it.mode === 'markdown' && !window.hljs ? ' — code is not colored: its library could not be loaded' : '') +
+      coloringInWords(it) +
       (paged && it.loaded < it.size ? ' — the first ' + formatSize(it.loaded) + ' is shown; scroll to the end for more' : '') +
       (it.row.mtime ? ' — modified ' + formatTime(it.row.mtime) : '');
     if (shown) {
@@ -4389,10 +4544,12 @@
     if (top === 0) return { top, offset: 0 };
     // Half a line below the top edge, at the left edge of the text.
     const place = textPlaceAt(pre.getBoundingClientRect().left + 1, body.getBoundingClientRect().top + 8);
-    // The text of raw is the text nodes of its element, one for each part.
-    if (!place || place.node.parentNode !== pre) return { top, offset: null };
+    if (!place || place.node === pre || !pre.contains(place.node)) return { top, offset: null };
+    // The text of raw is text nodes, and an element around each stretch of it
+    // that has a color.
     let offset = place.offset;
-    for (let earlier = place.node.previousSibling; earlier; earlier = earlier.previousSibling) offset += earlier.textContent.length;
+    const child = place.node.parentNode === pre ? place.node : place.node.parentNode;
+    for (let earlier = child.previousSibling; earlier; earlier = earlier.previousSibling) offset += earlier.textContent.length;
     return { top, offset };
   }
 
@@ -8585,7 +8742,7 @@
   // The first listing waits for the rest of the page; whatever cannot be
   // loaded is missed where it is used, and the panels list all the same.
   Promise.all([
-    loadStyle('vendor/github.min.css'),
+    loadLanguages(),
     loadScript('commander-treemap.js'),
     loadScript('commander-charts.js'),
     loadScript('vendor/marked.min.js'),

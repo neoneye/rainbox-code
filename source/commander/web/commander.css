@@ -302,6 +302,26 @@
 .cc-files .size{color:var(--cmd-muted);font-variant-numeric:tabular-nums}
 .cmd-body pre.cmd-text{margin:0;font-family:ui-monospace,monospace;font-size:0.9rem;line-height:1.45}
 .cmd-body pre.raw{white-space:pre-wrap;overflow-wrap:anywhere}
+/* The colors of a language, in raw text and in the code of formatted markdown. They change
+   nothing but color, so that a letter stands where it stands in the edit view. The names are
+   those of highlight.js; its worker sends the same ones (KINDS in commander-colors.js). */
+#commander{
+  --cmd-code-word:light-dark(#b42332,#ff8a82);
+  --cmd-code-name:light-dark(#7a3fc9,#d2a8ff);
+  --cmd-code-key:light-dark(#0f6b4f,#7fdcb0);
+  --cmd-code-text:light-dark(#1b55b5,#9cc7ff);
+  --cmd-code-value:light-dark(#96470a,#ffb26b);
+  --cmd-code-aside:light-dark(#626b78,#98a3b6)}
+#commander :is(.hljs-keyword,.hljs-name,.hljs-selector-tag,.hljs-template-tag,.hljs-doctag,.hljs-column-5){color:var(--cmd-code-word)}
+#commander :is(.hljs-title,.hljs-section,.hljs-built_in,.hljs-type,.hljs-column-4){color:var(--cmd-code-name)}
+#commander :is(.hljs-attr,.hljs-attribute,.hljs-property,.hljs-variable,.hljs-template-variable,.hljs-selector-class,
+  .hljs-selector-id,.hljs-selector-attr,.hljs-selector-pseudo,.hljs-strong,.hljs-emphasis,.hljs-column-3){color:var(--cmd-code-key)}
+#commander :is(.hljs-string,.hljs-regexp,.hljs-link,.hljs-char,.hljs-code,.hljs-column-1){color:var(--cmd-code-text)}
+#commander :is(.hljs-number,.hljs-literal,.hljs-symbol,.hljs-bullet,.hljs-meta,.hljs-column-2){color:var(--cmd-code-value)}
+#commander :is(.hljs-comment,.hljs-quote){color:var(--cmd-code-aside)}
+#commander .hljs-subst{color:var(--cmd-text)}
+#commander .hljs-addition{color:light-dark(#14603a,#8ee6b0);background:light-dark(#e3f7e9,#17392a)}
+#commander .hljs-deletion{color:light-dark(#a01d2b,#ffa49d);background:light-dark(#fdeaea,#45212a)}
 .cmd-body pre.hex{white-space:pre}
 /* Where a file ends in raw, hex and markdown: a line under its last line, and grey from
    there to the bottom of the view, at least a few lines of it when the text is longer than

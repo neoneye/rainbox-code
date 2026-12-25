@@ -1,4 +1,5 @@
-"""The /settings/commander page: the favorites of the Commander.
+"""The /settings/commander page: the favorites of the Commander, and the
+languages its inspector colors.
 
 A favorite is a directory with a name. The Commander's Action wizard lists
 them under Favorites, in the order they have here, and goes to the one that
@@ -6,9 +7,11 @@ is chosen; the first ten have a digit as their key. The page adds, renames,
 re-points, reorders and removes them, and imports those of the desktop's file
 manager (system_favorites.py), where there is a reader for it.
 
+Each language has a checkbox, which is stored as soon as it is clicked.
+
 The markup and styles are here, the page's logic in
 static/commander-settings.js, and the JSON it talks to in
-commander_favorites_api.py. Dialogs follow notes/ui-modals.md, the rename
+commander_favorites_api.py and commander_languages_api.py. Dialogs follow notes/ui-modals.md, the rename
 notes/ui-modal-rename.md, and the menu of a row notes/ui-kebab-menu.md.
 """
 from pathlib import Path
@@ -84,6 +87,15 @@ COMMANDER_SETTINGS_TEMPLATE = """
   .cs-menu .item:disabled{opacity:0.45;cursor:default;background:none}
   .cs-menu .item.danger{color:var(--danger)}
   .cs-empty{margin:0;padding:1.2rem;border:1px dashed var(--border);border-radius:12px;color:var(--muted)}
+  /* The languages: as many columns as there is room for. */
+  .cs-languages{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 14px;margin:0 0 2rem}
+  .cs-languages label{display:grid;grid-template-columns:18px minmax(0,1fr);gap:0 8px;align-items:center;
+    padding:5px 8px;border-radius:6px;cursor:pointer}
+  .cs-languages label:hover{background:var(--panel)}
+  .cs-languages input{margin:0}
+  .cs-languages .n{font-weight:600}
+  .cs-languages .f{grid-column:2;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.8rem;color:var(--muted);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* The dialogs' own fields. */
   .ui-modal label{display:block;margin:0 0 0.7em;font-size:0.9rem;color:var(--body)}
   .ui-modal input[type=text]{display:block;width:100%;box-sizing:border-box;margin-top:0.25em;padding:0.45em 0.6em;
@@ -118,6 +130,10 @@ COMMANDER_SETTINGS_TEMPLATE = """
   </div>
   <ol class="cs-list" id="cs-list"></ol>
   <p class="cs-empty" id="cs-empty" hidden>There are no favorites yet.</p>
+  <h2>Colored languages</h2>
+  <p class="cs-about">The inspector colors the raw text of these files. A change is seen when the
+    <a href="/commander">Commander</a> is loaded again.</p>
+  <div class="cs-languages" id="cs-languages"></div>
 </main>
 
 <div class="cs-menu" id="cs-menu" role="menu" hidden></div>

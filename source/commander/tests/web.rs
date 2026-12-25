@@ -1191,7 +1191,7 @@ fn vendored_files_match_their_checksums() {
     let vendor = web_directory().join("vendor");
     let versions = std::fs::read_to_string(vendor.join("VERSIONS")).expect("read VERSIONS");
     let lines: Vec<&str> = versions.lines().filter(|line| !line.is_empty()).collect();
-    assert_eq!(lines.len(), 4, "{versions}");
+    assert_eq!(lines.len(), 3, "{versions}");
     for line in lines {
         let fields: Vec<&str> = line.split_whitespace().collect();
         assert_eq!(
@@ -4003,6 +4003,233 @@ fn a_comparison_is_kept_while_the_panels_are_at_one_place_below_what_was_compare
             { "directory": "/x", "name": "y.txt" }
         ]))
     );
+}
+
+/// The colored stretches of `text` as the worker finds them, as `[kind, stretch]`, or `None`
+/// without node.
+fn colors_of(grammar: &str, text: &str) -> Option<Value> {
+    let text = serde_json::to_string(text).expect("a text as JSON");
+    let library = web_directory().join("vendor/highlight.min.js");
+    let library = serde_json::to_string(library.to_str().expect("a UTF-8 path")).expect("a path");
+    node_value(
+        "commander-colors.js",
+        &format!(
+            "(() => {{ const hljs = require('vm').runInThisContext(\
+               require('fs').readFileSync({library}, 'utf8') + ';hljs');\
+             const text = {text}, spans = m.spansOf(hljs, '{grammar}', text), found = [];\
+             for (let i = 0; i < spans.length; i += 3)\
+               found.push([m.KINDS[spans[i + 2]], text.slice(spans[i], spans[i + 1])]);\
+             return found; }})()"
+        ),
+    )
+}
+
+#[test]
+fn every_language_has_a_grammar_and_no_two_have_the_same_file() {
+    let library = web_directory().join("vendor/highlight.min.js");
+    let library = serde_json::to_string(library.to_str().expect("a UTF-8 path")).expect("a path");
+    let Some(value) = node_value(
+        "languages.json",
+        &format!(
+            "(() => {{ const hljs = require('vm').runInThisContext(\
+               require('fs').readFileSync({library}, 'utf8') + ';hljs');\
+             const own = ['csv', 'jsonl', 'diff', 'dockerfile'];\
+             const twice = all => all.filter((one, i) => all.indexOf(one) !== i);\
+             return [m.filter(one => !own.includes(one.grammar) && !hljs.getLanguage(one.grammar)),\
+               twice(m.map(one => one.id)), twice(m.flatMap(one => one.endings)),\
+               twice(m.flatMap(one => one.names)),\
+               m.flatMap(one => one.endings).filter(one => one !== one.toLowerCase() || one.includes('.'))]; }})()"
+        ),
+    ) else {
+        return;
+    };
+    assert_eq!(value, json!([[], [], [], [], []]));
+}
+
+#[test]
+fn a_file_is_in_the_language_its_name_or_else_its_first_line_says() {
+    let list = web_directory().join("languages.json");
+    let list = serde_json::to_string(list.to_str().expect("a UTF-8 path")).expect("a path");
+    for (name, start, language) in [
+        ("notes.md", "", Some("markdown")),
+        ("DATA.JSON", "", Some("json")),
+        ("events.ndjson", "", Some("jsonl")),
+        ("logo.svg", "", Some("xml")),
+        ("Cargo.toml", "", Some("toml")),
+        ("Cargo.lock", "", Some("toml")),
+        ("Pipfile", "", Some("toml")),
+        ("Pipfile.lock", "", Some("json")),
+        ("Dockerfile", "", Some("dockerfile")),
+        ("Dockerfile.dev", "", Some("dockerfile")),
+        ("makefile", "", Some("makefile")),
+        (".env", "", Some("ini")),
+        (".env.local", "", Some("ini")),
+        ("config.yaml.example", "", Some("yaml")),
+        ("settings.json~", "", Some("json")),
+        ("build", "#!/usr/bin/env python3\n", Some("python")),
+        ("build", "#!/bin/zsh\n", Some("shell")),
+        ("changes", "diff --git a/x b/x\n", Some("diff")),
+        ("feed", "<?xml version=\"1.0\"?>", Some("xml")),
+        // The name goes before the first line.
+        ("page.txt.md", "#!/bin/sh\n", Some("markdown")),
+        ("notes.txt", "# not a comment\n", None),
+        ("json", "", None),
+        // One that is off is no language, and nothing takes its place.
+        ("main.swift", "", None),
+        ("main.c", "", None),
+    ] {
+        let start = serde_json::to_string(start).expect("a text as JSON");
+        let Some(value) = node_value(
+            "commander.js",
+            &format!(
+                "(m.languageOf('{name}', {start}, m.languagesOn(require({list}), {{}})) || {{}}).id || null"
+            ),
+        ) else {
+            return;
+        };
+        assert_eq!(value, json!(language), "{name}");
+    }
+}
+
+#[test]
+fn a_choice_switches_a_language_on_or_off_and_the_others_are_as_listed() {
+    let Some(value) = node_value(
+        "commander.js",
+        "(() => { const list = [{id:'a', on:true}, {id:'b', on:true}, {id:'c', on:false}, {id:'d', on:false}];\
+           return [{}, {b:false, c:true, gone:true}, null].map(choices =>\
+             m.languagesOn(list, choices).map(one => one.id).join('')); })()",
+    ) else {
+        return;
+    };
+    assert_eq!(value, json!(["ab", "ac", "ab"]));
+}
+
+#[test]
+fn the_columns_of_a_table_have_colors_and_quotes_hold_a_field_together() {
+    let Some(value) = colors_of("csv", "id,name,note\n1,\"a, \"\"b\"\"\nc\",z\n") else {
+        return;
+    };
+    // The first column is in the color of plain text.
+    assert_eq!(
+        value,
+        json!([
+            ["column-1", "name"],
+            ["column-2", "note"],
+            ["column-1", "\"a, \"\"b\"\"\nc\""],
+            ["column-2", "z"]
+        ])
+    );
+    let value = colors_of("csv", "a;b\n1;2,5\n").expect("node");
+    assert_eq!(value, json!([["column-1", "b"], ["column-1", "2,5"]]));
+    let value = colors_of("csv", "a\tb\n").expect("node");
+    assert_eq!(value, json!([["column-1", "b"]]));
+}
+
+#[test]
+fn a_broken_line_of_json_lines_does_not_color_the_next() {
+    let Some(value) = colors_of("jsonl", "{\"a\": \"cut\n{\"b\": 2}\n") else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            ["attr", "\"a\""],
+            ["string", "\"cut"],
+            ["attr", "\"b\""],
+            ["number", "2"]
+        ])
+    );
+}
+
+#[test]
+fn a_line_of_a_hunk_is_told_by_its_first_character_alone() {
+    let Some(value) = colors_of(
+        "diff",
+        "diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@ fn a\n same\n--- old\n+++ new\n@@ -9 +9 @@\n-1\n+2\n",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            ["title", "diff --git a/x b/x"],
+            ["comment", "index 1..2 100644"],
+            ["title", "--- a/x"],
+            ["title", "+++ b/x"],
+            ["meta", "@@ -1,2 +1,2 @@"],
+            ["comment", " fn a"],
+            ["deletion", "--- old"],
+            ["addition", "+++ new"],
+            ["meta", "@@ -9 +9 @@"],
+            ["deletion", "-1"],
+            ["addition", "+2"]
+        ])
+    );
+}
+
+#[test]
+fn the_languages_of_the_library_and_a_dockerfile_are_colored() {
+    for (grammar, text, expected) in [
+        (
+            "json",
+            "{\"a\": [1, true]}",
+            json!([["attr", "\"a\""], ["number", "1"], ["keyword", "true"]]),
+        ),
+        (
+            "ini",
+            "[a]\nb = \"c\" # d\n",
+            json!([
+                ["section", "[a]"],
+                ["attr", "b"],
+                ["string", "\"c\""],
+                ["comment", "# d"]
+            ]),
+        ),
+        (
+            "dockerfile",
+            "FROM rust:1 AS build\nCOPY --from=build /a /b\n",
+            json!([
+                ["keyword", "FROM"],
+                ["keyword", "AS"],
+                ["keyword", "COPY"],
+                ["attr", "--from"]
+            ]),
+        ),
+        ("no-such-grammar", "text", json!([])),
+    ] {
+        let Some(value) = colors_of(grammar, text) else {
+            return;
+        };
+        assert_eq!(value, expected, "{grammar}");
+    }
+}
+
+#[test]
+fn a_part_has_the_stretches_from_where_it_begins() {
+    let Some(value) = node_value(
+        "commander-colors.js",
+        "m.spansFrom([0, 4, 1, 6, 12, 2, 14, 15, 3], 10)",
+    ) else {
+        return;
+    };
+    // The comment that began in the part before goes on at the start of this one.
+    assert_eq!(value, json!([0, 2, 2, 4, 5, 3]));
+}
+
+#[test]
+fn every_kind_of_a_colored_stretch_has_its_color() {
+    let Some(kinds) = node_value("commander-colors.js", "m.KINDS") else {
+        return;
+    };
+    let styles = std::fs::read_to_string(web_directory().join("commander.css")).expect("the CSS");
+    for kind in kinds.as_array().expect("a list") {
+        let class = format!(".hljs-{}", kind.as_str().expect("a name"));
+        let colored = styles.match_indices(&class).any(|(at, _)| {
+            !styles[at + class.len()..]
+                .starts_with(|next: char| next.is_alphanumeric() || "-_".contains(next))
+        });
+        assert!(colored, "{class}");
+    }
 }
 
 #[test]

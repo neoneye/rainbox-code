@@ -22,6 +22,11 @@ const EMBEDDED: &[(&str, &[u8])] = &[
         include_bytes!("../../web/commander-charts.js"),
     ),
     (
+        "commander-colors.js",
+        include_bytes!("../../web/commander-colors.js"),
+    ),
+    ("languages.json", include_bytes!("../../web/languages.json")),
+    (
         "vendor/marked.min.js",
         include_bytes!("../../web/vendor/marked.min.js"),
     ),
@@ -32,10 +37,6 @@ const EMBEDDED: &[(&str, &[u8])] = &[
     (
         "vendor/highlight.min.js",
         include_bytes!("../../web/vendor/highlight.min.js"),
-    ),
-    (
-        "vendor/github.min.css",
-        include_bytes!("../../web/vendor/github.min.css"),
     ),
 ];
 
@@ -201,10 +202,10 @@ mod tests {
         assert!(files.file(&["marked.min.js"]).is_none());
         assert_eq!(
             files
-                .file(&["vendor", "github.min.css"])
+                .file(&["vendor", "highlight.min.js"])
                 .unwrap()
                 .content_type,
-            "text/css"
+            "text/javascript"
         );
     }
 

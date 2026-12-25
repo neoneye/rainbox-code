@@ -58,7 +58,8 @@ fn the_page_has_its_styles_and_libraries() {
         ("/static/vendor/marked.min.js", "text/javascript"),
         ("/static/vendor/purify.min.js", "text/javascript"),
         ("/static/vendor/highlight.min.js", "text/javascript"),
-        ("/static/vendor/github.min.css", "text/css"),
+        ("/static/commander-colors.js", "text/javascript"),
+        ("/static/languages.json", "application/json"),
     ] {
         let answer = server.get(path);
         assert_eq!(answer.status, 200, "{path}");

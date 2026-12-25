@@ -159,6 +159,17 @@ def _validate_commander_favorites(value: object) -> None:
         seen.add(favorite["id"])
 
 
+def _validate_commander_languages(value: object) -> None:
+    """The choices of languages: an object of ids, each true or false. Which
+    ids there are is the Commander's to say, and an id it no longer has does
+    no harm."""
+    if not isinstance(value, dict):
+        raise ValueError("commander.languages: not an object")
+    for language_id, on in value.items():
+        if not isinstance(language_id, str) or not isinstance(on, bool):
+            raise ValueError("commander.languages: each language is an id with true or false")
+
+
 def _default_chat_model() -> object:
     """Unset fallback for chat.default_model: the preferred model-config
     override (Ollama first), or None when no overrides exist."""
@@ -225,6 +236,15 @@ SETTINGS: dict[str, Setting] = {
                     "its Action wizard lists them: a JSON list of objects with "
                     "an id, a name and an absolute path. Edited on "
                     "/settings/commander.",
+        # It has a page of its own, so /settings/configuration does not list it.
+        internal=True,
+    ),
+    "commander.languages": Setting(
+        "commander.languages", None, "json", {},
+        validate=_validate_commander_languages,
+        description="The languages that the Commander's inspector colors, where "
+                    "they differ from its own list: a JSON object of ids, each "
+                    "true or false. Edited on /settings/commander.",
         # It has a page of its own, so /settings/configuration does not list it.
         internal=True,
     ),

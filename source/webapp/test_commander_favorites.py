@@ -196,6 +196,6 @@ def test_the_import_button_is_there_where_the_file_manager_can_be_read(client, m
 def test_the_commander_page_is_told_where_the_favorites_are(client, monkeypatch):
     monkeypatch.setattr(commander_host, "state", lambda: commander_host.State("ready"))
     body = client.get("/commander").get_data(as_text=True)
-    assert '<div id="commander" data-favorites="/settings/commander/api/favorites"></div>' in body
+    assert '<div id="commander" data-favorites="/settings/commander/api/favorites" ' in body
     # What it reads there is not kept by the browser: the wizard asks each time it lists them.
     assert client.get(f"{API}/favorites").headers["Cache-Control"] == "no-store"

@@ -1,4 +1,5 @@
-// The page /settings/commander: the favorites of the Commander.
+// The page /settings/commander: the favorites of the Commander, and the
+// languages its inspector colors.
 //
 // The list on the page is always what the server last answered: every change
 // is sent first, and the answer, which carries the whole list, is drawn. A
@@ -6,7 +7,7 @@
 // dialog it came from or in the toast.
 //
 // The markup is in webapp/commander_settings_views.py and the JSON this talks
-// to in webapp/commander_favorites_api.py.
+// to in webapp/commander_favorites_api.py and webapp/commander_languages_api.py.
 (function () {
   'use strict';
 
@@ -497,5 +498,40 @@
   byId('cs-import-none').addEventListener('click', () => checkAll(false));
   importConfirm.addEventListener('click', confirmImport);
 
+  // ---- the languages ------------------------------------------------------
+
+  // A checkbox for each language, with the files it is told by. A click is
+  // stored at once; one that is refused is taken back.
+  function languageRow(language) {
+    const row = part('label');
+    const box = part('input');
+    box.type = 'checkbox';
+    box.checked = language.on;
+    box.addEventListener('change', async () => {
+      box.disabled = true;
+      try {
+        await call('PUT', '/languages/' + encodeURIComponent(language.id), { on: box.checked });
+      } catch (error) {
+        box.checked = !box.checked;
+        toast(error.message);
+      }
+      box.disabled = false;
+    });
+    const files = part('span', 'f', language.files.join(' '));
+    files.title = files.textContent;
+    row.append(box, part('span', 'n', language.name), files);
+    return row;
+  }
+
+  async function loadLanguages() {
+    try {
+      const answer = await call('GET', '/languages');
+      byId('cs-languages').replaceChildren(...answer.languages.map(languageRow));
+    } catch (error) {
+      toast(error.message);
+    }
+  }
+
   load();
+  loadLanguages();
 })();

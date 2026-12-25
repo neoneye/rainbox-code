@@ -55,6 +55,7 @@ repository in both panels; the reader can go anywhere on the disk from there.
 | The page and its libraries, from inside the program | `src/server/static_files.rs` |
 | The worker: reads one operation, runs it, writes lines | `src/worker/mod.rs` and one file per operation: `list.rs`, `read_part.rs`, `measure.rs`, `send_file.rs`, `compare.rs`, `resolve_page.rs`, `permissions.rs`, `symlink.rs`, `reveal.rs`, `open.rs` (both of Open's), `assess.rs`, `trash.rs`, `rename.rs`, `duplicate.rs`, `create.rs`, `survey.rs`, `transfer.rs`, `search.rs`, `follow.rs`, `read_text.rs`, `save.rs`, `patch.rs`, `receive.rs`, `extract.rs`, `compress.rs`; `archive.rs` for what the last two share: the kinds of archive, and how a program that unpacks or packs is started and listened to; `items.rs` for what is never moved to the Trash or renamed, `copy_tree.rs` for the copying that Duplicate, Copy and Move share, `volume.rs` for what a disk is asked before it is written to, `access.rs` for what the user may do with an item, `hidden_data.rs` for which extended attributes are suspicious, `ages.rs` for the times of the files a measuring sees, `strip.rs` and `timeline.rs` for the two drawings of Insight, `progress.rs` for the lines that say how far an operation is, `desktop.rs` for starting a program of the desktop |
 | Page shell, logic, treemap, the other drawings and styles | `web/index.html`, `web/commander.js`, `web/commander-treemap.js`, `web/commander-charts.js`, `web/commander.css` |
+| Languages that are colored, and the worker that finds their colors | `web/languages.json`, `web/commander-colors.js` |
 | Markdown, sanitizing and highlighting libraries | `web/vendor/` |
 | Tests | `src/` (beside the code), `tests/http.rs`, `tests/worker.rs`, `tests/web.rs` |
 
@@ -1443,6 +1444,29 @@ its end is in sight. With more to come, the share is of the whole file, by
 the bytes that are shown. A hex view that is edited has a foot of its own,
 with the byte under the cursor; the mark of the end stays under its rows.
 
+**The colors of a language.** Raw colors a text whose language it knows.
+`web/languages.json` lists the languages, each with the endings and whole
+names of its files, the grammar it is read with, and whether it is on by
+itself. A file is told by its whole name (`Cargo.lock` is TOML), then by its
+ending, then by a name with something after it (`Dockerfile.dev`,
+`.env.local`), and when its name says nothing by its first line (`#!`,
+`diff --git`, `<?xml`). The ending of a copy or an example is passed over
+(`config.yaml.example`).
+
+The text is shown at once, plain, and the colors are put in when a worker,
+`web/commander-colors.js`, has found them, so the page never waits. The worker
+reads most languages with highlight.js. It reads four by itself: a table
+(csv), whose columns take turns with six colors; JSON Lines, a line at a time,
+so that a line that is cut short does not color the next; a diff, by the
+number of lines each hunk says it has; and a Dockerfile, which the library
+does not know. A part is read together with the parts before it, since a
+comment may have begun there. The first 1 MiB of a file is colored, and a file
+that keeps the worker longer than three seconds stays plain; the foot says so.
+The colors are nothing but colors, no bold and no italics, so a line stands
+where it stands in the edit view. The same colors, light and dark, are those of
+the code in formatted markdown, where the writer names the language. Edit,
+follow and hex are plain.
+
 Markdown can come from anyone's repository, so showing it reaches nothing
 outside: images on this disk are shown, remote ones are named and not fetched,
 and only web links can be followed.
@@ -2102,6 +2126,12 @@ and says that the page keeps none. Rainbox keeps them as a setting
 (`webapp/commander_favorites_api.py`) and edits them at `/settings/commander`
 (`webapp/commander_settings_views.py`), which can also take over the favorites
 of the desktop's file manager (`system_favorites.py`).
+
+A host can also say which languages are colored, as `data-languages` on that
+element: a JSON object of ids of `web/languages.json`, each `true` or `false`.
+A language it does not name is on or off as the list has it. Rainbox keeps the
+choices as a setting (`webapp/commander_languages_api.py`) and shows a checkbox
+for each language at `/settings/commander`.
 
 ## Dependencies
 

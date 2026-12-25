@@ -4,13 +4,15 @@ is asked to the component (source/commander/, run by services/commander_host).
 The page is Rainbox's navigation and the component's three lines: its
 stylesheet, the element it builds its panels in, and its script. The element
 names where the favorites are read from (commander_favorites_api.py), which is
-what puts Favorites in the component's Action wizard. Every request
+what puts Favorites in the component's Action wizard, and has the choices of
+languages that are colored (commander_languages_api.py). Every request
 under /commander/, and every request to a run host (a name ending in
 .localhost), is passed on to the component as it came, its body in pieces as
 they come, and its answer is passed back as it arrives. The component decides who may ask by the request's
 headers; only the browser's address is out of its sight, so a browser that is
 not on this machine is refused here.
 """
+import json
 import string
 from urllib.parse import quote
 
@@ -18,6 +20,7 @@ from flask import Response, render_template_string, request
 
 from services import commander_host
 
+from .commander_languages_api import language_choices
 from .core import app
 from .git_views import request_is_local
 
@@ -34,7 +37,7 @@ COMMANDER_TEMPLATE = """
     --cmd-line:var(--line);--cmd-line-strong:var(--border)}
 </style>
 {% include "_nav.html" %}
-<div id="commander" data-favorites="{{ url_for('commander_favorites') }}"></div>
+<div id="commander" data-favorites="{{ url_for('commander_favorites') }}" data-languages="{{ languages }}"></div>
 <script src="/commander/static/commander.js"></script>
 """
 
@@ -126,7 +129,7 @@ def _pass_on_a_run_host() -> Response | None:
 def commander_page() -> str | tuple[str, int]:
     current = commander_host.state()
     if current.kind == "ready":
-        return render_template_string(COMMANDER_TEMPLATE)
+        return render_template_string(COMMANDER_TEMPLATE, languages=json.dumps(language_choices()))
     failed = current.kind == "failed"
     return (render_template_string(WAITING_TEMPLATE, failed=failed, again=current.again,
                                    detail=current.detail),
