@@ -7,6 +7,7 @@ kernel on `conn.notifies(timeout=...)`, forwarding each notification to the
 browser as a Server-Sent Event.
 """
 
+import json
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
@@ -658,21 +659,23 @@ def _export_model_info(room) -> dict | None:
 
 @app.route("/chat/api/rooms/<room_uuid>/export")
 def chat_room_export(room_uuid: str) -> Response:
-    """The room's history as a self-contained JSON document (the Export
-    sidebar's Download / Copy source).
+    """Export the last N messages or the entire room history.
 
-    Query params: `limit` keeps only the last N messages (absent = all);
-    `metadata` is `full` (room + model info, uuids, dates, sender names) or
-    `minimal` (senders collapsed to user/assistant roles, text only — rows
-    whose kind isn't a real message keep a `kind` tag so notices and thinking
-    dumps aren't mistaken for replies)."""
+    The format selects full JSON (room, model, sender and date metadata),
+    minimal JSON (role, text and optional kind), or a UTF-8 text transcript.
+    The original metadata parameter still selects either JSON format.
+    """
     ruuid = _parse_uuid(room_uuid)
     room = db.get_chatroom(ruuid)
     if room is None:
         abort(404, "room not found")
-    metadata = request.args.get("metadata", "full")
-    if metadata not in ("full", "minimal"):
-        abort(400, "metadata must be 'full' or 'minimal'")
+    export_format = request.args.get("format")
+    if export_format is None:
+        export_format = request.args.get("metadata", "full")
+        if export_format not in ("full", "minimal"):
+            abort(400, "metadata must be 'full' or 'minimal'")
+    elif export_format not in ("full", "minimal", "text"):
+        abort(400, "format must be 'full', 'minimal' or 'text'")
     raw_limit = request.args.get("limit")
     limit = None
     if raw_limit is not None:
@@ -683,11 +686,26 @@ def chat_room_export(room_uuid: str) -> Response:
         if limit <= 0:
             abort(400, "limit must be a positive integer")
     rows = db.list_room_messages(ruuid)
+    if export_format == "text":
+        # Status and debug rows don't count toward the transcript's limit.
+        rows = [r for r in rows if r["kind"] in ("message", "thinking")]
     total = len(rows)
     if limit is not None:
         rows = rows[-limit:]
 
-    if metadata == "minimal":
+    if export_format == "text":
+        lines = []
+        for r in rows:
+            if r["kind"] == "thinking":
+                label = "ASSISTANT-THINK"
+            else:
+                label = "USER" if r["sender_type"] == "human" else "ASSISTANT"
+            # Keep JSON's string escaping but drop the surrounding quotes.
+            text = json.dumps(r["text"], ensure_ascii=False)[1:-1]
+            lines.append(f"{label}: {text}")
+        return Response("\n".join(lines), mimetype="text/plain")
+
+    if export_format == "minimal":
         messages = []
         for r in rows:
             m = {

@@ -173,15 +173,18 @@ def test_direct_room_has_no_feedback_buttons():
 
 
 def test_export_sidebar():
-    """The Export sidebar mode: scope + metadata controls, JSON format note,
+    """The Export sidebar mode: scope and format controls,
     and Download / Copy actions wired to the /export endpoint."""
     body = _body()
     assert '<option value="export">Export</option>' in body
     assert "function renderExport" in body
-    assert "/export?metadata=" in body
+    assert "/export?format=" in body
     assert "Last N messages" in body
-    assert "Minimal (user / assistant, text only)" in body
-    assert "Output format" in body
+    assert "formatLabel.textContent = 'Format'" in body
+    assert "JSON — Full" in body
+    assert "JSON — Minimal" in body
+    assert "Text — UTF-8" in body
+    assert "Output format" not in body
     assert "Copy to clipboard" in body
     assert "Download" in body
 
@@ -226,7 +229,7 @@ def test_room_rename_goes_through_confirm_modal():
 
 
 def test_export_prefs_persist_in_localstorage():
-    """The Export panel's scope / last-N / metadata selections persist in
+    """The Export panel's scope / last-N / format selections persist in
     localStorage so the panel reopens the way it was last used."""
     body = _body()
     assert "chat.exportPrefs" in body

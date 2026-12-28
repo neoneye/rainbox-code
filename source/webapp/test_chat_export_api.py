@@ -1,5 +1,5 @@
 """HTTP API tests for /chat/api/rooms/<uuid>/export — the Export sidebar's
-JSON document: full vs minimal metadata, the last-N limit, and the
+JSON and text formats, the last-N limit, and the
 credential redaction in the model parameters."""
 
 from uuid import UUID, uuid4
@@ -47,10 +47,11 @@ def direct_room(client):
             _cleanup_room(room_uuid)
 
 
-def test_export_full_metadata(client, direct_room):
+@pytest.mark.parametrize("query", ["", "?format=full"])
+def test_export_full_metadata(client, direct_room, query):
     test_client, _app = client
     room_uuid, human_uuid = direct_room
-    resp = test_client.get(f"/chat/api/rooms/{room_uuid}/export")
+    resp = test_client.get(f"/chat/api/rooms/{room_uuid}/export{query}")
     assert resp.status_code == 200
     data = resp.get_json()
     assert data["room"]["uuid"] == str(room_uuid)
@@ -70,11 +71,12 @@ def test_export_full_metadata(client, direct_room):
     assert msgs[2]["kind"] == "notice"
 
 
-def test_export_minimal_metadata(client, direct_room):
+@pytest.mark.parametrize("query", ["?metadata=minimal", "?format=minimal"])
+def test_export_minimal_metadata(client, direct_room, query):
     test_client, _app = client
     room_uuid, _human = direct_room
     resp = test_client.get(
-        f"/chat/api/rooms/{room_uuid}/export?metadata=minimal")
+        f"/chat/api/rooms/{room_uuid}/export{query}")
     assert resp.status_code == 200
     data = resp.get_json()
     assert set(data.keys()) == {"messages"}
@@ -85,6 +87,31 @@ def test_export_minimal_metadata(client, direct_room):
     # but still carry no uuids/dates/usernames.
     assert msgs[2] == {"role": "assistant", "text": "pick a model first",
                        "kind": "notice"}
+
+
+def test_export_text_escapes_each_line(client, direct_room):
+    test_client, _app = client
+    room_uuid, human = direct_room
+    db.post_chat_message(room_uuid, human, 'Héj "世界"\nC:\\test')
+    db.post_chat_message(room_uuid, DIRECT_CHAT_UUID, "a\tb\r\nc", kind="thinking")
+    db.post_chat_message(room_uuid, DIRECT_CHAT_UUID, "Yes\n🙂")
+    resp = test_client.get(f"/chat/api/rooms/{room_uuid}/export?format=text")
+    assert resp.status_code == 200
+    assert resp.content_type == "text/plain; charset=utf-8"
+    assert resp.get_data(as_text=True) == (
+        "USER: hello model\n"
+        "ASSISTANT: hello human\n"
+        r'USER: Héj \"世界\"\nC:\\test' "\n"
+        r"ASSISTANT-THINK: a\tb\r\nc" "\n"
+        r"ASSISTANT: Yes\n🙂"
+    )
+
+
+def test_export_text_limit_skips_notices(client, direct_room):
+    test_client, _app = client
+    room_uuid, _human = direct_room
+    resp = test_client.get(f"/chat/api/rooms/{room_uuid}/export?format=text&limit=1")
+    assert resp.get_data(as_text=True) == "ASSISTANT: hello human"
 
 
 def test_export_last_n_limit(client, direct_room):
@@ -103,6 +130,7 @@ def test_export_rejects_bad_params(client, direct_room):
     test_client, _app = client
     room_uuid, _human = direct_room
     base = f"/chat/api/rooms/{room_uuid}/export"
+    assert test_client.get(base + "?format=bogus").status_code == 400
     assert test_client.get(base + "?metadata=bogus").status_code == 400
     assert test_client.get(base + "?limit=0").status_code == 400
     assert test_client.get(base + "?limit=abc").status_code == 400

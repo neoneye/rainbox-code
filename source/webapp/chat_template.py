@@ -4505,21 +4505,19 @@ function renderStats(){
   sidebarEl.appendChild(statRow('Members', room ? room.member_count : 0));
 }
 
-// Export panel: download or copy the room's history as a JSON document.
-// Scope (all / last N) and metadata level (full / minimal) map straight onto
-// the /export endpoint's query params; nothing is fetched until a button is
-// clicked, so the export always reflects the room's messages at that moment.
+// Fetch the room's history only when Download or Copy is clicked.
 // The selections persist in localStorage, so the panel reopens the way it was
 // last used (across rooms and reloads).
 const EXPORT_PREFS_KEY = 'chat.exportPrefs';
 function loadExportPrefs(){
-  const prefs = {scope: 'all', lastN: 20, metadata: 'full'};
+  const prefs = {scope: 'all', lastN: 20, format: 'full'};
   try {
     const saved = JSON.parse(localStorage.getItem(EXPORT_PREFS_KEY) || '{}');
     if (saved.scope === 'all' || saved.scope === 'last') prefs.scope = saved.scope;
     const n = parseInt(saved.lastN, 10);
     if (Number.isFinite(n) && n > 0) prefs.lastN = n;
-    if (saved.metadata === 'full' || saved.metadata === 'minimal') prefs.metadata = saved.metadata;
+    const format = saved.format || saved.metadata;
+    if (['full', 'minimal', 'text'].includes(format)) prefs.format = format;
   } catch (e) {}
   return prefs;
 }
@@ -4566,39 +4564,32 @@ function renderExport(){
     if (Number.isFinite(n) && n > 0){ prefs.lastN = n; saveExportPrefs(prefs); }
   });
 
-  const metaLabel = document.createElement('span');
-  metaLabel.className = 'ds-label';
-  metaLabel.textContent = 'Metadata';
-  sidebarEl.appendChild(metaLabel);
-  const metaSel = document.createElement('select');
-  metaSel.className = 'ds-model';
-  [['full', 'Full (uuids, dates, usernames, model)'],
-   ['minimal', 'Minimal (user / assistant, text only)']].forEach(([v, label]) => {
+  const formatLabel = document.createElement('label');
+  formatLabel.className = 'ds-label';
+  formatLabel.textContent = 'Format';
+  formatLabel.htmlFor = 'export-format';
+  sidebarEl.appendChild(formatLabel);
+  const formatSel = document.createElement('select');
+  formatSel.id = 'export-format';
+  formatSel.className = 'ds-model';
+  [['full', 'JSON — Full (uuids, dates, usernames, model)'],
+   ['minimal', 'JSON — Minimal (user / assistant, text only)'],
+   ['text', 'Text — UTF-8 (JSON escaped)']].forEach(([v, label]) => {
     const opt = document.createElement('option');
     opt.value = v;
     opt.textContent = label;
-    metaSel.appendChild(opt);
+    formatSel.appendChild(opt);
   });
-  metaSel.value = prefs.metadata;
-  metaSel.addEventListener('change', () => {
-    prefs.metadata = metaSel.value;
+  formatSel.value = prefs.format;
+  formatSel.addEventListener('change', () => {
+    prefs.format = formatSel.value;
     saveExportPrefs(prefs);
   });
-  sidebarEl.appendChild(metaSel);
-
-  const fmtLabel = document.createElement('span');
-  fmtLabel.className = 'ds-label';
-  fmtLabel.textContent = 'Output format';
-  sidebarEl.appendChild(fmtLabel);
-  const fmt = document.createElement('p');
-  fmt.className = 'ds-note';
-  fmt.style.margin = '0';
-  fmt.textContent = 'JSON';
-  sidebarEl.appendChild(fmt);
+  sidebarEl.appendChild(formatSel);
 
   // null = invalid "last N" input (already alerted about).
   function exportUrl(){
-    let url = '/chat/api/rooms/' + room + '/export?metadata=' + metaSel.value;
+    let url = '/chat/api/rooms/' + room + '/export?format=' + formatSel.value;
     if (scopeSel.value === 'last'){
       const n = parseInt(nInput.value, 10);
       if (!Number.isFinite(n) || n <= 0){
@@ -4610,10 +4601,16 @@ function renderExport(){
     }
     return url;
   }
-  function exportFilename(){
+  async function fetchExport(url){
+    const isText = formatSel.value === 'text';
+    const response = await rainboxFetch(url);
+    if (isText) return {text: await response.text(), type: 'text/plain;charset=utf-8', ext: '.txt'};
+    return {text: JSON.stringify(await response.json(), null, 2), type: 'application/json', ext: '.json'};
+  }
+  function exportFilename(ext){
     const slug = ((roomObj && roomObj.name) || 'room')
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'room';
-    return 'chat-' + slug + '-' + new Date().toISOString().slice(0, 10) + '.json';
+    return 'chat-' + slug + '-' + new Date().toISOString().slice(0, 10) + ext;
   }
 
   const actions = document.createElement('div');
@@ -4628,11 +4625,11 @@ function renderExport(){
     if (!url) return;
     dl.disabled = true;
     try {
-      const data = await getJSON(url);
-      const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+      const data = await fetchExport(url);
+      const blob = new Blob([data.text], {type: data.type});
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = exportFilename();
+      a.download = exportFilename(data.ext);
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -4648,13 +4645,15 @@ function renderExport(){
   cp.type = 'button';
   cp.className = 'ds-save';
   cp.textContent = 'Copy to clipboard';
-  cp.addEventListener('click', () => {
+  cp.addEventListener('click', async () => {
     const url = exportUrl();
     if (!url) return;
-    // copyText accepts a promise-returning source, so the fetch resolves first
-    // and the toast fires once the JSON is actually on the clipboard.
-    copyText(() => getJSON(url).then(d => JSON.stringify(d, null, 2)),
-             'Room history copied to clipboard');
+    try {
+      const data = await fetchExport(url);
+      copyText(data.text, 'Room history copied to clipboard');
+    } catch (e) {
+      alert('Export failed: ' + e.message);
+    }
   });
   actions.appendChild(cp);
   sidebarEl.appendChild(actions);
