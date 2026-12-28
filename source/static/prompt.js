@@ -597,9 +597,9 @@ function promptFolderLi(f){
   promptMakeDraggable(node, 'folder', f.id);
   promptMakeFolderDrop(node, f.id);
   // Kebab is rendered on every row but only shown (via CSS) on the selected one,
-  // so row heights stay consistent — matches /cron. Add a prompt/subfolder via
-  // the "+ Prompt"/"+ Folder" buttons.
+  // so row heights stay consistent — matches /cron.
   promptMakeKebab(node, {
+    onNewPrompt: promptAddPrompt,
     onRename: () => promptKebabRename('folder', f.id),
     onDelete: () => promptConfirmDeleteFolder(f.id),
   });
@@ -660,7 +660,7 @@ function promptPlaceMenu(menu, anchorRect){
   menu.style.left = left + 'px';
   menu.style.top = Math.max(margin, top) + 'px';
 }
-// 3-dot overflow menu. opts: { onRename?, onClone?, onDelete? }.
+// 3-dot overflow menu. opts: { onNewPrompt?, onRename?, onClone?, onDelete? }.
 function promptMakeKebab(node, opts){
   opts = opts || {};
   const kebab = document.createElement('button');
@@ -669,6 +669,7 @@ function promptMakeKebab(node, opts){
   const menu = document.createElement('div');
   menu.className = 'prompt-menu'; menu.setAttribute('role', 'menu'); menu.hidden = true;
   const items = [];
+  if (opts.onNewPrompt) items.push(['New prompt', opts.onNewPrompt, '']);
   if (opts.onRename) items.push(['Rename', opts.onRename, '']);
   if (opts.onClone) items.push(['Clone', opts.onClone, '']);
   if (opts.onDelete) items.push(['Delete', opts.onDelete, 'danger']);
@@ -757,6 +758,11 @@ async function promptAddPromptConfirm(){
     promptItems.push(data.prompt);
     promptTreeVersion = data.version;
     promptCloseNewModal();
+    const folderId = data.prompt.folderId;
+    if (folderId && !promptIsExpanded(folderId)){
+      promptExpanded[folderId] = true;
+      promptPersistExpand();
+    }
     promptSelectItem(data.prompt.uuid);
   } catch (e) {
     promptToastMsg('could not create');

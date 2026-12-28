@@ -161,8 +161,9 @@ kebab menus (`notes/ui-kebab-menu.md`), and modal-confirmed rename
 (`notes/ui-modal-rename.md`).
 
 - **Left panel:** an "All prompts" node, **+ Folder** / **+ Prompt** actions
-  (creation lives here, not in the kebabs), then the tree. Kebab per node:
-  folders get Rename / Delete; prompts get Rename / **Clone** / Delete.
+  followed by the tree. Folder menus offer **New prompt** / Rename / Delete.
+  **New prompt** opens the same dialog as **+ Prompt** and creates the prompt
+  in that folder. Prompt menus offer Rename / **Clone** / Delete.
   Delete is a confirm modal; a non-empty folder shows the subtree counts and
   requires typing its name (the cascade deletes the prompts inside too).
 - **Right panel, folder view:** the selected subtree as a table (name,
