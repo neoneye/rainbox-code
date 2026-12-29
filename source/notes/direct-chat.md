@@ -18,7 +18,9 @@ global setting (`chat.default_model`).
 
 Opening `/chat` without an id starts a draft with **Chat** selected. The
 operator can choose a stored system prompt from the same catalog as in room
-Settings. The first Send supplies the browser's local timestamp as the name,
+Settings. New chat remembers the last selection across folders in this
+browser's localStorage (prompt UUID and name only). Clear forgets it.
+The first Send supplies the browser's local timestamp as the name,
 `first_message` and the optional `prompt_uuid`. The room, prompt link and
 text commit together before the responder runs. The model stays
 unset on the room so it follows the global default.

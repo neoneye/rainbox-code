@@ -3235,6 +3235,7 @@ function showNewChat(){
     folder ? 'New chat in ' + folder.name : 'New chat';
   agentListEl.querySelectorAll('input:checked').forEach(cb => { cb.checked = false; });
   newChatEl.querySelector('input[value="direct"]').checked = true;
+  restoreDraftPrompt(pendingChat);
   syncRoomTypeUI();
   form.classList.add('one-to-one');
   draftLoad(pendingChat.key);
@@ -5238,6 +5239,37 @@ function selectedRoomType(){
   const checked = document.querySelector('input[name="chat-room-type"]:checked');
   return checked ? checked.value : 'direct';
 }
+// One browser preference across folders. Existing rooms keep their own settings.
+const NEW_CHAT_PROMPT_KEY = 'chat.newChatPrompt';
+function rememberDraftPrompt(prompt){
+  try {
+    if (prompt){
+      const {uuid, name} = prompt;
+      localStorage.setItem(NEW_CHAT_PROMPT_KEY, JSON.stringify({uuid, name}));
+    } else {
+      localStorage.removeItem(NEW_CHAT_PROMPT_KEY);
+    }
+  } catch (_) { /* storage unavailable */ }
+}
+async function restoreDraftPrompt(draft){
+  try {
+    const saved = localStorage.getItem(NEW_CHAT_PROMPT_KEY);
+    if (!saved) return;
+    const prompt = JSON.parse(saved);
+    if (typeof prompt?.name !== 'string' || typeof prompt.uuid !== 'string'
+        || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(prompt.uuid)) return;
+    draft.prompt = prompt;  // available immediately, even for a fast first Send
+    if (document.hidden) return;
+    // Refresh a renamed or deleted catalog entry without overwriting a newer pick.
+    const response = await fetch('/prompt/api/prompts/' + prompt.uuid);
+    if (!response.ok && !(response.status === 404 && response.headers.has('X-Rainbox'))) return;
+    const current = response.ok ? await response.json() : null;
+    if (pendingChat !== draft || draft.prompt !== prompt || current?.name === prompt.name) return;
+    draft.prompt = current ? {uuid: prompt.uuid, name: current.name} : null;
+    if (localStorage.getItem(NEW_CHAT_PROMPT_KEY) === saved) rememberDraftPrompt(draft.prompt);
+    renderDraftPrompt();
+  } catch (_) { /* keep the cached choice if the catalog is unavailable */ }
+}
 const newPromptChoose = document.getElementById('new-prompt-choose');
 const newPromptClear = document.getElementById('new-prompt-clear');
 function renderDraftPrompt(){
@@ -5254,12 +5286,14 @@ newPromptChoose.addEventListener('click', () => {
   openPromptPicker(prompt => {
     if (pendingChat !== draft) return;
     draft.prompt = prompt;
+    rememberDraftPrompt(prompt);
     renderDraftPrompt();
     input.focus();
   });
 });
 newPromptClear.addEventListener('click', () => {
   pendingChat.prompt = null;
+  rememberDraftPrompt(null);
   renderDraftPrompt();
   input.focus();
 });
