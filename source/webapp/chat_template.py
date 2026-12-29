@@ -35,11 +35,13 @@ CHAT_TEMPLATE: str = """
           border-radius:999px;font-size:0.7rem;min-width:1.4em;height:1.4em;display:inline-flex;
           align-items:center;justify-content:center;padding:0 0.35em}
   /* Overflow (...) menu — only the selected room shows the kebab button. */
+  /* Align the folder plus and the room menu in one column at every depth. */
+  #rooms{--tree-action-inset:0.35em}
   .room-row{position:relative}
   /* No transform here: a transformed ancestor would become the containing block
      for the position:fixed menu, breaking its viewport anchoring. Center the
      kebab with flex instead. */
-  .room-actions{position:absolute;right:0.35em;top:0;bottom:0;display:none;align-items:center}
+  .room-actions{position:absolute;right:var(--tree-action-inset);top:0;bottom:0;display:none;align-items:center}
   .room-row.active .room-actions{display:flex}
   .room-kebab,.folder-new-chat{border:none;background:none;cursor:pointer;color:var(--muted);line-height:1;
               width:1.9rem;height:1.9rem;padding:0;border-radius:6px;
@@ -70,7 +72,8 @@ CHAT_TEMPLATE: str = """
   #rooms ul ul{margin-left:0.85em;border-left:1px solid var(--line);padding-left:0.35em}
   /* Folder rows are anchors (CMD/Ctrl-click opens a new tab) — suppress link styling. */
   .chat-node{position:relative;display:flex;align-items:center;gap:0.4em;width:100%;box-sizing:border-box;
-             padding:0.4em 0.6em;border-radius:6px;cursor:pointer;color:var(--body);font-size:0.9rem;text-decoration:none}
+             padding:0.4em var(--tree-action-inset) 0.4em 0.6em;border-radius:6px;cursor:pointer;
+             color:var(--body);font-size:0.9rem;text-decoration:none}
   .chat-node:hover{background:var(--hover)}
   .chat-node.sel{background:var(--selected);font-weight:600}
   /* Keep the actions beside the label so long names truncate before the buttons. */

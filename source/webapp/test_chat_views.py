@@ -53,6 +53,13 @@ def test_folder_shortcut_starts_a_draft_without_opening_the_folder():
     assert "startNewChat(folderId);" in click
 
 
+def test_folder_plus_and_room_menu_share_the_right_inset():
+    body = _body()
+    assert "#rooms{--tree-action-inset:" in body
+    assert "right:var(--tree-action-inset)" in body.split(".room-actions{", 1)[1].split("}", 1)[0]
+    assert "padding:0.4em var(--tree-action-inset)" in body.split(".chat-node{", 1)[1].split("}", 1)[0]
+
+
 def test_folder_kebab_creates_a_subfolder_inside_the_folder():
     """"Create subfolder" opens the folder dialog naming the parent, posts the
     parent's id, and opens the parent so the new folder is in view."""
