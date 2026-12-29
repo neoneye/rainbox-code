@@ -41,7 +41,7 @@ CHAT_TEMPLATE: str = """
      kebab with flex instead. */
   .room-actions{position:absolute;right:0.35em;top:0;bottom:0;display:none;align-items:center}
   .room-row.active .room-actions{display:flex}
-  .room-kebab{border:none;background:none;cursor:pointer;color:var(--muted);line-height:1;
+  .room-kebab,.folder-new-chat{border:none;background:none;cursor:pointer;color:var(--muted);line-height:1;
               width:1.9rem;height:1.9rem;padding:0;border-radius:6px;
               display:inline-flex;align-items:center;justify-content:center}
   /* Draw the three dots in CSS rather than using the ⋯ glyph: a font glyph's ink
@@ -49,7 +49,7 @@ CHAT_TEMPLATE: str = """
      line box still leaves it below mid-y. A pseudo-element dot is centered exactly. */
   .room-kebab::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;
                       box-shadow:-5px 0 0 currentColor,5px 0 0 currentColor}
-  .room-kebab:hover{background:var(--selected-hover);color:var(--text)}
+  .room-kebab:hover,.folder-new-chat:hover{background:var(--selected-hover);color:var(--text)}
   /* position:fixed (coordinates set in JS from the kebab's rect) so the menu
      overlays the room-main column and other rows instead of being painted under
      them — a descendant of the rooms grid column can't win that stacking fight. */
@@ -73,12 +73,10 @@ CHAT_TEMPLATE: str = """
              padding:0.4em 0.6em;border-radius:6px;cursor:pointer;color:var(--body);font-size:0.9rem;text-decoration:none}
   .chat-node:hover{background:var(--hover)}
   .chat-node.sel{background:var(--selected);font-weight:600}
-  /* Folder kebab: hidden by default, shown only when the folder is selected
-     (mirrors the rooms' active-only kebab and the /cron tree — no hover reveal).
-     The kebab lives in a .room-actions wrap appended directly inside .chat-node
-     by buildFolderMenu. */
-  .chat-node > .room-actions{visibility:hidden}
-  .chat-node.sel > .room-actions{visibility:visible}
+  /* Keep the actions beside the label so long names truncate before the buttons. */
+  .chat-node:is(.sel,:hover,:focus-within) > .room-actions{display:flex;position:static;flex:none;height:1em}
+  .chat-node:not(.sel) .room-kebab{display:none}
+  .chat-node:not(:hover,:focus-within) .folder-new-chat{visibility:hidden}
   .chat-ficon{display:inline-flex;width:1.05em;height:1.05em;color:var(--muted);flex:0 0 auto}
   .chat-ficon svg{width:100%;height:100%}
   .chat-folder-label{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2538,7 +2536,7 @@ function folderLi(f){
   });
   makeDraggable(node, 'folder', f.id);
   makeFolderDrop(node, f.id);
-  node.appendChild(buildFolderMenu(f.id));
+  node.appendChild(buildFolderMenu(f.id, f.name));
   li.appendChild(node);
   if (expanded && hasKids){
     const ul = document.createElement('ul');
@@ -2870,15 +2868,21 @@ function buildRoomMenu(roomUuid){
   return wrap;
 }
 
-// Folder kebab: New chat and Create subfolder (both created inside this
-// folder), Rename folder, Copy folder id, Delete. The wrap is laid out
-// (display:flex) but its visibility is governed by CSS — shown only when the
-// folder node is selected (.chat-node.sel) or hovered, mirroring the rooms'
-// active-only kebab.
-function buildFolderMenu(folderId){
+// Both the shortcut and the menu start a draft in this folder.
+function buildFolderMenu(folderId, folderName){
   const wrap = document.createElement('div');
   wrap.className = 'room-actions';
-  wrap.style.display = 'flex';  // keep it laid out; CSS controls visibility
+  const plus = document.createElement('button');
+  plus.type = 'button';
+  plus.className = 'folder-new-chat';
+  plus.title = 'New chat in ' + folderName;
+  plus.setAttribute('aria-label', plus.title);
+  plus.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>';
+  plus.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    startNewChat(folderId);
+  });
   const kebab = document.createElement('button');
   kebab.type = 'button';
   kebab.className = 'room-kebab';
@@ -2916,6 +2920,7 @@ function buildFolderMenu(folderId){
   });
   wrap.appendChild(kebab);
   wrap.appendChild(menu);
+  wrap.appendChild(plus);
   return wrap;
 }
 
