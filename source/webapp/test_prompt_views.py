@@ -38,11 +38,12 @@ def test_page_has_editor_markers():
 
 def test_domain_table_shows_five_ratings_and_explains_saved_three_rating_scores():
     body = _body()
-    for field in ("support", "centrality", "specificity", "distinctiveness", "intent"):
+    for field in ("fitness", "support", "centrality", "specificity", "distinctiveness", "intent"):
         assert f">{field.title()}</th>" in body
         assert f"fit.{field}" in body
     assert "−10 to +10" in body
-    assert "Choose Reclassify to include Distinctiveness and Intent." in body
+    assert "Choose Reclassify to use Fitness and tags." in body
+    assert "domain-tag" in body and "fit.tags" in body
 
 
 def test_js_has_core_markers():

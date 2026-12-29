@@ -82,19 +82,21 @@ main action with the tone that drives it. A plot detail alone can miss
 the motive. For practical tasks the headings describe the work, including
 both languages of a translation.
 
-Both calls also identify a single word for the tone of a fictional scene.
-The worker saves `primary_tone` only if both calls agree on a word in
-the supplied text and the winning label omits it. The editor and
-Direct summaries keep it alongside the primary domain. This qualifier
-does not affect the score or the eight-word limit on the label.
-
+Each name can carry up to three short tags outside the eight-word limit.
+Tags can capture a defining tone, motive or other distinguishing detail.
 The worker combines the lists in proposal order, keeping the first spelling
-of each label after normalizing whitespace and ignoring case. Shorter lists
-are accepted if at least five distinct labels remain. The third call
-receives the numbered list of up to sixteen distinct candidates,
-a blank line and the room prompt. It rates each label on five criteria.
+of each name after normalizing whitespace and ignoring case. Matching
+names share up to three tags in proposal order. The worker skips tags
+longer than 48 characters or containing only words already present in the
+name and its tags. At least five distinct names must remain.
 
-- **Support** measures evidence in the prompt.
+The third call receives up to sixteen numbered names with their tags,
+a blank line and the room prompt. It checks whether the prompt supports
+each name and all its tags, then rates the combination on five criteria.
+
+- **Fitness** measures how well the name and tags alone convey the main
+  idea. A misleading label scores 1, an incidental detail 2, a partial
+  description 3, a near-complete description 4 and a complete one 5.
 - **Centrality** measures how prominent the subject is in the task or scene.
 - **Specificity** measures how precisely the label names the subject.
 - **Distinctiveness** rewards vocabulary that distinguishes the prompt
@@ -104,11 +106,11 @@ a blank line and the room prompt. It rates each label on five criteria.
 Each rating runs from 1 (strong negative) through 2 (weak negative),
 3 (neutral) and 4 (weak positive) to 5 (strong positive). Code subtracts
 3 from each rating and adds the five contributions for a total from
-−10 to +10. Candidates scoring zero or higher qualify. The highest
+−10 to +10. Only supported candidates scoring zero or higher qualify. The highest
 qualifier is primary and up to three more are secondary. Classification
 randomizes the order within each tie once and saves the ranked list.
 Reading the list preserves that order, including for all-neutral ties. Only
-selected domains go to the summary, its check and any rewrite. All
+selected domains and their tags go to the summary, its check and any rewrite. All
 candidates and scores stay in `room_chunk.audit.domains`. A missing or
 duplicate score invalidates the pass. With no qualifying candidate or
 a failed call, the summary uses the room prompt alone.

@@ -106,6 +106,10 @@ PROMPT_TEMPLATE = """
   #prompt-domain-toggle::before{content:"▸";color:var(--muted)}
   #prompt-domain-toggle[aria-expanded=true]::before{content:"▾"}
   #prompt-domain-name{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #prompt-domains .domain-tag{display:inline-block;margin:2px 0 2px 6px;padding:1px 6px;
+    border:1px solid var(--line);border-radius:5px;background:var(--selected);font-size:.85em;
+    font-weight:400;line-height:1.35;vertical-align:baseline;max-width:100%;
+    overflow-wrap:anywhere;white-space:normal}
   #prompt-domain-status:empty{display:none}
   #prompt-domain-panel{border-top:1px solid var(--line);overflow:auto;max-height:36vh}
   #prompt-domain-panel p{margin:8px 10px;font-size:.8rem}
@@ -210,7 +214,8 @@ PROMPT_TEMPLATE = """
         <div id="prompt-domain-panel" hidden>
           <table class="prompt-table" id="prompt-domain-table" hidden>
             <thead><tr><th>Selection</th><th>Domain</th>
-              <th title="Does the prompt provide evidence for this label?">Support</th>
+              <th id="prompt-domain-fitness" title="How well do the name and tags convey the whole idea on their own?">Fitness</th>
+              <th id="prompt-domain-support" hidden title="Does the prompt provide evidence for this label?">Support</th>
               <th title="Is this a main focus of the task or scene?">Centrality</th>
               <th title="Does the label name the subject precisely?">Specificity</th>
               <th title="Do these words distinguish this prompt from unrelated prompts?">Distinctiveness</th>
@@ -218,14 +223,21 @@ PROMPT_TEMPLATE = """
               <th>Score</th></tr></thead>
             <tbody id="prompt-domain-rows"></tbody>
           </table>
+          <p class="muted" id="prompt-domain-fitness-help">
+            Fitness measures how well the name and tags convey the main idea on their own.
+            A misleading label scores 1, a minor detail 2, a partial description 3,
+            a near-complete description 4 and a complete description 5.
+            Unsupported names or tags rule out a candidate regardless of score.</p>
+          <p class="muted" id="prompt-domain-old-help" hidden>
+            These saved scores include Support. Choose Reclassify to use Fitness and tags.</p>
           <p class="muted" id="prompt-domain-scale">
             1 strong negative · 2 weak negative · 3 neutral · 4 weak positive · 5 strong positive.
             Each rating contributes its value minus 3, for a total of −10 to +10.
-            The highest score of zero or more wins. Up to three more nonnegative scores qualify
+            The highest eligible score of zero or more wins. Up to three more eligible nonnegative scores qualify
             as secondary. Ties are settled randomly once per classification.</p>
           <p class="muted" id="prompt-domain-legacy" hidden>
             These scores multiply three ratings. Each must be at least 3 to qualify.
-            Choose Reclassify to include Distinctiveness and Intent.</p>
+            Choose Reclassify to use five ratings and tags.</p>
           <p class="muted">New Direct summaries use the primary and secondary domains.</p>
         </div>
       </section>

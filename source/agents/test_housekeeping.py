@@ -369,11 +369,15 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
             prompts.classification.append(user_prompt)
             if response_model is rd.Candidates:
                 assert agent_name in (rd.CANDIDATE_CALLER, rd.ALTERNATIVE_CALLER)
-                return rd.Candidates(tone="spooky", candidates=[
-                    "improvisation", "forecasting", "poetry", "sketches", "sailing"]), models[0]
+                return rd.Candidates(candidates=[
+                    rd.Candidate(name="improvisation", tags=["spooky"]),
+                    rd.Candidate(name="forecasting", tags=["coastal"]),
+                    rd.Candidate(name="poetry", tags=["discarded tag"]),
+                    rd.Candidate(name="sketches", tags=[]),
+                    rd.Candidate(name="sailing", tags=[])]), models[0]
             assert agent_name == rd.SCORE_CALLER
             return rd.Scores(scores=[
-                rd.Score(index=i, support=v, centrality=v, specificity=v,
+                rd.Score(index=i, supported=True, fitness=v, centrality=v, specificity=v,
                          distinctiveness=v, intent=v)
                 for i, v in enumerate([5, 3, 2, 2, 1], 1)]), models[0]
         if response_model is ChunkCheck:
@@ -427,7 +431,8 @@ def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkey
             assert "message number" not in text
         for text in prompts + prompts.checks:
             assert "improvisation" in text and "forecasting" in text
-            assert '"primary_tone": "spooky"' in text
+            assert '"domain_tags"' in text and '"spooky"' in text and '"coastal"' in text
+            assert "discarded tag" not in text
             assert "poetry" not in text and "sailing" not in text
             assert (stored.content in text) == linked
             assert (free in text) != linked

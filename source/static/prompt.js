@@ -407,15 +407,32 @@ function promptToggleDomains(open){
   document.getElementById('prompt-domain-toggle').setAttribute('aria-expanded', String(open));
   promptCM.refresh();
 }
+function promptDomainLabel(element, name, tags = []){
+  element.textContent = name;
+  for (const tag of tags){
+    const badge = document.createElement('span');
+    badge.className = 'domain-tag';
+    badge.textContent = tag;
+    element.append(badge);
+  }
+}
 function promptDisplayDomains(domains){
   const rows = document.getElementById('prompt-domain-rows');
   rows.replaceChildren();
   document.getElementById('prompt-domain-table').hidden = !domains;
   const primary = domains?.primary_tone
     ? domains.primary_domain + ' (' + domains.primary_tone + ')' : domains?.primary_domain;
-  document.getElementById('prompt-domain-name').textContent = !domains ? 'Unclassified'
-    : primary || 'No qualifying domain';
-  const legacy = !!domains && domains.domain_fits[0]?.distinctiveness == null;
+  const heading = document.getElementById('prompt-domain-name');
+  const winner = domains?.domain_fits.find(fit => fit.domain === domains.primary_domain);
+  promptDomainLabel(heading, !domains ? 'Unclassified' : primary || 'No qualifying domain',
+                    winner?.tags);
+  const first = domains?.domain_fits[0];
+  const legacy = !!first && first.distinctiveness == null;
+  const oldSupport = !!first && first.fitness == null;
+  document.getElementById('prompt-domain-fitness').hidden = oldSupport;
+  document.getElementById('prompt-domain-support').hidden = !oldSupport;
+  document.getElementById('prompt-domain-fitness-help').hidden = oldSupport;
+  document.getElementById('prompt-domain-old-help').hidden = !oldSupport || legacy;
   document.getElementById('prompt-domain-scale').hidden = legacy;
   document.getElementById('prompt-domain-legacy').hidden = !legacy;
   if (!domains) return;
@@ -424,9 +441,10 @@ function promptDisplayDomains(domains){
       : domains.secondary_domains.includes(fit.domain) ? 'Secondary' : 'Discarded';
     const row = rows.insertRow();
     row.className = type.toLowerCase();
+    row.insertCell().textContent = fit.supported === false ? 'Unsupported' : type;
+    promptDomainLabel(row.insertCell(), type === 'Primary' ? primary : fit.domain, fit.tags);
     const score = !legacy && fit.score > 0 ? '+' + fit.score : fit.score;
-    const label = type === 'Primary' ? primary : fit.domain;
-    for (const value of [type, label, fit.support, fit.centrality, fit.specificity,
+    for (const value of [fit.fitness ?? fit.support, fit.centrality, fit.specificity,
                          fit.distinctiveness ?? '—', fit.intent ?? '—', score]){
       row.insertCell().textContent = value;
     }

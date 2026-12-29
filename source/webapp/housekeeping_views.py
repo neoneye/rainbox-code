@@ -392,9 +392,9 @@ _ROW_PURPOSES: dict[str, str] = {
         "Asks the decision model whether this message asks again for what "
         "the request before it asked for. The answer marks a request as "
         "asked again in the summary."),
-    "candidates": "Proposes domains in the language of the system prompt and checks for a defining scene tone.",
-    "alternatives": "Independently proposes domains in its own words and checks for a defining scene tone.",
-    "scores": "Rates support, centrality, specificity, distinctiveness and intent from 1 to 5.",
+    "candidates": "Proposes domain names and optional tags in the language of the system prompt.",
+    "alternatives": "Independently proposes domain names and tags in its own words.",
+    "scores": "Checks support and rates fitness, centrality, specificity, distinctiveness and intent.",
     "summary": (
         "Asks the model to write the summary: what was asked for in each "
         "part of the messages, and what came of it."),
@@ -1035,9 +1035,13 @@ _CHUNK_BODY = """  {# What is taken from a message's number in the room before i
       <dt>Prompt domains</dt><dd>
         {% if domains.error %}Classification unavailable. Used the room prompt alone.
         {% elif domains.primary_domain %}
+          {% set tags = domains.get('domain_tags', {}) %}
           <strong>{{ domains.primary_domain }}{% if domains.primary_tone %} ({{ domains.primary_tone }}){% endif %}</strong>
-          {%- for other in domains.secondary_domains %} · {{ other }}{% endfor %}
-        {% else %}No domain met the score threshold.{% endif %}
+          {%- for tag in tags.get(domains.primary_domain, []) %} <span class="hk-chip">{{ tag }}</span>{% endfor %}
+          {%- for other in domains.secondary_domains %} · {{ other }}
+            {%- for tag in tags.get(other, []) %} <span class="hk-chip">{{ tag }}</span>{% endfor %}
+          {%- endfor %}
+        {% else %}No domain qualified.{% endif %}
       </dd>
       {% endif %}
       {% if c.row.statements %}<dt title="What you stated in these messages that is not a request: your own words from chunk prompt 21 on, the model's wording before. Kept only where its words are in a message of yours.">You said</dt><dd>{% for s in c.row.statements %}{{ s }}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endif %}
