@@ -97,6 +97,23 @@ PROMPT_TEMPLATE = """
     padding:0.3em 0.8em;font:inherit;font-size:0.85rem;cursor:pointer}
   .prompt-toolbar button:hover{border-color:var(--accent);color:var(--accent)}
   .prompt-toolbar select{font:inherit;font-size:0.85rem;padding:0.25em}
+  #prompt-domains{flex:none;margin-bottom:8px;border:1px solid var(--line);border-radius:6px}
+  #prompt-editor.editing #prompt-domains{display:none}
+  #prompt-domains .prompt-toolbar{padding:6px 10px;margin:0;gap:12px;flex-wrap:wrap}
+  #prompt-domains button:disabled{opacity:.6;cursor:default}
+  #prompt-domain-toggle{display:flex;align-items:center;gap:8px;margin-right:auto;
+    min-width:0;max-width:100%;border:0;background:transparent;padding-left:0;font-weight:600}
+  #prompt-domain-toggle::before{content:"▸";color:var(--muted)}
+  #prompt-domain-toggle[aria-expanded=true]::before{content:"▾"}
+  #prompt-domain-name{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #prompt-domain-status:empty{display:none}
+  #prompt-domain-panel{border-top:1px solid var(--line);overflow:auto;max-height:36vh}
+  #prompt-domain-panel p{margin:8px 10px;font-size:.8rem}
+  #prompt-domain-panel table{font-variant-numeric:tabular-nums;font-size:.84rem}
+  #prompt-domain-panel th:nth-child(n+3),#prompt-domain-panel td:nth-child(n+3){text-align:right}
+  #prompt-domain-panel td:nth-child(2){width:100%;overflow-wrap:anywhere;min-width:12em}
+  #prompt-domain-panel tr.primary{background:var(--selected);font-weight:600}
+  #prompt-domain-panel tr.discarded{color:var(--muted)}
   #prompt-save-btn{background:var(--action);border-color:var(--accent);color:#fff}
   #prompt-save-btn:hover{background:var(--action-hover);color:#fff}
   #prompt-editor{flex:1;display:flex;flex-direction:column;min-height:0}
@@ -182,6 +199,26 @@ PROMPT_TEMPLATE = """
         <button id="prompt-diff-btn" onclick="promptToggleDiff()">Diff against parent</button>
         <select id="prompt-diff-against" hidden onchange="promptDiffAgainstChanged()"></select>
       </div>
+      <section id="prompt-domains" aria-label="Prompt domains" hidden>
+        <div class="prompt-toolbar">
+          <button id="prompt-domain-toggle" aria-expanded="false" aria-controls="prompt-domain-panel"
+                  onclick="promptToggleDomains()">Domains <span id="prompt-domain-name"></span></button>
+          <span class="muted" id="prompt-domain-status" role="status"></span>
+          <a class="muted" id="prompt-domain-job" hidden>Inspect job</a>
+          <button id="prompt-classify" onclick="promptLoadDomains(true)">Classify</button>
+        </div>
+        <div id="prompt-domain-panel" hidden>
+          <table class="prompt-table" id="prompt-domain-table" hidden>
+            <thead><tr><th>Selection</th><th>Domain</th><th>Support</th><th>Centrality</th>
+              <th>Specificity</th><th>Score</th></tr></thead>
+            <tbody id="prompt-domain-rows"></tbody>
+          </table>
+          <p class="muted">The local model scores each candidate from 1 to 5 on each measure.
+            The three ratings multiply to a score out of 125. Selection requires at least
+            4 for support, 3 for both other ratings and 48 overall.
+            New Direct summaries use the primary and up to three secondary domains.</p>
+        </div>
+      </section>
       <textarea id="prompt-content" spellcheck="false"
                 placeholder="Write the system prompt here&hellip;"></textarea>
       <div id="prompt-diff" hidden></div>

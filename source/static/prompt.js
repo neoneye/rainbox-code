@@ -306,6 +306,7 @@ function promptRenderEditor(){
   if (!p){
     el.hidden = true;
     promptEditorUuid = null;
+    promptResetDomains();
     promptDiffOpen = false;
     return;
   }
@@ -355,6 +356,7 @@ function promptApplyDiffVisibility(){
     promptDiffOpen ? 'Back to editor' : 'Diff against parent';
 }
 async function promptLoadContent(uuid){
+  promptResetDomains();
   promptContentLoading = true;   // Edit is refused until the content is in
   promptEditorSet('');
   promptEditorReadOnly(true);
@@ -372,6 +374,7 @@ async function promptLoadContent(uuid){
     return;
   }
   promptEditorSet(d.content || '');
+  promptLoadDomains();
   // Backfill server-assigned timestamps onto the local tree row (a client-side
   // created row has none until now) and refresh the dates line.
   const local = promptByUuid(uuid);
@@ -380,6 +383,85 @@ async function promptLoadContent(uuid){
     if (d.updated_at) local.updated_at = d.updated_at;
     if (promptSelectedItem === uuid) promptRenderDates(local);
   }
+}
+
+// The domain job belongs to the saved prompt. Ignore a late response even
+// when the operator switches away and back to the same prompt.
+let promptDomainRequest = 0;
+let promptDomainTimer;
+function promptResetDomains(){
+  ++promptDomainRequest;
+  clearTimeout(promptDomainTimer);
+  document.getElementById('prompt-domains').hidden = true;
+  document.getElementById('prompt-domain-job').hidden = true;
+  document.getElementById('prompt-domain-name').textContent = '';
+  document.getElementById('prompt-domain-status').textContent = '';
+  document.getElementById('prompt-domain-table').hidden = true;
+  document.getElementById('prompt-domain-rows').replaceChildren();
+  promptToggleDomains(false);
+}
+function promptToggleDomains(open){
+  const panel = document.getElementById('prompt-domain-panel');
+  if (open === undefined) open = panel.hidden;
+  panel.hidden = !open;
+  document.getElementById('prompt-domain-toggle').setAttribute('aria-expanded', String(open));
+  promptCM.refresh();
+}
+function promptDisplayDomains(domains){
+  const rows = document.getElementById('prompt-domain-rows');
+  rows.replaceChildren();
+  document.getElementById('prompt-domain-table').hidden = !domains;
+  document.getElementById('prompt-domain-name').textContent = !domains ? 'Unclassified'
+    : domains.primary_domain || 'No qualifying domain';
+  if (!domains) return;
+  for (const fit of domains.domain_fits){
+    const type = fit.domain === domains.primary_domain ? 'Primary'
+      : domains.secondary_domains.includes(fit.domain) ? 'Secondary' : 'Discarded';
+    const row = rows.insertRow();
+    row.className = type.toLowerCase();
+    for (const value of [type, fit.domain, fit.support, fit.centrality, fit.specificity, fit.score]){
+      row.insertCell().textContent = value;
+    }
+  }
+}
+async function promptLoadDomains(classify = false){
+  const uuid = promptEditorUuid;
+  if (!uuid || (classify && promptEditMode)) return;
+  const request = ++promptDomainRequest;
+  clearTimeout(promptDomainTimer);
+  const button = document.getElementById('prompt-classify');
+  const status = document.getElementById('prompt-domain-status');
+  const link = document.getElementById('prompt-domain-job');
+  button.disabled = true;
+  if (classify){
+    status.textContent = 'Requesting classification…';
+    promptToggleDomains(true);
+  }
+  try {
+    const response = await fetch('/prompt/api/prompts/' + encodeURIComponent(uuid) + '/domains',
+      {method: classify ? 'POST' : 'GET'});
+    const data = await response.json();
+    if (request !== promptDomainRequest || uuid !== promptEditorUuid) return;
+    if (!data.ok) throw new Error(data.error);
+    const job = data.job;
+    const pending = job && job.state !== 'final';
+    promptDisplayDomains(data.domains);
+    button.textContent = data.domains ? 'Reclassify' : 'Classify';
+    button.disabled = !!pending || data.empty;
+    link.hidden = !job;
+    if (job) link.href = '/assistant/housekeeping/' + job.uuid;
+    status.textContent = data.empty ? 'Save prompt text to classify.'
+      : pending ? (job.paused ? 'Housekeeping paused' : job.state === 'running' ? 'Classifying…' : 'Queued…')
+      : job && job.failed ? 'Classification failed. Inspect the job for details.'
+      : job && job.skipped ? 'Prompt changed. Classify again.' : '';
+    if (pending) promptDomainTimer = setTimeout(() => promptLoadDomains(), 2000);
+  } catch (e) {
+    if (request !== promptDomainRequest || uuid !== promptEditorUuid) return;
+    status.textContent = 'Could not load domains. Try again.';
+    button.disabled = false;
+  }
+  document.getElementById('prompt-domains').hidden = false;
+  promptCM.refresh();
 }
 
 // ---- explicit edit mode (content is read-only until Edit → Save/Cancel) ----
@@ -441,6 +523,8 @@ async function promptSaveEdit(){
   promptTouch(promptByUuid(uuid));
   if (promptSelectedItem === uuid) promptRenderDates(promptByUuid(uuid));
   promptExitEdit();
+  promptResetDomains();
+  promptLoadDomains();
   promptToastMsg('Prompt saved.');
 }
 // Unsaved edit-mode changes are lost on tab close — warn like any editor.

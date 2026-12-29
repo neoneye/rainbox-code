@@ -199,3 +199,43 @@ def test_diff_bad_against_400():
         assert resp.status_code == 400
     finally:
         _cleanup(client, [pu])
+
+
+def test_classification_is_for_saved_content_and_survives_reload(monkeypatch):
+    from uuid import UUID
+
+    import db
+    from agents.config import HOUSEKEEPING_UUID
+
+    client = app.test_client()
+    sent = []
+    monkeypatch.setattr(db, "enqueue", lambda agent, payload: sent.append(agent))
+    pu = _seed_prompt(client)
+    path = f"/prompt/api/prompts/{pu}"
+    endpoint = path + "/domains"
+    try:
+        assert client.post(endpoint).status_code == 400
+        client.put(path, json={"content": "Translate into French."})
+        before = client.get(path).get_json()
+        job = client.post(endpoint).get_json()["job"]
+        assert sent == [HOUSEKEEPING_UUID] and job["state"] == "waiting"
+        assert client.post(endpoint).get_json()["job"]["uuid"] == job["uuid"]
+        result = {"primary_domain": "Translation", "secondary_domains": [], "domain_fits": []}
+        with app.app_context():
+            assert db.prompt_store_domains(UUID(pu), before["content"], result)
+            row = db.get_housekeeping_job(UUID(job["uuid"]))
+            db.settle_housekeeping_job(row, "final", outcome="done")
+        assert client.get(path).get_json()["updated_at"] == before["updated_at"]
+        assert client.get(endpoint).get_json()["domains"] == result
+        assert client.post(endpoint).get_json()["job"]["state"] == "waiting"
+        client.put(path, json={"content": "Proofread."})
+        with app.app_context():
+            assert not db.prompt_store_domains(UUID(pu), before["content"], result)
+        assert client.get(endpoint).get_json()["domains"] is None
+    finally:
+        with app.app_context():
+            db.session.query(db.HousekeepingJob).filter_by(
+                job_type=db.PROMPT_DOMAINS_JOB, subject=pu).delete()
+            db.session.commit()
+        _cleanup(client, [pu])
+    assert client.post(endpoint).status_code == 404
