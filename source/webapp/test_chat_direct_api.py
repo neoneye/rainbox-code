@@ -116,6 +116,56 @@ def test_first_send_creates_direct_room_and_enqueues_once(client):
             _cleanup_room(room_uuid)
 
 
+def test_first_send_links_catalog_prompt_before_enqueue(client, monkeypatch):
+    test_client, app = client
+    seen = []
+
+    def observe_enqueue(agent_uuid, payload):
+        # The responder reads the committed room in its own session.
+        with app.app_context():
+            room = db.get_chatroom(UUID(payload["room_uuid"]))
+            seen.append((agent_uuid, room.prompt_uuid, db.resolve_room_system_prompt(room)))
+
+    monkeypatch.setattr(db, "enqueue", observe_enqueue)
+    with app.app_context():
+        prompt_uuid = UUID(db.prompt_create("Test prompt", None)["uuid"])
+        room_uuid = None
+        try:
+            db.prompt_update_content(prompt_uuid, "Answer in verse.")
+            resp = test_client.post("/chat/api/rooms", json={
+                "name": "draft", "room_type": "direct", "first_message": "hello",
+                "prompt_uuid": str(prompt_uuid),
+            })
+            assert resp.status_code == 201
+            room_uuid = UUID(resp.get_json()["uuid"])
+            assert seen == [(DIRECT_CHAT_UUID, prompt_uuid, "Answer in verse.")]
+            settings = test_client.get(f"/chat/api/rooms/{room_uuid}/settings").get_json()
+            assert settings["prompt_uuid"] == str(prompt_uuid)
+        finally:
+            if room_uuid:
+                _cleanup_room(room_uuid)
+            db.prompt_delete(prompt_uuid)
+
+
+@pytest.mark.parametrize("room_type", ["direct", "assistant", "agents"])
+def test_invalid_prompt_selection_creates_no_room(client, room_type):
+    test_client, app = client
+    with app.app_context():
+        prompt_uuid = UUID(db.prompt_create("Test prompt", None)["uuid"])
+        try:
+            if room_type == "direct":
+                db.prompt_delete(prompt_uuid)  # deleted between selection and Send
+            before = db.chat_tree_version()
+            resp = test_client.post("/chat/api/rooms", json={
+                "name": "draft", "room_type": room_type, "first_message": "hello",
+                "prompt_uuid": str(prompt_uuid),
+            })
+            assert resp.status_code == 400
+            assert db.chat_tree_version() == before
+        finally:
+            db.prompt_delete(prompt_uuid)
+
+
 @pytest.mark.parametrize("text", ["  ", None, 1])
 def test_invalid_first_message_creates_no_room(client, text):
     test_client, app = client

@@ -62,6 +62,15 @@ def _parse_uuid(value: Any) -> UUID:
         abort(400, "invalid uuid")
 
 
+def _stored_prompt_uuid(value: Any) -> UUID | None:
+    if value is None:
+        return None
+    prompt_uuid = _parse_uuid(value)
+    if db.prompt_get(prompt_uuid) is None:
+        abort(400, "prompt_uuid names no stored prompt")
+    return prompt_uuid
+
+
 def _maybe_trigger_chat_agents(
     room_uuid: UUID, sender_uuid: UUID, message_uuid: UUID
 ) -> None:
@@ -133,12 +142,15 @@ def chat_rooms() -> Response | tuple[Response, int]:
             if DIRECT_CHAT_UUID in member_uuids:
                 abort(400, "the direct-chat responder cannot be a member of an "
                            "agents room; create the room with room_type='direct'")
+        if room_type != "direct" and data.get("prompt_uuid") is not None:
+            abort(400, "a stored system prompt applies to direct rooms only")
+        prompt_uuid = _stored_prompt_uuid(data.get("prompt_uuid"))
         folder_raw = data.get("folder_uuid")
         folder_uuid = _parse_uuid(folder_raw) if folder_raw else None
         try:
             room = db.create_chatroom(name, human.uuid, member_uuids,
                                       room_type=room_type, folder_uuid=folder_uuid,
-                                      commit=first_message is None)
+                                      prompt_uuid=prompt_uuid, commit=first_message is None)
         except ValueError as err:
             abort(400, str(err))
         if room_type == "assistant":
@@ -793,14 +805,7 @@ def chat_room_settings(room_uuid: str) -> Response | tuple[Response, int]:
                     abort(400, "model_uuid names no model config or override")
                 kwargs["model_uuid"] = muuid
         if "prompt_uuid" in data:
-            raw = data.get("prompt_uuid")
-            if raw is None:
-                kwargs["prompt_uuid"] = None
-            else:
-                puuid = _parse_uuid(raw)
-                if db.prompt_get(puuid) is None:
-                    abort(400, "prompt_uuid names no stored prompt")
-                kwargs["prompt_uuid"] = puuid
+            kwargs["prompt_uuid"] = _stored_prompt_uuid(data["prompt_uuid"])
         if "request_timeout" in data:
             raw = data.get("request_timeout")
             if raw is None:

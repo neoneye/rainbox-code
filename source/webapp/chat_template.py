@@ -119,17 +119,20 @@ CHAT_TEMPLATE: str = """
   /* Linked stored prompt: the textarea becomes a read-only preview. */
   .room-sidebar textarea.ds-prompt:disabled{background:var(--panel);color:var(--muted)}
   /* Prompt-source row: linked prompt name (or "Custom text") + small buttons. */
-  .room-sidebar .ds-prompt-mode{display:flex;align-items:center;gap:0.5em;margin:0 0 0.4em;font-size:0.85rem;flex-wrap:wrap}
-  .room-sidebar .ds-prompt-mode .src{color:var(--body)}
-  .room-sidebar .ds-prompt-mode a{color:var(--accent);text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-  .room-sidebar .ds-prompt-mode a:hover{text-decoration:underline}
-  .room-sidebar .ds-prompt-mode a.gone{color:var(--danger)}
-  .room-sidebar .ds-prompt-mode button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;padding:0.15em 0.55em;font:inherit;font-size:0.78rem;cursor:pointer}
-  .room-sidebar .ds-prompt-mode button:hover{border-color:var(--accent);color:var(--accent)}
+  .ds-prompt-mode:not([hidden]){display:flex;align-items:center;gap:0.5em;margin:0 0 0.4em;font-size:0.85rem;flex-wrap:wrap}
+  .ds-prompt-mode .src{color:var(--body)}
+  .ds-prompt-mode a{color:var(--accent);text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .ds-prompt-mode a:hover{text-decoration:underline}
+  .ds-prompt-mode a.gone{color:var(--danger)}
+  .ds-prompt-mode button{border:1px solid var(--border);background:var(--surface);color:var(--body);border-radius:6px;padding:0.15em 0.55em;font:inherit;font-size:0.78rem;cursor:pointer}
+  .ds-prompt-mode button:hover{border-color:var(--accent);color:var(--accent)}
   /* Stored-prompt picker modal: a read-only render of the /settings/prompt folder tree. */
   .ui-modal .prompt-pick-tree{max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px;margin:0.6em 0;font-size:0.9rem;background:var(--panel)}
   .prompt-pick-tree ul{list-style:none;margin:0;padding:0}
   .prompt-pick-tree ul ul{margin-left:0.85em;border-left:1px solid var(--line);padding-left:0.35em}
+  #chat-prompt-tree button{width:100%;text-align:left;background:none;border:none;font:inherit;color:inherit}
+  #chat-prompt-tree button:hover{background:var(--selected)}
+  #chat-prompt-tree button:focus-visible{outline-offset:-2px}
   .prompt-pick-node{display:flex;align-items:center;gap:4px;padding:6px 4px;border-radius:4px;cursor:pointer;white-space:nowrap;-webkit-user-select:none;user-select:none}
   .prompt-pick-node:hover{background:var(--hover)}
   .prompt-pick-leaf{padding:4px 4px;border-radius:4px;cursor:pointer;color:var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -450,7 +453,9 @@ CHAT_TEMPLATE: str = """
   .gen-pop hr{border:none;border-top:1px solid var(--line);margin:0.35em 0}
 
   .new-chat{width:min(48rem, 100% - 2em);margin:0 auto 1.5em;overflow:auto}
-  .new-chat .room-persona,.new-chat .agents{font-size:.875rem;margin-top:1em}
+  .new-chat .ds-prompt-mode,.new-chat .room-persona,.new-chat .agents{font-size:.875rem;margin-top:1em}
+  .new-chat .ds-prompt-mode button{font-size:inherit;padding:.35em .7em}
+  .new-chat .ds-prompt-mode a{white-space:nowrap}
   .new-chat .agents .lbl{color:var(--muted)}
   #agent-list{display:flex;flex-wrap:wrap;gap:.5em 1em;margin-top:.5em;max-height:25vh;overflow:auto}
   #agent-list label{display:flex;align-items:center;gap:.35em;cursor:pointer}
@@ -584,6 +589,12 @@ CHAT_TEMPLATE: str = """
         <label><input type="radio" name="chat-room-type" value="agents">
           <strong>Group chat</strong><span>Choose agents to join the conversation.</span></label>
       </div>
+      <div class="ds-prompt-mode" id="chat-room-prompt" hidden>
+        <span>System prompt</span>
+        <a id="new-prompt-link" target="_blank" rel="noopener" hidden></a>
+        <button type="button" id="new-prompt-choose" aria-haspopup="dialog">Choose stored prompt…</button>
+        <button type="button" id="new-prompt-clear" hidden>Clear</button>
+      </div>
       <div class="room-persona" id="chat-room-persona" hidden></div>
       <div class="agents" id="chat-room-agents" hidden>
         <span class="lbl">Add agents</span>
@@ -631,8 +642,8 @@ CHAT_TEMPLATE: str = """
     </div>
   </div>
 
-  <div class="ui-modal" id="chat-prompt-modal" hidden>
-    <h3>Choose system prompt</h3>
+  <div class="ui-modal" id="chat-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="chat-prompt-title" hidden>
+    <h3 id="chat-prompt-title">Choose system prompt</h3>
     <div class="prompt-pick-tree" id="chat-prompt-tree"></div>
     <p class="prompt-pick-hint">Stored prompts are managed on the
       <a href="/settings/prompt" target="_blank">Prompt</a> page. Click one to link it
@@ -3261,8 +3272,9 @@ async function sendFirstMessage(text){
   let created;
   try {
     await flushPendingTreeSave();
-    created = await postJSON('/chat/api/rooms',
-      {name, room_type, member_uuids, folder_uuid: draft.folderId, first_message: text});
+    const body = {name, room_type, member_uuids, folder_uuid: draft.folderId, first_message: text};
+    if (room_type === 'direct' && draft.prompt) body.prompt_uuid = draft.prompt.uuid;
+    created = await postJSON('/chat/api/rooms', body);
   } catch (e) {
     if (pendingChat === draft){
       setFirstSendBusy(false);
@@ -5226,10 +5238,35 @@ function selectedRoomType(){
   const checked = document.querySelector('input[name="chat-room-type"]:checked');
   return checked ? checked.value : 'direct';
 }
-// Assistant and direct rooms have fixed members, so the agent picker only
-// applies to a group chat; the persona line only to an assistant room.
+const newPromptChoose = document.getElementById('new-prompt-choose');
+const newPromptClear = document.getElementById('new-prompt-clear');
+function renderDraftPrompt(){
+  const prompt = pendingChat?.prompt;
+  const link = document.getElementById('new-prompt-link');
+  link.hidden = newPromptClear.hidden = !prompt;
+  link.textContent = prompt ? prompt.name : '';
+  if (prompt) link.href = '/settings/prompt?id=' + encodeURIComponent(prompt.uuid);
+  else link.removeAttribute('href');
+  newPromptChoose.textContent = prompt ? 'Change…' : 'Choose stored prompt…';
+}
+newPromptChoose.addEventListener('click', () => {
+  const draft = pendingChat;
+  openPromptPicker(prompt => {
+    if (pendingChat !== draft) return;
+    draft.prompt = prompt;
+    renderDraftPrompt();
+    input.focus();
+  });
+});
+newPromptClear.addEventListener('click', () => {
+  pendingChat.prompt = null;
+  renderDraftPrompt();
+  input.focus();
+});
 function syncRoomTypeUI(){
   const type = selectedRoomType();
+  document.getElementById('chat-room-prompt').hidden = (type !== 'direct');
+  if (type === 'direct') renderDraftPrompt();
   document.getElementById('chat-room-agents').hidden = (type !== 'agents');
   document.getElementById('chat-room-persona').hidden = (type !== 'assistant');
   if (type === 'assistant') loadRoomPersonaLine();
@@ -5263,31 +5300,35 @@ async function loadRoomPersonaLine(){
 document.querySelectorAll('input[name="chat-room-type"]').forEach(radio => {
   radio.addEventListener('change', syncRoomTypeUI);
 });
-// ---- stored-prompt picker (Settings sidebar): the /settings/prompt folder tree in a
-// modal. Read-only: folders expand/collapse on click (default expanded),
-// clicking a prompt hands {uuid, name} to the opener and closes. The pick is
-// pending sidebar state until the Save button persists it.
+// Shared catalog picker. New chat links the selection on first Send,
+// while the Settings sidebar waits for Save.
 let promptPickerOnPick = null;
+let promptPickerOpener = null;
 const promptPickerExpanded = {};  // folder id -> false when collapsed
 async function openPromptPicker(onPick){
+  promptPickerOpener = document.activeElement;
   promptPickerOnPick = onPick;
   const treeEl = document.getElementById('chat-prompt-tree');
   treeEl.innerHTML = '<div class="prompt-pick-empty">loading&hellip;</div>';
   document.getElementById('ui-modal-backdrop').hidden = false;
   document.getElementById('chat-prompt-modal').hidden = false;
+  document.getElementById('chat-prompt-cancel').focus();
   let data = null;
   try { data = await getJSON('/prompt/api/tree'); } catch (_) {}
-  if (document.getElementById('chat-prompt-modal').hidden) return;  // closed while loading
+  if (promptPickerOnPick !== onPick) return;  // closed or reopened while loading
   if (!data){
     treeEl.innerHTML = '<div class="prompt-pick-empty">Could not load the prompt tree.</div>';
     return;
   }
   renderPromptPicker(data.folders || [], data.prompts || []);
+  treeEl.querySelector('button')?.focus();
 }
 function closePromptPicker(){
   document.getElementById('ui-modal-backdrop').hidden = true;
   document.getElementById('chat-prompt-modal').hidden = true;
   promptPickerOnPick = null;
+  promptPickerOpener?.focus();
+  promptPickerOpener = null;
 }
 function renderPromptPicker(folders, prompts){
   const treeEl = document.getElementById('chat-prompt-tree');
@@ -5300,7 +5341,8 @@ function renderPromptPicker(folders, prompts){
   const promptsIn = id => prompts.filter(p => (p.folderId || null) === id);
   const isOpen = id => promptPickerExpanded[id] !== false;
   const leafDiv = p => {
-    const el = document.createElement('div');
+    const el = document.createElement('button');
+    el.type = 'button';
     el.className = 'prompt-pick-leaf';
     el.textContent = p.name;
     el.addEventListener('click', () => {
@@ -5315,8 +5357,11 @@ function renderPromptPicker(folders, prompts){
     const kids = childFolders(f.id);
     const leaves = promptsIn(f.id);
     const hasKids = (kids.length + leaves.length) > 0;
-    const node = document.createElement('div');
+    const node = document.createElement('button');
+    node.type = 'button';
     node.className = 'prompt-pick-node';
+    node.dataset.folder = f.id;
+    node.setAttribute('aria-expanded', String(isOpen(f.id)));
     const ic = document.createElement('span');
     ic.className = 'chat-ficon';
     ic.innerHTML = (isOpen(f.id) && hasKids) ? CHAT_ICON_FOLDER_OPEN : CHAT_ICON_FOLDER;
@@ -5327,6 +5372,7 @@ function renderPromptPicker(folders, prompts){
     node.addEventListener('click', () => {
       promptPickerExpanded[f.id] = !isOpen(f.id);
       renderPromptPicker(folders, prompts);
+      treeEl.querySelector('[data-folder="' + f.id + '"]').focus();
     });
     li.appendChild(node);
     if (isOpen(f.id) && hasKids){

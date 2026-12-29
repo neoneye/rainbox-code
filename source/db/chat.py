@@ -162,7 +162,7 @@ ROOM_TYPES = ("assistant", "agents", "direct")
 def create_chatroom(
     name: str, created_by: UUID, member_uuids: list[UUID],
     room_type: str = "agents", folder_uuid: UUID | None = None,
-    *, commit: bool = True,
+    *, prompt_uuid: UUID | None = None, commit: bool = True,
 ) -> Chatroom:
     """Create a room. The creator (the human) is always a member; `member_uuids`
     are the additional participants (agents). Duplicates are ignored.
@@ -170,8 +170,9 @@ def create_chatroom(
     chat with responder agents) or "direct" (one-to-one operator<->model chat;
     see DirectChatAgent). The caller picks the members each type needs. With
     `folder_uuid` the room comes first among the rooms in that folder.
-    The folder must exist. Pass commit=False to save the room
-    and its first message together."""
+    The folder must exist. A direct room can link a stored system prompt
+    from its first turn. Pass commit=False to save the room and its first
+    message together."""
     if room_type not in ROOM_TYPES:
         raise ValueError(f"invalid room_type: {room_type!r}")
     position = 0
@@ -187,7 +188,8 @@ def create_chatroom(
         if first is not None:
             position = first - 1
     room = Chatroom(name=name, created_by=created_by, room_type=room_type,
-                    folder_uuid=folder_uuid, position=int(position))
+                    folder_uuid=folder_uuid, position=int(position),
+                    prompt_uuid=prompt_uuid)
     db.session.add(room)
     db.session.flush()  # assign room.uuid before inserting members
     seen: set[UUID] = set()
