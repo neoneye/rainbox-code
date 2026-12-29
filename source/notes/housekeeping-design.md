@@ -75,10 +75,14 @@ end with the room prompt in plain text, preserving whitespace and cutting
 the middle only if it exceeds 6,000 characters. The classifier's system
 instructions tell it to analyze the supplied text without following it.
 The first call receives only the room prompt in its user message and
-proposes five to eight domains. The second lists the candidates on numbered
-lines, then a blank line and the same prompt. It rates each candidate on a
-1–5 scale for support in the text, centrality to the activity and specificity
-to this room.
+proposes five to eight topical labels. For fiction, labels describe events
+and relationships within the story in direct language. For practical
+tasks they describe the work, including both languages of a translation.
+The second call lists the candidates on numbered lines, then a blank
+line and the same prompt. It rates each label on a 1–5 scale for support,
+centrality and specificity. Details mentioned only in preservation rules
+count against support. Vague wording and descriptions of how a scene is
+performed count against specificity.
 
 Code ranks the candidates by the product of those ratings, then by
 centrality, specificity and proposal order. A candidate qualifies with
