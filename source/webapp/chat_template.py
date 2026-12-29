@@ -79,7 +79,6 @@ CHAT_TEMPLATE: str = """
   /* Keep the actions beside the label so long names truncate before the buttons. */
   .chat-node:is(.sel,:hover,:focus-within) > .room-actions{display:flex;position:static;flex:none;height:1em}
   .chat-node:not(.sel) .room-kebab{display:none}
-  .chat-node:not(:hover,:focus-within) .folder-new-chat{visibility:hidden}
   .chat-ficon{display:inline-flex;width:1.05em;height:1.05em;color:var(--muted);flex:0 0 auto}
   .chat-ficon svg{width:100%;height:100%}
   .chat-folder-label{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

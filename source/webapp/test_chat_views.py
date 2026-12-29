@@ -47,6 +47,8 @@ def test_folder_shortcut_starts_a_draft_without_opening_the_folder():
     body = _body()
     assert ".chat-node:is(.sel,:hover,:focus-within) > .room-actions" in body
     assert ".chat-node:not(.sel) .room-kebab{display:none}" in body
+    # The selected folder keeps both buttons when the pointer leaves.
+    assert ".folder-new-chat{visibility:hidden}" not in body
     assert "plus.title = 'New chat in ' + folderName;" in body
     click = body.split("plus.addEventListener('click', e => {")[1].split("});")[0]
     assert "e.preventDefault();" in click and "e.stopPropagation();" in click
