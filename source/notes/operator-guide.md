@@ -121,18 +121,21 @@ fallback.
 
 ## Basic Chat Workflow
 
-1. Open `/chat`.
-2. Create or select a room.
-3. Add agents to the room.
-4. Make sure LLM-backed agents are bound to model groups on `/settings/models/agent-models`.
+1. Open `/chat` or press **+ New chat**. The message box is ready to type in.
+   Choose a folder's **New chat** to start inside it, or select a room to resume it.
+2. **Chat** talks directly to the default chat model. Choose **Assistant** for
+   the assistant or **Group chat** to pick agents.
+3. Press **Send** or Enter. The first message creates the room and names it
+   with the local date and time, for example `1999-dec-29 17:27`. Use the
+   room menu to rename it.
+4. For agent rooms, make sure LLM-backed agents are bound to model groups on `/settings/models/agent-models`.
    The assistant binds per call, not as a whole: bind `assistant.default` and
    every one of its calls is configured, then bind an individual
    `assistant.<call>` row to move just that call to another group.
-5. Post a human message.
-6. Watch replies stream over SSE.
-7. Hover an assistant reply for its actions; a reply that rests on reads has
+5. Watch replies stream over SSE.
+6. Hover an assistant reply for its actions; a reply that rests on reads has
    a sources pill there, opening the Sources panel.
-8. To let the assistant carry on by itself, open the sidebar's Settings panel
+7. To let the assistant carry on by itself, open the sidebar's Settings panel
    and press Continue. Continue count (1 to 3) is how many times it is woken;
    the first wake-up is immediate, and Sleep duration (30 s, 1 m, 2 m) is
    the pause after each reply before the next one, so the machine cools.

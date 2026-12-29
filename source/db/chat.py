@@ -162,6 +162,7 @@ ROOM_TYPES = ("assistant", "agents", "direct")
 def create_chatroom(
     name: str, created_by: UUID, member_uuids: list[UUID],
     room_type: str = "agents", folder_uuid: UUID | None = None,
+    *, commit: bool = True,
 ) -> Chatroom:
     """Create a room. The creator (the human) is always a member; `member_uuids`
     are the additional participants (agents). Duplicates are ignored.
@@ -169,7 +170,8 @@ def create_chatroom(
     chat with responder agents) or "direct" (one-to-one operator<->model chat;
     see DirectChatAgent). The caller picks the members each type needs. With
     `folder_uuid` the room is created inside that folder, after the rooms
-    already there; the folder must exist."""
+    already there; the folder must exist. Pass commit=False to save the room
+    and its first message together."""
     if room_type not in ROOM_TYPES:
         raise ValueError(f"invalid room_type: {room_type!r}")
     position = 0
@@ -190,7 +192,8 @@ def create_chatroom(
             continue
         seen.add(member)
         db.session.add(ChatroomMember(room_uuid=room.uuid, user_uuid=member))
-    db.session.commit()
+    if commit:
+        db.session.commit()
     return room
 
 
@@ -324,6 +327,7 @@ def set_member_persona(
     *,
     persona_uuid: UUID | None = _UNSET,
     persona_revision_uuid: UUID | None = _UNSET,
+    commit: bool = True,
 ) -> ChatroomMember:
     """Link or unlink a participant's persona; only the fields passed change.
     persona_uuid=None unlinks and releases any pin; persona_revision_uuid=None
@@ -344,7 +348,8 @@ def set_member_persona(
             member.persona_revision_uuid = None
     if persona_revision_uuid is not _UNSET:
         member.persona_revision_uuid = persona_revision_uuid
-    db.session.commit()
+    if commit:
+        db.session.commit()
     return member
 
 

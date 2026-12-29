@@ -92,6 +92,58 @@ def test_create_direct_room_members(client):
             _cleanup_room(room_uuid)
 
 
+def test_first_send_creates_direct_room_and_enqueues_once(client):
+    test_client, app = client
+    with app.app_context():
+        _drain_direct_inbox()
+        resp = test_client.post("/chat/api/rooms", json={
+            "name": "1999-dec-29 17:27", "room_type": "direct",
+            "first_message": "  hello  ",
+        })
+        assert resp.status_code == 201
+        room_uuid = UUID(resp.get_json()["uuid"])
+        try:
+            room = db.get_chatroom(room_uuid)
+            assert room.room_type == "direct" and room.model_uuid is None
+            assert room.name == "1999-dec-29 17:27"
+            rows = db.list_room_messages(room_uuid)
+            assert [m["kind"] for m in rows] == ["message", "progress"]
+            assert rows[0]["text"] == "hello" and rows[0]["sender_type"] == "human"
+            payload, = _drain_direct_inbox()
+            assert str(room_uuid) in payload and rows[0]["uuid"] in payload
+        finally:
+            _drain_direct_inbox()
+            _cleanup_room(room_uuid)
+
+
+@pytest.mark.parametrize("text", ["  ", None, 1])
+def test_invalid_first_message_creates_no_room(client, text):
+    test_client, app = client
+    with app.app_context():
+        before = db.chat_tree_version()
+        resp = test_client.post("/chat/api/rooms", json={
+            "name": "draft", "room_type": "direct", "first_message": text,
+        })
+        assert resp.status_code == 400
+        assert db.chat_tree_version() == before
+
+
+def test_failed_first_message_does_not_leave_an_empty_room(client, monkeypatch):
+    from flask import abort
+
+    def fail_insert(*args):
+        abort(503)
+
+    test_client, _app = client
+    before = test_client.get("/chat/api/tree").get_json()["version"]
+    monkeypatch.setattr(db, "post_chat_message", fail_insert)
+    resp = test_client.post("/chat/api/rooms", json={
+        "name": "draft", "room_type": "direct", "first_message": "hello",
+    })
+    assert resp.status_code == 503
+    assert test_client.get("/chat/api/tree").get_json()["version"] == before
+
+
 def test_agents_list_omits_the_direct_chat_responder(client):
     """The responder is placed by the room type, never picked from a list:
     picking it into an agents room builds a room with no responder at all."""

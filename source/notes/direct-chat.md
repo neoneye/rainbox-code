@@ -16,6 +16,12 @@ global setting (`chat.default_model`).
 
 ## Room shape and creation
 
+Opening `/chat` without an id starts a draft with **Chat** selected. The
+first Send supplies the browser's local timestamp as the name and includes
+`first_message` in the create request. The room and text commit together,
+then the same responder runs as for subsequent messages. The model stays
+unset on the room so it follows the global default.
+
 `POST /chat/api/rooms` with `room_type: "direct"` creates the room
 (`webapp/chat_api.py`). Membership is fixed: the operator plus the
 direct-chat responder (`DIRECT_CHAT_UUID` from `agents/config.py`); any

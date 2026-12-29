@@ -107,6 +107,11 @@ def chat_rooms() -> Response | tuple[Response, int]:
         name = (data.get("name") or "").strip()
         if not name:
             abort(400, "room name required")
+        first_message = data.get("first_message")
+        if "first_message" in data:
+            if not isinstance(first_message, str) or not first_message.strip():
+                abort(400, "first_message must be non-empty text")
+            first_message = first_message.strip()
         room_type = data.get("room_type") or "agents"
         if room_type not in db.ROOM_TYPES:
             abort(400, "room_type must be one of " + ", ".join(db.ROOM_TYPES))
@@ -132,7 +137,8 @@ def chat_rooms() -> Response | tuple[Response, int]:
         folder_uuid = _parse_uuid(folder_raw) if folder_raw else None
         try:
             room = db.create_chatroom(name, human.uuid, member_uuids,
-                                      room_type=room_type, folder_uuid=folder_uuid)
+                                      room_type=room_type, folder_uuid=folder_uuid,
+                                      commit=first_message is None)
         except ValueError as err:
             abort(400, str(err))
         if room_type == "assistant":
@@ -141,7 +147,11 @@ def chat_rooms() -> Response | tuple[Response, int]:
             default = _default_persona()
             if default is not None:
                 db.set_member_persona(room.uuid, ASSISTANT_UUID,
-                                      persona_uuid=UUID(default["uuid"]))
+                                      persona_uuid=UUID(default["uuid"]),
+                                      commit=first_message is None)
+        if first_message is not None:
+            # post_chat_message commits the room, memberships and text together.
+            _post_room_message(room, human.uuid, first_message)
         # A create is a tree mutation, so it hands back the fresh tree version —
         # without it the client's next drag 409s (notes/ui-tree-persistence.md).
         return jsonify({"uuid": str(room.uuid), "name": room.name,
@@ -284,8 +294,7 @@ def _default_persona() -> dict[str, Any] | None:
 
 @app.route("/chat/api/new-room-defaults")
 def chat_new_room_defaults() -> Response:
-    """What a room created now would start with — read by the New-chatroom
-    modal when it opens, so a default changed in another tab is current."""
+    """Show the current default persona when the draft switches to Assistant."""
     p = _default_persona()
     return jsonify({"persona": None if p is None
                     else {"uuid": p["uuid"], "name": p["name"]}})
@@ -400,6 +409,15 @@ def _maybe_trigger_direct_chat(
                        restart=True)
 
 
+def _post_room_message(room: db.Chatroom, sender: UUID, text: str) -> db.ChatMessage:
+    msg = db.post_chat_message(room.uuid, sender, text, db.detect_content_type(text))
+    if room.room_type == "direct":
+        _maybe_trigger_direct_chat(room.uuid, sender, msg.uuid)
+    else:
+        _maybe_trigger_chat_agents(room.uuid, sender, msg.uuid)
+    return msg
+
+
 @app.route("/chat/api/rooms/<room_uuid>/messages", methods=["GET", "POST"])
 def chat_room_messages(room_uuid: str) -> Response | tuple[Response, int]:
     ruuid = _parse_uuid(room_uuid)
@@ -422,11 +440,7 @@ def chat_room_messages(room_uuid: str) -> Response | tuple[Response, int]:
             if human is None:
                 abort(500, "no human user seeded")
             sender = human.uuid
-        msg = db.post_chat_message(ruuid, sender, text, db.detect_content_type(text))
-        if room.room_type == "direct":
-            _maybe_trigger_direct_chat(ruuid, sender, msg.uuid)
-        else:
-            _maybe_trigger_chat_agents(ruuid, sender, msg.uuid)
+        msg = _post_room_message(room, sender, text)
         return jsonify({"id": msg.id, "uuid": str(msg.uuid)}), 201
 
     try:

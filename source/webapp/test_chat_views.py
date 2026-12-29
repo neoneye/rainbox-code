@@ -32,14 +32,13 @@ def test_room_and_folder_kebabs_have_copy_id():
 
 
 def test_folder_kebab_creates_a_chat_inside_the_folder():
-    """A folder's menu leads with "New chat": the room dialog names the
-    folder, the create posts it, and the "+ New chat" button stays top-level."""
+    """The folder menu and top-level button open the same unsaved draft."""
     body = _body()
     assert "[['New chat', ''], ['Create subfolder', ''], ['Rename folder', ''], ['Copy folder id', ''], ['Delete', 'danger']]" in body
-    assert "if (label === 'New chat') openRoomModal(folderId);" in body
+    assert "if (label === 'New chat') startNewChat(folderId);" in body
     assert "folder ? 'New chat in ' + folder.name : 'New chat';" in body
-    assert "{ name, member_uuids, room_type, folder_uuid: roomModalFolder });" in body
-    assert "newRoomBtn.addEventListener('click', () => openRoomModal(null));" in body
+    assert "folder_uuid: draft.folderId, first_message: text" in body
+    assert "newRoomBtn.addEventListener('click', () => startNewChat(null));" in body
     assert "+ New chat</button>" in body
     assert "New room" not in body
 
@@ -74,17 +73,26 @@ def test_messages_wrap_long_unbroken_text():
     assert "white-space:pre-wrap;overflow-wrap:anywhere" in body
 
 
-def test_new_room_modal_has_room_type_choice():
-    """Assistant · Direct · Group chat, Assistant first and checked; the agent
-    picker belongs to Group chat (stored as 'agents'), the persona line to
-    Assistant."""
+def test_bare_chat_opens_a_draft_and_only_a_nonempty_send_creates_it():
     body = _body()
-    assert 'name="chat-room-type"' in body
-    assert 'value="assistant" checked> Assistant</label>' in body
-    assert 'value="direct"> Direct</label>' in body
-    assert 'value="agents"> Group chat</label>' in body
-    assert body.index('value="assistant"') < body.index('value="direct"') \
-        < body.index('value="agents"')
+    assert "firstRoomInTree" not in body
+    assert "await selectRoom(selectUuid, scrollMsgId);" in body
+    assert "await startNewChat(null);" in body
+    assert "if (!text) return;\n  if (!room) return sendFirstMessage(text);" in body
+    first_send = body.split("async function sendFirstMessage(text){")[1].split("const DRAFT_PREFIX")[0]
+    assert "chatTimestamp(new Date())" in first_send
+    assert first_send.index("setFirstSendBusy(true)") < first_send.index("postJSON('/chat/api/rooms'") \
+        < first_send.index("draftDrop(draft.key)") < first_send.index("await selectRoom(created.uuid)")
+    assert "if (pendingChat !== draft) return;" in first_send
+
+
+def test_new_chat_modes_above_composer():
+    body = _body()
+    assert 'id="chat-room-modal"' not in body
+    assert body.index('id="new-chat"') < body.index('id="compose"')
+    assert 'name="chat-room-type" value="direct" checked' in body
+    assert body.index('<strong>Chat</strong>') < body.index('<strong>Assistant</strong>') \
+        < body.index('<strong>Group chat</strong>')
     assert "function syncRoomTypeUI" in body
     assert 'id="chat-room-agents"' in body
     assert "document.getElementById('chat-room-agents').hidden = (type !== 'agents');" in body
@@ -441,7 +449,8 @@ def test_a_failure_from_another_server_on_the_port_is_named():
 def test_the_composer_keeps_a_draft_per_room_until_the_server_has_it():
     body = _body()
     assert "input.addEventListener('input', draftSave);" in body
-    assert "localStorage.setItem(DRAFT_PREFIX + currentRoom, input.value);" in body
+    assert "draftStorage(key).setItem(DRAFT_PREFIX + key, input.value);" in body
+    assert "key.startsWith('new-') ? sessionStorage : localStorage" in body
     assert "draftLoad(uuid);        // each room keeps its own unsent text" in body
     # Dropped only after the POST succeeded: the catch returns before this.
     assert (body.index("your text is back in the box.')")

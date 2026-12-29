@@ -95,8 +95,8 @@ Each dialog gets three small functions:
 
 - **`openXModal(opts)`** — populate fields from `opts`, reset the confirm
   button to `disabled`, show the backdrop *then* the card, and `focus()` the
-  first input. Lazy-load any remote data here (e.g. the chat room modal fetches
-  the agent list on first open).
+  first input. Lazy-load any remote data here (e.g. the chat prompt picker
+  fetches the prompt tree when it opens).
 - **`closeXModal()`** — hide the card, hide the backdrop, and clear any
   module-level state for that dialog (e.g. `folderModalState = null`).
 - **`confirmXModal()`** — read + validate input, perform the action (usually a
@@ -164,7 +164,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') dismissOpenM
 
 | Modal        | Considered dirty when…                                            |
 |--------------|------------------------------------------------------------------|
-| New chat     | a name is typed **or** any agent checkbox is checked             |
+| Rename room  | the name differs from the stored room name                       |
 | New folder   | the name differs from its initial value (covers create & rename) |
 | Delete       | the type-to-confirm box is non-empty                            |
 
@@ -211,8 +211,7 @@ markup; keep them in sync.
 
 These stay per-page by design — not inconsistencies to fix:
 
-- **Form-field rows** keep page-local layout classes: `/chat` `.agents`,
-  `/cron` `.brow`, `/kanban` `.kb-row`. Only the *action-button* row is the
+- **Form-field rows** keep page-local layout classes: `/cron` `.brow`, `/kanban` `.kb-row`. Only the *action-button* row is the
   shared `.modal-actions`.
 - **Card size.** The shared default is `width:min(420px,92vw)`. `/cron`'s
   New-job builder overrides to `min(640px,92vw)` (`.builder.ui-modal`, scrollable

@@ -97,13 +97,6 @@ CHAT_TEMPLATE: str = """
   /* modal: shared base lives in /static/ui-modal.css; only chat-specific bits here */
   .ui-modal input[type=text]{width:100%;box-sizing:border-box;padding:0.5em;border:1px solid var(--border);
                                border-radius:6px;font:inherit}
-  .ui-modal .agents{display:flex;flex-direction:column;gap:0.25em;margin:0.6em 0;max-height:30vh;overflow:auto}
-  /* class-level display:flex beats the UA [hidden] rule; make hidden win (the
-     agent picker is hidden while "Direct LLM chat" is the chosen room type) */
-  .ui-modal .agents[hidden]{display:none}
-  .ui-modal .agents .lbl{color:var(--muted);font-size:0.75rem;margin-bottom:0.1em}
-  .ui-modal .agents label{font-size:0.85rem;color:var(--body);display:flex;align-items:center;gap:0.4em}
-
   .room-main{display:flex;flex-direction:column;overflow:hidden;min-height:0}
 
   .room-sidebar{display:none;overflow:auto;min-height:0;border-left:1px solid var(--line);background:var(--panel);padding:0.8em 1em}
@@ -224,11 +217,6 @@ CHAT_TEMPLATE: str = """
   .msg-edit-actions .btn-save-edit{padding:0.3em 0.9em;font:inherit;font-size:0.85rem;border:none;border-radius:6px;background:var(--action);color:#fff;cursor:pointer}
   .msg-edit-actions .btn-save-edit:disabled{background:var(--action);opacity:0.55;cursor:default}
   .msg-edit-actions .btn-cancel-edit{padding:0.3em 0.9em;font:inherit;font-size:0.85rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--body);cursor:pointer}
-
-  /* Room-type choice in the new-room modal. */
-  .ui-modal .room-type-choices{display:flex;gap:1.2em;margin:0.6em 0 0.2em}
-  .ui-modal .room-type-choices label{font-size:0.85rem;color:var(--body);display:flex;align-items:center;gap:0.4em}
-  .ui-modal .room-persona{font-size:0.8rem;color:var(--muted);margin:0.4em 0 0.2em}
 
   .chat-log{flex:1 1 auto;overflow:auto;padding:1em;display:flex;flex-direction:column;gap:1.1em}
   /* Deep-link target flash (e.g. /assistant "open in chat"). */
@@ -461,6 +449,20 @@ CHAT_TEMPLATE: str = """
   .gen-pop .value{font-family:ui-monospace,monospace;color:var(--text)}
   .gen-pop hr{border:none;border-top:1px solid var(--line);margin:0.35em 0}
 
+  .new-chat{width:min(48rem, 100% - 2em);margin:0 auto 1.5em;overflow:auto}
+  .new-chat .room-persona,.new-chat .agents{font-size:.875rem;margin-top:1em}
+  .new-chat .agents .lbl{color:var(--muted)}
+  #agent-list{display:flex;flex-wrap:wrap;gap:.5em 1em;margin-top:.5em;max-height:25vh;overflow:auto}
+  #agent-list label{display:flex;align-items:center;gap:.35em;cursor:pointer}
+  .new-chat h2{margin:0 0 .65em;font-size:1.25rem;overflow-wrap:anywhere}
+  .new-chat-modes{display:flex;flex-wrap:wrap;gap:.8em}
+  .new-chat-modes label{flex:1 1 11em;display:grid;grid-template-columns:1.1em 1fr;
+      gap:.35em .6em;align-items:center;padding:1em;border:1px solid var(--border);
+      border-radius:10px;cursor:pointer}
+  .new-chat-modes label:hover{border-color:var(--accent)}
+  .new-chat-modes label:has(:checked){background:var(--selected);border-color:var(--accent)}
+  .new-chat-modes input{margin:0;accent-color:var(--action)}
+  .new-chat-modes span{grid-column:2;font-size:.88rem;line-height:1.4}
   .compose{display:flex;gap:0.5em;align-items:flex-end;padding:0.75em 1em;background:var(--surface);border-top:1px solid var(--line)}
   /* Auto-grows with content (see autoGrow): one line by default, up to 10 rows
      (line-height 1.4em + 0.5em*2 padding + 2px border, border-box), then scrolls. */
@@ -572,6 +574,22 @@ CHAT_TEMPLATE: str = """
         <tbody id="folder-detail-rows"></tbody>
       </table>
     </div>
+    <section class="new-chat" id="new-chat" hidden>
+      <h2 id="new-chat-heading">New chat</h2>
+      <div class="new-chat-modes" role="radiogroup" aria-label="Chat mode">
+        <label><input type="radio" name="chat-room-type" value="direct" checked>
+          <strong>Chat</strong><span>Talk directly to the default model.</span></label>
+        <label><input type="radio" name="chat-room-type" value="assistant">
+          <strong>Assistant</strong><span>Work with the assistant and its tools.</span></label>
+        <label><input type="radio" name="chat-room-type" value="agents">
+          <strong>Group chat</strong><span>Choose agents to join the conversation.</span></label>
+      </div>
+      <div class="room-persona" id="chat-room-persona" hidden></div>
+      <div class="agents" id="chat-room-agents" hidden>
+        <span class="lbl">Add agents</span>
+        <div id="agent-list"></div>
+      </div>
+    </section>
     <form class="compose" id="compose" onsubmit="return false;">
       <textarea id="msg-input" rows="1" placeholder="Write a message…  (Enter to send, Shift+Enter for newline)"></textarea>
       <span class="dictate-wrap">
@@ -610,25 +628,6 @@ CHAT_TEMPLATE: str = """
     <div class="modal-actions">
       <button type="button" class="btn-cancel" id="chat-delete-cancel">Cancel</button>
       <button type="button" class="btn-danger" id="chat-delete-confirm" disabled>Delete</button>
-    </div>
-  </div>
-
-  <div class="ui-modal" id="chat-room-modal" hidden>
-    <h3 id="chat-room-title">New chat</h3>
-    <input type="text" id="chat-room-input" placeholder="Room name" autocomplete="off">
-    <div class="room-type-choices">
-      <label><input type="radio" name="chat-room-type" value="assistant" checked> Assistant</label>
-      <label><input type="radio" name="chat-room-type" value="direct"> Direct</label>
-      <label><input type="radio" name="chat-room-type" value="agents"> Group chat</label>
-    </div>
-    <div class="room-persona" id="chat-room-persona"></div>
-    <div class="agents" id="chat-room-agents">
-      <span class="lbl">Add agents</span>
-      <div id="agent-list"></div>
-    </div>
-    <div class="modal-actions">
-      <button type="button" class="btn-cancel" id="chat-room-cancel">Cancel</button>
-      <button type="button" class="btn-primary" id="chat-room-create" disabled>Create</button>
     </div>
   </div>
 
@@ -696,6 +695,7 @@ const splitEl = document.querySelector('.chat-split');
 const form = document.getElementById('compose');
 const input = document.getElementById('msg-input');
 const stopBtn = document.getElementById('stop-btn');
+const newChatEl = document.getElementById('new-chat');
 const newRoomBtn = document.getElementById('new-room-btn');
 const agentListEl = document.getElementById('agent-list');
 
@@ -744,18 +744,7 @@ function roomsInFolder(id){
   }
   return rooms.filter(r => (r.folderId || null) === target);
 }
-// The top-most room in left-panel render order: depth-first, subfolders before
-// rooms (mirrors renderRooms). Used as the default selection — NOT rooms[0],
-// which is global position order and can sit below entire folders in the tree.
-function firstRoomInTree(parentId){
-  parentId = parentId || null;
-  for (const f of childFolders(parentId)){
-    const r = firstRoomInTree(f.id);
-    if (r) return r;
-  }
-  const rs = roomsInFolder(parentId);
-  return rs.length ? rs[0].uuid : null;
-}
+let pendingChat = null;        // room options until the first Send
 function isExpanded(id){ return expandedFolders[id] !== false; }
 let currentRoom = null;         // uuid of the open room
 let selectedFolder = null;      // folder id whose contents table is shown (null = none)
@@ -2363,7 +2352,7 @@ function renderRooms(){
   if (!rooms.length && !folders.length){
     const p = document.createElement('p');
     p.className = 'note';
-    p.textContent = 'No rooms yet — create one above.';
+    p.textContent = 'Send a message to start your first chat.';
     roomsEl.appendChild(p);
     return;
   }
@@ -2383,6 +2372,9 @@ function renderRooms(){
 // recursive subtree. Mirrors /cron's folder-details pane.
 async function showFolderDetail(){
   if (selectedFolder === null){ hideFolderDetail(); return; }
+  pendingChat = null;
+  setFirstSendBusy(false);
+  newChatEl.hidden = true;
   const detail = document.getElementById('folder-detail');
   document.getElementById('chat-log').hidden = true;
   document.getElementById('compose').hidden = true;
@@ -2811,7 +2803,7 @@ function flushPendingTreeSave(){
   return saveChain;
 }
 async function doSaveTree(){
-  if (!treeVersion){ await loadRooms(currentRoom); return; }  // no token -> re-hydrate, never blind-PUT
+  if (!treeVersion){ await loadRooms(chatCurrentSelectionId()); return; }  // no token -> re-hydrate, never blind-PUT
   const body = {
     folders: folders.map(f => ({id: f.id, name: f.name, parentId: f.parentId || null})),
     rooms: rooms.map(r => ({uuid: r.uuid, folderId: r.folderId || null})),
@@ -2823,13 +2815,13 @@ async function doSaveTree(){
       body: JSON.stringify(body),
     });
     const data = await resp.json();
-    if (resp.status === 409){ await loadRooms(currentRoom); return; }  // stale -> re-hydrate
+    if (resp.status === 409){ await loadRooms(chatCurrentSelectionId()); return; }  // stale -> re-hydrate
     // A 400 means our payload disagreed with the server about which rows
     // exist — re-hydrate rather than retry the same bad shape.
     if (!resp.ok) throw new Error(data.error || ('PUT /chat/api/tree -> ' + resp.status));
     treeVersion = data.version;
   } catch (e) {
-    await loadRooms(currentRoom);  // recover to server truth on any error
+    await loadRooms(chatCurrentSelectionId());  // recover to server truth on any error
   }
 }
 
@@ -2905,7 +2897,7 @@ function buildFolderMenu(folderId){
       e.stopPropagation();
       e.preventDefault();  // the menu sits inside the folder's anchor — never follow it
       menu.hidden = true;
-      if (label === 'New chat') openRoomModal(folderId);
+      if (label === 'New chat') startNewChat(folderId);
       else if (label === 'Create subfolder') openFolderModal({mode: 'create', parentId: folderId});
       else if (label === 'Copy folder id') copyIdToast(folderId, 'Folder');
       else if (label === 'Delete') confirmDeleteFolder(folderId);
@@ -2981,7 +2973,7 @@ async function confirmFolderModal(){
     saveExpandState();
   }
   closeFolderModal();
-  await loadRooms(currentRoom);
+  await loadRooms(chatCurrentSelectionId());
 }
 document.getElementById('new-folder-btn').addEventListener('click', () => openFolderModal({mode: 'create', parentId: null}));
 document.getElementById('chat-folder-cancel').addEventListener('click', closeFolderModal);
@@ -3070,21 +3062,7 @@ async function performConfirmedDelete(){
   } catch (e) { alert(e); return; }
   if (kind === 'room') delete unread[id];
   closeDeleteModal();
-  // Was the open room removed? Directly (room delete) or because its folder
-  // (which may have held it) was deleted. Clear currentRoom BEFORE re-hydrating
-  // so loadRooms doesn't try to reselect the now-deleted room — it auto-selects
-  // rooms[0] in a single pass.
-  const hadOpenRoom = currentRoom;
-  if (kind === 'room' && currentRoom === id) currentRoom = null;
-  if (kind === 'folder' && selectedFolder === id) selectedFolder = null;
-  await loadRooms(currentRoom);
-  chatSyncUrl();  // reflect the post-delete selection (clears a stale ?id=)
-  // If the open room is gone after re-hydration (room delete, or a folder
-  // delete that contained it) and nothing got auto-selected, clear the pane.
-  if (hadOpenRoom && !rooms.some(r => r.uuid === hadOpenRoom) && !currentRoom){
-    log.innerHTML = '';
-    renderSidebar();
-  }
+  await loadRooms(chatCurrentSelectionId());
 }
 document.getElementById('chat-delete-cancel').addEventListener('click', closeDeleteModal);
 document.getElementById('chat-delete-confirm').addEventListener('click', performConfirmedDelete);
@@ -3114,12 +3092,20 @@ function chatSyncUrl(){
   history.replaceState(null, '', url);
 }
 
-async function selectRoom(uuid, scrollMsgId){
+function startNewChat(folderId){
+  return selectRoom(null, null, {folderId, key: 'new-' + (folderId || 'root')});
+}
+newRoomBtn.addEventListener('click', () => startNewChat(null));
+
+async function selectRoom(uuid, scrollMsgId, draft = null){
+  pendingChat = draft;
+  newChatEl.hidden = !draft;
+  setFirstSendBusy(false);
   currentRoom = uuid;
   sourcesMessageUuid = null;
   selectedFolder = null;  // opening a room clears any folder selection
   hideFolderDetail();     // swap the right pane back to the chat view
-  unread[uuid] = 0;
+  if (uuid) unread[uuid] = 0;
   lastId = 0;
   renderedIds = new Set();
   streamingBase = {};
@@ -3133,6 +3119,11 @@ async function selectRoom(uuid, scrollMsgId){
   log.innerHTML = '';
   syncStopButton();  // the previous room's button must not survive the switch
   syncRoomLayout();
+  if (!uuid){
+    renderSidebar();
+    showNewChat();
+    return;
+  }
   draftLoad(uuid);        // each room keeps its own unsent text
   input.focus();
   // Open on the newest page — or, for a deep link, the page holding it.
@@ -3191,13 +3182,17 @@ async function fetchNew(uuid, opts){
   if (activeSidebarMode() === 'sources' && !sourcesMessageUuid) renderSources();
 }
 
-async function loadRooms(selectUuid, scrollMsgId){
+async function refreshTree(){
   const tree = await getJSON('/chat/api/tree');
   folders = (tree && tree.folders) || [];
   rooms = (tree && tree.rooms) || [];
   treeVersion = (tree && tree.version) || null;
   chatDefaultModel = (tree && tree.default_model_uuid) || null;
   renderRooms();
+}
+
+async function loadRooms(selectUuid, scrollMsgId){
+  await refreshTree();
   // A deep-linked id may name a FOLDER (?id=<folder>) — select its contents
   // table instead of a room.
   if (selectUuid && folders.some(f => f.id === selectUuid)){
@@ -3208,50 +3203,129 @@ async function loadRooms(selectUuid, scrollMsgId){
     chatSyncUrl();
     return;
   }
-  let target = selectUuid || currentRoom;
-  // Fall back to the top-most room in the hierarchy when nothing is requested,
-  // or when the requested one is missing (e.g. a stale ?id= for a deleted room).
-  if (!target || !rooms.some(r => r.uuid === target)){
-    target = firstRoomInTree(null);
+  if (selectUuid && rooms.some(r => r.uuid === selectUuid)){
+    await selectRoom(selectUuid, scrollMsgId);
+  } else if (!pendingChat){
+    // Bare /chat, or a link whose target no longer exists.
+    await startNewChat(null);
   }
-  if (target) await selectRoom(target, scrollMsgId);
-  else chatSyncUrl();  // nothing to open (no rooms) — clear a stale ?id=
+}
+
+function showNewChat(){
+  const folder = folderById(pendingChat.folderId);
+  document.getElementById('new-chat-heading').textContent =
+    folder ? 'New chat in ' + folder.name : 'New chat';
+  agentListEl.querySelectorAll('input:checked').forEach(cb => { cb.checked = false; });
+  newChatEl.querySelector('input[value="direct"]').checked = true;
+  syncRoomTypeUI();
+  form.classList.add('one-to-one');
+  draftLoad(pendingChat.key);
+  input.focus();
+}
+
+function setFirstSendBusy(busy){
+  newChatEl.inert = busy;
+  newRoomBtn.disabled = busy;
+  input.readOnly = busy;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = busy;
+  button.textContent = busy ? 'Sending…' : 'Send';
+}
+
+// Read the browser's local clock at Send, even if the draft sat open overnight.
+function chatTimestamp(d){
+  const month = d.toLocaleDateString('en-US', {month: 'short'}).toLowerCase();
+  return d.getFullYear() + '-' + month + '-' + pad2(d.getDate())
+    + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+
+async function sendFirstMessage(text){
+  const draft = pendingChat;
+  if (!draft || input.readOnly) return;
+  const room_type = selectedRoomType();
+  if (room_type === 'agents' && !agentsLoaded){
+    chatToast('Wait for the agent list before sending.');
+    return;
+  }
+  const member_uuids = room_type !== 'agents' ? []
+    : Array.from(agentListEl.querySelectorAll('input:checked')).map(cb => cb.value);
+  const name = chatTimestamp(new Date());
+  setFirstSendBusy(true);
+  let created;
+  try {
+    await flushPendingTreeSave();
+    created = await postJSON('/chat/api/rooms',
+      {name, room_type, member_uuids, folder_uuid: draft.folderId, first_message: text});
+  } catch (e) {
+    if (pendingChat === draft){
+      setFirstSendBusy(false);
+      input.focus();
+    }
+    chatToast('Message not sent: ' + e.message);
+    return;
+  }
+  if (pendingChat === draft || pendingChat?.key !== draft.key) draftDrop(draft.key);
+  if (draft.folderId){ expandedFolders[draft.folderId] = true; saveExpandState(); }
+  try {
+    await refreshTree();
+    if (pendingChat !== draft) return;  // the user opened another room
+    await selectRoom(created.uuid);
+    if (currentRoom === created.uuid){
+      roomsEl.querySelector('.room.active')?.scrollIntoView({block: 'nearest'});
+    }
+  } catch (e) {
+    // The message landed. Recover the view without offering to resend it.
+    if (pendingChat === draft || currentRoom === created.uuid){
+      window.location.replace('/chat?id=' + encodeURIComponent(created.uuid));
+    }
+  }
 }
 
 // The composer's text is kept per room in localStorage as it is typed, so a
 // send that fails, a reload or a crashed tab never costs a typed message. The
 // draft is dropped only once the server has the message.
 const DRAFT_PREFIX = 'chat-draft:';
+function draftKey(){
+  return currentRoom || pendingChat?.key;
+}
+// Unsent new chats belong to this tab until they have a room uuid.
+function draftStorage(key){
+  return key.startsWith('new-') ? sessionStorage : localStorage;
+}
 function draftSave(){
-  if (!currentRoom) return;
+  const key = draftKey();
+  if (!key || input.readOnly) return;
   try {
-    if (input.value) localStorage.setItem(DRAFT_PREFIX + currentRoom, input.value);
-    else localStorage.removeItem(DRAFT_PREFIX + currentRoom);
+    if (input.value) draftStorage(key).setItem(DRAFT_PREFIX + key, input.value);
+    else draftDrop(key);
   } catch (_) { /* storage unavailable (private mode) or full */ }
 }
 function draftLoad(uuid){
   let text = '';
-  try { text = localStorage.getItem(DRAFT_PREFIX + uuid) || ''; } catch (_) {}
+  try { text = draftStorage(uuid).getItem(DRAFT_PREFIX + uuid) || ''; } catch (_) {}
   input.value = text;
   autoGrow();
 }
 function draftDrop(uuid){
-  try { localStorage.removeItem(DRAFT_PREFIX + uuid); } catch (_) {}
+  try { draftStorage(uuid).removeItem(DRAFT_PREFIX + uuid); } catch (_) {}
 }
 
 async function send(){
   const text = input.value.trim();
   const room = currentRoom;
-  if (!text || !room) return;
+  if (!text) return;
+  if (!room) return sendFirstMessage(text);
   input.value = '';
   autoGrow();  // collapse back to one line after sending
   try {
     await postJSON('/chat/api/rooms/' + room + '/messages', { text });
   } catch (e) {
-    // The composer was cleared optimistically, so a failed POST silently ate
-    // what was typed and left the room looking like nothing happened. Put the
-    // text back and say so — losing a message with no error is the worst of
-    // both outcomes.
+    // Leave another room's composer alone. The failed text is still in
+    // the original room's saved draft.
+    if (room !== currentRoom){
+      chatToast('Message not sent: ' + e.message);
+      return;
+    }
     input.value = text;
     autoGrow();
     input.focus();
@@ -3261,6 +3335,7 @@ async function send(){
   // Text typed into this room while the send was in flight is a new draft.
   if (room === currentRoom && input.value) draftSave();
   else draftDrop(room);
+  if (room !== currentRoom) return;
   // don't wait for the SSE round-trip; force the scroll because this row is
   // the operator's own — they are following the conversation, not reading back.
   // Sent from an older page, the conversation continues on the newest: go there.
@@ -4710,7 +4785,7 @@ function recallStep(dir){
 
 // Enter sends; Shift+Enter inserts a newline (textarea default).
 input.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey){
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing){
     e.preventDefault();
     send();
     return;
@@ -4733,6 +4808,7 @@ input.addEventListener('keydown', (e) => {
 // focused by hand; inserting the character manually would break all four.
 function typingGoesToAnotherField(el){
   if (!el || el.isContentEditable) return !!el;
+  if (newChatEl.contains(el)) return false;
   return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'
       || el.tagName === 'SELECT';
 }
@@ -4752,6 +4828,7 @@ document.addEventListener('keydown', (e) => {
   // One character wide: letters, digits, punctuation, space. Escape, Tab,
   // Enter, Backspace and the arrows report longer names and stay with the page.
   if (e.key.length !== 1) return;
+  if (e.key === ' ' && newChatEl.contains(e.target)) return;  // radio / checkbox
   if (!composerTakesStrayInput(e.target)) return;
   input.focus();
 });
@@ -4866,8 +4943,8 @@ async function dictateOpenMic(){
 
 async function dictateStart(){
   if (dictateState !== 'idle') return;
-  const room = currentRoom;
-  if (!room) return;
+  const room = draftKey();
+  if (!room || input.readOnly) return;
   if (!navigator.mediaDevices || !window.MediaRecorder){
     chatToast('This browser cannot record audio here.');
     return;
@@ -4938,12 +5015,12 @@ async function dictateTranscribe(blob, room){
 // Put the transcript at the caret, replacing a selection, with a space on
 // either side where it would otherwise run into a word.
 function dictateInsert(text, room){
-  if (room !== currentRoom){
+  if (room !== draftKey()){
     // The room was switched while the clip was transcribed: the words belong
     // to the draft of the room they were spoken in.
     try {
-      const old = localStorage.getItem(DRAFT_PREFIX + room) || '';
-      localStorage.setItem(DRAFT_PREFIX + room, old ? old.trimEnd() + ' ' + text : text);
+      const old = draftStorage(room).getItem(DRAFT_PREFIX + room) || '';
+      draftStorage(room).setItem(DRAFT_PREFIX + room, old ? old.trimEnd() + ' ' + text : text);
     } catch (_) {}
     chatToast('Dictation kept in the draft of the room it was spoken in.');
     return;
@@ -5121,7 +5198,9 @@ async function openDictateMenu(){
 }
 
 async function loadAgents(){
+  agentListEl.textContent = 'Loading agents…';
   const agents = await getJSON('/chat/api/agents');
+  if (agentsLoaded) return;
   agentListEl.innerHTML = '';
   agents.forEach(a => {
     const label = document.createElement('label');
@@ -5135,10 +5214,10 @@ async function loadAgents(){
   agentsLoaded = true;
 }
 
-// ---- new chat modal ----
+// ---- new chat options ----
 function selectedRoomType(){
   const checked = document.querySelector('input[name="chat-room-type"]:checked');
-  return checked ? checked.value : 'assistant';
+  return checked ? checked.value : 'direct';
 }
 // Assistant and direct rooms have fixed members, so the agent picker only
 // applies to a group chat; the persona line only to an assistant room.
@@ -5146,8 +5225,14 @@ function syncRoomTypeUI(){
   const type = selectedRoomType();
   document.getElementById('chat-room-agents').hidden = (type !== 'agents');
   document.getElementById('chat-room-persona').hidden = (type !== 'assistant');
+  if (type === 'assistant') loadRoomPersonaLine();
+  if (type === 'agents' && !agentsLoaded){
+    loadAgents().catch(() => {
+      agentListEl.textContent = 'Could not load agents. Select Group chat again to retry.';
+    });
+  }
 }
-// Say which persona a new assistant room will speak with, before Create:
+// Say which persona a new assistant room will speak with, before Send:
 // a room born without one answers in the model's own voice.
 async function loadRoomPersonaLine(){
   const el = document.getElementById('chat-room-persona');
@@ -5171,59 +5256,6 @@ async function loadRoomPersonaLine(){
 document.querySelectorAll('input[name="chat-room-type"]').forEach(radio => {
   radio.addEventListener('change', syncRoomTypeUI);
 });
-// The folder a new room goes into: set by a folder's "New chat" menu item,
-// null (top level) from the "+ New chat" button.
-let roomModalFolder = null;
-async function openRoomModal(folderId){
-  roomModalFolder = folderId || null;
-  const folder = roomModalFolder ? folderById(roomModalFolder) : null;
-  document.getElementById('chat-room-title').textContent =
-    folder ? 'New chat in ' + folder.name : 'New chat';
-  const input = document.getElementById('chat-room-input');
-  input.value = '';
-  if (!agentsLoaded) await loadAgents();
-  agentListEl.querySelectorAll('input:checked').forEach(cb => { cb.checked = false; });
-  document.querySelector('input[name="chat-room-type"][value="assistant"]').checked = true;
-  syncRoomTypeUI();
-  loadRoomPersonaLine();
-  document.getElementById('chat-room-create').disabled = true;
-  document.getElementById('ui-modal-backdrop').hidden = false;
-  document.getElementById('chat-room-modal').hidden = false;
-  input.focus();
-}
-function closeRoomModal(){
-  document.getElementById('chat-room-modal').hidden = true;
-  document.getElementById('ui-modal-backdrop').hidden = true;
-}
-async function confirmRoomModal(){
-  const input = document.getElementById('chat-room-input');
-  const name = input.value.trim();
-  if (!name){ input.focus(); return; }
-  const room_type = selectedRoomType();
-  const member_uuids = room_type !== 'agents' ? []
-    : Array.from(agentListEl.querySelectorAll('input:checked')).map(cb => cb.value);
-  try {
-    await flushPendingTreeSave();
-    const res = await postJSON('/chat/api/rooms',
-      { name, member_uuids, room_type, folder_uuid: roomModalFolder });
-    // Open the folder, as a drop into it does, so the new room is in view.
-    if (roomModalFolder){ expandedFolders[roomModalFolder] = true; saveExpandState(); }
-    closeRoomModal();
-    await loadRooms(res.uuid);
-  } catch (err) {
-    alert('Create room failed: ' + err);
-  }
-}
-newRoomBtn.addEventListener('click', () => openRoomModal(null));
-document.getElementById('chat-room-cancel').addEventListener('click', closeRoomModal);
-document.getElementById('chat-room-create').addEventListener('click', confirmRoomModal);
-document.getElementById('chat-room-input').addEventListener('input', e => {
-  document.getElementById('chat-room-create').disabled = !e.target.value.trim();
-});
-document.getElementById('chat-room-input').addEventListener('keydown', e => {
-  if (e.key === 'Enter'){ e.preventDefault(); confirmRoomModal(); }
-});
-
 // ---- stored-prompt picker (Settings sidebar): the /settings/prompt folder tree in a
 // modal. Read-only: folders expand/collapse on click (default expanded),
 // clicking a prompt hands {uuid, name} to the opener and closes. The pick is
@@ -5400,7 +5432,6 @@ document.getElementById('chat-persona-version-cancel').addEventListener('click',
 function closeOpenModal(){
   if (!document.getElementById('chat-folder-modal').hidden) closeFolderModal();
   if (!document.getElementById('chat-delete-modal').hidden) closeDeleteModal();
-  if (!document.getElementById('chat-room-modal').hidden) closeRoomModal();
   if (!document.getElementById('chat-prompt-modal').hidden) closePromptPicker();
   if (!document.getElementById('chat-rename-modal').hidden) closeChatRenameModal();
   if (!document.getElementById('chat-persona-modal').hidden) closePersonaPicker();
@@ -5414,10 +5445,6 @@ function openModalDirty(){
   }
   if (!document.getElementById('chat-delete-modal').hidden){
     return document.getElementById('chat-delete-input').value !== '';
-  }
-  if (!document.getElementById('chat-room-modal').hidden){
-    return document.getElementById('chat-room-input').value !== ''
-      || agentListEl.querySelectorAll('input:checked').length > 0;
   }
   // Rename: dirty once the typed name differs from the stored one — only the
   // explicit Rename/Cancel buttons close it then.
@@ -5550,7 +5577,11 @@ wireRootDrop(document.getElementById('chat-root-drop'), false);
 // /assistant inspector's "open in chat" link to a run's triggering message).
 (function(){
   const p = new URLSearchParams(window.location.search);
-  loadRooms(p.get('id'), p.get('msg'));
+  if (p.get('id')) loadRooms(p.get('id'), p.get('msg'));
+  else {
+    startNewChat(null);
+    refreshTree().catch(e => chatToast('Could not load rooms: ' + e.message));
+  }
 })();
 startStream();
 </script>

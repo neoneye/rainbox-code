@@ -78,6 +78,21 @@ def test_born_with_the_default_persona_following_newest(client, created,
     assert row.persona_revision_uuid is None
 
 
+def test_first_send_uses_default_persona(client, created, default_persona):
+    room_uuid = _create(client, created, first_message="hello")
+    queued = [r for r in db.session.query(db.Inbox).filter_by(agent_uuid=ASSISTANT_UUID)
+              if str(room_uuid) in r.payload]
+    try:
+        assert len(queued) == 1
+        member = db.get_member_persona_row(room_uuid, ASSISTANT_UUID)
+        assert str(member.persona_uuid) == default_persona["uuid"]
+        assert db.list_room_messages(room_uuid)[0]["text"] == "hello"
+    finally:
+        for r in queued:
+            db.session.delete(r)
+        db.session.commit()
+
+
 def test_no_default_persona_means_none(client, created, no_default_persona):
     room_uuid = _create(client, created)
     assert db.get_member_persona_row(room_uuid, ASSISTANT_UUID).persona_uuid is None
