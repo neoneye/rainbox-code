@@ -60,6 +60,22 @@ the prompt in code, starts a new series from the room's first message, beside
 the old one. Every series stays readable on the room's page, which is how two
 sizes or two prompts are compared.
 
+**Direct chat.** Direct rooms have their own prompt version, so a change
+to Direct summaries starts a new series there alone. For each new chunk the
+worker reads the room's current system prompt with the same resolver as
+[Direct chat](direct-chat.md#system-prompt). A linked catalog prompt wins
+over free text. A blank prompt or a missing link target leaves the ordinary
+summary and check in place. There is no history of earlier prompt settings
+on the messages.
+
+The worker quotes the prompt as unnumbered context, middle-cut to 1,500
+characters. The summary, check and any rewrite use the same copy. It can
+explain the activity and the speakers' roles. Only the numbered messages
+establish what happened. When the model identifies a fictional scene, its
+short name leads the chunk heading. The whole chunk then contributes no
+**You said** statements, since even an exact quote can be dialogue. This
+also omits any out-of-character statements in a mixed chunk.
+
 **When jobs are queued.**
 - When a run ends, the next 2 due chunks of its room, if
   `housekeeping.room_summaries` is on (the default).

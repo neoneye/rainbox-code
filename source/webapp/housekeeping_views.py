@@ -1772,26 +1772,27 @@ def housekeeping_room_page(room_uuid: UUID) -> str:
     from agents import room_topics
     from agents import room_background
     from agents.model_groups import assistant_models_all_local
-    from agents.room_chunks import PROMPT_VERSION
+    from agents.room_chunks import prompt_version
 
-    names = db.housekeeping_room_names([room_uuid])
-    if room_uuid not in names:
+    room = db.get_chatroom(room_uuid)
+    if room is None:
         abort(404, "room not found")
+    cur_version = prompt_version(room.room_type)
     cur_size = int(db.get_setting("housekeeping.room_chunk_size"))
     cur_overlap = int(db.get_setting("housekeeping.room_chunk_overlap"))
     size = _int_arg("size", cur_size)
     overlap = _int_arg("overlap", cur_overlap)
-    version = _int_arg("prompt", PROMPT_VERSION)
-    is_current = (size, overlap, version) == (cur_size, cur_overlap, PROMPT_VERSION)
+    version = _int_arg("prompt", cur_version)
+    is_current = (size, overlap, version) == (cur_size, cur_overlap, cur_version)
 
     messages = db.counted_room_messages(room_uuid)
     index_of = {m["id"]: i for i, m in enumerate(messages)}
     chunks = [_chunk_view(row, messages, index_of)
               for row in db.list_room_chunks(room_uuid, size, overlap, version)]
     series = db.list_room_chunk_series(room_uuid)
-    if not any((s, o, v) == (cur_size, cur_overlap, PROMPT_VERSION)
+    if not any((s, o, v) == (cur_size, cur_overlap, cur_version)
                for s, o, v, _n in series):
-        series.append((cur_size, cur_overlap, PROMPT_VERSION, 0))
+        series.append((cur_size, cur_overlap, cur_version, 0))
     queued = sum(
         1 for r in db.list_housekeeping_jobs(
             job_type=db.ROOM_CHUNK_JOB, room_uuid=room_uuid, limit=500)[0]
@@ -1873,10 +1874,10 @@ def housekeeping_room_page(room_uuid: UUID) -> str:
         prompt_block=text_block(
             f"room background ({len(prompt_text):,} chars)", prompt_text, whole=True),
         background=background.record, block_chunks=len(in_block),
-        room_uuid=room_uuid, room_name=names[room_uuid], chunks=chunks,
+        room_uuid=room_uuid, room_name=room.name, chunks=chunks,
         counted=len(messages), covered=sum(c["row"].message_count for c in chunks),
         size=size, overlap=overlap, version=version, cur_size=cur_size,
-        cur_overlap=cur_overlap, cur_version=PROMPT_VERSION,
+        cur_overlap=cur_overlap, cur_version=cur_version,
         is_current=is_current, series=series, queued=queued,
         due=max(0, due - queued), revision=db.housekeeping_revision(),
         **_helpers())

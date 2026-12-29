@@ -307,12 +307,16 @@ def test_progress_and_model_are_written_to_the_running_attempt(app_ctx, monkeypa
 
 # --- room chunks -------------------------------------------------------------
 
-def _room_with_messages(made: dict, n: int):
+def _room_with_messages(made: dict, n: int, *, room_type: str = "agents"):
+    from agents.config import DIRECT_CHAT_UUID
+
+    responder = DIRECT_CHAT_UUID if room_type == "direct" else ASSISTANT_UUID
     human = db.get_human_user()
-    room = db.create_chatroom(f"hkc-{uuid4().hex[:8]}", human.uuid, [ASSISTANT_UUID])
+    room = db.create_chatroom(f"hkc-{uuid4().hex[:8]}", human.uuid, [responder],
+                              room_type=room_type)
     made["rooms"].append(room.uuid)
     for i in range(n):
-        sender = human.uuid if i % 2 == 0 else ASSISTANT_UUID
+        sender = human.uuid if i % 2 == 0 else responder
         db.post_chat_message(room.uuid, sender, f"message number {i} about the weather")
     return room
 
@@ -350,9 +354,11 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
 
     class Prompts(list):
         checks: list[str]
+        schemas: list[type]
 
     prompts = Prompts()
     prompts.checks = []
+    prompts.schemas = []
 
     def fake(agent_name, models, system_prompt, user_prompt, response_model, *,
              observer=None, **_kw):
@@ -360,6 +366,7 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
             prompts.checks.append(user_prompt)
             return (check(user_prompt) if check else _checks(user_prompt)), models[0]
         prompts.append(user_prompt)
+        prompts.schemas.append(response_model)
         first = int(re.search(r"The chunk, m(\d+) to", user_prompt).group(1))
         if observer is not None:
             observer.started(models[0], "model-a", 60.0)
@@ -376,6 +383,60 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
 
 
 V = 23   # agents.room_chunks.PROMPT_VERSION
+
+
+@pytest.mark.parametrize("linked", [True, False])
+def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkeypatch, linked):
+    from agents import room_chunks as rc
+    from db.models import Prompt
+
+    room = _room_with_messages(app_ctx, 22, room_type="direct")
+    stored = Prompt(uuid=uuid4(), name="Weather", content="Play a lighthouse keeper.")
+    db.session.add(stored)
+    free = "Play a ship captain."
+    db.set_chatroom_settings(room.uuid, system_prompt=free,
+                             prompt_uuid=stored.uuid if linked else None)
+    try:
+        def reply(first):
+            return rc.DirectChunkSummary(scene="Weather play", **_reply(first).model_dump())
+
+        prompts = _fake_chunk_model(monkeypatch, reply, check=lambda p: _checks(p, wrong=(0,)))
+        agent = _agent(monkeypatch)
+        agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
+        assert prompts.schemas == [rc.DirectChunkSummary] * 4
+        assert len(prompts.checks) == 4
+        for text in prompts + prompts.checks:
+            assert (stored.content in text) == linked
+            assert (free in text) != linked
+        chunks = db.list_room_chunks(room.uuid, 10, 2, rc.DIRECT_PROMPT_VERSION)
+        assert [c.summary for c in chunks] == ["Weather play · weather questions"] * 2
+        assert [c.parts[0]["first_message"] for c in chunks] == [0, 10]
+    finally:
+        db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
+        db.session.delete(stored)
+        db.session.commit()
+
+
+@pytest.mark.parametrize("room_type", ["assistant", "agents", "direct"])
+def test_only_direct_rooms_with_a_live_prompt_use_the_new_schema(app_ctx, monkeypatch, room_type):
+    from agents import room_chunks as rc
+
+    room = _room_with_messages(app_ctx, 12, room_type=room_type)
+    # A missing catalog entry must not revive the free text underneath it.
+    room.system_prompt = "Unused background."
+    if room_type == "direct":
+        room.prompt_uuid = uuid4()
+    db.session.commit()
+    try:
+        prompts = _fake_chunk_model(monkeypatch)
+        _agent(monkeypatch).handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
+        assert prompts.schemas == [rc.ChunkSummary]
+        assert all(room.system_prompt not in p for p in prompts + prompts.checks)
+        version = rc.DIRECT_PROMPT_VERSION if room_type == "direct" else V
+        assert len(db.list_room_chunks(room.uuid, 10, 2, version)) == 1
+    finally:
+        db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
+        db.session.commit()
 
 
 def test_chunks_are_cut_in_order_and_wait_for_their_context(app_ctx):

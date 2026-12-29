@@ -37,6 +37,14 @@ from pydantic import BaseModel, Field
 #: to the series of the version that wrote it, so a new version summarizes a
 #: room again beside the old series, and the two can be compared.
 PROMPT_VERSION = 23
+DIRECT_PROMPT_VERSION = 24
+
+
+def prompt_version(room_type: str) -> int:
+    """Changing Direct chat starts a fresh series only in Direct rooms.
+    Editing a room's settings never switches series mid-conversation."""
+    return DIRECT_PROMPT_VERSION if room_type == "direct" else PROMPT_VERSION
+
 
 SUMMARY_MAX_CHARS = 120
 RESULT_MAX_CHARS = 160

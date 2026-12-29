@@ -408,6 +408,33 @@ def test_a_chunk_jobs_page_shows_what_the_decision_model_was_asked_and_answered(
         db.session.commit()
 
 
+def test_direct_room_offers_a_new_series_beside_its_existing_chunks(client):
+    from agents.room_chunks import DIRECT_PROMPT_VERSION, content_hash
+
+    c, made = client
+    human = db.get_human_user()
+    room = db.create_chatroom(f"direct-{uuid4().hex[:8]}", human.uuid, [], room_type="direct")
+    made["rooms"].append(room.uuid)
+    for i in range(12):
+        db.post_chat_message(room.uuid, human.uuid, f"line {i}")
+    messages = db.counted_room_messages(room.uuid)
+    db.store_room_chunk(
+        room_uuid=room.uuid, chunk_size=10, overlap=2, seq=0, prompt_version=23,
+        first_message_id=messages[0]["id"], last_message_id=messages[9]["id"],
+        message_count=10, content_hash=content_hash(messages[:10]),
+        summary="original heading", topics=[], parts=[], problems=[])
+    try:
+        page = f"/assistant/housekeeping/room/{room.uuid}"
+        current = c.get(page).get_data(as_text=True)
+        assert f"prompt={DIRECT_PROMPT_VERSION}&view=prompt" in current
+        assert "Summarize the rest: 1 chunk" in current and "original heading" not in current
+        previous = c.get(page + "?prompt=23").get_data(as_text=True)
+        assert "original heading" in previous and "Summarize the rest:" not in previous
+    finally:
+        db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
+        db.session.commit()
+
+
 def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
     from agents.config import ASSISTANT_UUID, HOUSEKEEPING_UUID
     from agents.room_chunks import content_hash
