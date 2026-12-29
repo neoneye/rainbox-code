@@ -368,7 +368,7 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
         if response_model in (rd.Candidates, rd.Scores):
             prompts.classification.append(user_prompt)
             if response_model is rd.Candidates:
-                assert agent_name == rd.CANDIDATE_CALLER
+                assert agent_name in (rd.CANDIDATE_CALLER, rd.ALTERNATIVE_CALLER)
                 return rd.Candidates(candidates=[
                     "improvisation", "forecasting", "poetry", "sketches", "sailing"]), models[0]
             assert agent_name == rd.SCORE_CALLER
@@ -416,11 +416,12 @@ def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkey
 
         prompts = _fake_chunk_model(monkeypatch, reply, check=lambda p: _checks(p, wrong=(0,)))
         agent = _agent(monkeypatch)
+        agent.COOLDOWN_SECONDS = 0
         agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
         assert prompts.schemas == [rc.DirectChunkSummary] * 4
         assert len(prompts.checks) == 4
-        assert agent._burst == 10
-        assert len(prompts.classification) == 2  # once across two chunks and both rewrites
+        assert agent._burst == 1  # 11 calls, with a cooldown after the tenth
+        assert len(prompts.classification) == 3  # once across two chunks and both rewrites
         for text in prompts.classification:
             assert "message number" not in text
         for text in prompts + prompts.checks:
@@ -482,13 +483,13 @@ def test_reclassification_replaces_saved_scores_and_linked_chats_use_them(app_ct
         assert db.prompt_get(stored.uuid)["domains"]["primary_domain"] == "improvisation"
         db.requeue_housekeeping_job(job)
         agent.handle(uuid4(), {"sweep": True})
-        assert len(prompts.classification) == 4
+        assert len(prompts.classification) == 6
         agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
-        assert len(prompts.classification) == 4 and "improvisation" in prompts[0]
+        assert len(prompts.classification) == 6 and "improvisation" in prompts[0]
         monkeypatch.setattr(hk, "_is_local_model", lambda _: False)
         db.requeue_housekeeping_job(job)
         assert agent.handle(uuid4(), {"sweep": True})["jobs"] == {"failed": 2}
-        assert len(prompts.classification) == 4
+        assert len(prompts.classification) == 6
         assert db.prompt_get(stored.uuid)["domains"]["primary_domain"] == "improvisation"
     finally:
         db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()

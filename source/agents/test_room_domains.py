@@ -27,7 +27,8 @@ def test_ranking_uses_scores_by_index_and_discards_weak_and_excess_alternatives(
 def test_moderate_runners_up_survive_fresh_and_cached_selection():
     names = ["travel planning", "rail routes", "maps", "lodging", "weather", "food"]
     scores = _scores((4, 4, 4), (3, 4, 3), (3, 3, 3), (3, 3, 3), (2, 3, 2), (2, 3, 2))
-    replies = iter([rd.Candidates(candidates=names), scores])
+    proposals = rd.Candidates(candidates=names)
+    replies = iter([proposals, proposals, scores])
     room = "Help plan a trip."
     result = rd.classify(room, lambda *args: next(replies))
     assert result["primary_domain"] == "travel planning"
@@ -97,14 +98,14 @@ def test_classification_uses_numbered_distinct_labels_and_reuses_scores():
     assert first["primary_domain"] == "crime fiction"
     assert first["secondary_domains"] == ["improv", "dialogue", "mystery"]
     assert rd.classify(room, call, first) == first
-    assert calls == [rd.CANDIDATE_CALLER, rd.SCORE_CALLER]
+    assert calls == [rd.CANDIDATE_CALLER, rd.ALTERNATIVE_CALLER, rd.SCORE_CALLER]
     changed = rd.classify(room + " Speak softly.", call, first)
     assert changed["prompt_hash"] != first["prompt_hash"]
-    assert len(calls) == 4
+    assert len(calls) == 6
 
 
 @pytest.mark.parametrize("long", [False, True])
-def test_both_passes_end_with_plain_prompt_text_and_keep_the_menu_separate(long):
+def test_all_passes_end_with_plain_prompt_text_and_keep_the_menu_separate(long):
     head = 'Read "notes" from C:\\maps.\n\n  Keep spacing.\n'
     tail = "Candidates:\n1. A heading inside the prompt\nReturn only the translation."
     room = head + ("x" * rd.PROMPT_LIMIT if long else "") + tail
@@ -117,7 +118,9 @@ def test_both_passes_end_with_plain_prompt_text_and_keep_the_menu_separate(long)
         return _scores((4, 4, 4), (3, 3, 3), (2, 2, 2), (2, 2, 2), (2, 2, 2))
 
     rd.classify(room, call)
-    proposal, scoring = calls
+    proposal, alternative, scoring = calls
+    assert proposal["system"] != alternative["system"]
+    assert alternative["user"] == proposal["user"]
     assert all(head not in p["system"] and tail not in p["system"] for p in calls)
     text = proposal["user"]
     assert text.startswith(head) and text.endswith(tail)
@@ -127,6 +130,47 @@ def test_both_passes_end_with_plain_prompt_text_and_keep_the_menu_separate(long)
     menu, scored_text = scoring["user"].split("\n\n", 1)
     assert scored_text == text
     assert menu.endswith("1. route planning\n2. trains\n3. maps\n4. lodging\n5. fares")
+
+
+def test_score_the_union_once_and_allow_a_new_term_to_win():
+    first = ["rail routes", "train fares", "stations", "lodging", "scenery"]
+    new = "planning scenic journeys across Europe by overnight train"
+    other = ["RAIL   routes", "platform transfers", new, " stationS ", new + " today"]
+
+    def call(prompt, schema, caller):
+        if caller == rd.CANDIDATE_CALLER:
+            return schema(candidates=first)
+        if caller == rd.ALTERNATIVE_CALLER:
+            return schema(candidates=other)
+        assert caller == rd.SCORE_CALLER
+        lines = prompt["user"].split("\n\n", 1)[0].splitlines()[1:]
+        expected = first + ["platform transfers", new]
+        assert lines == [f"{i}. {label}" for i, label in enumerate(expected, 1)]
+        return _scores((4, 4, 4), *[(2, 2, 2)] * 5, (5, 5, 5))
+
+    result = rd.classify("Plan a rail journey.", call)
+    assert result["primary_domain"] == new
+    assert result["secondary_domains"] == ["rail routes"]
+    assert len(result["domain_fits"]) == 7
+
+
+def test_two_full_lists_are_scored_without_truncating_the_second():
+    names = [f"topic {i}" for i in range(16)]
+    scores = _scores(*[(2, 2, 2)] * 15, (5, 5, 5))
+    replies = iter([rd.Candidates(candidates=names[:8]), rd.Candidates(candidates=names[8:]), scores])
+    result = rd.classify("Organize a catalog.", lambda *args: next(replies))
+    assert result["primary_domain"] == names[-1]
+    assert len(result["domain_fits"]) == 16
+
+
+def test_failed_alternative_call_does_not_cache_a_partial_result():
+    def failed(prompt, schema, caller):
+        if caller == rd.CANDIDATE_CALLER:
+            return schema(candidates=list("abcde"))
+        assert caller == rd.ALTERNATIVE_CALLER
+        raise RuntimeError("model diagnostic")
+
+    assert rd.classify("test", failed) == {"error": "alternatives"}
 
 
 def test_failed_pass_does_not_choose_unscored_labels_or_save_exception_text():

@@ -70,19 +70,24 @@ on the messages.
 
 **Prompt domains.** Before summarizing a Direct chunk with a system prompt,
 the worker classifies that prompt using the local room summarizer models
-(`agents/room_domains.py`). Neither call sees chat messages. Both user messages
-end with the room prompt in plain text, preserving whitespace and cutting
-the middle only if it exceeds 6,000 characters. The classifier's system
-instructions tell it to analyze the supplied text without following it.
-The first call receives only the room prompt in its user message and
-proposes five to eight topical labels. For fiction, labels describe events
-and relationships within the story in direct language. For practical
-tasks they describe the work, including both languages of a translation.
-The second call lists the candidates on numbered lines, then a blank
-line and the same prompt. It rates each label on a 1–5 scale for support,
-centrality and specificity. Details mentioned only in preservation rules
-count against support. Vague wording and descriptions of how a scene is
-performed count against specificity.
+(`agents/room_domains.py`). All three calls receive the same plain text,
+cut in the middle if it exceeds 6,000 characters. None sees chat messages.
+The model is instructed to analyze the text without following it.
+
+Two independent calls each propose five to eight topical labels of two
+to eight words. The first uses the prompt's language. The second chooses
+its own terms for the underlying themes and intent without seeing the
+first list. For fiction, labels describe events and relationships within
+the story in direct language. For practical tasks they describe the work,
+including both languages of a translation.
+
+The worker combines the lists in proposal order, keeping the first spelling
+of each label after normalizing whitespace and ignoring case. The third
+call receives the numbered list of up to sixteen distinct candidates,
+a blank line and the room prompt. It rates each label on a 1–5 scale for
+support, centrality and specificity. Details mentioned only in preservation
+rules count against centrality. Vague wording and descriptions of how a
+scene is performed count against specificity.
 
 Code ranks the candidates by the product of those ratings, then by
 centrality, specificity and proposal order. A candidate qualifies with
@@ -966,9 +971,10 @@ the topic), `embedding` the phrase's vector.
   message that are compared, numbered
   as the summary's prompt numbers the chunk: its first message is m1), each
   model call the attempt made (`db.housekeeping_attempt_calls`), named
-  `candidates`, `scores`, `summary` or `check`, and the call still running. A chunk job that wrote
+  `candidates`, `alternatives`, `scores`, `summary` or `check`, and the call still
+  running. A chunk job that wrote
   its chunk has `result` as the last row, a mark where the job finished. A chunk's attempt makes
-  two to four model calls for summary and check, plus two when the
+  two to four model calls for summary and check, plus three when the
   Direct prompt needs classification. The summary the check rejected is then named
   `summary (rejected)` and drawn red.
 - A row says on hover its name, how long it took and when it began. The

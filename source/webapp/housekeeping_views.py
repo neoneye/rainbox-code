@@ -392,7 +392,8 @@ _ROW_PURPOSES: dict[str, str] = {
         "Asks the decision model whether this message asks again for what "
         "the request before it asked for. The answer marks a request as "
         "asked again in the summary."),
-    "candidates": "Proposes five to eight domains from the saved system prompt alone.",
+    "candidates": "Proposes five to eight domains in the language of the system prompt.",
+    "alternatives": "Independently proposes five to eight domains using its own terminology.",
     "scores": "Rates each candidate for support, centrality and specificity on a 1–5 scale.",
     "summary": (
         "Asks the model to write the summary: what was asked for in each "
@@ -431,7 +432,8 @@ _ROW_SAYS: dict[str, str] = {
     "attempt": "the job is run again from the beginning",
     "decision": "Identify duplicate user messages",
     "candidates": "identify possible prompt domains",
-    "scores": "score the candidate domains",
+    "alternatives": "identify domains in the model's own words",
+    "scores": "score the combined list of domains",
     "summary": "write the summary of the messages",
     "rejected": "a summary the check found wrong; it was written again",
     "check": "compare the summary with the messages",
@@ -1500,7 +1502,7 @@ _ROOM_FRAGMENT = """
   <span><span class="k">Not yet queued</span><span class="v">{{ due }} chunk{{ '' if due == 1 else 's' }}</span></span>
   {% if is_current and due %}
   <form method="post" action="/assistant/housekeeping/room/{{ room_uuid }}/summarize" style="margin-left:auto">
-    <button class="hk-btn" type="submit" title="Two calls per chunk for the summary and check. A rewrite or a new Direct prompt classification takes two more calls each. Ten in a row and then a minute's rest. A new message stops the call in progress.">Summarize the rest: {{ due }} chunk{{ '' if due == 1 else 's' }}</button>
+    <button class="hk-btn" type="submit" title="Two calls per chunk for the summary and check. A rewrite takes two more calls. Classifying a new Direct prompt takes three. Ten in a row and then a minute's rest. A new message stops the call in progress.">Summarize the rest: {{ due }} chunk{{ '' if due == 1 else 's' }}</button>
   </form>
   {% endif %}
 </div>

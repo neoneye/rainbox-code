@@ -97,6 +97,7 @@ HOUSEKEEPING_JOB_TYPES: dict[str, tuple[int, str]] = {
 # Classifier calls belong to either a manual request or a chunk attempt.
 DOMAIN_CALLERS = {
     "assistant.room_domain_candidates": "candidates",
+    "assistant.room_domain_alternatives": "alternatives",
     "assistant.room_domain_scores": "scores",
 }
 

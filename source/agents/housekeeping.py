@@ -445,7 +445,7 @@ class HousekeepingAgent(Agent):
         return result
 
     def _classify_prompt(self, job: Any, attempt: Any, watch: TurnWatch) -> str:
-        """An explicit request from Settings → Prompt always runs both passes."""
+        """An explicit request from Settings → Prompt always runs all three calls."""
         prompt_uuid = UUID(job.subject)
         prompt = db.prompt_get(prompt_uuid)
         if not prompt or not prompt["content"].strip():
@@ -464,7 +464,7 @@ class HousekeepingAgent(Agent):
         second call on the same models, and written once more when the check
         finds a part's request or result wrong: two calls as a rule, four at
         most for the summary itself. A Direct room's system prompt takes
-        two more calls to classify when new or changed. Before them the
+        three more calls to classify when new or changed. Before them the
         decision model is asked of each follow-up
         whether it asks again (`_ask_follow_ups`). The chunk is the one the
         job's subject names; its row is written once, when the last call
