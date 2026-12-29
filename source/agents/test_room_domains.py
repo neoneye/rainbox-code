@@ -1,0 +1,74 @@
+"""Synthetic room prompts, scored without calling a model."""
+import pytest
+from pydantic import ValidationError
+
+from agents import room_domains as rd
+
+
+def _scores(*triples):
+    return rd.Scores(scores=[
+        rd.Score(index=i, support=a, centrality=b, specificity=c)
+        for i, (a, b, c) in enumerate(triples, 1)])
+
+
+def test_ranking_uses_scores_by_index_and_discards_weak_and_excess_alternatives():
+    names = ["grammar", "conversation", "dictionary", "translation",
+             "localization", "support", "practice", "editing"]
+    scores = _scores((4, 4, 3), (3, 5, 5), (5, 2, 5), (5, 5, 5),
+                     (5, 4, 4), (4, 5, 4), (4, 5, 4), (4, 3, 3))
+    scores.scores.reverse()
+    result = rd.rank(names, scores)
+    assert result["primary_domain"] == "translation"
+    assert result["secondary_domains"] == ["support", "practice", "localization"]
+    assert result["domain_fits"][0]["score"] == 125
+    assert len(result["domain_fits"]) == len(names)
+
+
+def test_no_winner_on_weak_evidence_and_no_partial_or_duplicate_ballots():
+    names = list("abcde")
+    scores = _scores((3, 5, 5), (5, 5, 2), (5, 2, 5), (4, 3, 3), (1, 1, 1))
+    result = rd.rank(names, scores)
+    assert not result["primary_domain"] and not result["secondary_domains"]
+    with pytest.raises(ValueError):
+        rd.rank(names + ["f"], scores)
+    scores.scores[-1].index = 1
+    with pytest.raises(ValueError):
+        rd.rank(names, scores)
+    with pytest.raises(ValidationError):
+        rd.Score(index=1, support=6, centrality=3, specificity=3)
+
+
+def test_classification_uses_only_quoted_input_and_numbered_distinct_labels():
+    calls = []
+
+    def call(prompt, schema, caller):
+        calls.append(caller)
+        assert "fictional detective" in prompt["user"] and "detective" not in prompt["system"]
+        if schema is rd.Candidates:
+            return schema(candidates=["dialogue", " Dialogue ", "improv", "crime fiction",
+                                      "mystery", "drama", " "])
+        assert schema is rd.Scores
+        assert '1. "dialogue"' in prompt["user"] and '5. "drama"' in prompt["user"]
+        return _scores((4, 3, 4), (4, 4, 4), (5, 5, 5), (3, 3, 3), (2, 2, 2))
+
+    room = 'Play a "fictional detective".'
+    assert rd.classify(" ", call) == {}
+    first = rd.classify(room, call)
+    assert first["primary_domain"] == "crime fiction"
+    assert first["secondary_domains"] == ["improv", "dialogue"]
+    assert rd.classify(room, call, first) == first
+    assert calls == [rd.CANDIDATE_CALLER, rd.SCORE_CALLER]
+    changed = rd.classify(room + " Speak softly.", call, first)
+    assert changed["prompt_hash"] != first["prompt_hash"]
+    assert len(calls) == 4
+
+
+def test_failed_pass_does_not_choose_unscored_labels_or_save_exception_text():
+    def failed(prompt, schema, caller):
+        if schema is rd.Candidates:
+            return schema(candidates=list("abcde"))
+        raise RuntimeError("model diagnostic")
+
+    assert rd.classify("test", failed) == {"error": "scores"}
+    repeated = rd.Candidates(candidates=["a"] * 5)
+    assert rd.classify("test", lambda *args: repeated) == {"error": "candidates"}
