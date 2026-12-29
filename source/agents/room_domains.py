@@ -87,14 +87,10 @@ def rank(names: list[str], ratings: Scores) -> dict[str, Any]:
 
 def select_domains(result: dict[str, Any]) -> dict[str, Any]:
     """Apply the same selection to fresh and saved rankings without editing the audit."""
-    # Secondary labels can describe a facet of the task. Require moderate
-    # evidence on every axis, reserving the stronger cutoff for the winner.
-    eligible = [f for f in result["domain_fits"]
+    eligible = [f["domain"] for f in result["domain_fits"]
                 if min(f["support"], f["centrality"], f["specificity"]) >= 3]
-    primary = next((f["domain"] for f in eligible
-                    if f["support"] >= 4 and f["score"] >= 48), "")
-    secondary = [f["domain"] for f in eligible if f["domain"] != primary] if primary else []
-    return {**result, "primary_domain": primary, "secondary_domains": secondary[:MAX_SECONDARY]}
+    return {**result, "primary_domain": eligible[0] if eligible else "",
+            "secondary_domains": eligible[1:1 + MAX_SECONDARY]}
 
 
 def classify(room_prompt: str, call: Callable[[dict[str, str], type, str], Any],

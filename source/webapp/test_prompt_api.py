@@ -220,8 +220,8 @@ def test_classification_is_for_saved_content_and_survives_reload(monkeypatch):
         job = client.post(endpoint).get_json()["job"]
         assert sent == [HOUSEKEEPING_UUID] and job["state"] == "waiting"
         assert client.post(endpoint).get_json()["job"]["uuid"] == job["uuid"]
-        result = {"primary_domain": "Translation", "secondary_domains": [], "domain_fits": [
-            {"domain": "Translation", "support": 4, "centrality": 4, "specificity": 4, "score": 64},
+        result = {"primary_domain": "", "secondary_domains": [], "domain_fits": [
+            {"domain": "Translation", "support": 3, "centrality": 4, "specificity": 3, "score": 36},
             {"domain": "Localization", "support": 3, "centrality": 3, "specificity": 3, "score": 27},
         ]}
         with app.app_context():
@@ -229,7 +229,7 @@ def test_classification_is_for_saved_content_and_survives_reload(monkeypatch):
             row = db.get_housekeeping_job(UUID(job["uuid"]))
             db.settle_housekeeping_job(row, "final", outcome="done")
         assert client.get(path).get_json()["updated_at"] == before["updated_at"]
-        expected = {**result, "secondary_domains": ["Localization"]}
+        expected = {**result, "primary_domain": "Translation", "secondary_domains": ["Localization"]}
         assert client.get(endpoint).get_json()["domains"] == expected
         assert client.get(path).get_json()["domains"] == expected
         assert sent == [HOUSEKEEPING_UUID] * 2

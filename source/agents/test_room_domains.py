@@ -40,6 +40,23 @@ def test_moderate_runners_up_survive_fresh_and_cached_selection():
     assert saved["secondary_domains"] == []
 
 
+def test_tied_moderate_matches_choose_one_primary_in_proposal_order():
+    names = ["rail routes", "travel planning", "itineraries", "food", "weather", "maps"]
+    scores = _scores((3, 4, 3), (3, 4, 3), (3, 4, 3), (2, 3, 2), (2, 3, 2), (2, 2, 2))
+    scores.scores.reverse()
+    result = rd.rank(names, scores)
+    assert result["primary_domain"] == "rail routes"
+    assert result["secondary_domains"] == ["travel planning", "itineraries"]
+    assert [fit["score"] for fit in result["domain_fits"]] == [36, 36, 36, 12, 12, 8]
+
+
+def test_best_eligible_score_wins_even_with_moderate_support():
+    scores = _scores((3, 5, 5), (4, 4, 4), (5, 2, 5), (3, 3, 3), (1, 1, 1))
+    result = rd.rank(list("abcde"), scores)
+    assert result["primary_domain"] == "a"
+    assert result["secondary_domains"] == ["b", "d"]
+
+
 def test_a_weak_axis_disqualifies_a_runner_up_even_with_a_high_product():
     scores = _scores((4, 4, 3), (2, 5, 5), (5, 2, 5), (5, 5, 2), (1, 1, 1))
     result = rd.rank(list("abcde"), scores)
@@ -49,7 +66,7 @@ def test_a_weak_axis_disqualifies_a_runner_up_even_with_a_high_product():
 
 def test_no_winner_on_weak_evidence_and_no_partial_or_duplicate_ballots():
     names = list("abcde")
-    scores = _scores((3, 5, 5), (5, 5, 2), (5, 2, 5), (4, 3, 3), (1, 1, 1))
+    scores = _scores((2, 5, 5), (5, 5, 2), (5, 2, 5), (2, 3, 3), (1, 1, 1))
     result = rd.rank(names, scores)
     assert not result["primary_domain"] and not result["secondary_domains"]
     with pytest.raises(ValueError):

@@ -81,14 +81,13 @@ lines, then a blank line and the same prompt. It rates each candidate on a
 to this room.
 
 Code ranks the candidates by the product of those ratings, then by
-centrality, specificity and proposal order. All selected domains need at
-least 3 on every measure. The first of these with support of at least 4
-and a score of at least 48 is primary. Once a primary qualifies, up to
-three of the highest-ranked remaining matches become secondary. Only
+centrality, specificity and proposal order. A candidate qualifies with
+at least 3 on every measure. The highest-ranked qualifying candidate is
+primary and the next three qualifying candidates are secondary. Only
 selected domains go to the summary, its check and any rewrite. All
 candidates and scores stay in `room_chunk.audit.domains`. A missing or
-duplicate score invalidates the pass. With no winner or a failed call, the summary uses the room
-prompt alone.
+duplicate score invalidates the pass. With no qualifying candidate or
+a failed call, the summary uses the room prompt alone.
 
 For a linked prompt the worker uses the result saved in
 [Settings → Prompt](prompt-design.md#domains) or saves a new one there.

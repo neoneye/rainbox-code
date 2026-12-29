@@ -213,10 +213,10 @@ PROMPT_TEMPLATE = """
               <th>Specificity</th><th>Score</th></tr></thead>
             <tbody id="prompt-domain-rows"></tbody>
           </table>
-          <p class="muted">Each rating is 1–5. The score is their product, up to 125.
-            All selected domains need at least 3 on every measure. The primary also needs
-            at least 4 for support and 48 overall. Up to three runners-up are secondary.
-            New Direct summaries use both primary and secondary domains.</p>
+          <p class="muted">The score multiplies three ratings from 1 to 5.
+            A domain needs at least 3 on each rating. The highest-ranked match is primary.
+            Ties favor higher centrality, then specificity, then the original candidate order.
+            New Direct summaries use the primary domain and up to three secondary domains.</p>
         </div>
       </section>
       <textarea id="prompt-content" spellcheck="false"
