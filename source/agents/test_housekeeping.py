@@ -411,7 +411,8 @@ def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkey
                              prompt_uuid=stored.uuid if linked else None)
     try:
         def reply(first):
-            return rc.DirectChunkSummary(scene="Weather play", **_reply(first).model_dump())
+            return rc.DirectChunkSummary(
+                scene="Weather play", source_text=False, **_reply(first).model_dump())
 
         prompts = _fake_chunk_model(monkeypatch, reply, check=lambda p: _checks(p, wrong=(0,)))
         agent = _agent(monkeypatch)
@@ -475,7 +476,7 @@ def test_reclassification_replaces_saved_scores_and_linked_chats_use_them(app_ct
     try:
         job, _ = db.ensure_housekeeping_job(db.PROMPT_DOMAINS_JOB, subject=str(stored.uuid))
         prompts = _fake_chunk_model(monkeypatch, lambda first: rc.DirectChunkSummary(
-            scene="", **_reply(first).model_dump()))
+            scene="", source_text=False, **_reply(first).model_dump()))
         agent = _agent(monkeypatch)
         assert agent.handle(uuid4(), {"sweep": True})["jobs"] == {"done": 1}
         assert db.prompt_get(stored.uuid)["domains"]["primary_domain"] == "improvisation"
@@ -702,15 +703,18 @@ def test_settle_joins_a_request_asked_again_and_makes_parts_cover_the_chunk():
         28, 29, ["kanban-boards"])
 
 
-def test_only_a_scene_keeps_in_character_lines_out_of_personal_statements():
+def test_scenes_and_source_text_are_not_kept_as_personal_statements():
     from agents import room_chunks as rc
 
     reply = rc.DirectChunkSummary(
-        scene="Detective play", parts=[], subjects=["the missing necklace", "the search"],
+        scene="Detective play", source_text=False, parts=[],
+        subjects=["the missing necklace", "the search"],
         topics=["museum"], statements=["I left the door open."])
     scene = reply.as_chunk()
     assert scene.subjects == ["Detective play · the missing necklace", "the search"]
     assert scene.statements == []
+    source = reply.model_copy(update={"scene": "", "source_text": True}).as_chunk()
+    assert source.statements == [] and source.subjects == reply.subjects
     ordinary = reply.model_copy(update={"scene": ""}).as_chunk()
     assert ordinary.subjects == reply.subjects
     assert ordinary.statements == ["I left the door open."]

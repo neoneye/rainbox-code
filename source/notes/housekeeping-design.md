@@ -97,7 +97,9 @@ explain the activity and the speakers' roles. Only the numbered messages
 establish what happened. When the model identifies a fictional scene, its
 short name leads the chunk heading. The whole chunk then contributes no
 **You said** statements, since even an exact quote can be dialogue. This
-also omits any out-of-character statements in a mixed chunk.
+also omits any out-of-character statements in a mixed chunk. The same
+rule applies when the user supplies text for transformation or analysis.
+The model identifies that use in the summary call (`source_text`).
 
 **When jobs are queued.**
 - When a run ends, the next 2 due chunks of its room, if

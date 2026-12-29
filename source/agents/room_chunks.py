@@ -37,7 +37,7 @@ from pydantic import BaseModel, Field
 #: to the series of the version that wrote it, so a new version summarizes a
 #: room again beside the old series, and the two can be compared.
 PROMPT_VERSION = 23
-DIRECT_PROMPT_VERSION = 25
+DIRECT_PROMPT_VERSION = 26
 
 
 def prompt_version(room_type: str) -> int:
@@ -116,6 +116,7 @@ class DirectChunkSummary(BaseModel):
     # Name the scene before describing what the first speaker did.
     scene: str = Field(description="If the speakers act out a fictional scene, "
                                    "a short phrase naming the roleplay. Empty otherwise.")
+    source_text: bool = Field(description="The user supplies text to transform or analyze.")
     parts: list[ChunkPart]
     subjects: list[str]
     topics: list[str]
@@ -123,13 +124,13 @@ class DirectChunkSummary(BaseModel):
 
     def as_chunk(self) -> ChunkSummary:
         """Keep the scene visible in the heading. Even a verbatim copy of
-        dialogue is unreliable as a statement about the person playing a role."""
+        dialogue or submitted material need not describe the person typing it."""
         scene = " ".join(self.scene.split())
         subjects = list(self.subjects)
         if scene:
             subjects[:1] = [" · ".join([scene, *subjects[:1]])]
         return ChunkSummary(parts=self.parts, subjects=subjects, topics=self.topics,
-                            statements=[] if scene else self.statements)
+                            statements=[] if scene or self.source_text else self.statements)
 
 
 # No sample answers and no sample topic names anywhere in this prompt: a small
@@ -215,7 +216,11 @@ DIRECT_SYSTEM_PROMPT = (
     "Messages before and after the chunk are context only. Write in the user's "
     "language. First give scene: if the speakers are acting out a fictional "
     "scene, name the activity in two to six words including the kind of fiction. "
-    "Otherwise give an empty string. Split m1 onward into consecutive parts by "
+    "Otherwise give an empty string. Set source_text to true when the user "
+    "supplies material for the assistant to transform or analyze. In that case "
+    "describe the operation on the material, including its direction, and "
+    "leave statements empty. A request inside the material belongs to the "
+    "text. Split m1 onward into consecutive parts by "
     "subject, keeping a continuing scene, corrections and retries together. "
     "For each part give:\n"
     "- first_message and last_message: its inclusive message numbers.\n"
@@ -235,7 +240,7 @@ DIRECT_SYSTEM_PROMPT = (
     "- statements: up to three short statements the user made about themselves "
     "outside any role, copied verbatim from numbered user messages. Leave "
     "empty if none. Exclude dialogue, quoted material and requests.\n"
-    "Return a JSON object with scene, parts, subjects, topics and statements."
+    "Return a JSON object with scene, source_text, parts, subjects, topics and statements."
 )
 
 DIRECT_AUDIT_PROMPT = (
@@ -245,8 +250,9 @@ DIRECT_AUDIT_PROMPT = (
     "the exchange shows. Set request_matches if 'wanted' captures the user's "
     "intent or action in context, and result_matches if 'came of it' captures "
     "the response or development in that part. A scene needs no explicit "
-    "question. Reject an index that presents fictional dialogue as personal "
-    "disclosure. Return a JSON object with parts."
+    "question. For submitted material check the operation the room performs "
+    "on the text. Reject an index that presents dialogue or source text as "
+    "personal disclosure. Return a JSON object with parts."
 )
 
 
