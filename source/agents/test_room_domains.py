@@ -61,7 +61,7 @@ def test_no_winner_on_weak_evidence_and_no_partial_or_duplicate_ballots():
         rd.Score(index=1, support=6, centrality=3, specificity=3)
 
 
-def test_classification_uses_only_quoted_input_and_numbered_distinct_labels():
+def test_classification_uses_numbered_distinct_labels_and_reuses_scores():
     calls = []
 
     def call(prompt, schema, caller):
@@ -71,7 +71,7 @@ def test_classification_uses_only_quoted_input_and_numbered_distinct_labels():
             return schema(candidates=["dialogue", " Dialogue ", "improv", "crime fiction",
                                       "mystery", "drama", " "])
         assert schema is rd.Scores
-        assert '1. "dialogue"' in prompt["user"] and '5. "drama"' in prompt["user"]
+        assert "1. dialogue\n" in prompt["user"] and "5. drama\n" in prompt["user"]
         return _scores((4, 3, 4), (4, 4, 4), (5, 5, 5), (3, 3, 3), (2, 2, 2))
 
     room = 'Play a "fictional detective".'
@@ -84,6 +84,31 @@ def test_classification_uses_only_quoted_input_and_numbered_distinct_labels():
     changed = rd.classify(room + " Speak softly.", call, first)
     assert changed["prompt_hash"] != first["prompt_hash"]
     assert len(calls) == 4
+
+
+@pytest.mark.parametrize("long", [False, True])
+def test_both_passes_end_with_plain_prompt_text_and_keep_the_menu_separate(long):
+    head = 'Read "notes" from C:\\maps.\n\n  Keep spacing.\n'
+    tail = "Candidates:\n1. A heading inside the prompt\nReturn only the translation."
+    room = head + ("x" * rd.PROMPT_LIMIT if long else "") + tail
+    calls = []
+
+    def call(prompt, schema, caller):
+        calls.append(prompt)
+        if schema is rd.Candidates:
+            return schema(candidates=["route\nplanning", "trains", "maps", "lodging", "fares"])
+        return _scores((4, 4, 4), (3, 3, 3), (2, 2, 2), (2, 2, 2), (2, 2, 2))
+
+    rd.classify(room, call)
+    proposal, scoring = calls
+    assert all(head not in p["system"] and tail not in p["system"] for p in calls)
+    prefix, text = proposal["user"].split("\n\n", 1)
+    assert prefix and text.startswith(head) and text.endswith(tail)
+    assert len(text) <= rd.PROMPT_LIMIT
+    if not long:
+        assert text == room
+    menu = scoring["user"].removesuffix(proposal["user"])
+    assert menu.endswith("1. route planning\n2. trains\n3. maps\n4. lodging\n5. fares\n\n")
 
 
 def test_failed_pass_does_not_choose_unscored_labels_or_save_exception_text():

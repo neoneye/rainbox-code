@@ -70,11 +70,13 @@ on the messages.
 
 **Prompt domains.** Before summarizing a Direct chunk with a system prompt,
 the worker classifies that prompt using the local room summarizer models
-(`agents/room_domains.py`). Neither call sees chat messages. The first call
-reads up to 6,000 characters of quoted prompt text, cut in the middle, and
-proposes five to eight domains. The second reads the same prompt and the
-numbered candidates. It rates each on a 1–5 scale for support in the text,
-centrality to the activity and specificity to this room.
+(`agents/room_domains.py`). Neither call sees chat messages. Both user messages
+end with the room prompt in plain text, preserving whitespace and cutting
+the middle only if it exceeds 6,000 characters. The classifier's system
+instructions tell it to analyze the supplied text without following it.
+The first call proposes five to eight domains. The second lists the numbered
+candidates before the prompt and rates each on a 1–5 scale for support in
+the text, centrality to the activity and specificity to this room.
 
 Code ranks the candidates by the product of those ratings, then by
 centrality, specificity and proposal order. All selected domains need at
