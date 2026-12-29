@@ -3,15 +3,15 @@
    Gray is a mode of its own, below. */
 :root {
   color-scheme: light dark;
-  --surface: light-dark(#fff, #161a23);
-  --panel: light-dark(#f7f8fb, #1d222e);
-  --hover: light-dark(#edf0f6, #292f3e);
-  --line: light-dark(#e2e6ee, #333b4c);
-  --border: light-dark(#c9d0dd, #4b5569);
-  --text: light-dark(#182034, #f1f4fb);
-  --body: light-dark(#374258, #d6dcea);
-  --muted: light-dark(#59657a, #aeb9cd);
-  --faint: light-dark(#606d83, #9ba8bf);
+  --surface: light-dark(#fff, #1d1d1d);
+  --panel: light-dark(#f7f8fb, #191919);
+  --hover: light-dark(#edf0f6, #292929);
+  --line: light-dark(#e2e6ee, #343434);
+  --border: light-dark(#c9d0dd, #555);
+  --text: light-dark(#182034, #fff);
+  --body: light-dark(#374258, #e8e8e8);
+  --muted: light-dark(#59657a, #b3b3b3);
+  --faint: light-dark(#606d83, #a3a3a3);
   --success: light-dark(#146541, #89deb6);
   --success-bg: light-dark(#dcf6e8, #153d33);
   --danger: light-dark(#b22a38, #ff9ca7);
@@ -32,9 +32,10 @@
   --action-hover: color-mix(in srgb, var(--action) 84%, black);
   --accent: light-dark(color-mix(in srgb, var(--action) 94%, black), color-mix(in srgb, var(--action) 41%, white));
   --accent-strong: light-dark(var(--action-hover), color-mix(in srgb, var(--accent) 72%, white));
-  --tint: color-mix(in srgb, var(--accent) 7%, var(--surface));
-  --selected: color-mix(in srgb, var(--accent) 13%, var(--surface));
-  --selected-hover: color-mix(in srgb, var(--accent) 21%, var(--surface));
+  /* Keep message bubbles and selection backgrounds neutral at night. */
+  --tint: light-dark(color-mix(in srgb, var(--accent) 7%, var(--surface)), #2b2b2b);
+  --selected: light-dark(color-mix(in srgb, var(--accent) 13%, var(--surface)), #353535);
+  --selected-hover: light-dark(color-mix(in srgb, var(--accent) 21%, var(--surface)), #404040);
   --accent-border: color-mix(in srgb, var(--accent) 50%, var(--surface));
   color: var(--text);
   background: var(--surface);
