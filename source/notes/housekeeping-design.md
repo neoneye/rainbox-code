@@ -74,9 +74,11 @@ the worker classifies that prompt using the local room summarizer models
 end with the room prompt in plain text, preserving whitespace and cutting
 the middle only if it exceeds 6,000 characters. The classifier's system
 instructions tell it to analyze the supplied text without following it.
-The first call proposes five to eight domains. The second lists the numbered
-candidates before the prompt and rates each on a 1–5 scale for support in
-the text, centrality to the activity and specificity to this room.
+The first call receives only the room prompt in its user message and
+proposes five to eight domains. The second lists the candidates on numbered
+lines, then a blank line and the same prompt. It rates each candidate on a
+1–5 scale for support in the text, centrality to the activity and specificity
+to this room.
 
 Code ranks the candidates by the product of those ratings, then by
 centrality, specificity and proposal order. All selected domains need at

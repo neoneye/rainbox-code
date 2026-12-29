@@ -102,13 +102,14 @@ def test_both_passes_end_with_plain_prompt_text_and_keep_the_menu_separate(long)
     rd.classify(room, call)
     proposal, scoring = calls
     assert all(head not in p["system"] and tail not in p["system"] for p in calls)
-    prefix, text = proposal["user"].split("\n\n", 1)
-    assert prefix and text.startswith(head) and text.endswith(tail)
+    text = proposal["user"]
+    assert text.startswith(head) and text.endswith(tail)
     assert len(text) <= rd.PROMPT_LIMIT
     if not long:
         assert text == room
-    menu = scoring["user"].removesuffix(proposal["user"])
-    assert menu.endswith("1. route planning\n2. trains\n3. maps\n4. lodging\n5. fares\n\n")
+    menu, scored_text = scoring["user"].split("\n\n", 1)
+    assert scored_text == text
+    assert menu.endswith("1. route planning\n2. trains\n3. maps\n4. lodging\n5. fares")
 
 
 def test_failed_pass_does_not_choose_unscored_labels_or_save_exception_text():
