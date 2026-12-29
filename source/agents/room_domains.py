@@ -31,12 +31,19 @@ _CANDIDATE_TEMPLATE = (
     "motive and defining tone frankly, without euphemisms or exaggeration. "
     "Omit generic references to the medium and the act of pretending.\n"
     "{vocabulary} Provide these fields in order.\n"
-    "- reasoning: one short sentence explaining the main idea and which "
-    "concrete details make it distinctive.\n"
-    "- candidate_names: five to eight distinct noun phrases of two to eight "
-    "words. Each should stand alone as a name for the whole prompt. Combine "
-    "the subject with its purpose or defining tone. Avoid isolated details.\n"
-    "Return a JSON object with reasoning followed by candidate_names."
+    "- observe1: one sentence about the primary action or task and its specific "
+    "subject.\n"
+    "- observe2: one sentence about a different aspect supported by the prompt. "
+    "What motive, tone, method or effect makes this particular case distinctive? In "
+    "fiction, stay inside the scene and describe what the participants want.\n"
+    "- candidate_names: five to eight distinct noun phrases of two to eight words. "
+    "Cover both observations. In the first name, join the concrete subject from "
+    "observe1 with a defining detail from observe2. Keep that subject and vary "
+    "which details you emphasize in the other names. For two-way translation keep "
+    "both languages and both directions together. Omit generic words about "
+    "performing a role or producing text.\n"
+    "Return a JSON object with observe1, observe2 and candidate_names in that "
+    "order."
 )
 
 CANDIDATE_PROMPT = _CANDIDATE_TEMPLATE.format(
@@ -75,7 +82,8 @@ SCORE_PROMPT = (
 
 
 class Candidates(BaseModel):
-    reasoning: str = Field(min_length=1)
+    observe1: str = Field(min_length=1)
+    observe2: str = Field(min_length=1)
     # Constrained decoding can stall if a short list cannot close. Enforce
     # the minimum on the combined, deduplicated list before scoring.
     candidate_names: list[str] = Field(max_length=MAX_CANDIDATES)

@@ -6,7 +6,9 @@ from agents import room_domains as rd
 
 
 def _proposals(names):
-    return rd.Candidates(reasoning="The names describe the main task.", candidate_names=list(names))
+    return rd.Candidates(observe1="The task concerns a subject.",
+                         observe2="The task has a distinctive purpose.",
+                         candidate_names=list(names))
 
 
 def _scores(*ratings):
@@ -163,10 +165,12 @@ def test_both_full_name_lists_fit_in_one_ballot():
     assert len(result["domain_fits"]) == 16
 
 
-def test_proposal_explanations_stay_out_of_scoring_and_saved_domains():
-    first = rd.Candidates(reasoning="The setting is a foggy coast.",
+def test_both_observations_stay_out_of_scoring_and_saved_domains():
+    first = rd.Candidates(observe1="A keeper investigates a disappearance.",
+                          observe2="The foggy coast creates suspense.",
                           candidate_names=["Lighthouse mystery", "fog", "lost ship"])
-    other = rd.Candidates(reasoning="The ghost drives the plot.",
+    other = rd.Candidates(observe1="A ship vanishes near the lighthouse.",
+                          observe2="The haunting adds a supernatural twist.",
                           candidate_names=["LIGHTHOUSE  mystery", "spooky keeper mystery",
                                            "coastal night watch"])
     proposals = iter([first, other])
@@ -185,8 +189,9 @@ def test_proposal_explanations_stay_out_of_scoring_and_saved_domains():
     result = rd.classify(room, call)
     assert result["primary_domain"] == "spooky keeper mystery"
     assert result["secondary_domains"] == ["Lighthouse mystery", "coastal night watch"]
-    assert "reasoning" not in result
-    assert all("reasoning" not in fit for fit in result["domain_fits"])
+    for key in ("observe1", "observe2"):
+        assert key not in result
+        assert all(key not in fit for fit in result["domain_fits"])
     assert rd.classify(room, lambda *args: pytest.fail("unexpected call"), result) == result
 
 
@@ -226,14 +231,17 @@ def test_old_five_rating_results_keep_numeric_support_and_primary_tone():
     assert rd.select_domains(saved) == saved
 
 
-def test_proposal_schema_requires_reasoning_first_then_only_names():
+def test_proposal_schema_requires_two_observations_before_names():
     schema = rd.Candidates.model_json_schema()
-    assert list(schema["properties"]) == ["reasoning", "candidate_names"]
-    assert schema["required"] == ["reasoning", "candidate_names"]
-    assert schema["properties"]["reasoning"]["type"] == "string"
+    fields = ["observe1", "observe2", "candidate_names"]
+    assert list(schema["properties"]) == fields
+    assert schema["required"] == fields
     assert schema["properties"]["candidate_names"]["items"]["type"] == "string"
-    with pytest.raises(ValidationError):
-        rd.Candidates(reasoning="", candidate_names=["rail journey"])
+    for key in ("observe1", "observe2"):
+        assert schema["properties"][key]["type"] == "string"
+        proposal = _proposals(["rail journey"]).model_dump()
+        with pytest.raises(ValidationError):
+            rd.Candidates.model_validate({**proposal, key: ""})
 
 
 def test_failed_alternative_call_does_not_cache_a_partial_result():

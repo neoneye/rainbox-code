@@ -78,12 +78,14 @@ Two independent calls propose domain names. The first uses the prompt's
 language. The second chooses its own terms without seeing the first
 response. Both return the following fields in order.
 
-- `reasoning` briefly explains the main idea and its distinctive details.
+- `observe1` describes the main action or task and its subject.
+- `observe2` offers a different perspective grounded in the same prompt,
+  such as the motive, tone, method or intended effect.
 - `candidate_names` lists five to eight names of two to eight words.
-  Each should capture the whole task or scene, including the defining
-  tone in fiction and both languages in a translation.
+  The first name should combine both observations. The rest vary the
+  emphasis while covering both perspectives across the list.
 
-The explanation stays in the call response. The worker combines only the
+Both observations stay in the call response. The worker combines only the
 names, keeping the first spelling after normalizing whitespace and ignoring
 case. It skips empty names and those longer than eight words or 120
 characters. The third call receives five to sixteen numbered names, a

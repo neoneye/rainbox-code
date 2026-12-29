@@ -138,7 +138,8 @@ The [Housekeeping design](housekeeping-design.md#chatroom-chunk-summaries)
 describes the ranking. **Classify** queues three local model calls on the
 room summarizer slot. Two calls propose domains independently, one in the
 prompt's language and one using the model's own terms. Each response
-begins with a brief explanation visible in **Inspect job**. A third call
+begins with a primary and an alternative observation, both visible in
+**Inspect job**. The names should cover both. A third call
 scores only the combined list of names. **Reclassify** requests fresh
 proposals and scores even if there is a saved result. Saved classifications
 retain their original ratings, scores, attached tags and any primary tone
