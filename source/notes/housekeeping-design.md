@@ -74,22 +74,20 @@ the worker classifies that prompt using the local room summarizer models
 cut in the middle if it exceeds 6,000 characters. None sees chat messages.
 The model is instructed to analyze the text without following it.
 
-Two independent calls each request two lists of strings. The first call
-uses the prompt's language. The second chooses its own terms without
-seeing the first response. For fiction, both calls ask for the main action,
-motive and defining tone. For practical tasks they ask for the work,
-including both languages of a translation.
+Two independent calls propose domain names. The first uses the prompt's
+language. The second chooses its own terms without seeing the first
+response. Both return the following fields in order.
 
-- `candidate_names` contains five to eight noun phrases.
-- `candidates_tags` contains two or three alternative labels. Each string
-  is a group of space-separated keywords that stands on its own.
+- `reasoning` briefly explains the main idea and its distinctive details.
+- `candidate_names` lists five to eight names of two to eight words.
+  Each should capture the whole task or scene, including the defining
+  tone in fiction and both languages in a translation.
 
-The worker combines the names from both calls, then appends the keyword
-groups from both calls. It keeps the first spelling of each distinct label
-after normalizing whitespace and ignoring case. It skips empty labels and
-those longer than eight words or 120 characters. Each list can hold up
-to eight strings. The third call receives five to 32 numbered labels, a
-blank line and the room prompt. It checks support and grades every line
+The explanation stays in the call response. The worker combines only the
+names, keeping the first spelling after normalizing whitespace and ignoring
+case. It skips empty names and those longer than eight words or 120
+characters. The third call receives five to sixteen numbered names, a
+blank line and the room prompt. It checks support and grades every name
 independently on five criteria.
 
 - **Fitness** measures how well the label alone conveys the main

@@ -370,8 +370,9 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
             if response_model is rd.Candidates:
                 assert agent_name in (rd.CANDIDATE_CALLER, rd.ALTERNATIVE_CALLER)
                 return rd.Candidates(
-                    candidate_names=["improvisation", "poetry", "sailing"],
-                    candidates_tags=["spooky coastal forecasting", "discarded tag"]), models[0]
+                    reasoning="A coastal scene sets the mood.",
+                    candidate_names=["improvisation", "poetry", "sailing",
+                                     "spooky coastal forecasting", "sketches"]), models[0]
             assert agent_name == rd.SCORE_CALLER
             return rd.Scores(scores=[
                 rd.Score(index=i, supported=True, fitness=v, centrality=v, specificity=v,
@@ -429,7 +430,7 @@ def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkey
         for text in prompts + prompts.checks:
             assert "improvisation" in text and "spooky coastal forecasting" in text
             assert '"domain_tags"' not in text
-            assert "discarded tag" not in text
+            assert "A coastal scene sets the mood." not in text
             assert "poetry" not in text and "sailing" not in text
             assert (stored.content in text) == linked
             assert (free in text) != linked

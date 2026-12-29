@@ -17,7 +17,7 @@ ALTERNATIVE_CALLER = "assistant.room_domain_alternatives"
 SCORE_CALLER = "assistant.room_domain_scores"
 MIN_CANDIDATES = 5
 MAX_CANDIDATES = 8
-MAX_COMBINED = 4 * MAX_CANDIDATES  # Two lists from each of two classifiers.
+MAX_COMBINED = 2 * MAX_CANDIDATES
 MAX_SECONDARY = 3
 PROMPT_LIMIT = 6000
 
@@ -30,13 +30,13 @@ _CANDIDATE_TEMPLATE = (
     "mentioned only in constraints. In fiction, capture the main action, "
     "motive and defining tone frankly, without euphemisms or exaggeration. "
     "Omit generic references to the medium and the act of pretending.\n"
-    "{vocabulary} Give two independent lists of strings.\n"
-    "- candidate_names: five to eight distinct noun phrases of two to eight words.\n"
-    "- candidates_tags: two or three alternative labels, each a single string "
-    "of space-separated keywords. Each string should convey the main idea on "
-    "its own. Combine concrete subjects with defining tone, genre or motive. "
-    "Use up to eight words without commas or hashtags.\n"
-    "Return a JSON object with candidate_names and candidates_tags."
+    "{vocabulary} Provide these fields in order.\n"
+    "- reasoning: one short sentence explaining the main idea and which "
+    "concrete details make it distinctive.\n"
+    "- candidate_names: five to eight distinct noun phrases of two to eight "
+    "words. Each should stand alone as a name for the whole prompt. Combine "
+    "the subject with its purpose or defining tone. Avoid isolated details.\n"
+    "Return a JSON object with reasoning followed by candidate_names."
 )
 
 CANDIDATE_PROMPT = _CANDIDATE_TEMPLATE.format(
@@ -52,12 +52,12 @@ SCORE_PROMPT = (
     "include both languages and the direction or directions. For creative work "
     "include the defining tone, action and motive. For other tasks include what the "
     "user supplies and what they get back.\n"
-    "Judge each numbered line independently, whether a phrase or a group of "
-    "keywords. Focus on meaning across languages. Rate all {count} labels in "
-    "numbered order.\n"
+    "Judge each name independently. Focus on meaning across languages. "
+    "Rate all {count} labels in numbered order.\n"
     "- index: copy the label number.\n"
-    "- supported: true only if the entire label is grounded in the source. "
-    "False for inventions or contradictions.\n"
+    "- supported: true when the source states or clearly implies what the name "
+    "says. Accept paraphrases and accurate partial descriptions. False for "
+    "inventions or contradictions.\n"
     "Rate five criteria from 1 strong negative, 2 weak negative, 3 neutral, 4 weak "
     "positive to 5 strong positive.\n"
     "- fitness: how well could a reader infer the whole prompt from this label alone? "
@@ -75,10 +75,10 @@ SCORE_PROMPT = (
 
 
 class Candidates(BaseModel):
+    reasoning: str = Field(min_length=1)
     # Constrained decoding can stall if a short list cannot close. Enforce
     # the minimum on the combined, deduplicated list before scoring.
     candidate_names: list[str] = Field(max_length=MAX_CANDIDATES)
-    candidates_tags: list[str] = Field(max_length=MAX_CANDIDATES)
 
 
 Rating = Literal[1, 2, 3, 4, 5]
@@ -99,11 +99,9 @@ class Scores(BaseModel):
 
 
 def _combine(first: Candidates, second: Candidates) -> list[str]:
-    """Score each distinct phrase or keyword group once, names first."""
-    candidate_names = first.candidate_names + second.candidate_names
-    candidate_tags = first.candidates_tags + second.candidates_tags
+    """Keep the first spelling of each name from the two proposals."""
     unique: dict[str, str] = {}
-    for raw in candidate_names + candidate_tags:
+    for raw in first.candidate_names + second.candidate_names:
         words = raw.split()
         label = " ".join(words)
         if label and len(label) <= 120 and len(words) <= 8:

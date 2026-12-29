@@ -229,7 +229,7 @@ PROMPT_TEMPLATE = """
             a near-complete description 4 and a complete description 5.
             Unsupported labels cannot qualify regardless of score.</p>
           <p class="muted" id="prompt-domain-old-help" hidden>
-            These saved scores include Support. Choose Reclassify to score names and tag groups separately with Fitness.</p>
+            These saved scores include Support. Choose Reclassify to score domain names with Fitness.</p>
           <p class="muted" id="prompt-domain-scale">
             1 strong negative · 2 weak negative · 3 neutral · 4 weak positive · 5 strong positive.
             Each rating contributes its value minus 3, for a total of −10 to +10.
@@ -237,7 +237,7 @@ PROMPT_TEMPLATE = """
             as secondary. Ties are settled randomly once per classification.</p>
           <p class="muted" id="prompt-domain-legacy" hidden>
             These scores multiply three ratings. Each must be at least 3 to qualify.
-            Choose Reclassify to use five ratings for names and tag groups.</p>
+            Choose Reclassify to use five ratings for domain names.</p>
           <p class="muted">New Direct summaries use the primary and secondary domains.</p>
         </div>
       </section>

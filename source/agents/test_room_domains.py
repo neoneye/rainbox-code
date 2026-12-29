@@ -6,7 +6,7 @@ from agents import room_domains as rd
 
 
 def _proposals(names):
-    return rd.Candidates(candidate_names=list(names), candidates_tags=[])
+    return rd.Candidates(reasoning="The names describe the main task.", candidate_names=list(names))
 
 
 def _scores(*ratings):
@@ -154,22 +154,21 @@ def test_score_the_union_once_and_allow_a_new_term_to_win():
     assert len(result["domain_fits"]) == 7
 
 
-def test_all_four_full_lists_fit_in_one_ballot():
+def test_both_full_name_lists_fit_in_one_ballot():
     names = [f"topic {i}" for i in range(16)]
-    tags = [f"tag group {i}" for i in range(16)]
-    scores = _scores(*[(2,) * 5] * 31, (5,) * 5)
-    replies = iter([rd.Candidates(candidate_names=names[:8], candidates_tags=tags[:8]),
-                    rd.Candidates(candidate_names=names[8:], candidates_tags=tags[8:]), scores])
+    scores = _scores(*[(2,) * 5] * 15, (5,) * 5)
+    replies = iter([_proposals(names[:8]), _proposals(names[8:]), scores])
     result = rd.classify("Organize a catalog.", lambda *args: next(replies))
-    assert result["primary_domain"] == tags[-1]
-    assert len(result["domain_fits"]) == 32
+    assert result["primary_domain"] == names[-1]
+    assert len(result["domain_fits"]) == 16
 
 
-def test_names_then_independent_tag_strings_from_both_calls_are_graded_once():
-    first = rd.Candidates(candidate_names=["Lighthouse mystery", "fog"],
-                          candidates_tags=["spooky  keeper\nmystery", " ", "Fog"])
-    other = rd.Candidates(candidate_names=["LIGHTHOUSE  mystery", "lost ship"],
-                          candidates_tags=["Spooky keeper mystery", "coastal night watch"])
+def test_proposal_explanations_stay_out_of_scoring_and_saved_domains():
+    first = rd.Candidates(reasoning="The setting is a foggy coast.",
+                          candidate_names=["Lighthouse mystery", "fog", "lost ship"])
+    other = rd.Candidates(reasoning="The ghost drives the plot.",
+                          candidate_names=["LIGHTHOUSE  mystery", "spooky keeper mystery",
+                                           "coastal night watch"])
     proposals = iter([first, other])
 
     def call(prompt, schema, caller):
@@ -186,7 +185,8 @@ def test_names_then_independent_tag_strings_from_both_calls_are_graded_once():
     result = rd.classify(room, call)
     assert result["primary_domain"] == "spooky keeper mystery"
     assert result["secondary_domains"] == ["Lighthouse mystery", "coastal night watch"]
-    assert "domain_tags" not in result
+    assert "reasoning" not in result
+    assert all("reasoning" not in fit for fit in result["domain_fits"])
     assert rd.classify(room, lambda *args: pytest.fail("unexpected call"), result) == result
 
 
@@ -226,12 +226,14 @@ def test_old_five_rating_results_keep_numeric_support_and_primary_tone():
     assert rd.select_domains(saved) == saved
 
 
-def test_both_proposal_fields_are_flat_string_arrays():
-    fields = rd.Candidates.model_json_schema()["properties"]
-    assert set(fields) == {"candidate_names", "candidates_tags"}
-    assert all(f["type"] == "array" and f["items"]["type"] == "string" for f in fields.values())
+def test_proposal_schema_requires_reasoning_first_then_only_names():
+    schema = rd.Candidates.model_json_schema()
+    assert list(schema["properties"]) == ["reasoning", "candidate_names"]
+    assert schema["required"] == ["reasoning", "candidate_names"]
+    assert schema["properties"]["reasoning"]["type"] == "string"
+    assert schema["properties"]["candidate_names"]["items"]["type"] == "string"
     with pytest.raises(ValidationError):
-        rd.Candidates(candidate_names=["rail journey"], candidates_tags=[["night", "express"]])
+        rd.Candidates(reasoning="", candidate_names=["rail journey"])
 
 
 def test_failed_alternative_call_does_not_cache_a_partial_result():
