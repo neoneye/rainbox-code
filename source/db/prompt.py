@@ -322,12 +322,15 @@ def prompt_get(prompt_uuid: UUID) -> dict[str, Any] | None:
     """One prompt with its content, for the editor pane. Includes the parent's
     name + existence so the "Based on" link can render without a second fetch.
     Returns None if the uuid is unknown."""
+    from agents.room_domains import select_domains
+
     p = _prompt_row(prompt_uuid)
     if p is None:
         return None
     parent = _prompt_row(p.parent_uuid) if p.parent_uuid else None
     return {
-        "uuid": str(p.uuid), "name": p.name, "content": p.content, "domains": p.domains,
+        "uuid": str(p.uuid), "name": p.name, "content": p.content,
+        "domains": select_domains(p.domains) if p.domains else None,
         "folderId": str(p.folder_uuid) if p.folder_uuid else None,
         "parentUuid": str(p.parent_uuid) if p.parent_uuid else None,
         "parentName": parent.name if parent else None,

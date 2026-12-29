@@ -213,10 +213,10 @@ PROMPT_TEMPLATE = """
               <th>Specificity</th><th>Score</th></tr></thead>
             <tbody id="prompt-domain-rows"></tbody>
           </table>
-          <p class="muted">The local model scores each candidate from 1 to 5 on each measure.
-            The three ratings multiply to a score out of 125. Selection requires at least
-            4 for support, 3 for both other ratings and 48 overall.
-            New Direct summaries use the primary and up to three secondary domains.</p>
+          <p class="muted">Each rating is 1–5. The score is their product, up to 125.
+            All selected domains need at least 3 on every measure. The primary also needs
+            at least 4 for support and 48 overall. Up to three runners-up are secondary.
+            New Direct summaries use both primary and secondary domains.</p>
         </div>
       </section>
       <textarea id="prompt-content" spellcheck="false"

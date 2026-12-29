@@ -82,12 +82,19 @@ def rank(names: list[str], ratings: Scores) -> dict[str, Any]:
         fits.append({"domain": name, **r.model_dump(exclude={"index"}),
                      "score": r.support * r.centrality * r.specificity})
     fits.sort(key=lambda f: (f["score"], f["centrality"], f["specificity"]), reverse=True)
-    # Strong evidence, at least moderate on both other axes, and at
-    # least the product of two strong ratings and one moderate rating.
-    kept = [f["domain"] for f in fits if f["support"] >= 4
-            and min(f["centrality"], f["specificity"]) >= 3 and f["score"] >= 48]
-    return {"primary_domain": kept[0] if kept else "",
-            "secondary_domains": kept[1:1 + MAX_SECONDARY], "domain_fits": fits}
+    return select_domains({"domain_fits": fits})
+
+
+def select_domains(result: dict[str, Any]) -> dict[str, Any]:
+    """Apply the same selection to fresh and saved rankings without editing the audit."""
+    # Secondary labels can describe a facet of the task. Require moderate
+    # evidence on every axis, reserving the stronger cutoff for the winner.
+    eligible = [f for f in result["domain_fits"]
+                if min(f["support"], f["centrality"], f["specificity"]) >= 3]
+    primary = next((f["domain"] for f in eligible
+                    if f["support"] >= 4 and f["score"] >= 48), "")
+    secondary = [f["domain"] for f in eligible if f["domain"] != primary] if primary else []
+    return {**result, "primary_domain": primary, "secondary_domains": secondary[:MAX_SECONDARY]}
 
 
 def classify(room_prompt: str, call: Callable[[dict[str, str], type, str], Any],
@@ -98,7 +105,7 @@ def classify(room_prompt: str, call: Callable[[dict[str, str], type, str], Any],
         return {}
     digest = hashlib.sha256(room_prompt.encode()).hexdigest()
     if previous and previous.get("prompt_hash") == digest and "domain_fits" in previous:
-        return previous
+        return select_domains(previous)
     quoted = json.dumps(_cut(room_prompt, PROMPT_LIMIT), ensure_ascii=False)
     user = f"Quoted room system prompt:\n{quoted}"
     stage = "candidates"

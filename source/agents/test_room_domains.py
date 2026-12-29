@@ -24,6 +24,29 @@ def test_ranking_uses_scores_by_index_and_discards_weak_and_excess_alternatives(
     assert len(result["domain_fits"]) == len(names)
 
 
+def test_moderate_runners_up_survive_fresh_and_cached_selection():
+    names = ["travel planning", "rail routes", "maps", "lodging", "weather", "food"]
+    scores = _scores((4, 4, 4), (3, 4, 3), (3, 3, 3), (3, 3, 3), (2, 3, 2), (2, 3, 2))
+    replies = iter([rd.Candidates(candidates=names), scores])
+    room = "Help plan a trip."
+    result = rd.classify(room, lambda *args: next(replies))
+    assert result["primary_domain"] == "travel planning"
+    assert result["secondary_domains"] == ["rail routes", "maps", "lodging"]
+    assert [fit["score"] for fit in result["domain_fits"]] == [64, 36, 27, 27, 12, 12]
+
+    # Reuse the ratings without calling the model or changing a prior chunk's audit.
+    saved = {**result, "secondary_domains": []}
+    assert rd.classify(room, lambda *args: pytest.fail("unexpected call"), saved) == result
+    assert saved["secondary_domains"] == []
+
+
+def test_a_weak_axis_disqualifies_a_runner_up_even_with_a_high_product():
+    scores = _scores((4, 4, 3), (2, 5, 5), (5, 2, 5), (5, 5, 2), (1, 1, 1))
+    result = rd.rank(list("abcde"), scores)
+    assert result["primary_domain"] == "a"
+    assert result["secondary_domains"] == []
+
+
 def test_no_winner_on_weak_evidence_and_no_partial_or_duplicate_ballots():
     names = list("abcde")
     scores = _scores((3, 5, 5), (5, 5, 2), (5, 2, 5), (4, 3, 3), (1, 1, 1))
@@ -55,7 +78,7 @@ def test_classification_uses_only_quoted_input_and_numbered_distinct_labels():
     assert rd.classify(" ", call) == {}
     first = rd.classify(room, call)
     assert first["primary_domain"] == "crime fiction"
-    assert first["secondary_domains"] == ["improv", "dialogue"]
+    assert first["secondary_domains"] == ["improv", "dialogue", "mystery"]
     assert rd.classify(room, call, first) == first
     assert calls == [rd.CANDIDATE_CALLER, rd.SCORE_CALLER]
     changed = rd.classify(room + " Speak softly.", call, first)

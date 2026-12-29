@@ -374,7 +374,7 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
             assert agent_name == rd.SCORE_CALLER
             return rd.Scores(scores=[
                 rd.Score(index=i, support=v, centrality=v, specificity=v)
-                for i, v in enumerate([5, 4, 2, 2, 1], 1)]), models[0]
+                for i, v in enumerate([5, 3, 2, 2, 1], 1)]), models[0]
         if response_model is ChunkCheck:
             prompts.checks.append(user_prompt)
             return (check(user_prompt) if check else _checks(user_prompt)), models[0]

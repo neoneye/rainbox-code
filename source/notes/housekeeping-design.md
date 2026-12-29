@@ -77,19 +77,21 @@ numbered candidates. It rates each on a 1–5 scale for support in the text,
 centrality to the activity and specificity to this room.
 
 Code ranks the candidates by the product of those ratings, then by
-centrality, specificity and proposal order. A candidate needs at least 4
-for support, 3 on both other measures and 48 overall. The first qualifying
-domain is primary and up to three more are secondary. Only these go to the
-summary, its check and any rewrite. All candidates and scores stay in
-`room_chunk.audit.domains`. A missing or duplicate score invalidates
-the pass. With no winner or a failed call, the summary uses the room
+centrality, specificity and proposal order. All selected domains need at
+least 3 on every measure. The first of these with support of at least 4
+and a score of at least 48 is primary. Once a primary qualifies, up to
+three of the highest-ranked remaining matches become secondary. Only
+selected domains go to the summary, its check and any rewrite. All
+candidates and scores stay in `room_chunk.audit.domains`. A missing or
+duplicate score invalidates the pass. With no winner or a failed call, the summary uses the room
 prompt alone.
 
 For a linked prompt the worker uses the result saved in
 [Settings → Prompt](prompt-design.md#domains) or saves a new one there.
 For free text it can reuse the preceding chunk's result. Reuse requires
-a matching digest of the complete prompt. A failed pass is retried on
-the next chunk.
+a matching digest of the complete prompt. The editor and the worker
+apply the selection rules to saved ratings on read. This leaves past
+chunk audits intact. A failed pass is retried on the next chunk.
 
 The worker quotes the prompt as unnumbered context, middle-cut to 1,500
 characters. The summary, check and any rewrite use the same copy. It can

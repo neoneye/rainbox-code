@@ -439,7 +439,7 @@ class HousekeepingAgent(Agent):
             # A manual reclassification supersedes any previous chunk.
             previous = (db.prompt_get(prompt_uuid) or {}).get("domains")
         result = room_domains.classify(text, lambda *args: call(*args)[0], previous)
-        if prompt_uuid and result is not previous and "domain_fits" in result:
+        if prompt_uuid and result != previous and "domain_fits" in result:
             if not db.prompt_store_domains(prompt_uuid, text, result):
                 return {"error": "prompt changed"}
         return result
