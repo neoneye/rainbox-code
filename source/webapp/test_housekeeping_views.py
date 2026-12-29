@@ -614,7 +614,7 @@ def test_the_log_has_a_button_that_pauses_the_queue_and_one_that_resumes_it(clie
 def test_a_chunk_attempt_lists_every_model_call_it_made_in_order(client):
     from datetime import timedelta
 
-    from agents import room_chunks
+    from agents import room_chunks, room_domains
 
     assert db.JOB_CHECK_CALLERS[db.ROOM_CHUNK_JOB] == (room_chunks.AUDIT_CALLER,)
     c, made = client
@@ -627,7 +627,8 @@ def test_a_chunk_attempt_lists_every_model_call_it_made_in_order(client):
                 messages=[{"role": "user", "content": f"prompt of call {n}"}],
                 response_text=f"reply of call {n}", total_ms=1000)
         for n, caller in enumerate(
-            (db.JOB_CALLERS[db.ROOM_CHUNK_JOB], room_chunks.AUDIT_CALLER,
+            (room_domains.CANDIDATE_CALLER, room_domains.SCORE_CALLER,
+             db.JOB_CALLERS[db.ROOM_CHUNK_JOB], room_chunks.AUDIT_CALLER,
              db.JOB_CALLERS[db.ROOM_CHUNK_JOB]), 1)]
     db.session.add_all(calls)
     db.session.commit()
@@ -639,7 +640,8 @@ def test_a_chunk_attempt_lists_every_model_call_it_made_in_order(client):
         names = re.findall(r'<span class="wf-name kind-[a-z]+(?: is-failed)?">([^<]*)</span>', body)
         # The first summary has a check and another summary after it: the
         # check rejected it, and its row is red.
-        assert names == ["start", "summary (rejected)", "check", "summary", "model call"]
+        assert names == ["start", "candidates", "scores", "summary (rejected)",
+                         "check", "summary", "model call"]
         assert body.count('<span class="wf-name kind-llm is-failed">') == 1
         assert body.count('class="wf-bar kind-llm is-failed"') == 1
         assert body.count(">rejected by the check</span>") == 1
@@ -658,9 +660,9 @@ def test_a_chunk_attempt_lists_every_model_call_it_made_in_order(client):
                      "a summary the check found wrong; it was written again"):
             assert f'data-desc="{text}"' in body
         # A call's pane has no heading line: its figures lead.
-        assert "call 1 of 3" not in body and "<b>Summary</b>" not in body
+        assert "call 1 of 5" not in body and "<b>Summary</b>" not in body
         places = [body.index(text) for text in (
-            "reply of call 1", "reply of call 2", "reply of call 3")]
+            "reply of call 1", "reply of call 2", "reply of call 3", "reply of call 4", "reply of call 5")]
         assert places == sorted(places)
         # A bar is where its call was in the attempt, and as wide as it took.
         assert 'class="wf-bar kind-llm" style="left:' in body

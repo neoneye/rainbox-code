@@ -381,51 +381,11 @@ class HousekeepingAgent(Agent):
             raise RuntimeError(result.get("error") or "summarizer returned no result")
         return "done"
 
-    def _summarize_chunk(self, job: Any, attempt: Any, watch: TurnWatch) -> str:
-        """One chunk of a room's messages, summarized by a structured call on
-        the `assistant.room_summarizer` slot, then checked part by part by a
-        second call on the same models, and written once more when the check
-        finds a part's request or result wrong: two calls as a rule, four at
-        most. Before them the decision model is asked of each follow-up
-        whether it asks again (`_ask_follow_ups`). The chunk is the one the
-        job's subject names; its row is written once, when the last call
-        returns."""
-        from agents import room_chunks
+    def _room_calls(self, attempt: Any, watch: TurnWatch) -> Callable:
+        """Both prompt classification and chunk summary use the same local
+        models, interruption windows and attempt progress reporting."""
         from agents.config import ASSISTANT_ROOM_SUMMARIZER_UUID
         from agents.model_groups import resolve_assistant_model_uuids, structured_llm_call
-
-        spec = db.parse_chunk_subject(job.subject)
-        if spec is None or job.room_uuid is None:
-            raise ValueError(f"malformed chunk subject {job.subject!r}")
-        size, overlap, seq = spec["size"], spec["overlap"], spec["seq"]
-        room = db.get_chatroom(job.room_uuid)
-        if room is None:
-            return "skipped: the room is gone"
-        version = room_chunks.prompt_version(room.room_type)
-        if spec["version"] != version:
-            return "skipped: queued for an earlier prompt"
-        earlier = db.list_room_chunks(job.room_uuid, size, overlap, version)
-        if any(c.seq == seq for c in earlier):
-            return "skipped: already summarized"
-        if seq != len(earlier):
-            # Its predecessor failed, so the series cannot continue past it.
-            return "skipped: an earlier chunk of the series is missing"
-
-        messages = db.counted_room_messages(job.room_uuid)
-        inside = [i for i, m in enumerate(messages)
-                  if spec["first_id"] <= m["id"] <= spec["last_id"]]
-        if not inside:
-            return "skipped: the chunk's messages are gone"
-        first, last = inside[0], inside[-1]
-        # Signals for the chunk and its context only: the rest is not shown.
-        shown = messages[max(0, first - overlap):last + 1 + overlap]
-        db.attach_reply_signals(job.room_uuid, shown)
-        chunk = messages[first:last + 1]
-        after = messages[last + 1:last + 1 + overlap]
-        room_prompt = (db.resolve_room_system_prompt(room).strip()
-                       if room.room_type == "direct" else "")
-        prompt = room_chunks.build_prompt(
-            messages[max(0, first - overlap):first], chunk, after, room_prompt=room_prompt)
 
         models, _label = resolve_assistant_model_uuids(ASSISTANT_ROOM_SUMMARIZER_UUID)
         models = [m for m in models or [] if _is_local_model(m)]
@@ -457,13 +417,101 @@ class HousekeepingAgent(Agent):
             def failed(self, *args: Any, **kwargs: Any) -> None:
                 pass
 
+        # The attempt was counted once up front. Count actual calls here.
+        self._burst -= 1
+
         def call(p: dict[str, str], response_model: type, caller: str) -> tuple[Any, UUID]:
+            self._cool_down_if_due()
+            self._burst += 1
             with watch.interruptible():
                 return structured_llm_call(
                     caller, models, p["system"], p["user"], response_model,
                     observer=Observer())
 
+        return call
+
+    @staticmethod
+    def _domains(call: Callable, text: str, prompt_uuid: UUID | None,
+                 previous: dict | None = None, *, force: bool = False) -> dict:
+        from agents import room_domains
+
+        if prompt_uuid and not force:
+            # A manual reclassification supersedes any previous chunk.
+            previous = (db.prompt_get(prompt_uuid) or {}).get("domains")
+        result = room_domains.classify(text, lambda *args: call(*args)[0], previous)
+        if prompt_uuid and result is not previous and "domain_fits" in result:
+            if not db.prompt_store_domains(prompt_uuid, text, result):
+                return {"error": "prompt changed"}
+        return result
+
+    def _classify_prompt(self, job: Any, attempt: Any, watch: TurnWatch) -> str:
+        """An explicit request from Settings → Prompt always runs both passes."""
+        prompt_uuid = UUID(job.subject)
+        prompt = db.prompt_get(prompt_uuid)
+        if not prompt or not prompt["content"].strip():
+            return "skipped: prompt is empty or deleted"
+        result = self._domains(self._room_calls(attempt, watch), prompt["content"],
+                               prompt_uuid, force=True)
+        if result.get("error") == "prompt changed":
+            return "skipped: prompt changed during classification"
+        if result.get("error"):
+            raise RuntimeError(f"prompt classification failed at {result['error']}")
+        return "done"
+
+    def _summarize_chunk(self, job: Any, attempt: Any, watch: TurnWatch) -> str:
+        """One chunk of a room's messages, summarized by a structured call on
+        the `assistant.room_summarizer` slot, then checked part by part by a
+        second call on the same models, and written once more when the check
+        finds a part's request or result wrong: two calls as a rule, four at
+        most for the summary itself. A Direct room's system prompt takes
+        two more calls to classify when new or changed. Before them the
+        decision model is asked of each follow-up
+        whether it asks again (`_ask_follow_ups`). The chunk is the one the
+        job's subject names; its row is written once, when the last call
+        returns."""
+        from agents import room_chunks
+
+        spec = db.parse_chunk_subject(job.subject)
+        if spec is None or job.room_uuid is None:
+            raise ValueError(f"malformed chunk subject {job.subject!r}")
+        size, overlap, seq = spec["size"], spec["overlap"], spec["seq"]
+        room = db.get_chatroom(job.room_uuid)
+        if room is None:
+            return "skipped: the room is gone"
+        version = room_chunks.prompt_version(room.room_type)
+        if spec["version"] != version:
+            return "skipped: queued for an earlier prompt"
+        earlier = db.list_room_chunks(job.room_uuid, size, overlap, version)
+        if any(c.seq == seq for c in earlier):
+            return "skipped: already summarized"
+        if seq != len(earlier):
+            # Its predecessor failed, so the series cannot continue past it.
+            return "skipped: an earlier chunk of the series is missing"
+
+        messages = db.counted_room_messages(job.room_uuid)
+        inside = [i for i, m in enumerate(messages)
+                  if spec["first_id"] <= m["id"] <= spec["last_id"]]
+        if not inside:
+            return "skipped: the chunk's messages are gone"
+        first, last = inside[0], inside[-1]
+        # Signals for the chunk and its context only: the rest is not shown.
+        shown = messages[max(0, first - overlap):last + 1 + overlap]
+        db.attach_reply_signals(job.room_uuid, shown)
+        chunk = messages[first:last + 1]
+        after = messages[last + 1:last + 1 + overlap]
+        room_prompt = db.resolve_room_system_prompt(room) if room.room_type == "direct" else ""
+        if not room_prompt.strip():
+            room_prompt = ""
+
+        call = self._room_calls(attempt, watch)
         retries, repeat_check = self._ask_follow_ups(job, chunk, after, first, watch)
+        domains = {}
+        if room_prompt:
+            previous = (earlier[-1].audit or {}).get("domains") if earlier else None
+            domains = self._domains(call, room_prompt, room.prompt_uuid, previous)
+        prompt = room_chunks.build_prompt(
+            messages[max(0, first - overlap):first], chunk, after,
+            room_prompt=room_prompt, domains=domains)
         summarizer = db.JOB_CALLERS[db.ROOM_CHUNK_JOB]
 
         def room_numbers(reply: Any) -> Any:
@@ -488,8 +536,9 @@ class HousekeepingAgent(Agent):
         # the check of itself. A check or a rewrite that no model could
         # deliver leaves the answer there is, and says so.
         audit: dict[str, Any] = {"attempts": 1, "repeat_check": repeat_check}
+        if domains:
+            audit["domains"] = domains
         for attempt_no in (1, 2):
-            self._burst += 1
             try:
                 check, _ = call(room_chunks.build_audit_prompt(prompt, summary, parts, first),
                                 room_chunks.ChunkCheck, room_chunks.AUDIT_CALLER)
@@ -501,7 +550,6 @@ class HousekeepingAgent(Agent):
             problems += check_problems
             if not failed or attempt_no == 2:
                 break
-            self._burst += 1
             try:
                 reply, model_uuid = summarize(
                     room_chunks.build_retry_prompt(prompt, summary, parts, failed, first))
@@ -838,6 +886,7 @@ class HousekeepingAgent(Agent):
 
     _RUNNERS: dict[str, Callable[..., str]] = {
         db.RUN_SUMMARY_JOB: _summarize_run,
+        db.PROMPT_DOMAINS_JOB: _classify_prompt,
         db.ROOM_CHUNK_JOB: _summarize_chunk,
         db.ROOM_TOPICS_JOB: _assign_topics,
         db.ROOM_TOPIC_MERGES_JOB: _suggest_merges,

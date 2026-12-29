@@ -68,6 +68,29 @@ over free text. A blank prompt or a missing link target leaves the ordinary
 summary and check in place. There is no history of earlier prompt settings
 on the messages.
 
+**Prompt domains.** Before summarizing a Direct chunk with a system prompt,
+the worker classifies that prompt using the local room summarizer models
+(`agents/room_domains.py`). Neither call sees chat messages. The first call
+reads up to 6,000 characters of quoted prompt text, cut in the middle, and
+proposes five to eight domains. The second reads the same prompt and the
+numbered candidates. It rates each on a 1–5 scale for support in the text,
+centrality to the activity and specificity to this room.
+
+Code ranks the candidates by the product of those ratings, then by
+centrality, specificity and proposal order. A candidate needs at least 4
+for support, 3 on both other measures and 48 overall. The first qualifying
+domain is primary and up to three more are secondary. Only these go to the
+summary, its check and any rewrite. All candidates and scores stay in
+`room_chunk.audit.domains`. A missing or duplicate score invalidates
+the pass. With no winner or a failed call, the summary uses the room
+prompt alone.
+
+For a linked prompt the worker uses the result saved in
+[Settings → Prompt](prompt-design.md#domains) or saves a new one there.
+For free text it can reuse the preceding chunk's result. Reuse requires
+a matching digest of the complete prompt. A failed pass is retried on
+the next chunk.
+
 The worker quotes the prompt as unnumbered context, middle-cut to 1,500
 characters. The summary, check and any rewrite use the same copy. It can
 explain the activity and the speakers' roles. Only the numbered messages
@@ -477,7 +500,7 @@ true or false:
   by the first answer as it was stored and the check's reasoning for each
   failed part. The second answer is settled and checked like the first, and
   it is the one stored, whatever its check says. So a chunk is two calls as
-  a rule and four at most.
+  a rule and four at most, plus any prompt classification.
 - **Each stored part carries the check of itself** as `audit`: `{request,
   result, reasoning}`. The row's `audit` says how many times the
   chunk was written and, when twice, what the first answer had in the parts
@@ -932,10 +955,10 @@ the topic), `embedding` the phrase's vector.
   message that are compared, numbered
   as the summary's prompt numbers the chunk: its first message is m1), each
   model call the attempt made (`db.housekeeping_attempt_calls`), named
-  `summary` or `check`, and the call still running. A chunk job that wrote
+  `candidates`, `scores`, `summary` or `check`, and the call still running. A chunk job that wrote
   its chunk has `result` as the last row, a mark where the job finished. A chunk's attempt makes
-  two to four model calls: a second summary and check when the check had
-  the summary written again. The summary the check rejected is then named
+  two to four model calls for summary and check, plus two when the
+  Direct prompt needs classification. The summary the check rejected is then named
   `summary (rejected)` and drawn red.
 - A row says on hover its name, how long it took and when it began. The
   Inspect header names the selected row and says in a few words what is

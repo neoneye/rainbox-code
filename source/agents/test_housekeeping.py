@@ -351,17 +351,30 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
     the summary calls' prompts; the checks' prompts are its `.checks`."""
     from agents import model_groups
     from agents.room_chunks import ChunkCheck
+    from agents import room_domains as rd
 
     class Prompts(list):
         checks: list[str]
         schemas: list[type]
+        classification: list[str]
 
     prompts = Prompts()
     prompts.checks = []
     prompts.schemas = []
+    prompts.classification = []
 
     def fake(agent_name, models, system_prompt, user_prompt, response_model, *,
              observer=None, **_kw):
+        if response_model in (rd.Candidates, rd.Scores):
+            prompts.classification.append(user_prompt)
+            if response_model is rd.Candidates:
+                assert agent_name == rd.CANDIDATE_CALLER
+                return rd.Candidates(candidates=[
+                    "improvisation", "forecasting", "poetry", "sketches", "sailing"]), models[0]
+            assert agent_name == rd.SCORE_CALLER
+            return rd.Scores(scores=[
+                rd.Score(index=i, support=v, centrality=v, specificity=v)
+                for i, v in enumerate([5, 4, 2, 2, 1], 1)]), models[0]
         if response_model is ChunkCheck:
             prompts.checks.append(user_prompt)
             return (check(user_prompt) if check else _checks(user_prompt)), models[0]
@@ -405,11 +418,21 @@ def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkey
         agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
         assert prompts.schemas == [rc.DirectChunkSummary] * 4
         assert len(prompts.checks) == 4
+        assert agent._burst == 10
+        assert len(prompts.classification) == 2  # once across two chunks and both rewrites
+        for text in prompts.classification:
+            assert "message number" not in text
         for text in prompts + prompts.checks:
+            assert "improvisation" in text and "forecasting" in text
+            assert "poetry" not in text and "sailing" not in text
             assert (stored.content in text) == linked
             assert (free in text) != linked
         chunks = db.list_room_chunks(room.uuid, 10, 2, rc.DIRECT_PROMPT_VERSION)
         assert [c.summary for c in chunks] == ["Weather play · weather questions"] * 2
+        domains = chunks[0].audit["domains"]
+        assert domains["secondary_domains"] == ["forecasting"]
+        assert chunks[1].audit["domains"] == domains
+        assert db.prompt_get(stored.uuid)["domains"] == (domains if linked else None)
         assert [c.parts[0]["first_message"] for c in chunks] == [0, 10]
     finally:
         db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
@@ -430,12 +453,45 @@ def test_only_direct_rooms_with_a_live_prompt_use_the_new_schema(app_ctx, monkey
     try:
         prompts = _fake_chunk_model(monkeypatch)
         _agent(monkeypatch).handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
+        assert not prompts.classification
         assert prompts.schemas == [rc.ChunkSummary]
         assert all(room.system_prompt not in p for p in prompts + prompts.checks)
         version = rc.DIRECT_PROMPT_VERSION if room_type == "direct" else V
         assert len(db.list_room_chunks(room.uuid, 10, 2, version)) == 1
     finally:
         db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
+        db.session.commit()
+
+
+def test_reclassification_replaces_saved_scores_and_linked_chats_use_them(app_ctx, monkeypatch):
+    from agents import room_chunks as rc
+    from db.models import Prompt
+
+    stored = Prompt(uuid=uuid4(), name="Rehearsal", content="Improvise a weather report.")
+    db.session.add(stored)
+    db.session.commit()
+    room = _room_with_messages(app_ctx, 12, room_type="direct")
+    db.set_chatroom_settings(room.uuid, prompt_uuid=stored.uuid)
+    try:
+        job, _ = db.ensure_housekeeping_job(db.PROMPT_DOMAINS_JOB, subject=str(stored.uuid))
+        prompts = _fake_chunk_model(monkeypatch, lambda first: rc.DirectChunkSummary(
+            scene="", **_reply(first).model_dump()))
+        agent = _agent(monkeypatch)
+        assert agent.handle(uuid4(), {"sweep": True})["jobs"] == {"done": 1}
+        assert db.prompt_get(stored.uuid)["domains"]["primary_domain"] == "improvisation"
+        db.requeue_housekeeping_job(job)
+        agent.handle(uuid4(), {"sweep": True})
+        assert len(prompts.classification) == 4
+        agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
+        assert len(prompts.classification) == 4 and "improvisation" in prompts[0]
+        monkeypatch.setattr(hk, "_is_local_model", lambda _: False)
+        db.requeue_housekeeping_job(job)
+        assert agent.handle(uuid4(), {"sweep": True})["jobs"] == {"failed": 2}
+        assert len(prompts.classification) == 4
+        assert db.prompt_get(stored.uuid)["domains"]["primary_domain"] == "improvisation"
+    finally:
+        db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
+        db.session.delete(stored)
         db.session.commit()
 
 

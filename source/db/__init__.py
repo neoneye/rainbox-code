@@ -547,6 +547,7 @@ def init_db(app: Flask) -> None:
                                "stop_requested_at TIMESTAMPTZ")
         _add_column_if_missing("chatroom", "room_type",
                                "room_type TEXT NOT NULL DEFAULT 'agents'")
+        _add_column_if_missing("prompt", "domains", "domains JSONB")
         _add_column_if_missing("chatroom", "system_prompt",
                                "system_prompt TEXT NOT NULL DEFAULT ''")
         _add_column_if_missing("chatroom", "model_uuid",
