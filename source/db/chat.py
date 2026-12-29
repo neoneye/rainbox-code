@@ -169,19 +169,23 @@ def create_chatroom(
     `room_type` is "assistant" (operator + the assistant), "agents" (group
     chat with responder agents) or "direct" (one-to-one operator<->model chat;
     see DirectChatAgent). The caller picks the members each type needs. With
-    `folder_uuid` the room is created inside that folder, after the rooms
-    already there; the folder must exist. Pass commit=False to save the room
+    `folder_uuid` the room comes first among the rooms in that folder.
+    The folder must exist. Pass commit=False to save the room
     and its first message together."""
     if room_type not in ROOM_TYPES:
         raise ValueError(f"invalid room_type: {room_type!r}")
     position = 0
     if folder_uuid is not None:
-        if db.session.execute(sa.select(ChatroomFolder.id).where(
-                ChatroomFolder.uuid == folder_uuid)).first() is None:
+        # Serialize new rooms in this folder so concurrent sends get distinct positions.
+        folder_id = db.session.scalar(sa.select(ChatroomFolder.id).where(
+            ChatroomFolder.uuid == folder_uuid).with_for_update())
+        if folder_id is None:
             raise ValueError(f"no such folder: {folder_uuid}")
-        position = db.session.execute(
-            sa.select(sa.func.count()).select_from(Chatroom)
-            .where(Chatroom.folder_uuid == folder_uuid)).scalar() or 0
+        # Tree saves number rooms across all folders, so local positions can have gaps.
+        first = db.session.scalar(sa.select(sa.func.min(Chatroom.position)).where(
+            Chatroom.folder_uuid == folder_uuid))
+        if first is not None:
+            position = first - 1
     room = Chatroom(name=name, created_by=created_by, room_type=room_type,
                     folder_uuid=folder_uuid, position=int(position))
     db.session.add(room)
