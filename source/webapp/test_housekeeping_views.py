@@ -465,7 +465,9 @@ def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
                 "summary": "how numbers are written", "topics": ["notation"],
                 "audit": {"request": True, "result": False,
                           "reasoning": "the reply was about another number"}}],
-        audit={"attempts": 2, "repeat_check": {"model": "decider", "asked": 5, "answered": 4},
+        audit={"domains": {"primary_domain": "number puzzles", "primary_tone": "playful",
+                           "secondary_domains": ["sequences"]},
+               "attempts": 2, "repeat_check": {"model": "decider", "asked": 5, "answered": 4},
                "rewritten": [{
             "first_message": 0, "last_message": 5, "summary": "which number is odd",
             "result": "seven", "reasoning": "seven answers a later request"}]},
@@ -478,6 +480,7 @@ def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
         # The card names no model. Which ones wrote it is on the job's page,
         # behind the button in the card's corner.
         chunk_card = body[body.index('id="chunk-0"'):body.index('id="chunk-0-messages"')]
+        assert "<strong>number puzzles (playful)</strong> · sequences" in chunk_card
         assert "model-a" not in chunk_card and "decider" not in chunk_card
         # It opens the job at its bottom row: the result, the summary as it
         # was kept, and not the first model call the page opens on by itself.

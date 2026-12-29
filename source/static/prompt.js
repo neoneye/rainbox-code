@@ -411,8 +411,10 @@ function promptDisplayDomains(domains){
   const rows = document.getElementById('prompt-domain-rows');
   rows.replaceChildren();
   document.getElementById('prompt-domain-table').hidden = !domains;
+  const primary = domains?.primary_tone
+    ? domains.primary_domain + ' (' + domains.primary_tone + ')' : domains?.primary_domain;
   document.getElementById('prompt-domain-name').textContent = !domains ? 'Unclassified'
-    : domains.primary_domain || 'No qualifying domain';
+    : primary || 'No qualifying domain';
   const legacy = !!domains && domains.domain_fits[0]?.distinctiveness == null;
   document.getElementById('prompt-domain-scale').hidden = legacy;
   document.getElementById('prompt-domain-legacy').hidden = !legacy;
@@ -423,7 +425,8 @@ function promptDisplayDomains(domains){
     const row = rows.insertRow();
     row.className = type.toLowerCase();
     const score = !legacy && fit.score > 0 ? '+' + fit.score : fit.score;
-    for (const value of [type, fit.domain, fit.support, fit.centrality, fit.specificity,
+    const label = type === 'Primary' ? primary : fit.domain;
+    for (const value of [type, label, fit.support, fit.centrality, fit.specificity,
                          fit.distinctiveness ?? '—', fit.intent ?? '—', score]){
       row.insertCell().textContent = value;
     }

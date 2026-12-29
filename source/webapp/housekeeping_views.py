@@ -392,8 +392,8 @@ _ROW_PURPOSES: dict[str, str] = {
         "Asks the decision model whether this message asks again for what "
         "the request before it asked for. The answer marks a request as "
         "asked again in the summary."),
-    "candidates": "Proposes five to eight domains in the language of the system prompt.",
-    "alternatives": "Independently proposes five to eight domains using its own terminology.",
+    "candidates": "Proposes domains in the language of the system prompt and checks for a defining scene tone.",
+    "alternatives": "Independently proposes domains in its own words and checks for a defining scene tone.",
     "scores": "Rates support, centrality, specificity, distinctiveness and intent from 1 to 5.",
     "summary": (
         "Asks the model to write the summary: what was asked for in each "
@@ -1034,7 +1034,9 @@ _CHUNK_BODY = """  {# What is taken from a message's number in the room before i
       {% if domains %}
       <dt>Prompt domains</dt><dd>
         {% if domains.error %}Classification unavailable. Used the room prompt alone.
-        {% elif domains.primary_domain %}<strong>{{ domains.primary_domain }}</strong>{% for other in domains.secondary_domains %} · {{ other }}{% endfor %}
+        {% elif domains.primary_domain %}
+          <strong>{{ domains.primary_domain }}{% if domains.primary_tone %} ({{ domains.primary_tone }}){% endif %}</strong>
+          {%- for other in domains.secondary_domains %} · {{ other }}{% endfor %}
         {% else %}No domain met the score threshold.{% endif %}
       </dd>
       {% endif %}

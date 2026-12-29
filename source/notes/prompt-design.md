@@ -130,8 +130,9 @@ payload, so a rename is a tree save, not a content save).
 
 ## Domains
 
-**Domains** above the editor shows the primary domain. Expand it to see
-every candidate, its five ratings, the combined score and whether it is
+**Domains** above the editor shows the primary domain and any agreed
+scene tone in parentheses. Expand it to see every candidate, its five
+ratings, the combined score and whether it is
 primary, secondary or discarded. The [Housekeeping design](housekeeping-design.md#chatroom-chunk-summaries)
 describes the ranking. **Classify** queues three local model calls on the
 room summarizer slot. Two calls propose domains independently, one in the

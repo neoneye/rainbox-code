@@ -36,7 +36,7 @@ def test_each_rating_has_equal_weight_and_neutral_total_qualifies(axis):
 
 def test_neutral_ties_are_drawn_once_and_reused_until_reclassification(monkeypatch):
     names = ["travel planning", "rail routes", "maps", "lodging", "weather", "food"]
-    proposals = rd.Candidates(candidates=names)
+    proposals = rd.Candidates(tone="-", candidates=names)
     scores = _scores(*[(3,) * 5] * len(names))
     replies = iter([proposals, proposals, scores] * 2)
     draws = iter([list.reverse, lambda fits: None])
@@ -81,8 +81,8 @@ def test_classification_uses_numbered_distinct_labels_and_reuses_scores():
         calls.append(caller)
         assert "fictional detective" in prompt["user"] and "detective" not in prompt["system"]
         if schema is rd.Candidates:
-            return schema(candidates=["dialogue", " Dialogue ", "improv", "crime fiction",
-                                      "mystery", "drama", " "])
+            return schema(tone="-", candidates=["dialogue", " Dialogue ", "improv",
+                                                "crime fiction", "mystery", "drama", " "])
         assert schema is rd.Scores
         assert "1. dialogue\n" in prompt["user"] and "5. drama\n" in prompt["user"]
         return _scores((4, 3, 4, 3, 3), (4,) * 5, (5,) * 5, (3,) * 5, (2,) * 5)
@@ -109,7 +109,7 @@ def test_all_passes_end_with_plain_prompt_text_and_keep_the_menu_separate(long):
     def call(prompt, schema, caller):
         calls.append(prompt)
         if schema is rd.Candidates:
-            return schema(candidates=["route\nplanning", "trains", "maps", "lodging", "fares"])
+            return schema(tone="-", candidates=["route\nplanning", "trains", "maps", "lodging", "fares"])
         return _scores((4,) * 5, (3,) * 5, *[(2,) * 5] * 3)
 
     rd.classify(room, call)
@@ -134,9 +134,9 @@ def test_score_the_union_once_and_allow_a_new_term_to_win():
 
     def call(prompt, schema, caller):
         if caller == rd.CANDIDATE_CALLER:
-            return schema(candidates=first)
+            return schema(tone="-", candidates=first)
         if caller == rd.ALTERNATIVE_CALLER:
-            return schema(candidates=other)
+            return schema(tone="-", candidates=other)
         assert caller == rd.SCORE_CALLER
         lines = prompt["user"].split("\n\n", 1)[0].splitlines()[1:]
         expected = first + ["platform transfers", new]
@@ -152,16 +152,45 @@ def test_score_the_union_once_and_allow_a_new_term_to_win():
 def test_two_full_lists_are_scored_without_truncating_the_second():
     names = [f"topic {i}" for i in range(16)]
     scores = _scores(*[(2,) * 5] * 15, (5,) * 5)
-    replies = iter([rd.Candidates(candidates=names[:8]), rd.Candidates(candidates=names[8:]), scores])
+    replies = iter([rd.Candidates(tone="-", candidates=names[:8]),
+                    rd.Candidates(tone="-", candidates=names[8:]), scores])
     result = rd.classify("Organize a catalog.", lambda *args: next(replies))
     assert result["primary_domain"] == names[-1]
     assert len(result["domain_fits"]) == 16
 
 
+@pytest.mark.parametrize("first,second,label,expected", [
+    ("Spooky", "spooky", "lighthouse mystery", "Spooky"),
+    ("spooky", "spooky", "SPOOKY lighthouse mystery", None),
+    ("spooky", "eerie", "lighthouse mystery", None),
+    ("-", "-", "lighthouse mystery", None),
+    ("grim", "grim", "lighthouse mystery", None),
+    ("spook", "spook", "lighthouse mystery", None),
+])
+def test_shared_tone_qualifies_the_winner_without_changing_scores(first, second, label, expected):
+    room = "Tell a story about a lighthouse. Make it spooky!"
+    replies = iter([rd.Candidates(tone=first, candidates=[label, "coastal ghosts", "ships"]),
+                    rd.Candidates(tone=second, candidates=["ships", "fog", "isolation"]),
+                    _scores((5,) * 5, *[(3,) * 5] * 4)])
+    result = rd.classify(room, lambda *args: next(replies))
+    assert result.get("primary_tone") == expected
+    assert result["primary_domain"] == label
+    assert result["domain_fits"][0]["score"] == 10
+    assert rd.classify(room, lambda *args: pytest.fail("unexpected call"), result) == result
+
+
+def test_no_tone_when_all_scores_are_negative():
+    proposals = rd.Candidates(tone="eerie", candidates=list("abcde"))
+    replies = iter([proposals, proposals, _scores(*[(2,) * 5] * 5)])
+    result = rd.classify("Tell an eerie story.", lambda *args: next(replies))
+    assert not result["primary_domain"]
+    assert "primary_tone" not in result
+
+
 def test_failed_alternative_call_does_not_cache_a_partial_result():
     def failed(prompt, schema, caller):
         if caller == rd.CANDIDATE_CALLER:
-            return schema(candidates=list("abcde"))
+            return schema(tone="-", candidates=list("abcde"))
         assert caller == rd.ALTERNATIVE_CALLER
         raise RuntimeError("model diagnostic")
 
@@ -171,9 +200,9 @@ def test_failed_alternative_call_does_not_cache_a_partial_result():
 def test_failed_pass_does_not_choose_unscored_labels_or_save_exception_text():
     def failed(prompt, schema, caller):
         if schema is rd.Candidates:
-            return schema(candidates=list("abcde"))
+            return schema(tone="-", candidates=list("abcde"))
         raise RuntimeError("model diagnostic")
 
     assert rd.classify("test", failed) == {"error": "scores"}
-    repeated = rd.Candidates(candidates=["a"] * 5)
+    repeated = rd.Candidates(tone="-", candidates=["a"] * 5)
     assert rd.classify("test", lambda *args: repeated) == {"error": "candidates"}

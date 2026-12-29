@@ -463,6 +463,8 @@ def build_prompt(before: list[dict[str, Any]], chunk: list[dict[str, Any]],
         context = f"Room system prompt (quoted context):\n{quoted}"
         if domains and domains.get("primary_domain"):
             selected = {k: domains[k] for k in ("primary_domain", "secondary_domains")}
+            if domains.get("primary_tone"):
+                selected["primary_tone"] = domains["primary_tone"]
             context += "\nRoom domains (context):\n" + json.dumps(selected, ensure_ascii=False)
         return {
             "system": DIRECT_SYSTEM_PROMPT,

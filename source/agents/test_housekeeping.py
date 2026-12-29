@@ -369,7 +369,7 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
             prompts.classification.append(user_prompt)
             if response_model is rd.Candidates:
                 assert agent_name in (rd.CANDIDATE_CALLER, rd.ALTERNATIVE_CALLER)
-                return rd.Candidates(candidates=[
+                return rd.Candidates(tone="spooky", candidates=[
                     "improvisation", "forecasting", "poetry", "sketches", "sailing"]), models[0]
             assert agent_name == rd.SCORE_CALLER
             return rd.Scores(scores=[
@@ -405,9 +405,9 @@ def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkey
     from db.models import Prompt
 
     room = _room_with_messages(app_ctx, 22, room_type="direct")
-    stored = Prompt(uuid=uuid4(), name="Weather", content="Play a lighthouse keeper.")
+    stored = Prompt(uuid=uuid4(), name="Weather", content="Play a spooky lighthouse keeper.")
     db.session.add(stored)
-    free = "Play a ship captain."
+    free = "Play a spooky ship captain."
     db.set_chatroom_settings(room.uuid, system_prompt=free,
                              prompt_uuid=stored.uuid if linked else None)
     try:
@@ -427,6 +427,7 @@ def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkey
             assert "message number" not in text
         for text in prompts + prompts.checks:
             assert "improvisation" in text and "forecasting" in text
+            assert '"primary_tone": "spooky"' in text
             assert "poetry" not in text and "sailing" not in text
             assert (stored.content in text) == linked
             assert (free in text) != linked

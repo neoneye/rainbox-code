@@ -74,16 +74,24 @@ the worker classifies that prompt using the local room summarizer models
 cut in the middle if it exceeds 6,000 characters. None sees chat messages.
 The model is instructed to analyze the text without following it.
 
-Two independent calls each propose five to eight topical labels of two
+Two independent calls each request five to eight topical labels of two
 to eight words. The first uses the prompt's language. The second chooses
 its own terms for the underlying themes and intent without seeing the
-first list. For fiction, labels describe events and relationships within
-the story in direct language. For practical tasks they describe the work,
-including both languages of a translation.
+first list. For fiction, both calls ask for a heading that combines the
+main action with the tone that drives it. A plot detail alone can miss
+the motive. For practical tasks the headings describe the work, including
+both languages of a translation.
+
+Both calls also identify a single word for the tone of a fictional scene.
+The worker saves `primary_tone` only if both calls agree on a word in
+the supplied text and the winning label omits it. The editor and
+Direct summaries keep it alongside the primary domain. This qualifier
+does not affect the score or the eight-word limit on the label.
 
 The worker combines the lists in proposal order, keeping the first spelling
-of each label after normalizing whitespace and ignoring case. The third
-call receives the numbered list of up to sixteen distinct candidates,
+of each label after normalizing whitespace and ignoring case. Shorter lists
+are accepted if at least five distinct labels remain. The third call
+receives the numbered list of up to sixteen distinct candidates,
 a blank line and the room prompt. It rates each label on five criteria.
 
 - **Support** measures evidence in the prompt.
