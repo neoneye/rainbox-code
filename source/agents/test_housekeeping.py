@@ -2,6 +2,7 @@
 agents/housekeeping.py. No model is called; the summarizer's call is faked."""
 from __future__ import annotations
 
+import json
 import re
 import time
 from datetime import UTC, datetime, timedelta
@@ -582,6 +583,42 @@ def test_settle_joins_a_request_asked_again_and_makes_parts_cover_the_chunk():
             second["result"]) == (26, 27, 1, "another value")
     assert (third["first_message"], third["last_message"], third["topics"]) == (
         28, 29, ["kanban-boards"])
+
+
+def test_only_a_scene_keeps_in_character_lines_out_of_personal_statements():
+    from agents import room_chunks as rc
+
+    reply = rc.DirectChunkSummary(
+        scene="Detective play", parts=[], subjects=["the missing necklace", "the search"],
+        topics=["museum"], statements=["I left the door open."])
+    scene = reply.as_chunk()
+    assert scene.subjects == ["Detective play · the missing necklace", "the search"]
+    assert scene.statements == []
+    ordinary = reply.model_copy(update={"scene": ""}).as_chunk()
+    assert ordinary.subjects == reply.subjects
+    assert ordinary.statements == ["I left the door open."]
+
+
+def test_room_prompt_is_quoted_context_through_the_check_and_rewrite():
+    from agents import room_chunks as rc
+
+    chunk = [{"sender": "human", "text": "The case is empty."}]
+    scene = 'Play the "curator".\n' + "x" * 3000 + " End the scene."
+    prompt = rc.build_prompt([], chunk, [], room_prompt=scene)
+    parts = [{"first_message": 9, "last_message": 9, "summary": "missing exhibit",
+              "result": "unanswered", "audit": {"reasoning": "missing context"}}]
+    check = rc.build_audit_prompt(prompt, "exhibit", parts, 9)
+    retry = rc.build_retry_prompt(prompt, "exhibit", parts, parts, 9)
+    for call in (prompt, check, retry):
+        assert "curator" not in call["system"]
+        assert call["user"].count("curator") == 1
+        quoted = json.loads(next(line for line in call["user"].splitlines() if "curator" in line))
+        assert quoted.startswith('Play the "curator".') and quoted.endswith("End the scene.")
+        assert len(quoted) <= rc.PROMPT_MESSAGE_MAX_CHARS
+        assert call["user"].index("curator") < call["user"].index("[m1 user] The case is empty.")
+    assert retry["system"] == prompt["system"]
+    assert check["system"] != rc.AUDIT_PROMPT
+    assert rc.build_prompt([], chunk, [], room_prompt="  ") == rc.build_prompt([], chunk, [])
 
 
 def test_the_check_is_put_on_its_parts_and_fails_on_request_or_result():
