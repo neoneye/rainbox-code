@@ -130,18 +130,19 @@ payload, so a rename is a tree save, not a content save).
 
 ## Domains
 
-**Domains** above the editor shows the primary domain and its tags.
-Expand it to see each name, up to three optional tags, five ratings,
-the combined score and the selection. Fitness measures how well the
-name and tags convey the whole idea. If the prompt fails to support the
-name or any tag, the row shows **Unsupported** and cannot be selected.
+**Domains** above the editor shows the primary domain. Expand it to see
+each candidate's five ratings, combined score and selection. A candidate
+can be a name or a group of space-separated keywords. Each gets its own
+score and can win. Fitness measures how well the label alone conveys the
+main idea. **Unsupported** candidates cannot be selected.
 The [Housekeeping design](housekeeping-design.md#chatroom-chunk-summaries)
 describes the ranking. **Classify** queues three local model calls on the
 room summarizer slot. Two calls propose domains independently, one in the
 prompt's language and one using the model's own terms. A third scores the
 combined list. **Reclassify** requests fresh proposals and scores even if
-there is a saved result. Saved classifications retain their original ratings, scores
-and any primary tone until reclassification. **Inspect job** opens the calls on the job timeline.
+there is a saved result. Saved classifications retain their original ratings,
+scores, attached tags and any primary tone until reclassification.
+**Inspect job** opens the calls on the job timeline.
 The panel polls while the job is pending.
 
 Linked Direct rooms share these scores when summarizing new chunks.

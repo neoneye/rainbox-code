@@ -214,7 +214,7 @@ PROMPT_TEMPLATE = """
         <div id="prompt-domain-panel" hidden>
           <table class="prompt-table" id="prompt-domain-table" hidden>
             <thead><tr><th>Selection</th><th>Domain</th>
-              <th id="prompt-domain-fitness" title="How well do the name and tags convey the whole idea on their own?">Fitness</th>
+              <th id="prompt-domain-fitness" title="How well does this label convey the main idea on its own?">Fitness</th>
               <th id="prompt-domain-support" hidden title="Does the prompt provide evidence for this label?">Support</th>
               <th title="Is this a main focus of the task or scene?">Centrality</th>
               <th title="Does the label name the subject precisely?">Specificity</th>
@@ -224,12 +224,12 @@ PROMPT_TEMPLATE = """
             <tbody id="prompt-domain-rows"></tbody>
           </table>
           <p class="muted" id="prompt-domain-fitness-help">
-            Fitness measures how well the name and tags convey the main idea on their own.
+            Fitness measures how well each label conveys the main idea on its own.
             A misleading label scores 1, a minor detail 2, a partial description 3,
             a near-complete description 4 and a complete description 5.
-            Unsupported names or tags rule out a candidate regardless of score.</p>
+            Unsupported labels cannot qualify regardless of score.</p>
           <p class="muted" id="prompt-domain-old-help" hidden>
-            These saved scores include Support. Choose Reclassify to use Fitness and tags.</p>
+            These saved scores include Support. Choose Reclassify to score names and tag groups separately with Fitness.</p>
           <p class="muted" id="prompt-domain-scale">
             1 strong negative · 2 weak negative · 3 neutral · 4 weak positive · 5 strong positive.
             Each rating contributes its value minus 3, for a total of −10 to +10.
@@ -237,7 +237,7 @@ PROMPT_TEMPLATE = """
             as secondary. Ties are settled randomly once per classification.</p>
           <p class="muted" id="prompt-domain-legacy" hidden>
             These scores multiply three ratings. Each must be at least 3 to qualify.
-            Choose Reclassify to use five ratings and tags.</p>
+            Choose Reclassify to use five ratings for names and tag groups.</p>
           <p class="muted">New Direct summaries use the primary and secondary domains.</p>
         </div>
       </section>

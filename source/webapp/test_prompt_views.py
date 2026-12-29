@@ -42,7 +42,7 @@ def test_domain_table_shows_five_ratings_and_explains_saved_three_rating_scores(
         assert f">{field.title()}</th>" in body
         assert f"fit.{field}" in body
     assert "−10 to +10" in body
-    assert "Choose Reclassify to use Fitness and tags." in body
+    assert "Choose Reclassify to score names and tag groups separately with Fitness." in body
     assert "domain-tag" in body and "fit.tags" in body
 
 

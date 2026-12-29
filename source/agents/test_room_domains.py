@@ -6,7 +6,7 @@ from agents import room_domains as rd
 
 
 def _proposals(names):
-    return rd.Candidates(candidates=[rd.Candidate(name=name, tags=[]) for name in names])
+    return rd.Candidates(candidate_names=list(names), candidates_tags=[])
 
 
 def _scores(*ratings):
@@ -22,7 +22,7 @@ def test_ranking_uses_scores_by_index_and_discards_negative_and_excess_alternati
     scores = _scores((4, 4, 3, 3, 3), (3, 5, 5, 1, 1), (5, 2, 5, 2, 1), (5, 5, 5, 5, 5),
                      (5, 4, 4, 4, 4), (4, 5, 4, 5, 5), (4, 5, 4, 4, 5), (1, 1, 1, 1, 1))
     scores.scores.reverse()
-    result = rd.rank(_proposals(names).candidates, scores)
+    result = rd.rank(names, scores)
     assert result["primary_domain"] == "translation"
     assert result["secondary_domains"] == ["support", "practice", "localization"]
     assert [f["score"] for f in result["domain_fits"]] == [10, 8, 7, 6, 2, 0, 0, -10]
@@ -33,7 +33,7 @@ def test_each_rating_has_equal_weight_and_neutral_total_qualifies(axis):
     ratings = [[3] * 5 for _ in range(5)]
     for row, value in zip(ratings, range(1, 6)):
         row[axis] = value
-    result = rd.rank(_proposals("abcde").candidates, _scores(*ratings))
+    result = rd.rank(list("abcde"), _scores(*ratings))
     assert [f["score"] for f in result["domain_fits"]] == [2, 1, 0, -1, -2]
     assert result["primary_domain"] == "e"
     assert result["secondary_domains"] == ["d", "c"]
@@ -60,7 +60,7 @@ def test_neutral_ties_are_drawn_once_and_reused_until_reclassification(monkeypat
 def test_equal_totals_use_the_draw_even_when_individual_ratings_differ(monkeypatch):
     monkeypatch.setattr(rd, "shuffle", list.reverse)
     scores = _scores((3, 5, 5, 1, 2), (3, 3, 3, 4, 3), *[(1,) * 5] * 3)
-    result = rd.rank(_proposals("abcde").candidates, scores)
+    result = rd.rank(list("abcde"), scores)
     assert result["primary_domain"] == "b"
     assert result["secondary_domains"] == ["a"]
 
@@ -68,13 +68,13 @@ def test_equal_totals_use_the_draw_even_when_individual_ratings_differ(monkeypat
 def test_no_winner_on_negative_totals_and_no_partial_or_duplicate_ballots():
     names = list("abcde")
     scores = _scores(*[(2,) * 5] * len(names))
-    result = rd.rank(_proposals(names).candidates, scores)
+    result = rd.rank(names, scores)
     assert not result["primary_domain"] and not result["secondary_domains"]
     with pytest.raises(ValueError):
-        rd.rank(_proposals(names + ["f"]).candidates, scores)
+        rd.rank(names + ["f"], scores)
     scores.scores[-1].index = 1
     with pytest.raises(ValueError):
-        rd.rank(_proposals(names).candidates, scores)
+        rd.rank(names, scores)
     with pytest.raises(ValidationError):
         _scores((3, 3, 3, 6, 3), *[(3,) * 5] * 4)
 
@@ -154,23 +154,22 @@ def test_score_the_union_once_and_allow_a_new_term_to_win():
     assert len(result["domain_fits"]) == 7
 
 
-def test_two_full_lists_are_scored_without_truncating_the_second():
+def test_all_four_full_lists_fit_in_one_ballot():
     names = [f"topic {i}" for i in range(16)]
-    scores = _scores(*[(2,) * 5] * 15, (5,) * 5)
-    replies = iter([_proposals(names[:8]),
-                    _proposals(names[8:]), scores])
+    tags = [f"tag group {i}" for i in range(16)]
+    scores = _scores(*[(2,) * 5] * 31, (5,) * 5)
+    replies = iter([rd.Candidates(candidate_names=names[:8], candidates_tags=tags[:8]),
+                    rd.Candidates(candidate_names=names[8:], candidates_tags=tags[8:]), scores])
     result = rd.classify("Organize a catalog.", lambda *args: next(replies))
-    assert result["primary_domain"] == names[-1]
-    assert len(result["domain_fits"]) == 16
+    assert result["primary_domain"] == tags[-1]
+    assert len(result["domain_fits"]) == 32
 
 
-def test_score_merged_tags_once_and_keep_them_with_selected_domains():
-    first = _proposals(["Lighthouse mystery", "fog", "lost ship"])
-    first.candidates[0].tags = ["Mystery", "Spooky", "night\nwatch"]
-    other = _proposals(["LIGHTHOUSE  mystery", "fog", "bells", "secrets"])
-    other.candidates[0].tags = ["spooky", "suspense", "isolation"]
-    other.candidates[1].tags = ["coastal"]
-    other.candidates[2].tags = ["distant"]
+def test_names_then_independent_tag_strings_from_both_calls_are_graded_once():
+    first = rd.Candidates(candidate_names=["Lighthouse mystery", "fog"],
+                          candidates_tags=["spooky  keeper\nmystery", " ", "Fog"])
+    other = rd.Candidates(candidate_names=["LIGHTHOUSE  mystery", "lost ship"],
+                          candidates_tags=["Spooky keeper mystery", "coastal night watch"])
     proposals = iter([first, other])
 
     def call(prompt, schema, caller):
@@ -178,39 +177,44 @@ def test_score_merged_tags_once_and_keep_them_with_selected_domains():
             return next(proposals)
         menu, source = prompt["user"].split("\n\n", 1)
         assert menu.splitlines()[1:] == [
-            "1. Lighthouse mystery [Spooky] [night watch] [suspense]",
-            "2. fog [coastal]", "3. lost ship", "4. bells [distant]", "5. secrets"]
+            "1. Lighthouse mystery", "2. fog", "3. lost ship",
+            "4. spooky keeper mystery", "5. coastal night watch"]
         assert source == room
-        return _scores((5,) * 5, (4,) * 5, *[(2,) * 5] * 3)
+        return _scores((4,) * 5, (2,) * 5, (2,) * 5, (5,) * 5, (3,) * 5)
 
     room = "Tell a spooky lighthouse mystery."
     result = rd.classify(room, call)
-    assert result["domain_tags"] == {
-        "Lighthouse mystery": ["Spooky", "night watch", "suspense"], "fog": ["coastal"]}
-    assert result["domain_fits"][0]["score"] == 10
+    assert result["primary_domain"] == "spooky keeper mystery"
+    assert result["secondary_domains"] == ["Lighthouse mystery", "coastal night watch"]
+    assert "domain_tags" not in result
     assert rd.classify(room, lambda *args: pytest.fail("unexpected call"), result) == result
+
+
+def test_saved_tags_stay_attached_to_the_original_domain():
+    saved = {"primary_domain": "coastal mystery", "secondary_domains": [],
+             "domain_tags": {"coastal mystery": ["spooky"]}, "domain_fits": [
+                 {"domain": "coastal mystery", "tags": ["spooky"], "supported": True,
+                  "fitness": 5, "centrality": 3, "specificity": 3,
+                  "distinctiveness": 3, "intent": 3, "score": 2}]}
+    assert rd.select_domains(saved) == saved
 
 
 def test_support_only_gates_eligibility_and_never_changes_the_five_rating_score():
     votes = _scores((5,) * 5, (4,) * 5, (3,) * 5, (2,) * 5, (1,) * 5)
     votes.scores[0].supported = votes.scores[2].supported = False
-    result = rd.rank(_proposals("abcde").candidates, votes)
+    result = rd.rank(list("abcde"), votes)
     assert [f["score"] for f in result["domain_fits"]] == [10, 5, 0, -5, -10]
     assert result["primary_domain"] == "b"
     assert result["secondary_domains"] == []
-    assert not result["domain_tags"]
 
 
 def test_all_unsupported_candidates_are_visible_but_none_qualify():
-    proposals = _proposals("abcde")
-    proposals.candidates[0].tags = ["invented"]
     votes = _scores(*[(5,) * 5] * 5)
     for vote in votes.scores:
         vote.supported = False
-    result = rd.rank(proposals.candidates, votes)
+    result = rd.rank(list("abcde"), votes)
     assert len(result["domain_fits"]) == 5
     assert not result["primary_domain"] and not result["secondary_domains"]
-    assert not result["domain_tags"]
     assert rd.select_domains(result) == result
 
 
@@ -222,9 +226,12 @@ def test_old_five_rating_results_keep_numeric_support_and_primary_tone():
     assert rd.select_domains(saved) == saved
 
 
-def test_reject_more_than_three_tags():
+def test_both_proposal_fields_are_flat_string_arrays():
+    fields = rd.Candidates.model_json_schema()["properties"]
+    assert set(fields) == {"candidate_names", "candidates_tags"}
+    assert all(f["type"] == "array" and f["items"]["type"] == "string" for f in fields.values())
     with pytest.raises(ValidationError):
-        rd.Candidate(name="train journey", tags=["rail", "local", "night", "express"])
+        rd.Candidates(candidate_names=["rail journey"], candidates_tags=[["night", "express"]])
 
 
 def test_failed_alternative_call_does_not_cache_a_partial_result():

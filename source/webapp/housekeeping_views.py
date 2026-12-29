@@ -392,9 +392,9 @@ _ROW_PURPOSES: dict[str, str] = {
         "Asks the decision model whether this message asks again for what "
         "the request before it asked for. The answer marks a request as "
         "asked again in the summary."),
-    "candidates": "Proposes domain names and optional tags in the language of the system prompt.",
-    "alternatives": "Independently proposes domain names and tags in its own words.",
-    "scores": "Checks support and rates fitness, centrality, specificity, distinctiveness and intent.",
+    "candidates": "Proposes domain names and separate groups of keywords in the prompt's language.",
+    "alternatives": "Proposes names and keyword groups independently in its own words.",
+    "scores": "Checks support and rates each name or keyword group on five criteria.",
     "summary": (
         "Asks the model to write the summary: what was asked for in each "
         "part of the messages, and what came of it."),
