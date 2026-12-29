@@ -394,7 +394,7 @@ _ROW_PURPOSES: dict[str, str] = {
         "asked again in the summary."),
     "candidates": "Proposes five to eight domains in the language of the system prompt.",
     "alternatives": "Independently proposes five to eight domains using its own terminology.",
-    "scores": "Rates each candidate for support, centrality and specificity on a 1–5 scale.",
+    "scores": "Rates support, centrality, specificity, distinctiveness and intent from 1 to 5.",
     "summary": (
         "Asks the model to write the summary: what was asked for in each "
         "part of the messages, and what came of it."),

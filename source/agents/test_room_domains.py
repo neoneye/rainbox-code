@@ -5,69 +5,64 @@ from pydantic import ValidationError
 from agents import room_domains as rd
 
 
-def _scores(*triples):
+def _scores(*ratings):
     return rd.Scores(scores=[
-        rd.Score(index=i, support=a, centrality=b, specificity=c)
-        for i, (a, b, c) in enumerate(triples, 1)])
+        rd.Score(index=i, support=a, centrality=b, specificity=c, distinctiveness=d, intent=e)
+        for i, (a, b, c, d, e) in enumerate(ratings, 1)])
 
 
-def test_ranking_uses_scores_by_index_and_discards_weak_and_excess_alternatives():
+def test_ranking_uses_scores_by_index_and_discards_negative_and_excess_alternatives():
     names = ["grammar", "conversation", "dictionary", "translation",
              "localization", "support", "practice", "editing"]
-    scores = _scores((4, 4, 3), (3, 5, 5), (5, 2, 5), (5, 5, 5),
-                     (5, 4, 4), (4, 5, 4), (4, 5, 4), (4, 3, 3))
+    scores = _scores((4, 4, 3, 3, 3), (3, 5, 5, 1, 1), (5, 2, 5, 2, 1), (5, 5, 5, 5, 5),
+                     (5, 4, 4, 4, 4), (4, 5, 4, 5, 5), (4, 5, 4, 4, 5), (1, 1, 1, 1, 1))
     scores.scores.reverse()
     result = rd.rank(names, scores)
     assert result["primary_domain"] == "translation"
     assert result["secondary_domains"] == ["support", "practice", "localization"]
-    assert result["domain_fits"][0]["score"] == 125
-    assert len(result["domain_fits"]) == len(names)
+    assert [f["score"] for f in result["domain_fits"]] == [10, 8, 7, 6, 2, 0, 0, -10]
 
 
-def test_moderate_runners_up_survive_fresh_and_cached_selection():
+@pytest.mark.parametrize("axis", range(5))
+def test_each_rating_has_equal_weight_and_neutral_total_qualifies(axis):
+    ratings = [[3] * 5 for _ in range(5)]
+    for row, value in zip(ratings, range(1, 6)):
+        row[axis] = value
+    result = rd.rank(list("abcde"), _scores(*ratings))
+    assert [f["score"] for f in result["domain_fits"]] == [2, 1, 0, -1, -2]
+    assert result["primary_domain"] == "e"
+    assert result["secondary_domains"] == ["d", "c"]
+
+
+def test_neutral_ties_are_drawn_once_and_reused_until_reclassification(monkeypatch):
     names = ["travel planning", "rail routes", "maps", "lodging", "weather", "food"]
-    scores = _scores((4, 4, 4), (3, 4, 3), (3, 3, 3), (3, 3, 3), (2, 3, 2), (2, 3, 2))
     proposals = rd.Candidates(candidates=names)
-    replies = iter([proposals, proposals, scores])
+    scores = _scores(*[(3,) * 5] * len(names))
+    replies = iter([proposals, proposals, scores] * 2)
+    draws = iter([list.reverse, lambda fits: None])
+    monkeypatch.setattr(rd, "shuffle", lambda fits: next(draws)(fits))
     room = "Help plan a trip."
     result = rd.classify(room, lambda *args: next(replies))
-    assert result["primary_domain"] == "travel planning"
-    assert result["secondary_domains"] == ["rail routes", "maps", "lodging"]
-    assert [fit["score"] for fit in result["domain_fits"]] == [64, 36, 27, 27, 12, 12]
-
-    # Reuse the ratings without calling the model or changing a prior chunk's audit.
-    saved = {**result, "secondary_domains": []}
-    assert rd.classify(room, lambda *args: pytest.fail("unexpected call"), saved) == result
-    assert saved["secondary_domains"] == []
-
-
-def test_tied_moderate_matches_choose_one_primary_in_proposal_order():
-    names = ["rail routes", "travel planning", "itineraries", "food", "weather", "maps"]
-    scores = _scores((3, 4, 3), (3, 4, 3), (3, 4, 3), (2, 3, 2), (2, 3, 2), (2, 2, 2))
-    scores.scores.reverse()
-    result = rd.rank(names, scores)
-    assert result["primary_domain"] == "rail routes"
-    assert result["secondary_domains"] == ["travel planning", "itineraries"]
-    assert [fit["score"] for fit in result["domain_fits"]] == [36, 36, 36, 12, 12, 8]
+    assert result["primary_domain"] == "food"
+    assert result["secondary_domains"] == ["weather", "lodging", "maps"]
+    assert rd.select_domains(result) == result
+    assert rd.classify(room, lambda *args: pytest.fail("unexpected call"), result) == result
+    fresh = rd.classify(room, lambda *args: next(replies))
+    assert fresh["primary_domain"] == "travel planning"
+    assert fresh["secondary_domains"] == ["rail routes", "maps", "lodging"]
 
 
-def test_best_eligible_score_wins_even_with_moderate_support():
-    scores = _scores((3, 5, 5), (4, 4, 4), (5, 2, 5), (3, 3, 3), (1, 1, 1))
+def test_equal_totals_use_the_draw_even_when_individual_ratings_differ(monkeypatch):
+    monkeypatch.setattr(rd, "shuffle", list.reverse)
+    scores = _scores((3, 5, 5, 1, 2), (3, 3, 3, 4, 3), *[(1,) * 5] * 3)
     result = rd.rank(list("abcde"), scores)
-    assert result["primary_domain"] == "a"
-    assert result["secondary_domains"] == ["b", "d"]
+    assert result["primary_domain"] == "b"
+    assert result["secondary_domains"] == ["a"]
 
 
-def test_a_weak_axis_disqualifies_a_runner_up_even_with_a_high_product():
-    scores = _scores((4, 4, 3), (2, 5, 5), (5, 2, 5), (5, 5, 2), (1, 1, 1))
-    result = rd.rank(list("abcde"), scores)
-    assert result["primary_domain"] == "a"
-    assert result["secondary_domains"] == []
-
-
-def test_no_winner_on_weak_evidence_and_no_partial_or_duplicate_ballots():
+def test_no_winner_on_negative_totals_and_no_partial_or_duplicate_ballots():
     names = list("abcde")
-    scores = _scores((2, 5, 5), (5, 5, 2), (5, 2, 5), (2, 3, 3), (1, 1, 1))
+    scores = _scores(*[(2,) * 5] * len(names))
     result = rd.rank(names, scores)
     assert not result["primary_domain"] and not result["secondary_domains"]
     with pytest.raises(ValueError):
@@ -76,7 +71,7 @@ def test_no_winner_on_weak_evidence_and_no_partial_or_duplicate_ballots():
     with pytest.raises(ValueError):
         rd.rank(names, scores)
     with pytest.raises(ValidationError):
-        rd.Score(index=1, support=6, centrality=3, specificity=3)
+        _scores((3, 3, 3, 6, 3), *[(3,) * 5] * 4)
 
 
 def test_classification_uses_numbered_distinct_labels_and_reuses_scores():
@@ -90,7 +85,7 @@ def test_classification_uses_numbered_distinct_labels_and_reuses_scores():
                                       "mystery", "drama", " "])
         assert schema is rd.Scores
         assert "1. dialogue\n" in prompt["user"] and "5. drama\n" in prompt["user"]
-        return _scores((4, 3, 4), (4, 4, 4), (5, 5, 5), (3, 3, 3), (2, 2, 2))
+        return _scores((4, 3, 4, 3, 3), (4,) * 5, (5,) * 5, (3,) * 5, (2,) * 5)
 
     room = 'Play a "fictional detective".'
     assert rd.classify(" ", call) == {}
@@ -115,7 +110,7 @@ def test_all_passes_end_with_plain_prompt_text_and_keep_the_menu_separate(long):
         calls.append(prompt)
         if schema is rd.Candidates:
             return schema(candidates=["route\nplanning", "trains", "maps", "lodging", "fares"])
-        return _scores((4, 4, 4), (3, 3, 3), (2, 2, 2), (2, 2, 2), (2, 2, 2))
+        return _scores((4,) * 5, (3,) * 5, *[(2,) * 5] * 3)
 
     rd.classify(room, call)
     proposal, alternative, scoring = calls
@@ -146,7 +141,7 @@ def test_score_the_union_once_and_allow_a_new_term_to_win():
         lines = prompt["user"].split("\n\n", 1)[0].splitlines()[1:]
         expected = first + ["platform transfers", new]
         assert lines == [f"{i}. {label}" for i, label in enumerate(expected, 1)]
-        return _scores((4, 4, 4), *[(2, 2, 2)] * 5, (5, 5, 5))
+        return _scores((4,) * 5, *[(2,) * 5] * 5, (5,) * 5)
 
     result = rd.classify("Plan a rail journey.", call)
     assert result["primary_domain"] == new
@@ -156,7 +151,7 @@ def test_score_the_union_once_and_allow_a_new_term_to_win():
 
 def test_two_full_lists_are_scored_without_truncating_the_second():
     names = [f"topic {i}" for i in range(16)]
-    scores = _scores(*[(2, 2, 2)] * 15, (5, 5, 5))
+    scores = _scores(*[(2,) * 5] * 15, (5,) * 5)
     replies = iter([rd.Candidates(candidates=names[:8]), rd.Candidates(candidates=names[8:]), scores])
     result = rd.classify("Organize a catalog.", lambda *args: next(replies))
     assert result["primary_domain"] == names[-1]

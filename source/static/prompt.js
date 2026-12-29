@@ -413,13 +413,18 @@ function promptDisplayDomains(domains){
   document.getElementById('prompt-domain-table').hidden = !domains;
   document.getElementById('prompt-domain-name').textContent = !domains ? 'Unclassified'
     : domains.primary_domain || 'No qualifying domain';
+  const legacy = !!domains && domains.domain_fits[0]?.distinctiveness == null;
+  document.getElementById('prompt-domain-scale').hidden = legacy;
+  document.getElementById('prompt-domain-legacy').hidden = !legacy;
   if (!domains) return;
   for (const fit of domains.domain_fits){
     const type = fit.domain === domains.primary_domain ? 'Primary'
       : domains.secondary_domains.includes(fit.domain) ? 'Secondary' : 'Discarded';
     const row = rows.insertRow();
     row.className = type.toLowerCase();
-    for (const value of [type, fit.domain, fit.support, fit.centrality, fit.specificity, fit.score]){
+    const score = !legacy && fit.score > 0 ? '+' + fit.score : fit.score;
+    for (const value of [type, fit.domain, fit.support, fit.centrality, fit.specificity,
+                         fit.distinctiveness ?? '—', fit.intent ?? '—', score]){
       row.insertCell().textContent = value;
     }
   }

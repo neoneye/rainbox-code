@@ -373,7 +373,8 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
                     "improvisation", "forecasting", "poetry", "sketches", "sailing"]), models[0]
             assert agent_name == rd.SCORE_CALLER
             return rd.Scores(scores=[
-                rd.Score(index=i, support=v, centrality=v, specificity=v)
+                rd.Score(index=i, support=v, centrality=v, specificity=v,
+                         distinctiveness=v, intent=v)
                 for i, v in enumerate([5, 3, 2, 2, 1], 1)]), models[0]
         if response_model is ChunkCheck:
             prompts.checks.append(user_prompt)
@@ -433,6 +434,9 @@ def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkey
         assert [c.summary for c in chunks] == ["Weather play · weather questions"] * 2
         domains = chunks[0].audit["domains"]
         assert domains["secondary_domains"] == ["forecasting"]
+        assert [f["score"] for f in domains["domain_fits"]] == [10, 0, -5, -5, -10]
+        assert domains["domain_fits"][0]["distinctiveness"] == 5
+        assert domains["domain_fits"][1]["intent"] == 3
         assert chunks[1].audit["domains"] == domains
         assert db.prompt_get(stored.uuid)["domains"] == (domains if linked else None)
         assert [c.parts[0]["first_message"] for c in chunks] == [0, 10]

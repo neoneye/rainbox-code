@@ -209,14 +209,24 @@ PROMPT_TEMPLATE = """
         </div>
         <div id="prompt-domain-panel" hidden>
           <table class="prompt-table" id="prompt-domain-table" hidden>
-            <thead><tr><th>Selection</th><th>Domain</th><th>Support</th><th>Centrality</th>
-              <th>Specificity</th><th>Score</th></tr></thead>
+            <thead><tr><th>Selection</th><th>Domain</th>
+              <th title="Does the prompt provide evidence for this label?">Support</th>
+              <th title="Is this a main focus of the task or scene?">Centrality</th>
+              <th title="Does the label name the subject precisely?">Specificity</th>
+              <th title="Do these words distinguish this prompt from unrelated prompts?">Distinctiveness</th>
+              <th title="Does the label capture the goal or motive?">Intent</th>
+              <th>Score</th></tr></thead>
             <tbody id="prompt-domain-rows"></tbody>
           </table>
-          <p class="muted">The score multiplies three ratings from 1 to 5.
-            A domain needs at least 3 on each rating. The highest-ranked match is primary.
-            Ties favor higher centrality, then specificity, then the original candidate order.
-            New Direct summaries use the primary domain and up to three secondary domains.</p>
+          <p class="muted" id="prompt-domain-scale">
+            1 strong negative · 2 weak negative · 3 neutral · 4 weak positive · 5 strong positive.
+            Each rating contributes its value minus 3, for a total of −10 to +10.
+            The highest score of zero or more wins. Up to three more nonnegative scores qualify
+            as secondary. Ties are settled randomly once per classification.</p>
+          <p class="muted" id="prompt-domain-legacy" hidden>
+            These scores multiply three ratings. Each must be at least 3 to qualify.
+            Choose Reclassify to include Distinctiveness and Intent.</p>
+          <p class="muted">New Direct summaries use the primary and secondary domains.</p>
         </div>
       </section>
       <textarea id="prompt-content" spellcheck="false"

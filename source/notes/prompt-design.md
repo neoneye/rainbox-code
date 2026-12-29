@@ -131,13 +131,14 @@ payload, so a rename is a tree save, not a content save).
 ## Domains
 
 **Domains** above the editor shows the primary domain. Expand it to see
-every candidate, its three ratings, the combined score and whether it is
+every candidate, its five ratings, the combined score and whether it is
 primary, secondary or discarded. The [Housekeeping design](housekeeping-design.md#chatroom-chunk-summaries)
 describes the ranking. **Classify** queues three local model calls on the
 room summarizer slot. Two calls propose domains independently, one in the
 prompt's language and one using the model's own terms. A third scores the
 combined list. **Reclassify** requests fresh proposals and scores even if
-there is a saved result. **Inspect job** opens the calls on the job timeline.
+there is a saved result. Results with three ratings keep their product
+score until reclassification. **Inspect job** opens the calls on the job timeline.
 The panel polls while the job is pending.
 
 Linked Direct rooms share these scores when summarizing new chunks.

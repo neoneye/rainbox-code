@@ -84,15 +84,22 @@ including both languages of a translation.
 The worker combines the lists in proposal order, keeping the first spelling
 of each label after normalizing whitespace and ignoring case. The third
 call receives the numbered list of up to sixteen distinct candidates,
-a blank line and the room prompt. It rates each label on a 1–5 scale for
-support, centrality and specificity. Details mentioned only in preservation
-rules count against centrality. Vague wording and descriptions of how a
-scene is performed count against specificity.
+a blank line and the room prompt. It rates each label on five criteria.
 
-Code ranks the candidates by the product of those ratings, then by
-centrality, specificity and proposal order. A candidate qualifies with
-at least 3 on every measure. The highest-ranked qualifying candidate is
-primary and the next three qualifying candidates are secondary. Only
+- **Support** measures evidence in the prompt.
+- **Centrality** measures how prominent the subject is in the task or scene.
+- **Specificity** measures how precisely the label names the subject.
+- **Distinctiveness** rewards vocabulary that distinguishes the prompt
+  from unrelated prompts. Generic wording scores low.
+- **Intent** measures how well the label captures the goal or motive.
+
+Each rating runs from 1 (strong negative) through 2 (weak negative),
+3 (neutral) and 4 (weak positive) to 5 (strong positive). Code subtracts
+3 from each rating and adds the five contributions for a total from
+−10 to +10. Candidates scoring zero or higher qualify. The highest
+qualifier is primary and up to three more are secondary. Classification
+randomizes the order within each tie once and saves the ranked list.
+Reading the list preserves that order, including for all-neutral ties. Only
 selected domains go to the summary, its check and any rewrite. All
 candidates and scores stay in `room_chunk.audit.domains`. A missing or
 duplicate score invalidates the pass. With no qualifying candidate or
