@@ -96,9 +96,10 @@ class EvidenceTests(unittest.TestCase):
                 mapping = result(unresolved=False, changes=["1|export.processing|offline"])
                 with patch.object(writer, "run_chat", side_effect=[raw, mapping]), \
                         patch.object(writer, "decision", side_effect=native):
-                    base, whole, filtered = b7.compare(tape, [x])
+                    base, projected, whole, filtered = b7.compare(tape, [x])
                 self.assertEqual(base["matched"], 1)
                 self.assertEqual(whole["matched"], 1)
+                self.assertEqual(projected["accepted"], 0)
                 self.assertEqual(filtered["status"], status)
                 self.assertEqual(filtered["accepted"], 0)
 
@@ -113,7 +114,7 @@ class EvidenceTests(unittest.TestCase):
                 rows = list(b7.compare(writer.Recording(path, live=True), [x]))
             self.assertEqual(model.call_count, 1)
             self.assertEqual(len(writer.Recording(path).rows), 3)
-            self.assertEqual([r["matched"] for r in rows], [1, 1, 1])
+            self.assertEqual([r["matched"] for r in rows], [1, 1, 1, 1])
             self.assertEqual(rows, list(b7.compare(writer.Recording(path), [x])))
             with self.assertRaisesRegex(ValueError, "missing"):
                 list(b7.compare(writer.Recording(path), [case("m4")]))
@@ -134,10 +135,24 @@ class EvidenceTests(unittest.TestCase):
             self.assertTrue(all(q in x.message for q in evidence.quotes))
             self.assertEqual(len(b7.supported(x, pool)), 1)
 
+    def test_projected_control_runs_b6_on_the_selected_text_only(self):
+        x = case("paraphrase")
+        tape = Mock()
+        tape.request.return_value = result(unresolved=False, quotes=["Tabs work in the old reader."])
+        plans = b7.retained([x])
+        baseline = {x.name: dict(suite="english")}
+        with patch.object(b7.b6, "downstream", return_value=[
+                ("paraphrase_selected", ([], dict(disposition="no_change", changes=[]), ""))]) as run:
+            row, = b7.with_b6_mapper(tape, plans, baseline, 0)
+        selected = run.call_args.args[1][0][-1]
+        self.assertEqual(selected.message, "Tabs work in the old reader.")
+        self.assertEqual(selected.prior, x.prior)
+        self.assertEqual(row["source"], selected.name)
+
     def test_ownership_skips_material_and_replays_b6(self):
         tape = Mock()
-        base, whole, filtered = b7.compare(tape, [case("translation")])
+        base, projected, whole, filtered = b7.compare(tape, [case("translation")])
         tape.request.assert_not_called()
-        for row in (base, whole, filtered):
+        for row in (base, projected, whole, filtered):
             self.assertEqual(row["status"], "no_change")
             self.assertEqual(row["calls"], 1)
