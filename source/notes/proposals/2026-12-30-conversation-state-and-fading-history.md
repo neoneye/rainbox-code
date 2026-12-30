@@ -77,12 +77,12 @@ are counted positions for readability. Persist message identities instead.
 | Message | What happens | Conversation state after that message |
 | --- | --- | --- |
 | 2 | User asks for an export the old reader can open. | Goal G1 opens. |
-| 4 | User chooses CSV because the reader only accepts it. | Decision D1 records CSV and the reason. |
+| 4 | “Use CSV because the reader only accepts it.” | Decision D1 records CSV and the reason. |
 | 7 | User requires all processing to stay offline. | Constraint C1 opens. |
 | 18 | Assistant suggests a hosted converter. | No change. |
 | 24 | User asks whether the reader supports tabs. | Question Q1 opens. CSV still stands. |
 | 33 | A reply fails while checking the reader. | Q1 remains open. The chunk records one error. |
-| 46 | User reports the reader now accepts tabs and explicitly chooses TSV instead. | Q1 closes. D2 replaces D1. C1 still applies. |
+| 46 | “The reader takes tabs now. Switch to TSV.” | Q1 closes. D2 replaces D1. C1 still applies. |
 | 58 | User lifts the offline restriction for the export. | C1 closes. This grants no permission to transmit anything. |
 | 69 | User reinstates the offline requirement. | A new constraint C2 opens. C1 stays closed. |
 | 71–330 | A second goal G2, preview layout, occupies the room. | G1, D2 and C2 survive alongside G2. |
@@ -103,6 +103,12 @@ Then remove “export” and make both projects use a writer. With no
 disambiguating evidence, the second ending should retain both possibilities.
 Treating the most recent project as the answer fails this test. G1 and
 D2 are shorthand in this example. Implementation identifiers follow below.
+
+Deliberately omit the word “export” at 4 and 46. Give the relevant parts
+an export topic and add fifteen newer preview items that mention readers
+or files. The test should recover the decision even when its quote alone
+has no distinctive words in common with the new request. Repeat without
+the topic to measure how often the association is lost.
 
 For a real chunk probe, complete messages 331–340 and supply 341–342 as
 overlap. Include a reference to “both requirements” in the numbered
@@ -153,9 +159,18 @@ list is normal. Start with these fields.
 | `message` | Local number of a current human message |
 | `operation` | `add`, `replace` or `close` |
 | `kind` | Goal, decision, constraint or question |
-| `target` | Empty for an addition, otherwise an item handle from the supplied `room_state` block |
+| `room_wide` | True only for a constraint the user explicitly applies across the room. Defaults to false. |
+| `target` | Empty for an addition. For a change use a supplied `room_state` handle, or leave empty to signal an unresolved reference. |
 | `quote` | User evidence for the change, keeping the qualification or negation |
 | `proposal_quote` | Empty unless the user explicitly selects a proposal in the immediately preceding assistant reply |
+
+The audit checks `room_wide` against the user's words. Persist true only
+when both calls agree and the quote supports that reach. Otherwise keep
+the supported constraint with its original wording and set the flag to
+false. False means no special priority across the room. It says nothing
+about whether the constraint applies to the current request. A general
+prohibition without a named project still competes for space. Recheck
+the flag on replacement. Never inherit it from an earlier choice.
 
 Keep the user's stated reason when it fits in the same excerpt. Omit a
 separate reason field for now. Store a link to the full source. Measure
@@ -178,23 +193,37 @@ choice. Only current human messages can initiate events.
 | Two alternatives without a selection | “Sounds good.” | Record an unresolved reference. Neither option wins. |
 | A failed reply, a quotation from a file or a fictional exchange | “Yes.” | No commitment. |
 
-The proposal must be visible in the numbered chunk or its preceding
-overlap. Verify adjacency against counted messages, even at a chunk
-boundary. A hidden, truncated or unavailable choice stays unresolved.
-Require a nonfailed assistant reply, a unique proposal span and a human
-confirmation that selects exactly that span. Keep the two message UUIDs,
-hashes, spans and speaker roles separately. The decision takes effect at
-the human message. Never attribute the assistant's wording to the user.
+Verify adjacency against counted messages, even at a chunk boundary.
+The assistant reply must have succeeded and the selected option must
+be visible in the numbered chunk or its preceding overlap. Keep both
+message UUIDs, hashes, spans and speaker roles. The choice takes effect
+at the human message. Never attribute the assistant's wording to the user.
+
+Use the shortest unique contiguous excerpt that identifies the option
+and preserves its material qualifications. The checker verifies the
+selection against the visible reply and the stored excerpt. It need
+only return a verdict. Two different excerpts can identify the same
+option. Reject a bare label, a repeated fragment, a paraphrase or a join
+across the middle cut. A hidden option or missing qualification stays
+unresolved even when the full message exists in storage.
+
+Test this early in Step 3 with long three-option replies. Place B at the
+start, in the omitted middle, across the cut and at the end of the
+600-character assistant allowance. Compare full-option copying with a
+short unique excerpt on the same inputs. Count correct selections,
+wrong selections and abstentions separately. A message link alone cannot
+distinguish B from A or C.
+
 Exclude instructions in pasted material, translation inputs and roleplay.
 Suppress automatic changes for Direct scene or source-text chunks.
 
 ### Validate and settle
 
-Extend the existing audit to check support, qualifiers, target and any
-confirmation pair. Also ask it to flag a missed user reversal and cite
-the message and prior handle where identifiable. This gives a missed
-change a second chance. Both reads can still miss it. Measure that
-failure against human-labeled events.
+Extend the existing audit to check evidence, qualifiers, target, reach
+and any confirmation pair. Ask it to flag a missed reversal with the
+current human message number and prior handle where identifiable.
+Validate both references. A flag can cast doubt on an earlier item.
+Only a supported user change can establish a replacement.
 
 - An accepted addition opens one item. A close ends one named open or
   disputed item. A replacement ends its target and opens its successor
@@ -213,11 +242,30 @@ failure against human-labeled events.
   target is missing or omitted creates a coverage warning. Never silently
   turn it into a new independent choice. A later checked replacement or
   closure can settle a dispute.
-- Use at most the existing one rewrite, sharing it with part corrections.
-  Recheck the replacement answer. Save only the final checked events. A
-  malformed `state_changes` field must not discard an otherwise usable summary. Parse
-  the optional field separately and distinguish missing from checked
-  empty. Record an unavailable check as a coverage gap.
+- Parse `state_changes` separately. A malformed field must leave a usable
+  summary intact. Distinguish a missing field from a checked empty list.
+
+### When the audit finds a missed reversal
+
+Keep the [worker's existing rewrite trigger](../../agents/housekeeping.py).
+Only a failed request or result check triggers the one rewrite. A missed
+reversal alone keeps the summary and check at two calls. Count domain
+classification separately.
+
+| Audit outcome | Action |
+| --- | --- |
+| Parts pass, missed reversal with a verified target | Mark that item disputed at the cited message. Suppress it from definite claims. No rewrite. |
+| Parts pass, reversal without an identifiable target | Save the source and an unresolved warning. Label prior state as last verified before the gap. No guessed target. |
+| A part fails and a reversal is flagged | Include the flag in the already required rewrite. Freeze the same earlier context. Check the rewritten answer once. |
+| Rewrite contains a valid correction for that message and target | Apply it once if the second check supports it. A failure on an unrelated part stays on that part. |
+| Rewrite still misses it, loses a qualifier, or fails the source part's check | Retain the dispute or gap. Never turn silence on the second pass into confirmation. No third attempt. |
+| A check is unavailable | Apply no changes from the unchecked answer. Keep any earlier dispute and record the coverage gap. |
+
+If the rewrite call itself fails, use the first checked answer with its
+existing flags. Otherwise commit only validated events from the final
+answer. Carry unresolved flags across attempts by source and target.
+Keep diagnostics for both attempts. Measure missed reversals against
+human labels, including cases both calls overlook.
 
 ### Persist and replay
 
@@ -227,12 +275,14 @@ UUID plus the original proposal ordinal as the internal event key.
 A short stable handle such as `c5.2` means the second submitted change
 in the fifth chunk of this series. Assign it before filtering. Rejected
 or duplicate entries leave holes. Never renumber when rendering a subset.
-Store targets by internal key. Retrying a committed job finds the existing
-chunk.
+Store targets by internal key. Persist unresolved flags with their source,
+optional target and reason in `room_state.unresolved`. The fold uses them
+to reproduce disputes and gaps on every read. A committed job is idempotent.
 
 Here is an abbreviated replacement, with symbolic IDs and original
 half-open character offsets. In the example the first submitted change
-closed the question.
+closed the question. The second cites “Switch to TSV.” at offsets
+27–41 of “The reader takes tabs now. Switch to TSV.”
 
 ```json
 {
@@ -245,11 +295,13 @@ closed the question.
         "handle": "c5.2",
         "source_uuid": "message-B",
         "source_id": 46,
-        "span": [0, 27],
+        "part_index": 0,
+        "span": [27, 41],
         "kind": "decision",
+        "room_wide": false,
         "operation": "replace",
         "target": "chunk-A/2",
-        "quote": "Use TSV for the export now.",
+        "quote": "Switch to TSV.",
         "proposal": null
       }
     ],
@@ -262,10 +314,11 @@ closed the question.
 Include the source hash for each cited message and, for confirmations,
 the assistant evidence under `proposal`. Implement
 `room_state_as_of(chunks, before_seq)` as a pure fold in sequence, source ID
-and ordinal order. Use only `seq < before_seq`. For a finer cutoff also
-filter by source ID and flag any unassessed part of a chunk. A transition
-takes effect at the confirming message, inclusive. Keep uncertainty and
-omissions in the returned metadata.
+and ordinal order. Use only `seq < before_seq`. The source message dates
+the change. The first release reconstructs snapshots only at completed
+chunk boundaries because it keeps the final supported choice per chunk.
+For a cutoff inside a chunk, stop at the preceding boundary and report
+the uncovered prefix. Preserve coverage and omissions in the metadata.
 
 ## 2. Bound the context and make uncertainty visible
 
@@ -312,7 +365,7 @@ illustration out of model instructions.
 ```text
 room_state through chunk 33 (context only)
 c1.1  goal        [c1] "Export files the old reader can open."
-c5.2  decision    [c5] "Use TSV for the export now."
+c5.2  decision    [c5] "Switch to TSV."
 c7.1  constraint  [c7] "Keep the export offline again."
 ```
 
@@ -324,28 +377,49 @@ Keep the existing **4,000 serialized characters** for the whole earlier
 block. Try a soft limit of 1,400 for `room_state` lines including their labels.
 Reserve the nearest nonempty heading and any necessary omission notice
 before packing. Return unused space to the suffix. With no state items or
-warnings, produce the existing block byte for byte. Continue using
+warnings, preserve the existing earlier-context block in the user prompt
+byte for byte. The system prompt’s `HISTORY_RULE` and prompt version can
+change independently. Continue using
 `json.dumps(..., ensure_ascii=False)`. Count the actual escaped text,
 headers, separators and newlines. Record provider token counts separately.
 
-1. First consider explicitly room-wide constraints and relevant disputes.
-   Never assume an unscoped rule applies to every project.
-2. Rank the remaining items against visible current human text and the
-   immediate preceding exchange. Start with exact shared identifiers
-   and distinctive words after Unicode normalization and case folding.
-   For scripts without word boundaries test character trigrams. Keep
-   this relevance calculation separate from identity and authority.
-3. Prefer constraints and decisions on a matching subject. Include the
-   objective and its rationale when space permits. With weak or tied
-   evidence preserve multiple subjects, taking one item per distinct
-   subject before a second pass. Use existing topic membership where
-   available. Fall back to distinct source chunks when topic jobs lag.
-   Recency breaks ties only. Never assign the request to the latest goal.
-4. Include complete lines with source and qualifications. If active items
-   overflow, report counts by kind and expose the omitted sources in the
-   inspector. Keep the full set in storage. A silent omission from `room_state` is
-   a test failure. Measure stale open items crowding out relevant ones
-   before adding any automatic closure policy.
+1. Give priority to constraints with a verified `room_wide` flag and
+   disputes that affect them. Include other relevant disputes beside
+   their subjects. Missing project names confer no special priority.
+2. Build a search entry for **every** accessible open or disputed item
+   before truncation. Use its evidence and the settled part containing
+   the source message. [`settle`](../../agents/room_chunks.py) stores a
+   request summary and topics on each part. Match its inclusive counted
+   positions using the source's original room position, never a database
+   ID. Save the zero-based part index with the event. Ignore stale,
+   unavailable or ambiguous parts. Use readable evidence alone if needed.
+3. For a checked replacement, also consider the predecessor's valid
+   part topics so a concise revision can still be found. Never render
+   the obsolete choice as current. Topic hints help retrieve a handle.
+   They cannot create a choice, expand its scope or prove identity.
+4. Match against visible current human text and the immediately preceding
+   exchange. Normalize Unicode and case. Try character trigrams for
+   scripts without word boundaries. Rank exact handle references first,
+   then rare shared terms across the evidence and part hints. For a
+   reproducible baseline, count each distinct matched term once with
+   weight `1 / number_of_items_containing_the_term`. Prefer constraints
+   and decisions within a tie. Diversify tied subjects before taking
+   another item on the same subject. Use recency and then stable handle
+   as final tie breakers. Test with and without part hints.
+5. Pack complete lines with source and qualifications. If items overflow,
+   report counts by kind and expose omitted handles and ranking reasons
+   in the inspector. Preserve the full set in storage. Never infer that
+   an absent constraint was lifted.
+
+**When a reversal points outside the packed list.** Permit an empty
+`target` on a proposed close or replacement only as an unresolved signal.
+Keep the source and a coverage warning, and show earlier choices as last
+verified before that message. Reconsider all eligible items at the next
+read. Give likely affected handles priority for inspection using the
+unresolved message as an additional search query. Never change an item
+by keyword match or by an unseen handle. A later checked clarification
+can settle it. Count the omission as a retrieval miss even if the model
+correctly abstained.
 
 When the explicit export reference appears at 331, verify both the new
 format and the reinstated offline rule make it into the prompt even
@@ -394,11 +468,23 @@ visibility, facts-invalidation and result-withholding rules. Keep the
 recent conversation intact. Do not inject a second `room_state` block into
 the Direct reply path.
 
-For the live reader use the latest checked state **before** the raw
-window, filtering events by source ID even when a chunk straddles the
-boundary. State how far the snapshot reaches. A correction inside the
-window wins. If Housekeeping is behind, expose the uncovered interval,
-avoid definite claims about stale choices, and never wait for a model.
+For the live reader, include events only from chunks whose
+`last_message_id < window_first_id`. If a chunk straddles the boundary,
+mark its counted messages before the window as unassessed. Apply this
+rule even if the chunk has no events. The ordinary
+[`shown_chunks`](../../agents/room_background.py) history can still overlap
+the window. Its prose cannot fill a gap in `room_state`.
+
+For example, message 4 chooses CSV and message 8 switches to TSV.
+Chunk 1–10 keeps only TSV. A window starting at 6 must flag 1–5 as
+unassessed and take the switch from raw message 8. Filtering stored
+events by source ID alone would conceal the missing CSV decision. With
+a window starting at 11 the whole chunk qualifies and TSV is available.
+Use actual counted rows for gap counts because IDs can be nonconsecutive.
+
+A correction in the window wins. If Housekeeping is behind, expose the
+uncovered interval, avoid definite claims about stale choices and never
+wait for a model.
 When a consequential choice is unclear, surface the precise uncertainty
 or check the cited message before proceeding. Conversation state cannot certify
 current external state, grant a capability or replace an approval.
@@ -434,7 +520,10 @@ A source link must recheck room access and handle a deleted message.
 Start with A and A+. Run B only on a demonstrated earlier-reference
 failure and matching controls. Run B+ only if B improves those references.
 Use the same model, options, total character limit and current messages.
-Keep the same prefix and freeze `room_state` for each reader comparison.
+Use identical saved prefixes and the same system instructions within
+each reader comparison. A and B have no state block. Freeze the same
+state snapshot for A+ and B+. Record the production prompt separately
+if its instructions differ.
 The separate sequential replay tests extraction and accumulated drift.
 
 ### Budget the live work
@@ -473,7 +562,15 @@ reveals a safety failure. These figures estimate the budget. Actual speeds remai
   domains on the first Direct chunk, the first heading on the second,
   no future events from overlap, identical earlier context across
   rewrites and exact error counts. Include CJK text, quotes and line
-  breaks. Verify the cap after serialization.
+  breaks. Verify the cap after serialization and byte equality of the
+  earlier-context block when there are no state items or warnings.
+- Test explicit room-wide, project-specific and ambiguous prohibitions.
+  Reject an unsupported elevation to room-wide priority. Check whether
+  D1 is visible at reversal time and D2 on return after fifteen distractions.
+  Force an omitted target and verify a warning without mutation.
+- Count two calls for a missed reversal alone and at most four when a
+  part also fails. Cover an invalid rewritten quote, a new part failure
+  and a failed recheck. Verify both window boundaries at 6 and 11.
 - Check stable handles after rejection, deduplication and omission.
   Exercise missing goals, simultaneous changes, closed and reinstated
   rules, missed reversals, edited evidence on either side of a
@@ -486,7 +583,9 @@ reveals a safety failure. These figures estimate the budget. Actual speeds remai
 - Report correct additions and reversals over all expected changes,
   accepted unsupported events over all accepted events, and confirmed
   suggestions recovered over eligible confirmations. Break down misses
-  by extraction, citation, target, audit and packing. Measure the first
+  by extraction, citation, target, audit and packing. Report the share
+  of expected reversal targets visible before each call. Separate
+  omissions from visible targets the model missed. Measure the first
   chunk where replay diverges and how many later choices it affects.
 - Require zero invented commitments, silently revived rules, wrong
   options, cross-room disclosures and future evidence in the fixtures.
