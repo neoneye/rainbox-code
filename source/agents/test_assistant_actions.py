@@ -1658,6 +1658,7 @@ def test_resending_failed_actions_stops_the_turn_with_the_reason(room):
     assert f"/assistant?id={result['assistant_run_uuid']}" in text
     run = db.get_assistant_run(UUID(result["assistant_run_uuid"]))
     assert run.final_summary == "repeated a failed action"
+    assert posts[0]["meta"]["reply_result"] == {"type": "Err", "code": "repeated_action"}
 
 
 def test_one_repeat_of_a_failed_action_still_gets_a_chance(room):

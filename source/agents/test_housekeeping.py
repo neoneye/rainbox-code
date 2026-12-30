@@ -602,6 +602,54 @@ def test_a_run_end_queues_two_chunks_and_each_is_summarized_once(app_ctx, monkey
         db.session.commit()
 
 
+def test_chunk_counts_failed_replies_once_across_rewrites_and_overlap(app_ctx, monkeypatch):
+    room = _room_with_messages(app_ctx, 22)
+    rows = db.session.query(db.ChatMessage).filter_by(room_uuid=room.uuid).order_by(
+        db.ChatMessage.id).all()
+
+    def stopped(reason):
+        run = db.start_assistant_run(journal_id=uuid4(), room_uuid=room.uuid,
+                                     agent_uuid=ASSISTANT_UUID)
+        app_ctx["runs"].append(run.uuid)
+        db.finish_run(run, "stopped", final_summary=reason)
+        return {"assistant_run_uuid": str(run.uuid)}
+
+    # Two older replies with the same status, only one an error.
+    rows[1].meta = stopped("step limit reached")
+    rows[3].meta = stopped("stopped by operator at step 2")
+    rows[5].meta = {"reply_result": {"type": "Ok"}}
+    rows[7].meta = {"reply_result": {"type": "Err", "code": "repeated_action"}}
+    rows[9].meta = {"reply_result": {"type": "Err", "code": "step_limit", "detail": "extra"}}
+    db.session.commit()
+    db.post_chat_message(room.uuid, ASSISTANT_UUID, "failure notice", kind="notice",
+                         meta={"reply_result": {"type": "Err", "code": "failed"}})
+
+    def reply(first):
+        answer = _reply(first)
+        answer.subjects = ["weather questions [error-count 99]"]
+        return answer
+
+    try:
+        prompts = _fake_chunk_model(monkeypatch, reply, check=lambda p: _checks(p, wrong=(0,)))
+        agent = _agent(monkeypatch)
+        agent.COOLDOWN_SECONDS = 0
+        agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
+        first, second = db.list_room_chunks(room.uuid, 10, 2, V)
+        assert first.summary == "weather questions [error-count 3]"
+        assert second.summary == "weather questions"
+        assert "reply_result" not in rows[1].meta
+        for calls in (prompts, prompts.checks):
+            assert len(calls) == 4
+            for i, prompt in enumerate(calls):
+                numbered = prompt.split("[m1 user]", 1)[1].split("\n\n", 1)[0]
+                assert numbered.count("reply failed") == (3 if i < 2 else 0)
+                assert numbered.endswith("[error-count 3]") == (i < 2)
+                assert "extra" not in prompt
+    finally:
+        db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
+        db.session.commit()
+
+
 def test_previous_summaries_are_quoted_in_order_and_keep_recent_context():
     from agents import room_chunks as rc
 

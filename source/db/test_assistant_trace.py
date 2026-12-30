@@ -465,6 +465,7 @@ def test_recover_interrupted_model_call_preserves_diagnostics(app_ctx):
         assert not any(message["kind"] == "progress" for message in room_messages)
         notices = [message for message in room_messages if message["kind"] == "notice"]
         assert len(notices) == 1
+        assert notices[0]["meta"]["reply_result"] == {"type": "Err", "code": "killed"}
         assert "I stopped before completing this request" in notices[0]["text"]
         assert f"/assistant?id={run.uuid}" in notices[0]["text"]
     finally:

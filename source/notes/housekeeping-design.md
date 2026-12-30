@@ -60,6 +60,16 @@ the prompt in code, starts a new series from the room's first message, beside
 the old one. Every series stays readable on the room's page, which is how two
 sizes or two prompts are compared.
 
+**Reply errors.** The worker marks each failed assistant reply in the
+prompt and appends `[error-count 3]` to the numbered block and the saved
+summary when three replies failed. Code counts each `Err` once, even
+after a rewrite. A zero count has no marker. Overlap, earlier summaries,
+operational notices and failed intermediate steps do not contribute.
+For replies without `meta.reply_result`, the worker checks the linked
+run for a failure, a kill, a step limit or a repeated failed action.
+A manual stop and the model's assessment of answer quality have no
+effect on this count.
+
 **Earlier chunk summaries.** Starting with the second chunk, the user
 prompt quotes the saved summaries of preceding chunks in the same room
 and series, oldest first, before the overlapping messages. For example,

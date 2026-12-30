@@ -108,6 +108,7 @@ def test_stop_at_step_boundary_leaves_clean_trace(room):
     msgs = _agent_messages(room)
     assert len(msgs) == 1
     assert "Stopped" in msgs[0]["text"]
+    assert msgs[0]["meta"]["reply_result"] == {"type": "Ok"}
 
 
 def test_redirect_consumed_before_next_step(room):

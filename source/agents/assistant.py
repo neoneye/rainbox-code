@@ -37,6 +37,7 @@ from chat.prompt_layout import (
     EXCHANGE_TURNS, REQUEST_MESSAGE_LAYOUTS, SINGLE_TURN,
     current_prompt_layout, latest_exchange, request_turns,
 )
+from chat.reply_result import reply_result
 from chat.wake import WAKE_KIND
 from diary.render import DIARY_SCRATCHPAD_RESERVE
 from agents import response_language_gate
@@ -5374,7 +5375,7 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
                 f"Inspect the run: [{run_link}]({run_link})"
             )
             db.post_chat_message(room_uuid, self.agent_uuid, msg, kind="message",
-                                 meta=self._final_meta())
+                                 meta=self._final_meta(error_code="step_limit"))
             db.finish_run(run, "stopped", final_summary="step limit reached")
             logger.warning(
                 "assistant run %s hit step limit (%d) in room %s",
@@ -8482,7 +8483,7 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
             f"Inspect the run: [{run_link}]({run_link})"
         )
         db.post_chat_message(room_uuid, self.agent_uuid, msg, kind="message",
-                             meta=self._final_meta())
+                             meta=self._final_meta(error_code="repeated_action"))
         db.finish_run(run, "stopped", final_summary="repeated a failed action")
         logger.warning(
             "assistant run %s stopped: %s resent after failing, in room %s",
@@ -9081,9 +9082,9 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
             meta["assistant_run_uuid"] = str(self._run.uuid)
         return meta
 
-    def _final_meta(self, base: dict[str, Any] | None = None) -> dict[str, Any]:
-        """`_run_meta` for the post that ends the turn, plus the turn's numbers
-        as meta["run_stats"].
+    def _final_meta(self, base: dict[str, Any] | None = None, *,
+                    error_code: str | None = None) -> dict[str, Any]:
+        """Attach the reply result and the turn's numbers to the terminal post.
 
         The working bubble shows the run's cost while it works, and this very
         post reaps it — so the reply keeps the numbers instead. The chat draws
@@ -9093,6 +9094,7 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
         to now; a run with no bubble falls back to its own start. Best-effort:
         the reply must land even if its stats can't be read."""
         meta = self._run_meta(base)
+        meta["reply_result"] = reply_result(error_code)
         if self._run is None:
             return meta
         try:

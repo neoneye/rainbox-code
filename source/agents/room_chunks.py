@@ -37,7 +37,7 @@ from pydantic import BaseModel, Field
 #: Bumped when the prompt, the schema or the parsing changes. A chunk belongs
 #: to the series of the version that wrote it, so a new version summarizes a
 #: room again beside the old series, and the two can be compared.
-PROMPT_VERSION = 27
+PROMPT_VERSION = 29
 DIRECT_PROMPT_VERSION = 28
 
 
@@ -438,6 +438,18 @@ def _cut(text: str, limit: int = PROMPT_MESSAGE_MAX_CHARS) -> str:
     return f"{text[:half]} [..] {text[-half:]}"
 
 
+def _reply_failed(message: dict[str, Any]) -> bool:
+    result = message.get("reply_result")
+    return (message.get("sender") == "agent" and isinstance(result, dict)
+            and result.get("type") == "Err")
+
+
+def _error_marker(chunk: list[dict[str, Any]]) -> str:
+    """One count per failed reply, independent of steps, parts and model output."""
+    count = sum(_reply_failed(m) for m in chunk)
+    return f"[error-count {count}]" if count else ""
+
+
 def _lines(messages: list[dict[str, Any]], numbered: bool = True) -> str:
     """The messages as lines, middle-cut when long. The chunk's are numbered
     from m1; the context's are not, since no answer refers to them. An
@@ -451,6 +463,8 @@ def _lines(messages: list[dict[str, Any]], numbered: bool = True) -> str:
             continue
         out.append(f"[{tag}assistant] {_cut(m['text'], PROMPT_REPLY_MAX_CHARS)}")
         signals = signal_line(m.get("signals"))
+        if _reply_failed(m):
+            signals = "reply failed" + (f"; {signals}" if signals else "")
         if signals:
             out.append(f"    signals for {f'm{k}' if numbered else 'the reply above'}: {signals}")
     return "\n".join(out) or "(none)"
@@ -485,9 +499,12 @@ def build_prompt(before: list[dict[str, Any]], chunk: list[dict[str, Any]],
     worse than a short one. What the model answers in these numbers is put
     back into the room's (`room_numbers`), which is what is stored and what
     the page shows."""
+    numbered = _lines(chunk)
+    if marker := _error_marker(chunk):
+        numbered += "\n" + marker
     user = "\n\n".join([
         "Context before the chunk, not part of it:\n" + _lines(before, numbered=False),
-        f"The chunk, m1 to m{len(chunk)}:\n" + _lines(chunk),
+        f"The chunk, m1 to m{len(chunk)}:\n" + numbered,
         "Context after the chunk, not part of it:\n" + _lines(after, numbered=False),
     ])
     history = _previous_summaries(previous_summaries)
@@ -1078,7 +1095,11 @@ def settle(reply: ChunkSummary, first_index: int, last_index: int,
             part["grounding"] = stands
         del part["read"]
         part["calibration"], part["calibration_basis"] = calibrate(part)
-    summary = _subjects(reply.subjects, problems)
+    # The model can copy a marker from context. Only this chunk owns its count.
+    subjects = [re.sub(r"\[error-count \d+\]", "", s) for s in reply.subjects]
+    summary = _subjects(subjects, problems)
+    if marker := _error_marker(chunk or []):
+        summary = f"{summary} {marker}".strip()
     topics = _topics(reply.topics, MAX_CHUNK_TOPICS, "chunk", problems)
     return summary, topics, parts, problems
 
