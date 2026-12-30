@@ -1,5 +1,6 @@
 """Offline checks. No database or inference server needed."""
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 
 from agents import room_chunks as rc
@@ -78,6 +79,18 @@ class ReaderTests(unittest.TestCase):
             self.assertEqual(control.items, late.items)
             self.assertEqual(control.summaries, late.summaries)
             self.assertEqual(bench.state_block(control), bench.state_block(late))
+
+    def test_export_decision_needs_its_topic_under_pressure(self):
+        late = self.by_key["export-330"]
+        decision = next(i for i in late.items if i.source == 46)
+        self.assertIn(decision.handle, bench.prepare(late, "A+")[1]["selected"])
+        items = tuple(replace(i, topics="") if i == decision else i for i in late.items)
+        prompt, info = bench.prepare(replace(late, items=items), "A+")
+        self.assertNotIn(decision.handle, info["selected"])
+        self.assertNotIn("TSV", prompt["user"])
+        self.assertEqual(info["omitted"]["decision"], 1)
+        self.assertIn("1 decision", prompt["user"])
+        self.assertIn("offline", prompt["user"])
 
     def test_retry_uses_the_same_context_and_counts_only_current_errors(self):
         for name in ("failure-10", "translation-330"):
