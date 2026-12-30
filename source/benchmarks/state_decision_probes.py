@@ -19,7 +19,7 @@ FIXTURE = B2.with_name("state_decisions.jsonl")
 ARMS = ("gemma", "thinking", *MODELS)
 
 
-def decide(tape, case, arm, pool, threshold=0.0):
+def decide(tape, case, arm, pool, threshold=0.0, *, first_step=0):
     ballot = pool.ballot(case.evidence())
     calls, labels = [], {}
     groups = []
@@ -28,10 +28,10 @@ def decide(tape, case, arm, pool, threshold=0.0):
             # One question per field. Bound request size, keeping the complete evidence.
             questions = list(choices(ballot))
             groups = [questions[i:i + 4] for i in range(0, len(questions), 4)]
-            for step, group in enumerate(groups):
+            for step, group in enumerate(groups, first_step):
                 calls.append(tape.request(case, arm, step, ballot=(ballot, group)))
         else:
-            calls.append(tape.request(case, arm, chat=gemma_request(ballot),
+            calls.append(tape.request(case, arm, first_step, chat=gemma_request(ballot),
                                       think=arm == "thinking"))
     try:
         for i, row in enumerate(calls):
