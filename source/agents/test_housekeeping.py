@@ -344,7 +344,7 @@ def _checks(prompt: str, wrong: tuple[int, ...] = ()):
         for k, first in enumerate(firsts)])
 
 
-def _fake_chunk_model(monkeypatch, reply=None, check=None):
+def _fake_chunk_model(monkeypatch, reply=None, check=None, *, ratings=(5, 2, 2, 3, 1)):
     """Stands in for the structured calls. `reply(first)` builds the summary;
     by default one part covering the chunk the prompt names. `check(prompt)`
     builds the check of it; by default one that finds nothing wrong. Returns
@@ -378,7 +378,7 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
             return rd.Scores(scores=[
                 rd.Score(index=i, supported=True, fitness=v, centrality=v, specificity=v,
                          distinctiveness=v, intent=v)
-                for i, v in enumerate([5, 2, 2, 3, 1], 1)]), models[0]
+                for i, v in enumerate(ratings, 1)]), models[0]
         if response_model is ChunkCheck:
             prompts.checks.append(user_prompt)
             return (check(user_prompt) if check else _checks(user_prompt)), models[0]
@@ -486,16 +486,29 @@ def test_reclassification_replaces_saved_scores_and_linked_chats_use_them(app_ct
     db.set_chatroom_settings(room.uuid, prompt_uuid=stored.uuid)
     try:
         job, _ = db.ensure_housekeeping_job(db.PROMPT_DOMAINS_JOB, subject=str(stored.uuid))
+        # Four tied runners-up compete for three places in the saved selection.
         prompts = _fake_chunk_model(monkeypatch, lambda first: rc.DirectChunkSummary(
-            scene="", source_text=False, **_reply(first).model_dump()))
+            scene="", source_text=False, **_reply(first).model_dump()), ratings=(5, 4, 4, 4, 4))
         agent = _agent(monkeypatch)
         assert agent.handle(uuid4(), {"sweep": True})["jobs"] == {"done": 1}
         assert db.prompt_get(stored.uuid)["domains"]["primary_domain"] == "improvisation"
         db.requeue_housekeeping_job(job)
         agent.handle(uuid4(), {"sweep": True})
         assert len(prompts.classification) == 6
+        saved = db.prompt_get(stored.uuid)["domains"]
+        assert len(saved["secondary_domains"]) == 3
+
         agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
-        assert len(prompts.classification) == 6 and "improvisation" in prompts[0]
+        assert len(prompts.classification) == 6  # no new draw for the first chunk
+        assert len(prompts) == len(prompts.checks) == 1
+        for text in (prompts[0], prompts.checks[0]):
+            context, transcript = text.split("[m1 user]", 1)
+            assert "[m10 assistant]" in transcript
+            (labels,) = [json.loads(line) for line in context.splitlines() if line.startswith("{")]
+            assert labels == {"primary_domain": saved["primary_domain"],
+                              "secondary_domains": saved["secondary_domains"]}
+            assert saved["domain_fits"][-1]["domain"] not in text
+
         monkeypatch.setattr(hk, "_is_local_model", lambda _: False)
         db.requeue_housekeeping_job(job)
         assert agent.handle(uuid4(), {"sweep": True})["jobs"] == {"failed": 2}
