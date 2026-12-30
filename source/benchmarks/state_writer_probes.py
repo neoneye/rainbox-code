@@ -37,9 +37,10 @@ def writer_request(case):
              {"role": "user", "content": json.dumps(case.evidence(), ensure_ascii=False)}], Batch)
 
 
-def body(messages, schema):
-    return dict(model=MODEL, stream=False, think=False, messages=messages,
-                options=dict(seed=SEED, temperature=0.3, num_ctx=8192, num_predict=512),
+def body(messages, schema, *, think=False):
+    return dict(model=MODEL, stream=False, think=think, messages=messages,
+                options=dict(seed=SEED, temperature=0.3, num_ctx=8192,
+                             num_predict=2048 if think else 512),
                 format=schema.model_json_schema())
 
 
@@ -53,6 +54,8 @@ def run_chat(request):
     ms = round(1000 * (time.monotonic() - start))
     row = dict(ms=ms, input=data["prompt_eval_count"], output=data["eval_count"],
                response=None, error=None)
+    row["thinking_detected"] = bool(data["message"].get("thinking"))
+    row["finish"] = data.get("done_reason")
     if row["input"] > 6000:
         row["error"] = "over budget"
     else:
@@ -61,7 +64,10 @@ def run_chat(request):
             if not isinstance(obj, dict):
                 raise ValueError()
             obj.pop("reason", None)
-            row["response"] = obj
+            if set(obj) - request["format"]["properties"].keys():
+                row["error"] = "unexpected fields"
+            else:
+                row["response"] = obj
         except ValueError:
             row["error"] = "invalid JSON"
     return row
@@ -82,10 +88,10 @@ class Recording:
                 self.rows[key] = row
         self.burst = 0
 
-    def request(self, case, arm, step=0, chat=None):
+    def request(self, case, arm, step=0, chat=None, *, think=False):
         key = (arm, case.name, step)
         if chat:
-            payload = body(*chat)
+            payload = body(*chat, think=think)
         else:
             evidence = case.evidence()
             if step == 2:
