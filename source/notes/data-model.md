@@ -566,7 +566,9 @@ Folder tree for organizing stored system prompts on /settings/prompt.
 One version of a system prompt. Versioning is the ancestor chain: cloning is
 the only way to make a new version, and the clone's `parent_uuid` points at
 the row it was copied from (null = a lineage root). Direct-chat rooms may
-link a version via `chatroom.prompt_uuid`.
+link a version via `chatroom.prompt_uuid`. The nullable `domains` JSONB field
+stores the prompt digest, candidate scores and domains selected for new
+Direct summaries. Saving different text clears it.
 
 ## Profile Tables
 

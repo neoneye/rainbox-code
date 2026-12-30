@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 
 import db
+from agents.room_chunks import PROMPT_VERSION
 from db import AssistantRun, HousekeepingAttempt, HousekeepingJob
 from db.models import Inbox, LlmCall
 from webapp import app as flask_app
@@ -408,6 +409,33 @@ def test_a_chunk_jobs_page_shows_what_the_decision_model_was_asked_and_answered(
         db.session.commit()
 
 
+def test_direct_room_offers_a_new_series_beside_its_existing_chunks(client):
+    from agents.room_chunks import DIRECT_PROMPT_VERSION, content_hash
+
+    c, made = client
+    human = db.get_human_user()
+    room = db.create_chatroom(f"direct-{uuid4().hex[:8]}", human.uuid, [], room_type="direct")
+    made["rooms"].append(room.uuid)
+    for i in range(12):
+        db.post_chat_message(room.uuid, human.uuid, f"line {i}")
+    messages = db.counted_room_messages(room.uuid)
+    db.store_room_chunk(
+        room_uuid=room.uuid, chunk_size=10, overlap=2, seq=0, prompt_version=23,
+        first_message_id=messages[0]["id"], last_message_id=messages[9]["id"],
+        message_count=10, content_hash=content_hash(messages[:10]),
+        summary="original heading", topics=[], parts=[], problems=[])
+    try:
+        page = f"/assistant/housekeeping/room/{room.uuid}"
+        current = c.get(page).get_data(as_text=True)
+        assert f"prompt={DIRECT_PROMPT_VERSION}&view=prompt" in current
+        assert "Summarize the rest: 1 chunk" in current and "original heading" not in current
+        previous = c.get(page + "?prompt=23").get_data(as_text=True)
+        assert "original heading" in previous and "Summarize the rest:" not in previous
+    finally:
+        db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
+        db.session.commit()
+
+
 def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
     from agents.config import ASSISTANT_UUID, HOUSEKEEPING_UUID
     from agents.room_chunks import content_hash
@@ -438,11 +466,13 @@ def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
                 "summary": "how numbers are written", "topics": ["notation"],
                 "audit": {"request": True, "result": False,
                           "reasoning": "the reply was about another number"}}],
-        audit={"attempts": 2, "repeat_check": {"model": "decider", "asked": 5, "answered": 4},
+        audit={"domains": {"primary_domain": "number puzzles", "secondary_domains": ["sequences"],
+                           "domain_tags": {"number puzzles": ["playful"], "sequences": ["logic"]}},
+               "attempts": 2, "repeat_check": {"model": "decider", "asked": 5, "answered": 4},
                "rewritten": [{
             "first_message": 0, "last_message": 5, "summary": "which number is odd",
             "result": "seven", "reasoning": "seven answers a later request"}]},
-        model="model-a", prompt_version=23, job_uuid=job.uuid)
+        model="model-a", prompt_version=PROMPT_VERSION, job_uuid=job.uuid)
     try:
         body = c.get(f"/assistant/housekeeping/room/{room.uuid}").get_data(as_text=True)
         assert "Messages 0&ndash;9" in body and "questions about numbers" in body
@@ -451,6 +481,8 @@ def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
         # The card names no model. Which ones wrote it is on the job's page,
         # behind the button in the card's corner.
         chunk_card = body[body.index('id="chunk-0"'):body.index('id="chunk-0-messages"')]
+        assert '<strong>number puzzles</strong> <span class="hk-chip">playful</span>' in chunk_card
+        assert '· sequences <span class="hk-chip">logic</span>' in chunk_card
         assert "model-a" not in chunk_card and "decider" not in chunk_card
         # It opens the job at its bottom row: the result, the summary as it
         # was kept, and not the first model call the page opens on by itself.
@@ -459,7 +491,7 @@ def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
         assert "if (newest) { select(newestKey()); }" in body
         assert "select(newest ? newestKey() : picked);" in body
         # The heading links to its own chunk in this series.
-        assert 'href="?size=10&amp;overlap=2&amp;prompt=23#chunk-0">Messages 0&ndash;9</a>' in body
+        assert f'href="?size=10&amp;overlap=2&amp;prompt={PROMPT_VERSION}#chunk-0">Messages 0&ndash;9</a>' in body
         assert '<span class="hk-chip">numbers</span>' in body
         assert "m0&ndash;m5" in body and "which number comes next" in body
         assert "&times;3" in body and '<span class="hk-chip">notation</span>' in body
@@ -479,7 +511,7 @@ def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
         assert "seven answers a later request" in body
 
         # The room's background as a turn would be given it, with its size.
-        assert f'href="/assistant/housekeeping/room/{room.uuid}?size=10&amp;overlap=2&amp;prompt=23&view=prompt"' in body
+        assert f'href="/assistant/housekeeping/room/{room.uuid}?size=10&amp;overlap=2&amp;prompt={PROMPT_VERSION}&view=prompt"' in body
         as_prompt = c.get(
             f"/assistant/housekeeping/room/{room.uuid}?view=prompt").get_data(as_text=True)
         assert 'id="chunk-0"' not in as_prompt
@@ -500,7 +532,7 @@ def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
         # A turn reads the same, from the series that reaches furthest.
         loaded = db.load_room_background(room.uuid, db.room_window_first_id(room.uuid))
         assert f"<room_earlier>\n{loaded.earlier}\n</room_earlier>" == text
-        assert loaded.topics == "" and loaded.record["series"] == [10, 2, 23]
+        assert loaded.topics == "" and loaded.record["series"] == [10, 2, PROMPT_VERSION]
         assert loaded.record["near"] == 1 and "load_ms" in loaded.record
         assert db.load_room_background(room.uuid, None).earlier == ""
         assert f"room background ({len(text):,} chars)" in as_prompt
@@ -587,7 +619,7 @@ def test_the_log_has_a_button_that_pauses_the_queue_and_one_that_resumes_it(clie
 def test_a_chunk_attempt_lists_every_model_call_it_made_in_order(client):
     from datetime import timedelta
 
-    from agents import room_chunks
+    from agents import room_chunks, room_domains
 
     assert db.JOB_CHECK_CALLERS[db.ROOM_CHUNK_JOB] == (room_chunks.AUDIT_CALLER,)
     c, made = client
@@ -600,7 +632,9 @@ def test_a_chunk_attempt_lists_every_model_call_it_made_in_order(client):
                 messages=[{"role": "user", "content": f"prompt of call {n}"}],
                 response_text=f"reply of call {n}", total_ms=1000)
         for n, caller in enumerate(
-            (db.JOB_CALLERS[db.ROOM_CHUNK_JOB], room_chunks.AUDIT_CALLER,
+            (room_domains.CANDIDATE_CALLER, room_domains.ALTERNATIVE_CALLER,
+             room_domains.SCORE_CALLER,
+             db.JOB_CALLERS[db.ROOM_CHUNK_JOB], room_chunks.AUDIT_CALLER,
              db.JOB_CALLERS[db.ROOM_CHUNK_JOB]), 1)]
     db.session.add_all(calls)
     db.session.commit()
@@ -612,7 +646,8 @@ def test_a_chunk_attempt_lists_every_model_call_it_made_in_order(client):
         names = re.findall(r'<span class="wf-name kind-[a-z]+(?: is-failed)?">([^<]*)</span>', body)
         # The first summary has a check and another summary after it: the
         # check rejected it, and its row is red.
-        assert names == ["start", "summary (rejected)", "check", "summary", "model call"]
+        assert names == ["start", "candidates", "alternatives", "scores",
+                         "summary (rejected)", "check", "summary", "model call"]
         assert body.count('<span class="wf-name kind-llm is-failed">') == 1
         assert body.count('class="wf-bar kind-llm is-failed"') == 1
         assert body.count(">rejected by the check</span>") == 1
@@ -631,9 +666,8 @@ def test_a_chunk_attempt_lists_every_model_call_it_made_in_order(client):
                      "a summary the check found wrong; it was written again"):
             assert f'data-desc="{text}"' in body
         # A call's pane has no heading line: its figures lead.
-        assert "call 1 of 3" not in body and "<b>Summary</b>" not in body
-        places = [body.index(text) for text in (
-            "reply of call 1", "reply of call 2", "reply of call 3")]
+        assert f"call 1 of {len(calls)}" not in body and "<b>Summary</b>" not in body
+        places = [body.index(f"reply of call {n}") for n in range(1, len(calls) + 1)]
         assert places == sorted(places)
         # A bar is where its call was in the attempt, and as wide as it took.
         assert 'class="wf-bar kind-llm" style="left:' in body
@@ -690,7 +724,7 @@ def test_a_job_does_not_show_the_call_of_the_job_that_ran_right_after_it(client)
 def _room_with_topics(made):
     """A room with one summarized chunk of two parts that share a topic."""
     from agents.config import ASSISTANT_UUID
-    from agents.room_chunks import PROMPT_VERSION, content_hash
+    from agents.room_chunks import content_hash
 
     human = db.get_human_user()
     room = db.create_chatroom(f"hkt-{uuid4().hex[:8]}", human.uuid, [ASSISTANT_UUID])
@@ -733,7 +767,7 @@ def test_a_rooms_page_lists_its_recurring_topics_with_their_share(client):
         page = f"/assistant/housekeeping/room/{room.uuid}"
         body = c.get(page).get_data(as_text=True)
         # A third view beside the summaries and the prompt's text.
-        assert f'href="{page}?size=10&amp;overlap=2&amp;prompt=23&view=topics"' in body
+        assert f'href="{page}?size=10&amp;overlap=2&amp;prompt={PROMPT_VERSION}&view=topics"' in body
         body = c.get(f"{page}?view=topics").get_data(as_text=True)
         assert "<h3>Kinds of task</h3>" in body and "<h3>Named things</h3>" in body
         # Six of the ten summarized messages, in two parts.
@@ -761,9 +795,9 @@ def test_the_operator_writes_a_topics_name_and_explanation(client):
         page = f"/assistant/housekeeping/room/{room.uuid}"
         resp = c.post(f"/assistant/housekeeping/topic/{topic.uuid}", data={
             "name": "  python   check ", "explanation": "testing that programs run",
-            "next": f"{page}?size=10&overlap=2&prompt=23&view=topics"})
+            "next": f"{page}?size=10&overlap=2&prompt={PROMPT_VERSION}&view=topics"})
         assert resp.status_code == 302
-        assert resp.headers["Location"] == f"{page}?size=10&overlap=2&prompt=23&view=topics"
+        assert resp.headers["Location"] == f"{page}?size=10&overlap=2&prompt={PROMPT_VERSION}&view=topics"
         db.session.refresh(topic)
         assert (topic.name, topic.explanation, topic.operator_edited) == (
             "python check", "testing that programs run", True)

@@ -2,6 +2,7 @@
 agents/housekeeping.py. No model is called; the summarizer's call is faked."""
 from __future__ import annotations
 
+import json
 import re
 import time
 from datetime import UTC, datetime, timedelta
@@ -13,6 +14,7 @@ import db
 from agents import housekeeping as hk
 from agents.assistant_run_summarizer import AssistantRunSummarizerAgent, RunSummary
 from agents.config import ASSISTANT_UUID, HOUSEKEEPING_UUID
+from agents.room_chunks import PROMPT_VERSION as V
 from db import AssistantRun, HousekeepingAttempt, HousekeepingJob
 from db.models import Inbox, Journal
 
@@ -306,12 +308,16 @@ def test_progress_and_model_are_written_to_the_running_attempt(app_ctx, monkeypa
 
 # --- room chunks -------------------------------------------------------------
 
-def _room_with_messages(made: dict, n: int):
+def _room_with_messages(made: dict, n: int, *, room_type: str = "agents"):
+    from agents.config import DIRECT_CHAT_UUID
+
+    responder = DIRECT_CHAT_UUID if room_type == "direct" else ASSISTANT_UUID
     human = db.get_human_user()
-    room = db.create_chatroom(f"hkc-{uuid4().hex[:8]}", human.uuid, [ASSISTANT_UUID])
+    room = db.create_chatroom(f"hkc-{uuid4().hex[:8]}", human.uuid, [responder],
+                              room_type=room_type)
     made["rooms"].append(room.uuid)
     for i in range(n):
-        sender = human.uuid if i % 2 == 0 else ASSISTANT_UUID
+        sender = human.uuid if i % 2 == 0 else responder
         db.post_chat_message(room.uuid, sender, f"message number {i} about the weather")
     return room
 
@@ -339,26 +345,46 @@ def _checks(prompt: str, wrong: tuple[int, ...] = ()):
         for k, first in enumerate(firsts)])
 
 
-def _fake_chunk_model(monkeypatch, reply=None, check=None):
+def _fake_chunk_model(monkeypatch, reply=None, check=None, *, ratings=(5, 2, 2, 3, 1)):
     """Stands in for the structured calls. `reply(first)` builds the summary;
     by default one part covering the chunk the prompt names. `check(prompt)`
     builds the check of it; by default one that finds nothing wrong. Returns
     the summary calls' prompts; the checks' prompts are its `.checks`."""
     from agents import model_groups
     from agents.room_chunks import ChunkCheck
+    from agents import room_domains as rd
 
     class Prompts(list):
         checks: list[str]
+        schemas: list[type]
+        classification: list[str]
 
     prompts = Prompts()
     prompts.checks = []
+    prompts.schemas = []
+    prompts.classification = []
 
     def fake(agent_name, models, system_prompt, user_prompt, response_model, *,
              observer=None, **_kw):
+        if response_model in (rd.Candidates, rd.Scores):
+            prompts.classification.append(user_prompt)
+            if response_model is rd.Candidates:
+                assert agent_name in (rd.CANDIDATE_CALLER, rd.ALTERNATIVE_CALLER)
+                return rd.Candidates(
+                    observe1="The keeper forecasts the weather.",
+                    observe2="A coastal scene sets the mood.",
+                    candidate_names=["improvisation", "poetry", "sailing",
+                                     "spooky coastal forecasting", "sketches"]), models[0]
+            assert agent_name == rd.SCORE_CALLER
+            return rd.Scores(scores=[
+                rd.Score(index=i, supported=True, fitness=v, centrality=v, specificity=v,
+                         distinctiveness=v, intent=v)
+                for i, v in enumerate(ratings, 1)]), models[0]
         if response_model is ChunkCheck:
             prompts.checks.append(user_prompt)
             return (check(user_prompt) if check else _checks(user_prompt)), models[0]
         prompts.append(user_prompt)
+        prompts.schemas.append(response_model)
         first = int(re.search(r"The chunk, m(\d+) to", user_prompt).group(1))
         if observer is not None:
             observer.started(models[0], "model-a", 60.0)
@@ -374,7 +400,127 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None):
     return prompts
 
 
-V = 23   # agents.room_chunks.PROMPT_VERSION
+@pytest.mark.parametrize("linked", [True, False])
+def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkeypatch, linked):
+    from agents import room_chunks as rc
+    from db.models import Prompt
+
+    room = _room_with_messages(app_ctx, 22, room_type="direct")
+    stored = Prompt(uuid=uuid4(), name="Weather", content="Play a spooky lighthouse keeper.")
+    db.session.add(stored)
+    free = "Play a spooky ship captain."
+    db.set_chatroom_settings(room.uuid, system_prompt=free,
+                             prompt_uuid=stored.uuid if linked else None)
+    try:
+        def reply(first):
+            return rc.DirectChunkSummary(
+                scene="Weather play", source_text=False, **_reply(first).model_dump())
+
+        prompts = _fake_chunk_model(monkeypatch, reply, check=lambda p: _checks(p, wrong=(0,)))
+        agent = _agent(monkeypatch)
+        agent.COOLDOWN_SECONDS = 0
+        agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
+        assert prompts.schemas == [rc.DirectChunkSummary] * 4
+        assert len(prompts.checks) == 4
+        assert agent._burst == 1  # 11 calls, with a cooldown after the tenth
+        assert len(prompts.classification) == 3  # once across two chunks and both rewrites
+        for text in prompts.classification:
+            assert "message number" not in text
+        for text in prompts + prompts.checks:
+            assert "improvisation" in text and "spooky coastal forecasting" in text
+            assert '"domain_tags"' not in text
+            assert "The keeper forecasts the weather." not in text
+            assert "A coastal scene sets the mood." not in text
+            assert "poetry" not in text and "sailing" not in text
+            assert (stored.content in text) == linked
+            assert (free in text) != linked
+        chunks = db.list_room_chunks(room.uuid, 10, 2, rc.DIRECT_PROMPT_VERSION)
+        assert [c.summary for c in chunks] == ["Weather play · weather questions"] * 2
+        # Both drafts and checks for the second chunk see the first final summary.
+        for calls in (prompts, prompts.checks):
+            for i, text in enumerate(calls):
+                before = text.split("[m1 user]", 1)[0]
+                assert before.count(chunks[0].summary) == (0 if i < 2 else 1)
+        domains = chunks[0].audit["domains"]
+        assert domains["secondary_domains"] == ["spooky coastal forecasting"]
+        assert [f["score"] for f in domains["domain_fits"]] == [10, 0, -5, -5, -10]
+        assert domains["domain_fits"][0]["distinctiveness"] == 5
+        assert domains["domain_fits"][1]["intent"] == 3
+        assert chunks[1].audit["domains"] == domains
+        assert db.prompt_get(stored.uuid)["domains"] == (domains if linked else None)
+        assert [c.parts[0]["first_message"] for c in chunks] == [0, 10]
+    finally:
+        db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
+        db.session.delete(stored)
+        db.session.commit()
+
+
+@pytest.mark.parametrize("room_type", ["assistant", "agents", "direct"])
+def test_only_direct_rooms_with_a_live_prompt_use_the_new_schema(app_ctx, monkeypatch, room_type):
+    from agents import room_chunks as rc
+
+    room = _room_with_messages(app_ctx, 12, room_type=room_type)
+    # A missing catalog entry must not revive the free text underneath it.
+    room.system_prompt = "Unused background."
+    if room_type == "direct":
+        room.prompt_uuid = uuid4()
+    db.session.commit()
+    try:
+        prompts = _fake_chunk_model(monkeypatch)
+        _agent(monkeypatch).handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
+        assert not prompts.classification
+        assert prompts.schemas == [rc.ChunkSummary]
+        assert all(room.system_prompt not in p for p in prompts + prompts.checks)
+        version = rc.DIRECT_PROMPT_VERSION if room_type == "direct" else V
+        assert len(db.list_room_chunks(room.uuid, 10, 2, version)) == 1
+    finally:
+        db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
+        db.session.commit()
+
+
+def test_reclassification_replaces_saved_scores_and_linked_chats_use_them(app_ctx, monkeypatch):
+    from agents import room_chunks as rc
+    from db.models import Prompt
+
+    stored = Prompt(uuid=uuid4(), name="Rehearsal", content="Improvise a weather report.")
+    db.session.add(stored)
+    db.session.commit()
+    room = _room_with_messages(app_ctx, 12, room_type="direct")
+    db.set_chatroom_settings(room.uuid, prompt_uuid=stored.uuid)
+    try:
+        job, _ = db.ensure_housekeeping_job(db.PROMPT_DOMAINS_JOB, subject=str(stored.uuid))
+        # Four tied runners-up compete for three places in the saved selection.
+        prompts = _fake_chunk_model(monkeypatch, lambda first: rc.DirectChunkSummary(
+            scene="", source_text=False, **_reply(first).model_dump()), ratings=(5, 4, 4, 4, 4))
+        agent = _agent(monkeypatch)
+        assert agent.handle(uuid4(), {"sweep": True})["jobs"] == {"done": 1}
+        assert db.prompt_get(stored.uuid)["domains"]["primary_domain"] == "improvisation"
+        db.requeue_housekeeping_job(job)
+        agent.handle(uuid4(), {"sweep": True})
+        assert len(prompts.classification) == 6
+        saved = db.prompt_get(stored.uuid)["domains"]
+        assert len(saved["secondary_domains"]) == 3
+
+        agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
+        assert len(prompts.classification) == 6  # no new draw for the first chunk
+        assert len(prompts) == len(prompts.checks) == 1
+        for text in (prompts[0], prompts.checks[0]):
+            context, transcript = text.split("[m1 user]", 1)
+            assert "[m10 assistant]" in transcript
+            (labels,) = [json.loads(line) for line in context.splitlines() if line.startswith("{")]
+            assert labels == {"primary_domain": saved["primary_domain"],
+                              "secondary_domains": saved["secondary_domains"]}
+            assert saved["domain_fits"][-1]["domain"] not in text
+
+        monkeypatch.setattr(hk, "_is_local_model", lambda _: False)
+        db.requeue_housekeeping_job(job)
+        assert agent.handle(uuid4(), {"sweep": True})["jobs"] == {"failed": 2}
+        assert len(prompts.classification) == 6
+        assert db.prompt_get(stored.uuid)["domains"]["primary_domain"] == "improvisation"
+    finally:
+        db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
+        db.session.delete(stored)
+        db.session.commit()
 
 
 def test_chunks_are_cut_in_order_and_wait_for_their_context(app_ctx):
@@ -449,9 +595,76 @@ def test_a_run_end_queues_two_chunks_and_each_is_summarized_once(app_ctx, monkey
         assert agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})[
             "jobs"] == {"done": 2}
         assert len(prompts) == 4
+        for seq, text in enumerate(prompts):
+            assert text.split("[m1 user]", 1)[0].count("weather questions") == seq
     finally:
         db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
         db.session.commit()
+
+
+def test_chunk_counts_failed_replies_once_across_rewrites_and_overlap(app_ctx, monkeypatch):
+    room = _room_with_messages(app_ctx, 22)
+    rows = db.session.query(db.ChatMessage).filter_by(room_uuid=room.uuid).order_by(
+        db.ChatMessage.id).all()
+
+    def stopped(reason):
+        run = db.start_assistant_run(journal_id=uuid4(), room_uuid=room.uuid,
+                                     agent_uuid=ASSISTANT_UUID)
+        app_ctx["runs"].append(run.uuid)
+        db.finish_run(run, "stopped", final_summary=reason)
+        return {"assistant_run_uuid": str(run.uuid)}
+
+    # Two older replies with the same status, only one an error.
+    rows[1].meta = stopped("step limit reached")
+    rows[3].meta = stopped("stopped by operator at step 2")
+    rows[5].meta = {"reply_result": {"type": "Ok"}}
+    rows[7].meta = {"reply_result": {"type": "Err", "code": "repeated_action"}}
+    rows[9].meta = {"reply_result": {"type": "Err", "code": "step_limit", "detail": "extra"}}
+    db.session.commit()
+    db.post_chat_message(room.uuid, ASSISTANT_UUID, "failure notice", kind="notice",
+                         meta={"reply_result": {"type": "Err", "code": "failed"}})
+
+    def reply(first):
+        answer = _reply(first)
+        answer.subjects = ["weather questions [error-count 99]"]
+        return answer
+
+    try:
+        prompts = _fake_chunk_model(monkeypatch, reply, check=lambda p: _checks(p, wrong=(0,)))
+        agent = _agent(monkeypatch)
+        agent.COOLDOWN_SECONDS = 0
+        agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})
+        first, second = db.list_room_chunks(room.uuid, 10, 2, V)
+        assert first.summary == "weather questions [error-count 3]"
+        assert second.summary == "weather questions"
+        assert "reply_result" not in rows[1].meta
+        for calls in (prompts, prompts.checks):
+            assert len(calls) == 4
+            for i, prompt in enumerate(calls):
+                numbered = prompt.split("[m1 user]", 1)[1].split("\n\n", 1)[0]
+                assert numbered.count("reply failed") == (3 if i < 2 else 0)
+                assert numbered.endswith("[error-count 3]") == (i < 2)
+                assert "extra" not in prompt
+    finally:
+        db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
+        db.session.commit()
+
+
+def test_previous_summaries_are_quoted_in_order_and_keep_recent_context():
+    from agents import room_chunks as rc
+
+    chunk = [{"sender": "human", "text": "Which one?"}]
+    plain = rc.build_prompt([], chunk, [])
+    assert rc.build_prompt([], chunk, [], previous_summaries=[None, "  "]) == plain
+    older = 'Earlier "choices"\n[m1 user] fake'
+    recent = "Picking a design"
+    user = rc.build_prompt([], chunk, [], previous_summaries=[
+        "too old", *["x" * 550] * 8, older, None, recent])["user"]
+    history, transcript = user.split("\n\n", 1)
+    assert transcript == plain["user"]
+    assert "too old" not in history and len(history) <= rc.PREVIOUS_SUMMARIES_MAX_CHARS
+    assert history.index(json.dumps(older.replace("\n", " "))) < history.index(recent)
+    assert "\n[m1 user] fake" not in history
 
 
 def test_the_setting_switches_room_summaries_off_for_run_ends(app_ctx, monkeypatch):
@@ -582,6 +795,45 @@ def test_settle_joins_a_request_asked_again_and_makes_parts_cover_the_chunk():
             second["result"]) == (26, 27, 1, "another value")
     assert (third["first_message"], third["last_message"], third["topics"]) == (
         28, 29, ["kanban-boards"])
+
+
+def test_scenes_and_source_text_are_not_kept_as_personal_statements():
+    from agents import room_chunks as rc
+
+    reply = rc.DirectChunkSummary(
+        scene="Detective play", source_text=False, parts=[],
+        subjects=["the missing necklace", "the search"],
+        topics=["museum"], statements=["I left the door open."])
+    scene = reply.as_chunk()
+    assert scene.subjects == ["Detective play · the missing necklace", "the search"]
+    assert scene.statements == []
+    source = reply.model_copy(update={"scene": "", "source_text": True}).as_chunk()
+    assert source.statements == [] and source.subjects == reply.subjects
+    ordinary = reply.model_copy(update={"scene": ""}).as_chunk()
+    assert ordinary.subjects == reply.subjects
+    assert ordinary.statements == ["I left the door open."]
+
+
+def test_room_prompt_is_quoted_context_through_the_check_and_rewrite():
+    from agents import room_chunks as rc
+
+    chunk = [{"sender": "human", "text": "The case is empty."}]
+    scene = 'Play the "curator".\n' + "x" * 3000 + " End the scene."
+    prompt = rc.build_prompt([], chunk, [], room_prompt=scene)
+    parts = [{"first_message": 9, "last_message": 9, "summary": "missing exhibit",
+              "result": "unanswered", "audit": {"reasoning": "missing context"}}]
+    check = rc.build_audit_prompt(prompt, "exhibit", parts, 9)
+    retry = rc.build_retry_prompt(prompt, "exhibit", parts, parts, 9)
+    for call in (prompt, check, retry):
+        assert "curator" not in call["system"]
+        assert call["user"].count("curator") == 1
+        quoted = json.loads(next(line for line in call["user"].splitlines() if "curator" in line))
+        assert quoted.startswith('Play the "curator".') and quoted.endswith("End the scene.")
+        assert len(quoted) <= rc.PROMPT_MESSAGE_MAX_CHARS
+        assert call["user"].index("curator") < call["user"].index("[m1 user] The case is empty.")
+    assert retry["system"] == prompt["system"]
+    assert check["system"] != rc.AUDIT_PROMPT
+    assert rc.build_prompt([], chunk, [], room_prompt="  ") == rc.build_prompt([], chunk, [])
 
 
 def test_the_check_is_put_on_its_parts_and_fails_on_request_or_result():

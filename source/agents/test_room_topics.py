@@ -196,13 +196,16 @@ def room():
         db.session.query(HousekeepingAttempt).delete()
         db.session.query(HousekeepingJob).delete()
         db.session.commit()
-        room_uuid = uuid4()
+        # Housekeeping selects the active summary series by room type.
+        room_uuid = db.create_chatroom(
+            f"topics-{uuid4().hex[:8]}", db.get_human_user().uuid, []).uuid
         try:
             yield room_uuid
         finally:
             db.session.rollback()
             for model in (RoomTopicSuggestion, RoomTopicMember, RoomTopic, RoomChunk):
                 db.session.query(model).filter_by(room_uuid=room_uuid).delete()
+            db.session.query(db.Chatroom).filter_by(uuid=room_uuid).delete()
             db.session.query(HousekeepingAttempt).delete()
             db.session.query(HousekeepingJob).delete()
             db.session.commit()

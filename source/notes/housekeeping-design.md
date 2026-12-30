@@ -60,6 +60,95 @@ the prompt in code, starts a new series from the room's first message, beside
 the old one. Every series stays readable on the room's page, which is how two
 sizes or two prompts are compared.
 
+**Reply errors.** The worker marks each failed assistant reply in the
+prompt and appends `[error-count 3]` to the numbered block and the saved
+summary when three replies failed. Code counts each `Err` once, even
+after a rewrite. A zero count has no marker. Overlap, earlier summaries,
+operational notices and failed intermediate steps do not contribute.
+For replies without `meta.reply_result`, the worker checks the linked
+run for a failure, a kill, a step limit or a repeated failed action.
+A manual stop and the model's assessment of answer quality have no
+effect on this count.
+
+**Earlier chunk summaries.** Starting with the second chunk, the user
+prompt quotes the saved summaries of preceding chunks in the same room
+and series, oldest first, before the overlapping messages. For example,
+the summary of messages 1–10 gives context for messages 11–20. Each
+summary is limited to 600 characters. The block keeps the most recent
+summaries that fit in 4,000 characters and skips empty ones. The summary
+call, check and any rewrite use this context to resolve references.
+Only the current numbered messages establish what happens in the chunk.
+
+**Direct chat.** Direct rooms have their own prompt version, so a change
+to Direct summaries starts a new series there alone. For each new chunk the
+worker reads the room's current system prompt with the same resolver as
+[Direct chat](direct-chat.md#system-prompt). A linked catalog prompt wins
+over free text. A blank prompt or a missing link target leaves the ordinary
+summary and check in place. There is no history of earlier prompt settings
+on the messages.
+
+**Prompt domains.** Before summarizing a Direct chunk with a system prompt,
+the worker classifies that prompt using the local room summarizer models
+(`agents/room_domains.py`). All three calls receive the same plain text,
+cut in the middle if it exceeds 6,000 characters. None sees chat messages.
+The model is instructed to analyze the text without following it.
+
+Two independent calls propose domain names. The first uses the prompt's
+language. The second chooses its own terms without seeing the first
+response. Both return the following fields in order.
+
+- `observe1` describes the main action or task and its subject.
+- `observe2` offers a different perspective grounded in the same prompt,
+  such as the motive, tone, method or intended effect.
+- `candidate_names` lists five to eight names of two to eight words.
+  The first name should combine both observations. The rest vary the
+  emphasis while covering both perspectives across the list.
+
+Both observations stay in the call response. The worker combines only the
+names, keeping the first spelling after normalizing whitespace and ignoring
+case. It skips empty names and those longer than eight words or 120
+characters. The third call receives five to sixteen numbered names, a
+blank line and the room prompt. It checks support and grades every name
+independently on five criteria.
+
+- **Fitness** measures how well the label alone conveys the main
+  idea. A misleading label scores 1, an incidental detail 2, a partial
+  description 3, a near-complete description 4 and a complete one 5.
+- **Centrality** measures how prominent the subject is in the task or scene.
+- **Specificity** measures how precisely the label names the subject.
+- **Distinctiveness** rewards vocabulary that distinguishes the prompt
+  from unrelated prompts. Generic wording scores low.
+- **Intent** measures how well the label captures the goal or motive.
+
+Each rating runs from 1 (strong negative) through 2 (weak negative),
+3 (neutral) and 4 (weak positive) to 5 (strong positive). Code subtracts
+3 from each rating and adds the five contributions for a total from
+−10 to +10. Only supported candidates scoring zero or higher qualify. The highest
+qualifier is primary and up to three more are secondary. Classification
+randomizes the order within each tie once and saves the ranked list.
+Reading the list preserves that order, including for all-neutral ties. Only
+selected labels go to the summary, its check and any rewrite. All
+candidates and scores stay in `room_chunk.audit.domains`. A missing or
+duplicate score invalidates the pass. With no qualifying candidate or
+a failed call, the summary uses the room prompt alone.
+
+For a linked prompt the worker uses the result saved in
+[Settings → Prompt](prompt-design.md#domains) or saves a new one there.
+For free text it can reuse the preceding chunk's result. Reuse requires
+a matching digest of the complete prompt. The editor and the worker
+apply the selection rules to saved ratings on read. This leaves past
+chunk audits intact. A failed pass is retried on the next chunk.
+
+The worker quotes the prompt as unnumbered context, middle-cut to 1,500
+characters. The summary, check and any rewrite use the same copy. It can
+explain the activity and the speakers' roles. Only the numbered messages
+establish what happened. When the model identifies a fictional scene, its
+short name leads the chunk heading. The whole chunk then contributes no
+**You said** statements, since even an exact quote can be dialogue. This
+also omits any out-of-character statements in a mixed chunk. The same
+rule applies when the user supplies text for transformation or analysis.
+The model identifies that use in the summary call (`source_text`).
+
 **When jobs are queued.**
 - When a run ends, the next 2 due chunks of its room, if
   `housekeeping.room_summaries` is on (the default).
@@ -461,7 +550,7 @@ true or false:
   by the first answer as it was stored and the check's reasoning for each
   failed part. The second answer is settled and checked like the first, and
   it is the one stored, whatever its check says. So a chunk is two calls as
-  a rule and four at most.
+  a rule and four at most, plus any prompt classification.
 - **Each stored part carries the check of itself** as `audit`: `{request,
   result, reasoning}`. The row's `audit` says how many times the
   chunk was written and, when twice, what the first answer had in the parts
@@ -916,10 +1005,11 @@ the topic), `embedding` the phrase's vector.
   message that are compared, numbered
   as the summary's prompt numbers the chunk: its first message is m1), each
   model call the attempt made (`db.housekeeping_attempt_calls`), named
-  `summary` or `check`, and the call still running. A chunk job that wrote
+  `candidates`, `alternatives`, `scores`, `summary` or `check`, and the call still
+  running. A chunk job that wrote
   its chunk has `result` as the last row, a mark where the job finished. A chunk's attempt makes
-  two to four model calls: a second summary and check when the check had
-  the summary written again. The summary the check rejected is then named
+  two to four model calls for summary and check, plus three when the
+  Direct prompt needs classification. The summary the check rejected is then named
   `summary (rejected)` and drawn red.
 - A row says on hover its name, how long it took and when it began. The
   Inspect header names the selected row and says in a few words what is

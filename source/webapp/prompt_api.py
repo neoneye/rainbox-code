@@ -152,6 +152,35 @@ def prompt_detail(prompt_uuid: str) -> tuple[Response, int] | Response:
     return jsonify({"ok": True, **detail})
 
 
+@app.route("/prompt/api/prompts/<uuid:prompt_uuid>/domains", methods=["GET", "POST"])
+def prompt_domains(prompt_uuid: UUID) -> tuple[Response, int] | Response:
+    """POST requests fresh scores for the saved text. GET also works while
+    the worker is busy, including after a page reload."""
+    from agents.config import HOUSEKEEPING_UUID
+
+    detail = db.prompt_get(prompt_uuid)
+    if detail is None:
+        return jsonify(ok=False, error="Prompt not found."), 404
+    empty = not detail["content"].strip()
+    if request.method == "POST":
+        if empty:
+            return jsonify(ok=False, error="Save some prompt text first."), 400
+        job, created = db.ensure_housekeeping_job(db.PROMPT_DOMAINS_JOB, subject=str(prompt_uuid))
+        if not created and job.state == "final":
+            db.requeue_housekeeping_job(job)
+        db.enqueue(HOUSEKEEPING_UUID, {"sweep": True})
+    else:
+        job = db.session.query(db.HousekeepingJob).filter_by(
+            job_type=db.PROMPT_DOMAINS_JOB, subject=str(prompt_uuid)).one_or_none()
+    status = None
+    if job is not None:
+        status = {"uuid": str(job.uuid), "state": job.state,
+                  "failed": (job.outcome or "").startswith("failed"),
+                  "skipped": (job.outcome or "").startswith("skipped"),
+                  "paused": job.state != "final" and db.housekeeping_paused()}
+    return jsonify(ok=True, domains=detail["domains"], empty=empty, job=status)
+
+
 @app.route("/prompt/api/prompts/<prompt_uuid>/clone", methods=["POST"])
 def prompt_clone_route(prompt_uuid: str) -> tuple[Response, int] | Response:
     """Make a new version: copy the prompt into a new row whose parentUuid is

@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 
 import sqlalchemy as sa
 
+from chat.reply_result import reply_result
 from db.chat import post_chat_message
 from db.models import (
     CHAT_NOTIFY_CHANNEL,
@@ -470,6 +471,7 @@ def post_assistant_failure_notice(
         # run; `assistant_run_uuid` is the pointer every terminal assistant
         # post carries, so one renderer gives them all a link to the trace.
         meta={"assistant_failure_run_uuid": run_uuid,
+              "reply_result": reply_result("killed" if run.status == "killed" else "failed"),
               "assistant_run_uuid": run_uuid},
     )
 

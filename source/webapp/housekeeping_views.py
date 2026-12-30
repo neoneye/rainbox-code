@@ -65,7 +65,7 @@ def _attempt_calls(job, row, calls) -> dict:
     section of its card: `{calls, so_far}`.
 
     A call is `{n, kind, call, kpis, prompts, reply, rejected}`. `kind` says
-    which of the job's calls it is: the summary, or the check of one.
+    which of the job's calls it is, including the two domain passes.
     `rejected` marks a summary the check found wrong, which was written
     again after it. The prompts and
     the reply are the blocks a pane on /assistant draws: each prompt
@@ -85,10 +85,11 @@ def _attempt_calls(job, row, calls) -> dict:
                        collapsed=True, key=f"{key}-m{i}")
             for i, m in enumerate(call.messages or [], 1) if isinstance(m, dict))
         out.append({
-            "n": n, "kind": ("check" if call.caller in check else
+            "n": n, "kind": (db.DOMAIN_CALLERS.get(call.caller) or
+                             ("check" if call.caller in check else
                              "explanation" if job.job_type == db.ROOM_TOPICS_JOB
                              else "comparison" if job.job_type == db.ROOM_TOPIC_MERGES_JOB
-                             else "summary"),
+                             else "summary")),
             "call": call, "kpis": _call_kpis(call), "prompts": prompts,
             "reply": text_block("response", call.response_text)})
     # The check has a summary written again once. A summary with a check
@@ -138,6 +139,9 @@ _JOB_PURPOSES: dict[str, str] = {
         "Summarizes one run of the personal assistant: what triggered it, "
         "what got in its way, and how it ended. The summary is shown on the "
         "run's page."),
+    db.PROMPT_DOMAINS_JOB: (
+        "Classifies a saved system prompt for Direct chat summaries. "
+        "View its ranked domains in Settings → Prompt."),
     db.ROOM_CHUNK_JOB: (
         "Summarizes one stretch of a chatroom's messages: what was asked "
         "for in each part, what came of it, and how well calibrated the "
@@ -180,6 +184,8 @@ def _outcome(job) -> tuple[str, str]:
 def _chunk_link(job) -> dict | None:
     """For a chunk job: which chunk it is, and the room page that shows it.
     For a topics job: the room page's topics."""
+    if job.job_type == db.PROMPT_DOMAINS_JOB:
+        return {"text": "prompt", "href": f"/settings/prompt?id={job.subject}"}
     if (job.job_type in (db.ROOM_TOPICS_JOB, db.ROOM_TOPIC_MERGES_JOB)
             and job.room_uuid is not None):
         return {"text": "topics",
@@ -386,6 +392,9 @@ _ROW_PURPOSES: dict[str, str] = {
         "Asks the decision model whether this message asks again for what "
         "the request before it asked for. The answer marks a request as "
         "asked again in the summary."),
+    "candidates": "Describes two aspects of the prompt and proposes names covering both in the prompt's language.",
+    "alternatives": "Independently describes two aspects of the prompt and names them together in its own words.",
+    "scores": "Checks support and rates each proposed name on five criteria.",
     "summary": (
         "Asks the model to write the summary: what was asked for in each "
         "part of the messages, and what came of it."),
@@ -422,6 +431,9 @@ _ROW_SAYS: dict[str, str] = {
     "start": "the job begins",
     "attempt": "the job is run again from the beginning",
     "decision": "Identify duplicate user messages",
+    "candidates": "identify possible prompt domains",
+    "alternatives": "identify domains in the model's own words",
+    "scores": "score the combined list of domains",
     "summary": "write the summary of the messages",
     "rejected": "a summary the check found wrong; it was written again",
     "check": "compare the summary with the messages",
@@ -1018,6 +1030,20 @@ _CHUNK_BODY = """  {# What is taken from a message's number in the room before i
   <div class="bd">
     <dl class="hk-kv">
       <dt>Summary</dt><dd>{{ c.row.summary or '' }}</dd>
+      {% set domains = (c.row.audit or {}).get('domains') %}
+      {% if domains %}
+      <dt>Prompt domains</dt><dd>
+        {% if domains.error %}Classification unavailable. Used the room prompt alone.
+        {% elif domains.primary_domain %}
+          {% set tags = domains.get('domain_tags', {}) %}
+          <strong>{{ domains.primary_domain }}{% if domains.primary_tone %} ({{ domains.primary_tone }}){% endif %}</strong>
+          {%- for tag in tags.get(domains.primary_domain, []) %} <span class="hk-chip">{{ tag }}</span>{% endfor %}
+          {%- for other in domains.secondary_domains %} · {{ other }}
+            {%- for tag in tags.get(other, []) %} <span class="hk-chip">{{ tag }}</span>{% endfor %}
+          {%- endfor %}
+        {% else %}No domain qualified.{% endif %}
+      </dd>
+      {% endif %}
       {% if c.row.statements %}<dt title="What you stated in these messages that is not a request: your own words from chunk prompt 21 on, the model's wording before. Kept only where its words are in a message of yours.">You said</dt><dd>{% for s in c.row.statements %}{{ s }}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endif %}
       <dt>Topics</dt><dd>{% for t in c.row.topics %}<span class="hk-chip">{{ t }}</span> {% endfor %}</dd>
       {% if c.row.parts %}
@@ -1482,7 +1508,7 @@ _ROOM_FRAGMENT = """
   <span><span class="k">Not yet queued</span><span class="v">{{ due }} chunk{{ '' if due == 1 else 's' }}</span></span>
   {% if is_current and due %}
   <form method="post" action="/assistant/housekeeping/room/{{ room_uuid }}/summarize" style="margin-left:auto">
-    <button class="hk-btn" type="submit" title="Two model calls per chunk, the summary and its check, and two more when the check has it written again. Ten in a row and then a minute's rest. A new message stops the call in progress.">Summarize the rest: {{ due }} chunk{{ '' if due == 1 else 's' }}</button>
+    <button class="hk-btn" type="submit" title="Two calls per chunk for the summary and check. A rewrite takes two more calls. Classifying a new Direct prompt takes three. Ten in a row and then a minute's rest. A new message stops the call in progress.">Summarize the rest: {{ due }} chunk{{ '' if due == 1 else 's' }}</button>
   </form>
   {% endif %}
 </div>
@@ -1772,26 +1798,27 @@ def housekeeping_room_page(room_uuid: UUID) -> str:
     from agents import room_topics
     from agents import room_background
     from agents.model_groups import assistant_models_all_local
-    from agents.room_chunks import PROMPT_VERSION
+    from agents.room_chunks import prompt_version
 
-    names = db.housekeeping_room_names([room_uuid])
-    if room_uuid not in names:
+    room = db.get_chatroom(room_uuid)
+    if room is None:
         abort(404, "room not found")
+    cur_version = prompt_version(room.room_type)
     cur_size = int(db.get_setting("housekeeping.room_chunk_size"))
     cur_overlap = int(db.get_setting("housekeeping.room_chunk_overlap"))
     size = _int_arg("size", cur_size)
     overlap = _int_arg("overlap", cur_overlap)
-    version = _int_arg("prompt", PROMPT_VERSION)
-    is_current = (size, overlap, version) == (cur_size, cur_overlap, PROMPT_VERSION)
+    version = _int_arg("prompt", cur_version)
+    is_current = (size, overlap, version) == (cur_size, cur_overlap, cur_version)
 
     messages = db.counted_room_messages(room_uuid)
     index_of = {m["id"]: i for i, m in enumerate(messages)}
     chunks = [_chunk_view(row, messages, index_of)
               for row in db.list_room_chunks(room_uuid, size, overlap, version)]
     series = db.list_room_chunk_series(room_uuid)
-    if not any((s, o, v) == (cur_size, cur_overlap, PROMPT_VERSION)
+    if not any((s, o, v) == (cur_size, cur_overlap, cur_version)
                for s, o, v, _n in series):
-        series.append((cur_size, cur_overlap, PROMPT_VERSION, 0))
+        series.append((cur_size, cur_overlap, cur_version, 0))
     queued = sum(
         1 for r in db.list_housekeeping_jobs(
             job_type=db.ROOM_CHUNK_JOB, room_uuid=room_uuid, limit=500)[0]
@@ -1873,10 +1900,10 @@ def housekeeping_room_page(room_uuid: UUID) -> str:
         prompt_block=text_block(
             f"room background ({len(prompt_text):,} chars)", prompt_text, whole=True),
         background=background.record, block_chunks=len(in_block),
-        room_uuid=room_uuid, room_name=names[room_uuid], chunks=chunks,
+        room_uuid=room_uuid, room_name=room.name, chunks=chunks,
         counted=len(messages), covered=sum(c["row"].message_count for c in chunks),
         size=size, overlap=overlap, version=version, cur_size=cur_size,
-        cur_overlap=cur_overlap, cur_version=PROMPT_VERSION,
+        cur_overlap=cur_overlap, cur_version=cur_version,
         is_current=is_current, series=series, queued=queued,
         due=max(0, due - queued), revision=db.housekeeping_revision(),
         **_helpers())

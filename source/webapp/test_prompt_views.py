@@ -36,6 +36,16 @@ def test_page_has_editor_markers():
         assert marker in body, f"missing page marker: {marker}"
 
 
+def test_domain_table_shows_five_ratings_and_explains_saved_three_rating_scores():
+    body = _body()
+    for field in ("fitness", "support", "centrality", "specificity", "distinctiveness", "intent"):
+        assert f">{field.title()}</th>" in body
+        assert f"fit.{field}" in body
+    assert "−10 to +10" in body
+    assert "Choose Reclassify to score domain names with Fitness." in body
+    assert "domain-tag" in body and "fit.tags" in body
+
+
 def test_js_has_core_markers():
     b = _body()
     for marker in ["promptLoadTree", "promptRenderTree", "promptItemNode",

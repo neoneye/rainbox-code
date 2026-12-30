@@ -169,6 +169,14 @@ filters the two with All / Used / Unused. A diary source opens on `/diary/passag
 bytes highlighted in their file. Unused sources stay out of the
 next turn's prompt.
 
+**Reply results.** Each terminal assistant post carries `meta.reply_result`.
+`{"type": "Ok"}` covers normal replies, clarifying questions and an
+operator-requested stop. `{"type": "Err", "code": "step_limit"}` records a
+failure to complete the turn. Other error codes include `repeated_action`,
+`plan_unanswered`, `plan_exception`, `failed` and `killed`. The chat text
+and the trace link remain separate. An unsuccessful intermediate action
+can still lead to an Ok reply.
+
 Running out of steps posts a "couldn't complete this within the step limit"
 message with a link to the run's inspector page and finishes the run
 `stopped`. A turn also stops early when the model resends failed actions:

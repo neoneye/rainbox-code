@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from chat.reply_result import legacy_reply_error, reply_result
 from db.models import (
     AssistantRun,
     ChatMessage,
@@ -34,6 +35,8 @@ __all__ = [
     "HOUSEKEEPING_JOB_TYPES",
     "JOB_CALLERS",
     "JOB_CHECK_CALLERS",
+    "DOMAIN_CALLERS",
+    "PROMPT_DOMAINS_JOB",
     "ROOM_CHUNK_JOB",
     "ROOM_TOPICS_JOB",
     "ROOM_TOPIC_MERGES_JOB",
@@ -78,6 +81,7 @@ __all__ = [
 
 RUN_SUMMARY_JOB = "run_summary"
 ROOM_CHUNK_JOB = "room_chunk_summary"
+PROMPT_DOMAINS_JOB = "prompt_domains"
 ROOM_TOPICS_JOB = "room_topics"
 ROOM_TOPIC_MERGES_JOB = "room_topic_merges"
 
@@ -86,8 +90,16 @@ ROOM_TOPIC_MERGES_JOB = "room_topic_merges"
 HOUSEKEEPING_JOB_TYPES: dict[str, tuple[int, str]] = {
     RUN_SUMMARY_JOB: (2, "assistant summary"),
     ROOM_CHUNK_JOB: (2, "chatroom chunk summary"),
+    PROMPT_DOMAINS_JOB: (2, "prompt domains"),
     ROOM_TOPICS_JOB: (2, "chatroom topics"),
     ROOM_TOPIC_MERGES_JOB: (2, "chatroom topic merges"),
+}
+
+# Classifier calls belong to either a manual request or a chunk attempt.
+DOMAIN_CALLERS = {
+    "assistant.room_domain_candidates": "candidates",
+    "assistant.room_domain_alternatives": "alternatives",
+    "assistant.room_domain_scores": "scores",
 }
 
 #: The /activity caller tag of each job type's model call. It is how an
@@ -95,6 +107,7 @@ HOUSEKEEPING_JOB_TYPES: dict[str, tuple[int, str]] = {
 JOB_CALLERS: dict[str, str] = {
     RUN_SUMMARY_JOB: "assistant.run_summarizer",
     ROOM_CHUNK_JOB: "assistant.room_summarizer",
+    PROMPT_DOMAINS_JOB: "assistant.room_domain_scores",
     # The call that names and explains a topic once it recurs. Assigning a
     # chunk's parts to topics is the decision model's work, which is not
     # recorded under a caller of the job's.
@@ -390,14 +403,15 @@ def housekeeping_attempt_calls(
     job: HousekeepingJob, attempt: HousekeepingAttempt,
 ) -> list[LlmCall]:
     """Every stored model call made while an attempt ran, oldest first: the
-    job type's own call and its check calls. A chunk's attempt makes two to
-    four (summary, check, and once more of each when the check finds a part
-    wrong). One worker runs one job at a time, so a call by these callers
+    job type's own call, any prompt classification and its check calls.
+    One worker runs one job at a time, so a call by these callers
     inside the attempt's own seconds is the attempt's
     (`_attempt_call_window`). A call that began in the gap between two
     attempts is claimed by both; the page gives it to the later one."""
     callers = [c for c in (JOB_CALLERS.get(job.job_type),
                            *JOB_CHECK_CALLERS.get(job.job_type, ())) if c]
+    if job.job_type in (PROMPT_DOMAINS_JOB, ROOM_CHUNK_JOB):
+        callers.extend(DOMAIN_CALLERS)
     if not callers:
         return []
     q = (db.session.query(LlmCall)
@@ -612,7 +626,7 @@ def counted_room_messages(room_uuid: UUID, *, after_id: int = 0,
     """The messages chunks count, in order: real messages that have finished
     streaming. Progress rows are reaped when the reply posts, and thinking
     rows are not part of the conversation, so neither counts. Each is
-    `{id, uuid, sender, text, created_at, run_uuid}`, with `sender` the user
+    `{id, uuid, sender, text, created_at, run_uuid, reply_result}`, with `sender` the user
     type (`human` or `agent`) and `run_uuid` the assistant run a reply came
     from, when it came from one."""
     q = (db.session.query(ChatMessage, ChatUser.user_type)
@@ -627,7 +641,8 @@ def counted_room_messages(room_uuid: UUID, *, after_id: int = 0,
         q = q.filter(ChatMessage.id <= last_id)
     return [{"id": m.id, "uuid": m.uuid, "sender": user_type, "text": m.text,
              "created_at": m.created_at,
-             "run_uuid": (m.meta or {}).get("assistant_run_uuid")}
+             "run_uuid": (m.meta or {}).get("assistant_run_uuid"),
+             "reply_result": (m.meta or {}).get("reply_result")}
             for m, user_type in q.order_by(ChatMessage.id.asc()).all()]
 
 
@@ -688,6 +703,10 @@ def attach_reply_signals(room_uuid: UUID,
         signals: dict[str, Any] = {}
         run = runs.get(UUID(m["run_uuid"])) if m.get("run_uuid") else None
         if run is not None:
+            if m.get("reply_result") is None:
+                code = legacy_reply_error(run.status, run.final_summary)
+                if code:
+                    m["reply_result"] = reply_result(code)
             signals["run"] = (run.summary or {}).get("outcome") or run.status
             verdicts = audits.get(run.uuid)
             if verdicts:

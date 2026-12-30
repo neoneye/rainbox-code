@@ -97,6 +97,27 @@ PROMPT_TEMPLATE = """
     padding:0.3em 0.8em;font:inherit;font-size:0.85rem;cursor:pointer}
   .prompt-toolbar button:hover{border-color:var(--accent);color:var(--accent)}
   .prompt-toolbar select{font:inherit;font-size:0.85rem;padding:0.25em}
+  #prompt-domains{flex:none;margin-bottom:8px;border:1px solid var(--line);border-radius:6px}
+  #prompt-editor.editing #prompt-domains{display:none}
+  #prompt-domains .prompt-toolbar{padding:6px 10px;margin:0;gap:12px;flex-wrap:wrap}
+  #prompt-domains button:disabled{opacity:.6;cursor:default}
+  #prompt-domain-toggle{display:flex;align-items:center;gap:8px;margin-right:auto;
+    min-width:0;max-width:100%;border:0;background:transparent;padding-left:0;font-weight:600}
+  #prompt-domain-toggle::before{content:"▸";color:var(--muted)}
+  #prompt-domain-toggle[aria-expanded=true]::before{content:"▾"}
+  #prompt-domain-name{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #prompt-domains .domain-tag{display:inline-block;margin:2px 0 2px 6px;padding:1px 6px;
+    border:1px solid var(--line);border-radius:5px;background:var(--selected);font-size:.85em;
+    font-weight:400;line-height:1.35;vertical-align:baseline;max-width:100%;
+    overflow-wrap:anywhere;white-space:normal}
+  #prompt-domain-status:empty{display:none}
+  #prompt-domain-panel{border-top:1px solid var(--line);overflow:auto;max-height:36vh}
+  #prompt-domain-panel p{margin:8px 10px;font-size:.8rem}
+  #prompt-domain-panel table{font-variant-numeric:tabular-nums;font-size:.84rem}
+  #prompt-domain-panel th:nth-child(n+3),#prompt-domain-panel td:nth-child(n+3){text-align:right}
+  #prompt-domain-panel td:nth-child(2){width:100%;overflow-wrap:anywhere;min-width:12em}
+  #prompt-domain-panel tr.primary{background:var(--selected);font-weight:600}
+  #prompt-domain-panel tr.discarded{color:var(--muted)}
   #prompt-save-btn{background:var(--action);border-color:var(--accent);color:#fff}
   #prompt-save-btn:hover{background:var(--action-hover);color:#fff}
   #prompt-editor{flex:1;display:flex;flex-direction:column;min-height:0}
@@ -182,6 +203,44 @@ PROMPT_TEMPLATE = """
         <button id="prompt-diff-btn" onclick="promptToggleDiff()">Diff against parent</button>
         <select id="prompt-diff-against" hidden onchange="promptDiffAgainstChanged()"></select>
       </div>
+      <section id="prompt-domains" aria-label="Prompt domains" hidden>
+        <div class="prompt-toolbar">
+          <button id="prompt-domain-toggle" aria-expanded="false" aria-controls="prompt-domain-panel"
+                  onclick="promptToggleDomains()">Domains <span id="prompt-domain-name"></span></button>
+          <span class="muted" id="prompt-domain-status" role="status"></span>
+          <a class="muted" id="prompt-domain-job" hidden>Inspect job</a>
+          <button id="prompt-classify" onclick="promptLoadDomains(true)">Classify</button>
+        </div>
+        <div id="prompt-domain-panel" hidden>
+          <table class="prompt-table" id="prompt-domain-table" hidden>
+            <thead><tr><th>Selection</th><th>Domain</th>
+              <th id="prompt-domain-fitness" title="How well does this label convey the main idea on its own?">Fitness</th>
+              <th id="prompt-domain-support" hidden title="Does the prompt provide evidence for this label?">Support</th>
+              <th title="Is this a main focus of the task or scene?">Centrality</th>
+              <th title="Does the label name the subject precisely?">Specificity</th>
+              <th title="Do these words distinguish this prompt from unrelated prompts?">Distinctiveness</th>
+              <th title="Does the label capture the goal or motive?">Intent</th>
+              <th>Score</th></tr></thead>
+            <tbody id="prompt-domain-rows"></tbody>
+          </table>
+          <p class="muted" id="prompt-domain-fitness-help">
+            Fitness measures how well each label conveys the main idea on its own.
+            A misleading label scores 1, a minor detail 2, a partial description 3,
+            a near-complete description 4 and a complete description 5.
+            Unsupported labels cannot qualify regardless of score.</p>
+          <p class="muted" id="prompt-domain-old-help" hidden>
+            These saved scores include Support. Choose Reclassify to score domain names with Fitness.</p>
+          <p class="muted" id="prompt-domain-scale">
+            1 strong negative · 2 weak negative · 3 neutral · 4 weak positive · 5 strong positive.
+            Each rating contributes its value minus 3, for a total of −10 to +10.
+            The highest eligible score of zero or more wins. Up to three more eligible nonnegative scores qualify
+            as secondary. Ties are settled randomly once per classification.</p>
+          <p class="muted" id="prompt-domain-legacy" hidden>
+            These scores multiply three ratings. Each must be at least 3 to qualify.
+            Choose Reclassify to use five ratings for domain names.</p>
+          <p class="muted">New Direct summaries use the primary and secondary domains.</p>
+        </div>
+      </section>
       <textarea id="prompt-content" spellcheck="false"
                 placeholder="Write the system prompt here&hellip;"></textarea>
       <div id="prompt-diff" hidden></div>

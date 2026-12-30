@@ -274,7 +274,9 @@ def test_step_cap_stops_after_step_limit(room):
     # "final" (the run hit the step cap). So three observed steps, not nine rows.
     assert _phases(agent) == ["observed", "observed", "observed"]
     # The user still gets a message explaining the run stopped.
-    assert len(_agent_messages(room_uuid)) == 1
+    reply, = _agent_messages(room_uuid)
+    assert reply["meta"]["reply_result"] == {"type": "Err", "code": "step_limit"}
+    assert reply["meta"]["assistant_run_uuid"] == result["assistant_run_uuid"]
 
 
 def test_invalid_args_produce_traceable_failed_step_not_a_crash(room):
@@ -297,6 +299,7 @@ def test_invalid_args_produce_traceable_failed_step_not_a_crash(room):
     posts = _agent_messages(room_uuid)
     assert len(posts) == 1
     assert posts[0]["text"] == "Now I can answer."
+    assert posts[0]["meta"]["reply_result"] == {"type": "Ok"}
 
 
 # --- the production decision seam ---------------------------------------------
@@ -488,5 +491,6 @@ def test_handled_model_failure_persists_last_prompts(room):
     assert not any(message["kind"] == "progress" for message in messages)
     notices = [message for message in messages if message["kind"] == "notice"]
     assert len(notices) == 1
+    assert notices[0]["meta"]["reply_result"] == {"type": "Err", "code": "failed"}
     assert "I stopped before completing this request" in notices[0]["text"]
     assert f"/assistant?id={agent._run.uuid}" in notices[0]["text"]

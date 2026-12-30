@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict
 import db
 from agents import plan_mode
 from agents.plan_mode import OperationError, PlanRequest, RunEnded, run_plan
+from chat.reply_result import reply_result
 
 if TYPE_CHECKING:
     from agents.assistant import AssistantObservation
@@ -250,8 +251,9 @@ class PlanModeMixin:
             else:
                 text = f"The plan mode could not answer: {result.outcome}."
                 status = "failed"
-            meta = self._final_meta({"answer_mode": "plan",
-                                     "plan_outcome": result.outcome})
+            meta = self._final_meta(
+                {"answer_mode": "plan", "plan_outcome": result.outcome},
+                error_code="plan_unanswered" if status == "failed" else None)
             if alternative_of is not None:
                 meta["alternative_of"] = str(alternative_of)
             db.post_chat_message(room_uuid, self.agent_uuid, text, kind=kind, meta=meta)
@@ -266,6 +268,7 @@ class PlanModeMixin:
                     room_uuid, self.agent_uuid, f"The plan mode failed: {err}",
                     kind=kind, meta=self._run_meta({
                         "answer_mode": "plan", "plan_outcome": "error",
+                        "reply_result": reply_result("plan_exception"),
                         **({"alternative_of": str(alternative_of)}
                            if alternative_of is not None else {})}))
                 db.finish_run(run, "failed", final_summary=f"plan mode: {err}"[:200])

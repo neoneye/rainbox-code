@@ -47,6 +47,7 @@ prompt_folder
 prompt                            -- ONE VERSION of a system prompt
   id, uuid, name,
   content (text)                  -- the system prompt text itself
+  domains (nullable JSONB)        -- classification of this saved text
   parent_uuid (nullable)          -- the version this was cloned from; null = lineage root
   folder_uuid (nullable)          -- null = unfiled at root
   position (int), created_at, updated_at
@@ -127,6 +128,29 @@ Renaming a prompt or folder follows `notes/ui-modal-rename.md`: the name is a
 click-to-rename display opening a Cancel/Rename modal (names live in the tree
 payload, so a rename is a tree save, not a content save).
 
+## Domains
+
+**Domains** above the editor shows the primary domain. Expand it to see
+each name's five ratings, combined score and selection. Fitness measures
+how well the name alone conveys the main idea. **Unsupported** candidates
+cannot be selected.
+The [Housekeeping design](housekeeping-design.md#chatroom-chunk-summaries)
+describes the ranking. **Classify** queues three local model calls on the
+room summarizer slot. Two calls propose domains independently, one in the
+prompt's language and one using the model's own terms. Each response
+begins with a primary and an alternative observation, both visible in
+**Inspect job**. The names should cover both. A third call
+scores only the combined list of names. **Reclassify** requests fresh
+proposals and scores even if there is a saved result. Saved classifications
+retain their original ratings, scores, attached tags and any primary tone
+until reclassification. The panel polls while the job is pending.
+
+Linked Direct rooms share these scores when summarizing new chunks.
+A failed reclassification leaves the last successful result available.
+Saving different text clears the scores. Results arriving after an edit
+or deletion are discarded. Classification leaves the prompt's modification
+date, tree version and existing summaries unchanged.
+
 ## HTTP API
 
 JSON, same-origin, in `webapp/prompt_api.py`. uuids are the identifiers.
@@ -147,6 +171,8 @@ JSON, same-origin, in `webapp/prompt_api.py`. uuids are the identifiers.
   preview of a linked prompt.
 - **`PUT /prompt/api/prompts/<uuid>`** `{content}` — the editor's explicit
   Save. A content endpoint, so it deliberately carries no version token.
+- **`GET /prompt/api/prompts/<uuid>/domains`** returns the saved classification
+  and manual job status. **POST** queues classification of the saved text.
 - **`POST /prompt/api/prompts/<uuid>/clone`** → the new version's tree row +
   the new `version` (it is a create).
 - **`GET /prompt/api/prompts/<uuid>/diff?against=`** → unified-diff lines +

@@ -1973,6 +1973,8 @@ class Prompt(db.Model):
     uuid: Mapped[UUID] = mapped_column(unique=True, default=uuid4)
     name: Mapped[str] = mapped_column(Text, default="")
     content: Mapped[str] = mapped_column(Text, default="")  # the system prompt text
+    # Successful classification of this saved text, cleared on content changes.
+    domains: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     parent_uuid: Mapped[UUID | None] = mapped_column(default=None)  # cloned-from version; plain col, no FK
     folder_uuid: Mapped[UUID | None] = mapped_column(default=None)  # null = unfiled at root; plain col, no FK
     position: Mapped[int] = mapped_column(default=0)

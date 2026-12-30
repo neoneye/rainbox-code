@@ -121,6 +121,7 @@ def test_plan_mode_answers_with_a_reply_and_records_every_call_and_read(room):
     rows = _agent_rows(room_uuid)
     assert [(m["kind"], m["text"]) for m in rows] == [("message", "It is green.")]
     assert rows[0]["meta"]["answer_mode"] == "plan"
+    assert rows[0]["meta"]["reply_result"] == {"type": "Ok"}
     assert result["status"] == "finished"
     run = db.session.query(AssistantRun).filter_by(room_uuid=room_uuid).one()
     assert run.metadata_["answer_mode"] == "plan"
@@ -317,6 +318,7 @@ def test_a_plan_run_that_fails_still_completes_the_pair(room):
     loop, alt = _agent_rows(room_uuid)
     assert alt["kind"] == "alternative"
     assert alt["text"].startswith("The plan mode could not answer: model call failed")
+    assert alt["meta"]["reply_result"] == {"type": "Err", "code": "plan_unanswered"}
     plan_run = db.session.query(AssistantRun).filter(
         AssistantRun.room_uuid == room_uuid,
         AssistantRun.metadata_["answer_mode"].astext == "plan").one()
