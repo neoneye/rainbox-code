@@ -6,6 +6,7 @@ import hashlib
 import json
 import sys
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 from benchmarks.modify_state_probes import generate, MODEL
@@ -22,10 +23,12 @@ SEED = 1999
 def decision(model, evidence, questions):
     answers, meta = ask_model(LOCAL, model, evidence, questions, deadline_s=20, max_state_chars=5000)
     raw = meta["reply"] or {}
-    if questions != [GATE]:
-        response = {a.name: dict(p=a.p, label=a.label) for a in answers}
-    else:
+    if questions == [GATE]:
         response = dict(probabilities=answers[0].probabilities, label=answers[0].label)
+    elif all(q.kind == "choice" for q in questions):
+        response = {a.name: dict(probabilities=a.probabilities, label=a.label) for a in answers}
+    else:
+        response = {a.name: dict(p=a.p, label=a.label) for a in answers}
     return dict(ms=meta["elapsed_ms"], model_digest=meta["model_digest"],
                 server=meta["server_version"], error=next((a.reason for a in answers if a.reason), None),
                 input=extract_usage(raw)["prompt_tokens"],
@@ -94,7 +97,7 @@ class Recording:
             payload = body(*chat, think=think)
         elif ballot is not None:
             evidence, questions = ballot
-            payload = dict(model=arm, evidence=evidence, checks=[vars(q) for q in questions])
+            payload = dict(model=arm, evidence=evidence, checks=[asdict(q) for q in questions])
         else:
             evidence = case.evidence()
             if step == 2:
