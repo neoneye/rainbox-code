@@ -16,9 +16,11 @@ from benchmarks.room_state_fixtures import EXPORT, Probe, probes
 
 
 MODEL = "gemma4:e4b-mlx"
+GEMMA_31B = "gemma4:31b-mlx"
 QWEN = "qwen3.8:27b-mlx"
 PROFILES = {
     MODEL: (False, {"temperature": 0.3}),
+    GEMMA_31B: (True, {"temperature": 0.25, "num_ctx": 102400}),
     QWEN: (True, {"temperature": 0.2, "num_ctx": 102400}),
 }
 STATE_LIMIT = 1400
@@ -149,7 +151,7 @@ class Local:
                                options=dict(seed=seed, **options),
                                format=schema.model_json_schema(),
                                messages=[dict(role=r, content=prompt[r]) for r in ("system", "user")]))
-        timeout = 600 if self.model == QWEN else 180
+        timeout = 600 if think else 180
         conn = http.client.HTTPConnection("127.0.0.1", 11434, timeout=timeout)
         started = time.monotonic()
         try:
@@ -251,7 +253,7 @@ def review(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=PROFILES, default=MODEL,
-                        help="Ollama profile for --run. Defaults to Gemma with thinking off.")
+                        help="Ollama profile for --run. Defaults to Gemma E4B with thinking off.")
     parser.add_argument("--case", action="append", help="Probe key. Repeat to select several.")
     parser.add_argument("--repeat", type=int, default=1)
     mode = parser.add_mutually_exclusive_group()

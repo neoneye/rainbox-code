@@ -1,6 +1,7 @@
 # Can the chunk summarizer recover earlier choices?
 
-See the [Qwen comparison](room_state_qwen_results.md) for a repeat with thinking enabled.
+See the [Qwen comparison](room_state_qwen_results.md) and
+[Gemma 31B comparison](room_state_gemma31b_results.md) for repeats with thinking enabled.
 
 **Keep the current reader and hold Step 3.** In the 12-room comparison,
 five rooms referred to a specific earlier choice at two cutoffs. The

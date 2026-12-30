@@ -121,6 +121,7 @@ class ReaderTests(unittest.TestCase):
     def test_model_profiles_keep_seed_and_structured_output(self):
         for model, think, options in [
             (bench.MODEL, False, {"seed": 1999, "temperature": 0.3}),
+            (bench.GEMMA_31B, True, {"seed": 1999, "temperature": 0.25, "num_ctx": 102400}),
             (bench.QWEN, True, {"seed": 1999, "temperature": 0.2, "num_ctx": 102400}),
         ]:
             with self.subTest(model=model), patch.object(bench.http.client, "HTTPConnection") as conn:
