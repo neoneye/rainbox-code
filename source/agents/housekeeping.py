@@ -488,6 +488,7 @@ class HousekeepingAgent(Agent):
             # Its predecessor failed, so the series cannot continue past it.
             return "skipped: an earlier chunk of the series is missing"
 
+        previous_summaries = [c.summary for c in earlier]
         messages = db.counted_room_messages(job.room_uuid)
         inside = [i for i, m in enumerate(messages)
                   if spec["first_id"] <= m["id"] <= spec["last_id"]]
@@ -511,7 +512,7 @@ class HousekeepingAgent(Agent):
             domains = self._domains(call, room_prompt, room.prompt_uuid, previous)
         prompt = room_chunks.build_prompt(
             messages[max(0, first - overlap):first], chunk, after,
-            room_prompt=room_prompt, domains=domains)
+            room_prompt=room_prompt, domains=domains, previous_summaries=previous_summaries)
         summarizer = db.JOB_CALLERS[db.ROOM_CHUNK_JOB]
 
         def room_numbers(reply: Any) -> Any:

@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 
 import db
+from agents.room_chunks import PROMPT_VERSION
 from db import AssistantRun, HousekeepingAttempt, HousekeepingJob
 from db.models import Inbox, LlmCall
 from webapp import app as flask_app
@@ -471,7 +472,7 @@ def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
                "rewritten": [{
             "first_message": 0, "last_message": 5, "summary": "which number is odd",
             "result": "seven", "reasoning": "seven answers a later request"}]},
-        model="model-a", prompt_version=23, job_uuid=job.uuid)
+        model="model-a", prompt_version=PROMPT_VERSION, job_uuid=job.uuid)
     try:
         body = c.get(f"/assistant/housekeeping/room/{room.uuid}").get_data(as_text=True)
         assert "Messages 0&ndash;9" in body and "questions about numbers" in body
@@ -490,7 +491,7 @@ def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
         assert "if (newest) { select(newestKey()); }" in body
         assert "select(newest ? newestKey() : picked);" in body
         # The heading links to its own chunk in this series.
-        assert 'href="?size=10&amp;overlap=2&amp;prompt=23#chunk-0">Messages 0&ndash;9</a>' in body
+        assert f'href="?size=10&amp;overlap=2&amp;prompt={PROMPT_VERSION}#chunk-0">Messages 0&ndash;9</a>' in body
         assert '<span class="hk-chip">numbers</span>' in body
         assert "m0&ndash;m5" in body and "which number comes next" in body
         assert "&times;3" in body and '<span class="hk-chip">notation</span>' in body
@@ -510,7 +511,7 @@ def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
         assert "seven answers a later request" in body
 
         # The room's background as a turn would be given it, with its size.
-        assert f'href="/assistant/housekeeping/room/{room.uuid}?size=10&amp;overlap=2&amp;prompt=23&view=prompt"' in body
+        assert f'href="/assistant/housekeeping/room/{room.uuid}?size=10&amp;overlap=2&amp;prompt={PROMPT_VERSION}&view=prompt"' in body
         as_prompt = c.get(
             f"/assistant/housekeeping/room/{room.uuid}?view=prompt").get_data(as_text=True)
         assert 'id="chunk-0"' not in as_prompt
@@ -531,7 +532,7 @@ def test_a_rooms_page_shows_its_chunks_and_offers_the_rest(client):
         # A turn reads the same, from the series that reaches furthest.
         loaded = db.load_room_background(room.uuid, db.room_window_first_id(room.uuid))
         assert f"<room_earlier>\n{loaded.earlier}\n</room_earlier>" == text
-        assert loaded.topics == "" and loaded.record["series"] == [10, 2, 23]
+        assert loaded.topics == "" and loaded.record["series"] == [10, 2, PROMPT_VERSION]
         assert loaded.record["near"] == 1 and "load_ms" in loaded.record
         assert db.load_room_background(room.uuid, None).earlier == ""
         assert f"room background ({len(text):,} chars)" in as_prompt
@@ -723,7 +724,7 @@ def test_a_job_does_not_show_the_call_of_the_job_that_ran_right_after_it(client)
 def _room_with_topics(made):
     """A room with one summarized chunk of two parts that share a topic."""
     from agents.config import ASSISTANT_UUID
-    from agents.room_chunks import PROMPT_VERSION, content_hash
+    from agents.room_chunks import content_hash
 
     human = db.get_human_user()
     room = db.create_chatroom(f"hkt-{uuid4().hex[:8]}", human.uuid, [ASSISTANT_UUID])
@@ -766,7 +767,7 @@ def test_a_rooms_page_lists_its_recurring_topics_with_their_share(client):
         page = f"/assistant/housekeeping/room/{room.uuid}"
         body = c.get(page).get_data(as_text=True)
         # A third view beside the summaries and the prompt's text.
-        assert f'href="{page}?size=10&amp;overlap=2&amp;prompt=23&view=topics"' in body
+        assert f'href="{page}?size=10&amp;overlap=2&amp;prompt={PROMPT_VERSION}&view=topics"' in body
         body = c.get(f"{page}?view=topics").get_data(as_text=True)
         assert "<h3>Kinds of task</h3>" in body and "<h3>Named things</h3>" in body
         # Six of the ten summarized messages, in two parts.
@@ -794,9 +795,9 @@ def test_the_operator_writes_a_topics_name_and_explanation(client):
         page = f"/assistant/housekeeping/room/{room.uuid}"
         resp = c.post(f"/assistant/housekeeping/topic/{topic.uuid}", data={
             "name": "  python   check ", "explanation": "testing that programs run",
-            "next": f"{page}?size=10&overlap=2&prompt=23&view=topics"})
+            "next": f"{page}?size=10&overlap=2&prompt={PROMPT_VERSION}&view=topics"})
         assert resp.status_code == 302
-        assert resp.headers["Location"] == f"{page}?size=10&overlap=2&prompt=23&view=topics"
+        assert resp.headers["Location"] == f"{page}?size=10&overlap=2&prompt={PROMPT_VERSION}&view=topics"
         db.session.refresh(topic)
         assert (topic.name, topic.explanation, topic.operator_edited) == (
             "python check", "testing that programs run", True)

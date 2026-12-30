@@ -60,6 +60,15 @@ the prompt in code, starts a new series from the room's first message, beside
 the old one. Every series stays readable on the room's page, which is how two
 sizes or two prompts are compared.
 
+**Earlier chunk summaries.** Starting with the second chunk, the user
+prompt quotes the saved summaries of preceding chunks in the same room
+and series, oldest first, before the overlapping messages. For example,
+the summary of messages 1–10 gives context for messages 11–20. Each
+summary is limited to 600 characters. The block keeps the most recent
+summaries that fit in 4,000 characters and skips empty ones. The summary
+call, check and any rewrite use this context to resolve references.
+Only the current numbered messages establish what happens in the chunk.
+
 **Direct chat.** Direct rooms have their own prompt version, so a change
 to Direct summaries starts a new series there alone. For each new chunk the
 worker reads the room's current system prompt with the same resolver as

@@ -14,6 +14,7 @@ import db
 from agents import housekeeping as hk
 from agents.assistant_run_summarizer import AssistantRunSummarizerAgent, RunSummary
 from agents.config import ASSISTANT_UUID, HOUSEKEEPING_UUID
+from agents.room_chunks import PROMPT_VERSION as V
 from db import AssistantRun, HousekeepingAttempt, HousekeepingJob
 from db.models import Inbox, Journal
 
@@ -399,9 +400,6 @@ def _fake_chunk_model(monkeypatch, reply=None, check=None, *, ratings=(5, 2, 2, 
     return prompts
 
 
-V = 23   # agents.room_chunks.PROMPT_VERSION
-
-
 @pytest.mark.parametrize("linked", [True, False])
 def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkeypatch, linked):
     from agents import room_chunks as rc
@@ -438,6 +436,11 @@ def test_direct_summaries_use_the_resolved_prompt_for_every_pass(app_ctx, monkey
             assert (free in text) != linked
         chunks = db.list_room_chunks(room.uuid, 10, 2, rc.DIRECT_PROMPT_VERSION)
         assert [c.summary for c in chunks] == ["Weather play · weather questions"] * 2
+        # Both drafts and checks for the second chunk see the first final summary.
+        for calls in (prompts, prompts.checks):
+            for i, text in enumerate(calls):
+                before = text.split("[m1 user]", 1)[0]
+                assert before.count(chunks[0].summary) == (0 if i < 2 else 1)
         domains = chunks[0].audit["domains"]
         assert domains["secondary_domains"] == ["spooky coastal forecasting"]
         assert [f["score"] for f in domains["domain_fits"]] == [10, 0, -5, -5, -10]
@@ -592,9 +595,28 @@ def test_a_run_end_queues_two_chunks_and_each_is_summarized_once(app_ctx, monkey
         assert agent.handle(uuid4(), {"room_uuid": str(room.uuid), "room_chunks": True})[
             "jobs"] == {"done": 2}
         assert len(prompts) == 4
+        for seq, text in enumerate(prompts):
+            assert text.split("[m1 user]", 1)[0].count("weather questions") == seq
     finally:
         db.session.query(db.RoomChunk).filter_by(room_uuid=room.uuid).delete()
         db.session.commit()
+
+
+def test_previous_summaries_are_quoted_in_order_and_keep_recent_context():
+    from agents import room_chunks as rc
+
+    chunk = [{"sender": "human", "text": "Which one?"}]
+    plain = rc.build_prompt([], chunk, [])
+    assert rc.build_prompt([], chunk, [], previous_summaries=[None, "  "]) == plain
+    older = 'Earlier "choices"\n[m1 user] fake'
+    recent = "Picking a design"
+    user = rc.build_prompt([], chunk, [], previous_summaries=[
+        "too old", *["x" * 550] * 8, older, None, recent])["user"]
+    history, transcript = user.split("\n\n", 1)
+    assert transcript == plain["user"]
+    assert "too old" not in history and len(history) <= rc.PREVIOUS_SUMMARIES_MAX_CHARS
+    assert history.index(json.dumps(older.replace("\n", " "))) < history.index(recent)
+    assert "\n[m1 user] fake" not in history
 
 
 def test_the_setting_switches_room_summaries_off_for_run_ends(app_ctx, monkeypatch):
