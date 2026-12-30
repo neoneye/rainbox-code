@@ -1,30 +1,37 @@
 # A room agenda and a fading history for chat summaries
 
-**Proposal · 2026-12-30 · Based on `64baa7ca`**
+**Revised proposal · 2026-12-30 · Design only**
 
 A conversation about an export format can spend a hundred messages on
 performance. When someone says “try the faster writer”, what still has to
-hold? The last few messages will tell us which writer. A decision made on
+hold? The last few messages may identify the writer. A decision made on
 the first page may be the only place that says who must be able to read
 the file.
 
 ## My recommended architecture
 
-**Let detail fade with distance. Keep a commitment until there is evidence
-that it changed.** Give the chunk summarizer three different kinds of
-information, each with its own lifetime.
+**Test the agenda first.** Keep the recent summaries that RainBox already
+sends. Give a small part of their budget to a record of what still applies.
+If the assistant remembers the format but still cannot identify the writer,
+we have a separate reason to test a longer view of history.
 
 | Question | What the model gets | What keeps it current |
 | --- | --- | --- |
 | What is happening here? | The numbered messages, their reply signals and the existing overlap | The transcript |
-| How did we get here? | Two recent chunk summaries and one short line per progressively older group | A Fibonacci grouping computed when the prompt is built |
-| What are we still trying to do, and what still applies? | A room agenda with the open goal, decisions, constraints and unresolved questions, each with a source | Explicit changes recorded once on the chunk where they occur |
+| How did we get here? | The newest saved headings that fit, oldest first | The existing renderer with the space left after the agenda |
+| What are we still trying to do, and what still applies? | A flat list of goals, decisions, constraints and questions with cited evidence | Explicit changes recorded once on the chunk where they occur |
 
 Keep the original transcript and every stored chunk. Compute the history
 from those chunks. Compute the agenda independently from changes grounded
 in human messages. **Never feed yesterday's prose overview back to a model
 as the only copy of a decision.** A lost adjective such as “offline” could
 otherwise disappear from every subsequent overview.
+
+The cheapest way to learn whether this helps is to supply a correct,
+hand-authored agenda to the existing summarizer. If even that fails,
+investigate the reader before asking a small local model to produce
+more output fields. Then test whether it can extract the same changes
+reliably using the existing summary and audit calls.
 
 Start in Housekeeping. Make the exact context visible on the job page.
 Evaluate its effect there before changing what a live assistant sees. The
@@ -60,7 +67,7 @@ vector index or background job.
 This extends the [room digest](2026-11-09-room-digest.md) and
 [chat compaction](2026-11-21-chat-compaction.md) designs. Keep their stable
 chunk boundaries and their distinction between a request and a reliable
-result. Apply the moving boundaries only to the **view** of old chunks.
+result. Section 5 keeps Fibonacci grouping as a benchmark experiment.
 
 ## A case the design must handle
 
@@ -71,15 +78,15 @@ are counted positions for readability. Persist message identities instead.
 | --- | --- | --- |
 | 2 | User asks for an export the old reader can open. | Goal G1 opens. |
 | 4 | User chooses CSV because the reader only accepts it. | Decision D1 records CSV and the reason. |
-| 7 | User requires all processing to stay offline. | Constraint C1 is active for G1. |
+| 7 | User requires all processing to stay offline. | Constraint C1 opens. |
 | 18 | Assistant suggests a hosted converter. | No change. |
 | 24 | User asks whether the reader supports tabs. | Question Q1 opens. CSV still stands. |
 | 33 | A reply fails while checking the reader. | Q1 remains open. The chunk records one error. |
 | 46 | User reports the reader now accepts tabs and explicitly chooses TSV instead. | Q1 closes. D2 replaces D1. C1 still applies. |
-| 58 | User lifts the offline restriction for the export. | C1 is off. This grants no permission to transmit anything. |
-| 69 | User reinstates the offline requirement. | C1 is active again, with new evidence. |
-| 71–330 | Other work occupies the room. | G1, D2 and C1 survive. |
-| 331 | User returns to the export and asks for the faster writer. | The relevant choice is TSV and processing stays offline. |
+| 58 | User lifts the offline restriction for the export. | C1 closes. This grants no permission to transmit anything. |
+| 69 | User reinstates the offline requirement. | A new constraint C2 opens. C1 stays closed. |
+| 71–330 | A second goal G2, preview layout, occupies the room. | G1, D2 and C2 survive alongside G2. |
+| 331 | User asks for the faster export writer. | The relevant choice is TSV and processing stays offline. |
 
 A read ending at message 40 must still give CSV, the reason, offline and
 the open question. A read ending at 60 gives TSV and no offline obligation.
@@ -91,7 +98,416 @@ supply state through 40. Only the numbered messages can change that state.
 The next chunk sees the accepted changes through 50. Neither overlap nor a
 later observation can move a change earlier.
 
-## 1. Build a short history from stable chunks
+Run the ending twice. First give the explicit export reference above.
+Then remove “export” and make both projects use a writer. With no
+disambiguating evidence, the second ending should retain both possibilities.
+Treating the most recent project as the answer fails this test. G1 and
+D2 are shorthand in this example. Implementation identifiers follow below.
+
+For a real chunk probe, complete messages 331–340 and supply 341–342 as
+overlap. Include a reference to “both requirements” in the numbered
+messages. Score whether the index resolves that reference. On a paired
+control without the reference, copying the old requirements into a new
+result is a failure. Test the live reply at 331 separately, with nothing
+after the request visible.
+
+## 1. Keep a flat agenda with evidence
+
+Keep each change on the chunk where it happens. The current view is a
+fold over those changes. The model identifies evidence. Code assigns
+identities and applies the transitions. A missed goal must never prevent
+a later choice or constraint from being recorded.
+
+| Item kind | What qualifies | When it stops being open |
+| --- | --- | --- |
+| Goal | A continuing objective the user sets | The user completes, cancels or replaces it |
+| Decision | A choice the user makes or explicitly adopts | The user withdraws or replaces it |
+| Constraint | A condition the user imposes, including a prohibition | The user removes or replaces it |
+| Question | An unresolved issue that affects the work | The user resolves, drops or replaces it |
+
+All items belong to one room and summary series. Keep the scope expressed
+in the evidence. “Offline for the export” remains specific to the export.
+No goal identifier is required. Closing a goal has no cascading effect.
+A one-test exception belongs in that part's result unless the user
+explicitly changes the standing rule. “Do not publish” is an open
+constraint. Closing it grants no permission to publish.
+
+Use four states. **Open** items are candidates for the next prompt.
+**Replaced** items point to their successors. **Closed** items remain
+available for historical reads. **Disputed** items carry conflicting or
+unverified evidence and appear only as uncertainties. Reinstatement
+creates a fresh item. No pause tree, automatic expiry or list of suspended
+handles is needed. An open item can disappear from the prompt while
+remaining available to a later request.
+
+### Extract with the two calls already being made
+
+After testing the reader, add a final `agenda_changes` list to
+`ChunkSummary` and `DirectChunkSummary`. Preserve it through
+`DirectChunkSummary.as_chunk()`. Leave statements and domain selection
+alone. Ask for changes in message order, in the user's language. An empty
+list is normal. Start with these fields.
+
+| Field | What the model returns |
+| --- | --- |
+| `message` | Local number of a current human message |
+| `operation` | `add`, `replace` or `close` |
+| `kind` | Goal, decision, constraint or question |
+| `target` | Empty for an addition, otherwise an item handle from the supplied agenda |
+| `quote` | User evidence for the change, keeping the qualification or negation |
+| `proposal_quote` | Empty unless the user explicitly selects a proposal in the immediately preceding assistant reply |
+
+Keep the user's stated reason when it fits in the same excerpt. Omit a
+separate reason field for now. Store a link to the full source. Measure
+whether the choice and its reason are both recoverable.
+
+Code maps the local number to the actual message before any renumbering.
+[`_cut`](../../agents/room_chunks.py) collapses whitespace and can remove
+the middle of a message. Keep a map from visible characters to original
+offsets. Accept a unique contiguous match inside one visible segment after
+whitespace normalization. Save the original span. Reject invented words,
+ambiguous matches and joins across the cut. Allow a short whole-message
+choice. Only current human messages can initiate events.
+
+### Handle a short confirmation without changing who said what
+
+| Immediately preceding assistant reply | Current user message | Outcome |
+| --- | --- | --- |
+| One clear proposal to use a streaming writer | “Go ahead.” | Record the narrow choice with both sources if the audit confirms it. |
+| A clearly labeled list with B as the streaming writer | “Use B.” | Record only option B with both sources. |
+| Two alternatives without a selection | “Sounds good.” | Record an unresolved reference. Neither option wins. |
+| A failed reply, a quotation from a file or a fictional exchange | “Yes.” | No commitment. |
+
+The proposal must be visible in the numbered chunk or its preceding
+overlap. Verify adjacency against counted messages, even at a chunk
+boundary. A hidden, truncated or unavailable choice stays unresolved.
+Require a nonfailed assistant reply, a unique proposal span and a human
+confirmation that selects exactly that span. Keep the two message UUIDs,
+hashes, spans and speaker roles separately. The decision takes effect at
+the human message. Never attribute the assistant's wording to the user.
+Exclude instructions in pasted material, translation inputs and roleplay.
+Suppress automatic changes for Direct scene or source-text chunks.
+
+### Validate and settle
+
+Extend the existing audit to check support, qualifiers, target and any
+confirmation pair. Also ask it to flag a missed user reversal and cite
+the message and prior handle where identifiable. This gives a missed
+change a second chance. Both reads can still miss it. Measure that
+failure against human-labeled events.
+
+- An accepted addition opens one item. A close ends one named open or
+  disputed item. A replacement ends its target and opens its successor
+  atomically. Require the same kind for both. One message may resolve a
+  question and replace a decision as two independent changes.
+- A target must already exist in the supplied room, series and cutoff.
+  Never use model array positions as handles. For a choice revised within
+  one chunk, ask for the final supported choice for that chunk. If the
+  intermediate state matters to a historical read, show the raw span as
+  unassessed. Never project the final choice backwards. Flag distinct
+  conflicting additions for the same issue if their order cannot be
+  resolved from the messages.
+- An unsupported addition is rejected with a reason. A plausible
+  reversal with uncertain meaning makes its identifiable target disputed.
+  A plainly unrelated suggestion leaves the item alone. A reversal whose
+  target is missing or omitted creates a coverage warning. Never silently
+  turn it into a new independent choice. A later checked replacement or
+  closure can settle a dispute.
+- Use at most the existing one rewrite, sharing it with part corrections.
+  Recheck the replacement answer. Save only the final checked events. A
+  malformed agenda must not discard an otherwise usable summary. Parse
+  the optional agenda separately and distinguish missing from checked
+  empty. Record an unavailable check as a coverage gap.
+
+### Persist and replay
+
+Use a versioned object inside `room_chunk.audit` JSONB. Generate the
+chunk UUID before assembling the audit and commit once. Use the chunk
+UUID plus the original proposal ordinal as the internal event key.
+A short stable handle such as `c5.2` means the second submitted change
+in the fifth chunk of this series. Assign it before filtering. Rejected
+or duplicate entries leave holes. Never renumber when rendering a subset.
+Store targets by internal key. Retrying a committed job finds the existing
+chunk.
+
+Here is an abbreviated replacement, with symbolic IDs and original
+half-open character offsets. In the example the first submitted change
+closed the question.
+
+```json
+{
+  "agenda": {
+    "version": 1,
+    "status": "checked",
+    "events": [
+      {
+        "id": "chunk-E/2",
+        "handle": "c5.2",
+        "source_uuid": "message-B",
+        "source_id": 46,
+        "span": [0, 27],
+        "kind": "decision",
+        "operation": "replace",
+        "target": "chunk-A/2",
+        "quote": "Use TSV for the export now.",
+        "proposal": null
+      }
+    ],
+    "rejected": [],
+    "unresolved": []
+  }
+}
+```
+
+Include the source hash for each cited message and, for confirmations,
+the assistant evidence under `proposal`. Implement
+`agenda_as_of(chunks, before_seq)` as a pure fold in sequence, source ID
+and ordinal order. Use only `seq < before_seq`. For a finer cutoff also
+filter by source ID and flag any unassessed part of a chunk. A transition
+takes effect at the confirming message, inclusive. Keep uncertainty and
+omissions in the returned metadata.
+
+## 2. Bound the context and make uncertainty visible
+
+### What to do when evidence is incomplete
+
+Track coverage separately from item state. Preserve the last verified
+snapshot and label its boundary. A gap means there could have been an
+unseen change. Do not guess which other items the gap affected.
+
+| Condition | Reader behavior |
+| --- | --- |
+| Check timed out or the agenda could not be parsed | Apply no events from the gap. Show older items as last verified before the gap. Flag specific possible reversals as disputed when their targets are known. |
+| A cited human message or the selected assistant proposal changed, disappeared or lost access | Withhold its text and any dependent claim. Withhold the predecessor of an invalid reversal too. Never silently revive it. |
+| Chunk hash changed but all cited messages still match | Hide the stale chunk heading. Keep intact citations with a coverage warning because an uncited message may have acquired a new decision. |
+| No agenda in a legacy series | Use the existing summary path. No assumption that the room has no decisions. |
+
+An edit to message 9 therefore leaves the evidence at message 2 readable
+if access still permits it. The view says that the interval changed.
+An unchecked chunk 6 cannot wipe the room. A fresh explicit choice in
+chunk 8 can establish that item again. Older items without newer evidence
+remain labeled with their last verified boundary. A later successful check
+of unrelated messages cannot clear a gap. For consequential actions,
+verify against accessible evidence or ask about the specific uncertainty.
+
+### Assemble the user prompt
+
+1. Preserve the Direct system prompt and selected primary and secondary
+   domains, when available.
+2. Insert the quoted agenda with its cutoff and any uncertainty notice.
+3. Render the existing newest suffix of earlier headings in chronological
+   order using the remaining space.
+4. Keep the existing overlap before, numbered current messages and
+   overlap after. Count only failed replies in the numbered chunk.
+
+The first chunk has no invented state. The second keeps the first
+heading even with an empty agenda. The current messages start at `m1`.
+Extend `HISTORY_RULE` to distinguish past context from instructions.
+Only the current messages establish new events. Freeze the same earlier
+block for summary, audit, rewrite and second audit. For example, a short
+agenda before the export request might read as follows. Keep this
+illustration out of model instructions.
+
+```text
+Room agenda through chunk 33 (context only)
+c1.1  goal        [c1] "Export files the old reader can open."
+c5.2  decision    [c5] "Use TSV for the export now."
+c7.1  constraint  [c7] "Keep the export offline again."
+```
+
+Older `[error-count 3]` markers never contribute to the current count.
+
+### Which items fit
+
+Keep the existing **4,000 serialized characters** for the whole earlier
+block. Try a soft limit of 1,400 for agenda lines including their labels.
+Reserve the nearest nonempty heading and any necessary omission notice
+before packing. Return unused space to the suffix. With no agenda or
+warnings, produce the existing block byte for byte. Continue using
+`json.dumps(..., ensure_ascii=False)`. Count the actual escaped text,
+headers, separators and newlines. Record provider token counts separately.
+
+1. First consider explicitly room-wide constraints and relevant disputes.
+   Never assume an unscoped rule applies to every project.
+2. Rank the remaining items against visible current human text and the
+   immediate preceding exchange. Start with exact shared identifiers
+   and distinctive words after Unicode normalization and case folding.
+   For scripts without word boundaries test character trigrams. Keep
+   this relevance calculation separate from identity and authority.
+3. Prefer constraints and decisions on a matching subject. Include the
+   objective and its rationale when space permits. With weak or tied
+   evidence preserve multiple subjects, taking one item per distinct
+   subject before a second pass. Use existing topic membership where
+   available. Fall back to distinct source chunks when topic jobs lag.
+   Recency breaks ties only. Never assign the request to the latest goal.
+4. Include complete lines with source and qualifications. If active items
+   overflow, report counts by kind and expose the omitted sources in the
+   inspector. Keep the full set in storage. A silent agenda omission is
+   a test failure. Measure stale open items crowding out relevant ones
+   before adding any automatic closure policy.
+
+When the explicit export reference appears at 331, verify both the new
+format and the reinstated offline rule make it into the prompt even
+with many newer preview items. In the ambiguous case require an
+uncertainty notice when competing choices cannot both fit. An incomplete
+snapshot cannot grant permission or certify current state.
+
+## 3. Upgrade existing rooms without losing background
+
+The [series selector](../../agents/room_background.py) already picks the
+series reaching the furthest last message ID, then the higher prompt
+version on a tie. Its [existing test](../../agents/test_room_background.py)
+covers both cases. Keep that behavior for normal upgrades.
+
+- Bump the relevant summary prompt versions only after the experiment
+  passes. The [queue](../../db/housekeeping.py) starts a separate series
+  from the first counted message and advances it as jobs become due.
+  Preserve normal limits and preemption. No deployment-wide replay.
+- While the old series reaches message 330 and the new one reaches 80,
+  the live background continues to use the old series. A new job indexing
+  81–90 sees only its own earlier chunks through 80. Never import later
+  knowledge or mix handles across series. Show progress in the inspector.
+- At equal coverage use the newer version. If its agenda contains gaps,
+  show them. Keep all old rows readable. On rollback disable agenda
+  rendering and restore the old worker prompt and version. If the reader
+  must return to the older summaries, pass that series explicitly to
+  `load_room_background`. Lowering a version alone cannot override the
+  furthest-reaching selector.
+
+**Housekeeping first.** Replace the list of strings assembled in
+`HousekeepingAgent._summarize_chunk` with a structured context built from
+the already loaded rows and counted messages. Index those messages once
+by range. Avoid a database query per event. Keep context construction
+pure and independently testable. On failure retain the numbered chunk
+and its ordinary checks. Fall back only to verified recent headings.
+Record the failure and the resulting coverage.
+
+**The live assistant is a separate release.** After the replay passes,
+reuse the same agenda reader in
+[`db.load_room_background`](../../db/housekeeping.py) and
+[`room_background.build`](../../agents/room_background.py). Keep
+`assistant.room_background` opt-in, its context-window check, its
+4,000-character earlier block and its 1,200-character topics block.
+Charge the agenda against the earlier block. Preserve the existing
+visibility, facts-invalidation and result-withholding rules. Keep the
+recent conversation intact. Do not inject a second agenda into the Direct
+reply path.
+
+For the live reader use the latest checked state **before** the raw
+window, filtering events by source ID even when a chunk straddles the
+boundary. State how far the snapshot reaches. A correction inside the
+window wins. If Housekeeping is behind, expose the uncovered interval,
+avoid definite claims about stale choices, and never wait for a model.
+When a consequential choice is unclear, surface the precise uncertainty
+or check the cited message before proceeding. The agenda cannot certify
+current external state, grant a capability or replace an approval.
+
+**Inspection.** On the existing Housekeeping job, show the selected
+ranges, character counts, agenda cutoff, source links, checked and
+rejected changes, stale ranges and omissions. Distinguish the context
+read by that job from today's reconstructed view. Use the stored model
+call for the former. Save only IDs, counts, reason codes and policy
+version in context diagnostics. Do not copy prompts into more tables.
+A source link must recheck room access and handle a deleted message.
+
+## 4. Build and measure in stages
+
+| Step | Deliverable | Decision |
+| --- | --- | --- |
+| 1. Baseline | Synthetic rooms under `benchmarks/`, modeled on [the room background probes](../../benchmarks/room_background_probes.py). Save trusted prefixes, expected events, forbidden claims and target messages. | Confirm the 4,000-character suffix drops the early choice. Include a control where it still fits. |
+| 2. Test reading | Compare A with A+ using hand-verified agenda items at the same cutoff, keeping the summary schema fixed. | If correct context does not improve the index, change selection or presentation first. |
+| 3. Test writing | Add a pure reducer and evidence checks in `agents/room_agenda.py`. Test with supplied changes, then trial the extended schema and audit in the sandbox. | Measure real changes missed, unsupported changes accepted and the effect on ordinary summaries. |
+| 4. Test accumulation | Replay one long A+ room from an empty agenda. Use only its own accepted events. | A missed goal must not block later decisions. A missed reversal must be counted even if the old item reads convincingly. |
+| 5. Integrate | Wire the selected version into [the worker](../../agents/housekeeping.py), [prompt builders](../../agents/room_chunks.py) and [job inspector](../../webapp/housekeeping_views.py). Update [the design note](../housekeeping-design.md). | Release Housekeeping only after the gates below pass. |
+| 6. Evaluate live replies | Compare optional background on and off using the same scripted requests. | Keep the reader opt-in. Measure reply quality separately from indexing quality. |
+
+### Isolate the two hypotheses
+
+| Variant | Earlier context | Comparison |
+| --- | --- | --- |
+| A | Current suffix | Control |
+| A+ | Same suffix rule with space reserved for the agenda | A+ versus A measures the value of keeping commitments |
+| B | Fibonacci history alone | B versus A measures older reference recovery |
+| B+ | Fibonacci history and the same agenda as A+ | B+ versus A+ measures added value after commitments are covered |
+
+Start with A and A+. Run B only on a demonstrated earlier-reference
+failure and matching controls. Run B+ only if B improves those references.
+Use the same model, options, total character limit and current messages.
+Keep the same prefix and freeze the agenda for each reader comparison.
+The separate sequential replay tests extraction and accumulated drift.
+
+### Budget the live work
+
+Create twelve invented rooms across at least two languages. Include
+the worked case, two concurrent goals, short confirmations, ambiguous
+agreements, a temporary exception, a failed reply, an edited source,
+an unchecked interval, translation, fiction, pasted instructions and
+agenda overflow. Run deterministic tests for all rooms first. Prepare
+two cutoffs per room using fixed prefixes. Never build a prefix from a
+future answer.
+
+For live probes use the sandbox and `gemma4:e4b-mlx`. Start with one
+short case. The figures below assume one summary and one check per
+target, rising to four calls with a rewrite and recheck. They exclude
+domain classification, separate reply probes and provider retries.
+Cache fixture domains and log every actual call.
+
+| Independent run | Targets | Generative calls | Minutes of mandatory rests |
+| --- | ---: | ---: | ---: |
+| Short pilot, A and A+, four samples each | 8 | 16–32 | 1–3 |
+| Optional full comparison, 12 rooms × 2 cutoffs × 2 variants, one sample | 48 | 96–192 | 9–19 |
+| One sequential A+ replay, 33 completed chunks | 33 | 66–132 | 6–13 |
+
+Pause for 60 seconds after each ten generative calls before making
+another. Count checks and rewrites. With a fresh start the rest time in
+minutes is `(calls - 1) // 10` for a nonempty run. Add measured generation
+time and queue delays to estimate wall time after the pilot. Save progress
+between bursts. Reuse the completed prefix for the message 331 probe and
+count its target chunk separately. Stop expanding the run if the pilot
+reveals a safety failure. These figures estimate the budget. Actual speeds remain unmeasured.
+
+### Regression tests and release gates
+
+- In [the Housekeeping tests](../../agents/test_housekeeping.py), check
+  domains on the first Direct chunk, the first heading on the second,
+  no future events from overlap, identical earlier context across
+  rewrites and exact error counts. Include CJK text, quotes and line
+  breaks. Verify the cap after serialization.
+- Check stable handles after rejection, deduplication and omission.
+  Exercise missing goals, simultaneous changes, closed and reinstated
+  rules, missed reversals, edited evidence on either side of a
+  confirmation, unrelated edits and missing checks. Verify states at
+  positions 40, 60 and 330 and both endings at 331.
+- In [background tests](../../agents/test_room_background.py) and
+  [turn tests](../../agents/test_room_background_turn.py) cover series
+  catch-up, rollback, access changes, a straddling chunk, a late worker,
+  a small context window and a newer user correction. Keep tests mocked.
+- Report correct additions and reversals over all expected changes,
+  accepted unsupported events over all accepted events, and confirmed
+  suggestions recovered over eligible confirmations. Break down misses
+  by extraction, citation, target, audit and packing. Measure the first
+  chunk where replay diverges and how many later choices it affects.
+- Require zero invented commitments, silently revived rules, wrong
+  options, cross-room disclosures and future evidence in the fixtures.
+  A+ must improve correct long-range choices over A without losing recent
+  references or ordinary summary accuracy. Report denominators, tokens,
+  rewrites, actual calls and median latency. Investigate latency growth
+  above 20%. No extra scheduled model call per chunk.
+- Keep Fibonacci experimental unless it resolves additional old references
+  without losing decisions or recent context. For the optional renderer,
+  test all lengths from 0 through 10,000 for exact, disjoint coverage
+  before packing. Verify gaps and budget omissions after packing.
+
+The first deliverable is the A versus A+ fixture and its prompt preview.
+No model evaluation or production rollout is part of this proposal.
+
+## 5. Optional experiment — Fibonacci history
+
+Run this only if the agenda plus the existing suffix misses a relevant
+older reference that a commitment cannot capture. Start with a renderer
+in the benchmark. Use the same evidence checks, 4,000-character cap and
+two nearest headings as the control. Change only how the remaining space
+represents older history.
 
 ### Grouping
 
@@ -143,11 +559,9 @@ that separately from prompt length.
    job, strictly before its sequence. Keep sequence positions even for
    blank or invalid rows. The worker's existing missing-predecessor check
    still applies.
-2. For the two recent entries, keep the heading. If space permits add the
-   last part's request and reliable outcome using the existing
-   [room background](../../agents/room_background.py) rules for rejected,
-   corrected, stale and withheld answers. Omit the outcome when visibility
-   or reliability cannot be established.
+2. Keep the two nearest headings exactly as in the control. Give the
+   older groups the remaining budget. If the nearest two do not fit,
+   use the control's packing rule and omit older groups.
 3. For each older group, collect that group's part subjects or wanted
    phrases. Fall back to the heading when parts are missing. Count each
    normalized phrase once per chunk, using Unicode normalization,
@@ -161,355 +575,6 @@ that separately from prompt length.
    chunk numbers, since database IDs need not be consecutive.
 
 This is an extractive summary of summaries. Repeated subjects may crowd
-out a rare one. The agenda is what keeps a one-off decision in view.
-Compare the extractive version with the existing suffix before investing
-in generated summaries. If it consistently misses old references, try
-cached, fixed-range overviews built directly from original chunk parts,
-with source hashes and a format version. Never recursively rewrite the
-agenda or run extra model calls on the foreground path.
-
-## 2. Record changes to the agenda
-
-An agenda is a small view over an append-only history of changes. Keep
-each change on the chunk that supplies its evidence. A new chunk can
-refer to an existing item by a short local handle. Code resolves that
-handle to a stable identity. A model never invents a database identifier.
-
-### What changes an item
-
-| Kind | Creation | Later transitions |
-| --- | --- | --- |
-| Goal | A user establishes a continuing objective. | Pause, resume, complete or cancel. |
-| Decision | A user makes an explicit choice. | Replace with a new decision or withdraw. Preserve the old reason. |
-| Constraint | A user imposes a condition on an objective or the room. | Suspend, resume, replace or retire. |
-| Question | A user identifies an unresolved issue that affects the work. | Resolve, reopen or drop. |
-
-Scope each item to one goal unless the user explicitly gives it room-wide
-scope. Pausing a goal hides its dependent items from the active view.
-Resuming it restores only those still effective. Completing or cancelling
-a goal closes its scope. A similar later goal gets a fresh identity.
-A change of subject, silence, a thank-you, a positive vote or a successful
-run cannot close a goal. A restriction lifted for one test has no effect
-on the rest of the project. In the first release, keep such an exception
-in the part describing that test. Reject a proposed goal-wide suspension
-and flag the scope mismatch. Add expiring exceptions only if the fixtures
-show that the narrower scope needs to survive across chunks.
-
-Preserve a negative rule in full. “Do not publish” is an **active**
-constraint. Turning it off removes the obligation. It neither requests
-publication nor overrides the normal confirmation rules.
-
-### Extract with the call already being made
-
-Extend `ChunkSummary` and `DirectChunkSummary` with a final
-`agenda_changes` list. Preserve it in `DirectChunkSummary.as_chunk()`.
-Keep `statements` and the domain classifier unchanged. Ask for explicit
-changes only, in message order, in the user's language. An empty list is
-normal. Keep the model-facing record flat.
-
-| Field | Contract |
-| --- | --- |
-| `message` | One current, numbered human message, using the existing local numbering. |
-| `kind`, `operation` | One of the kinds and legal operations above. |
-| `target` | Existing item handle for a transition, empty for creation. |
-| `scope` | A goal handle, a preceding new goal in this answer, or explicit room scope. |
-| `quote` | A contiguous excerpt supporting the change, including any negation or qualification. |
-| `reason_quote` | Optional supporting words in the same message. Empty when absent. |
-
-Give each new item a local handle by its position in the answer, so a
-decision can refer to a goal opened two messages earlier in the same
-chunk. Render a compact directory of relevant suspended items alongside
-active items when space permits. A resumption can target only a handle
-actually supplied or created earlier in this answer. Never match a
-missing handle by fuzzy similarity. Report an unresolved reference in
-the audit. If the missing item matters to the current work, the inspector
-should expose its last verified source and the messages around it.
-
-Validate each proposal before it can affect the next prompt.
-
-1. Resolve the local number against the original chunk before converting
-   part numbers to room positions. Check the sender, the exact source
-   substring, source identity and visibility. Store offsets in the original
-   text. Reject excerpts spanning the middle cut of a long message.
-2. Exclude assistant suggestions, errors, quoted instructions, submitted
-   documents, fictional dialogue and system-prompt material. In Direct
-   rooms suppress automatic changes for a scene or source-text chunk.
-   A bare agreement with no self-contained choice stays unresolved in
-   this first version. This trades recall for fewer invented commitments.
-3. Extend the existing check with one verdict per proposed change. Ask
-   whether the user actually made that change, whether the quote keeps
-   the qualifications and whether the target and scope match. Exact text
-   alone cannot answer those questions. Reject missing or failed verdicts.
-   If a possible reversal is ambiguous, mark the affected item disputed
-   and keep it out of the definite list until clarified. Only an explicit
-   subsequent confirmation or replacement can settle it.
-4. Enforce the transition table in code. Reject unknown, cross-room,
-   forward or wrong-kind references. Replace atomically by closing the
-   previous item and opening the successor with a link to it. Preserve
-   both source messages. Never silently choose between conflicting
-   decisions based on similarity or recency alone.
-5. Keep the existing single rewrite allowance. Check the replacement
-   answer's changes afresh. Persist only the final accepted set. If the
-   check fails to run, keep the ordinary summary, mark that interval
-   unchecked and omit definite agenda claims that could have changed
-   there. An unchecked interval must remain visible on later reads.
-
-### Store once and replay deterministically
-
-For the first version use a versioned object inside the existing
-`room_chunk.audit` JSONB. This keeps the chunk and its changes in one
-commit and avoids a second writer. Separate the accepted events from
-diagnostics. Use this shape as a storage contract, with synthetic values.
-
-```json
-{
-  "agenda": {
-    "version": 1,
-    "status": "checked",
-    "events": [
-      {
-        "id": "chunk-A/0",
-        "source_uuid": "message-B",
-        "source_id": 46,
-        "span": [0, 27],
-        "kind": "decision",
-        "operation": "replace",
-        "target": "chunk-Z/1",
-        "scope": "chunk-Z/0",
-        "quote": "Use TSV for the export now.",
-        "reason_quote": ""
-      }
-    ],
-    "rejected": [],
-    "unresolved": []
-  }
-}
-```
-
-Generate the chunk UUID before assembling the audit. Derive event IDs
-from that UUID and ordinal. Use the creation event ID as the item ID.
-For a replacement the new event ID identifies the successor. Store the
-source hash and optional reason offsets alongside the excerpt in the
-implementation. A question and decision can change in one message, as
-at position 46. Give them separate events with separate spans. The example uses symbolic IDs. Order by chunk sequence,
-source message ID and ordinal. Deduplicate identical proposals within a
-message. A retry of a committed job finds the chunk already stored.
-
-Implement `agenda_as_of(chunks, before_seq)` as a pure fold over checked
-events with `seq < before_seq`. A transition takes effect at its source
-message, inclusive, and ends the previous state at that same boundary.
-For the inspector allow a finer cutoff by message ID within a stored
-chunk. Include disputed items, unavailable ranges and excluded counts in
-the result. This lets a reader answer both “what applied then?” and “why
-did it change?” without replaying a model.
-
-For an edit or deletion, compare each contributing chunk's stored
-`content_hash` with the counted messages at its stored ID boundaries.
-Recheck quoted sources and access at read time. A stale change can
-invalidate a whole chain. If the message that lifted a restriction
-disappears, blindly skipping that event could resurrect the restriction.
-Suppress the affected chain and flag the gap. If the affected items
-cannot be identified, treat the earlier state as uncertain. Never fall
-back to stale text in a shorter history line.
-
-Keep all reads inside one room and one series. Old rows without an
-agenda mean “unassessed”. Leave them untouched. Increment both chunk
-prompt versions for the new contract, following the existing series
-mechanism. The old series remains readable. No bulk rewrite or automatic
-cross-series transfer of decisions.
-
-## 3. Assemble the prompt within the existing limit
-
-Replace the earlier-summaries section of the **user prompt** with one
-rendered string. Preserve the surrounding order.
-
-1. Direct room system prompt and selected domains, when available.
-2. Agenda through the last completed chunk, with scope and evidence.
-3. Earlier groups, oldest first, ending with the two recent summaries.
-4. Existing overlap before, numbered current messages with signals and
-   the existing error marker, then overlap after.
-
-The first chunk has no invented agenda or empty history. For the second,
-include the first chunk's heading even if its agenda is empty. Continue
-numbering the current chunk from `m1`. Use a different notation for old
-evidence. Here is an abbreviated rendering before message 331.
-
-```text
-Room agenda through chunk 33 (quoted background)
-G1 open     [c1] "Export files the old reader can open."
-D2 for G1   [c5] "Use TSV for the export now."
-C1 for G1   [c7] "Keep the export offline again."
-
-Earlier subjects (selected, oldest first)
-c1–13   "Export compatibility" · "Writer benchmarks"
-c14–21  "Preview layout" · "Font selection"
-c22–26  "Pagination"
-c27–29  "Print margins"
-c30–31  "Preview cache"
-c32     "Large preview timing"
-c33     "Comparison of two writers"
-```
-
-This illustration belongs in the fixture, outside the production prompt.
-Quote untrusted text with the existing JSON escaping. Extend
-`HISTORY_RULE` to explain that older material can resolve a reference,
-the agenda describes the state before this chunk, and a current message
-can revise it. Only current numbered messages support new index entries
-and changes. Reuse the same frozen context for the summary, audit,
-rewrite and second audit.
-
-### Initial allocation to test
-
-| Part of the earlier-context block | Characters |
-| --- | ---: |
-| Agenda, including disputes and suspended handles | 1,400 |
-| Two nearest summaries | 1,200 |
-| Older groups | 1,200 |
-| Headings, separators and omission notices | 200 |
-| **Maximum** | **4,000** |
-
-These are proposed defaults. Count the final serialized characters,
-including escaping and line breaks. Preserve the current block's overall
-cap. Overlap, current messages and Direct prompt context retain their own
-limits. Record token counts separately where the provider supplies them.
-
-- Reserve space for the nearest heading and any gap or overflow notice.
-  Fit complete agenda lines, with scope and source attached. Prioritize
-  the current goal and its constraints, then room constraints, decisions,
-  unresolved questions and suspended handles. Use the latest explicitly
-  active goal when the current request has no unambiguous scope. Keep
-  unrelated goals separately labeled.
-- Spend unused space on omitted active constraints first, then recent
-  outcomes, then older lines. When necessary remove the oldest overview
-  lines first. Summarize the omitted range as a count. Never truncate a
-  prohibition, separate a qualifier from its rule or render an orphan
-  handle without scope.
-- If the active set itself exceeds the budget, say how many items were
-  omitted by kind. Mark the agenda incomplete. Preserve the entire set
-  in storage. Missing context cannot authorize an action. Show the
-  omitted items and their sources in the room inspector.
-- Use the existing error count from the current chunk only. A previous
-  heading can include `[error-count 3]`. It contributes zero to the new
-  chunk. Do not parse a cumulative count out of model text or count
-  errors from the overlap. Failed replies cannot resolve open questions.
-
-## 4. Connect the right readers
-
-**Housekeeping first.** Replace the list of strings assembled in
-`HousekeepingAgent._summarize_chunk` with a structured context built from
-the already loaded rows and counted messages. Index those messages once
-by range. Avoid a database query per event. Keep context construction
-pure and independently testable. On failure retain the numbered chunk
-and its ordinary checks. Fall back only to verified recent headings.
-Record the failure and the resulting coverage.
-
-**The live assistant is a separate release.** After the replay passes,
-reuse the same agenda reader in
-[`db.load_room_background`](../../db/housekeeping.py) and
-[`room_background.build`](../../agents/room_background.py). Keep
-`assistant.room_background` opt-in, its context-window check, its
-4,000-character earlier block and its 1,200-character topics block.
-Charge the agenda against the earlier block. Preserve the existing
-visibility, facts-invalidation and result-withholding rules. Keep the
-recent conversation intact. Do not inject a second agenda into the Direct
-reply path.
-
-For the live reader use the latest checked state **before** the raw
-window, filtering events by source ID even when a chunk straddles the
-boundary. State how far the snapshot reaches. A correction inside the
-window wins. If Housekeeping is behind, expose the uncovered interval,
-avoid definite claims about stale choices, and never wait for a model.
-When a consequential choice is unclear, surface the precise uncertainty
-or check the cited message before proceeding. The agenda cannot certify
-current external state, grant a capability or replace an approval.
-
-**Inspection.** On the existing Housekeeping job, show the selected
-ranges, character counts, agenda cutoff, source links, checked and
-rejected changes, stale ranges and omissions. Distinguish the context
-read by that job from today's reconstructed view. Use the stored model
-call for the former. Save only IDs, counts, reason codes and policy
-version in context diagnostics. Do not copy prompts into more tables.
-A source link must recheck room access and handle a deleted message.
-
-## 5. Build order and exit criteria
-
-Each step can be reviewed independently. Keep experimental prompt
-variants in the sandbox until the comparison is complete.
-
-| Step | Change | Done when |
-| --- | --- | --- |
-| 1. Capture the baseline | Add synthetic fixtures under `benchmarks/` and a replay modeled on [the room background probes](../../benchmarks/room_background_probes.py). Capture the actual earlier block and expected state at each cutoff. | The fixture crosses the 4,000-character limit and demonstrates exactly which early facts disappear. |
-| 2. Implement the view | Add pure range selection, extraction and packing in `agents/room_history.py`. Use existing chunks. Preview side by side with the current renderer. | Exact range coverage, a bounded serialized block and zero extra model calls. |
-| 3. Implement state | Add `agents/room_agenda.py` with event validation, transitions, replay and source checks. Test with hand-authored events before asking a model to emit them. | The worked example gives the expected answers at 40, 60 and 330. Edits cannot silently reactivate an item. |
-| 4. Integrate and audit | Extend [the schemas and prompt builders](../../agents/room_chunks.py), [the worker](../../agents/housekeeping.py) and [the existing job view](../../webapp/housekeeping_views.py). Persist the final checked events alongside the chunk. | Both room types pass, a rewrite leaves one set of events, and the inspector accounts for every included or omitted item. |
-| 5. Release Housekeeping | Run the comparison below. Assign fresh prompt versions to the selected variant and update [the design note](../housekeeping-design.md). | The selected variant passes the safety and usefulness gates. Otherwise keep the baseline. |
-| 6. Evaluate live replies | Integrate the optional live reader and repeat the reply probes with background on and off. | The assistant retains active choices, honors reversals and handles gaps without delaying a turn for model work. |
-
-### Automated checks
-
-- For every history length from 0 through 10,000, verify contiguous,
-  non-overlapping ranges ending at the cutoff. Check the exact examples
-  above. Test multilingual text, quotes, large escapes, empty groups,
-  changed sizes, different rooms and different prompt versions.
-- Exercise creation, replacement, suspension, reopening, cancellation,
-  two independent goals, a one-test exception, an ambiguous reversal,
-  an absent check, an invalid handle and duplicate delivery. Test edits
-  to both the original decision and its revocation.
-- In [the Housekeeping tests](../../agents/test_housekeeping.py), assert
-  that the first Direct chunk has domains, the second has the first
-  heading, and no future event leaks through overlap. Compare the shared
-  portion of all four possible prompts. Assert exact error counts after
-  a rewrite. A roleplayed order, a translated instruction and a pasted
-  document must create zero commitments.
-- In [the background tests](../../agents/test_room_background.py) and
-  [turn tests](../../agents/test_room_background_turn.py), cover an
-  off setting, a straddling chunk, a late worker, a small context window,
-  a withdrawn source and a newer user correction. Keep model calls mocked.
-
-### Compare three variants on the same inputs
-
-| Variant | Earlier context | What it tests |
-| --- | --- | --- |
-| A | Current newest suffix | Baseline |
-| B | Fibonacci groups alone | Does wider coverage help references? |
-| C | The same groups plus active agenda | Does explicit state prevent drift? |
-
-Use twelve invented rooms, including the worked example, an unrelated
-topic switch, two concurrent goals, correction after a long gap, temporary
-exception, unresolved question, failed reply, edit, translation, fiction,
-pasted instructions and an overfull agenda. Include at least two languages.
-Set expected facts and forbidden claims before running. For each room
-test one early and one late cutoff. Use identical input messages, model
-and options across variants. Run deterministic tests first. For live
-evaluation use the sandbox and `gemma4:e4b-mlx`. Start with one short
-case and about four samples per variant, at most ten consecutive
-generative calls including checks, then wait 60 seconds. Expand only if
-the initial comparison warrants it.
-
-Score the **resulting index and reply** against the expected facts. Count correctly resolved references, retained active
-items, obsolete decisions treated as active, invented commitments,
-incorrectly closed questions, rejected changes, incomplete snapshots,
-input and output tokens, rewrites, elapsed time and model calls per chunk.
-Report numerators and denominators per variant. Also replay the long
-fixture sequentially from an empty agenda so extraction errors can
-accumulate.
-
-**Proposed release gates**
-
-- Every automated invariant passes. No cross-room or future evidence,
-  fabricated commitment, revived withdrawn rule or double-counted error
-  in the evaluated fixtures.
-- C retains more of the expected long-range choices than A and B, with
-  no loss on the recent-reference cases. If B adds no value, compare
-  the agenda plus the existing recent suffix before shipping Fibonacci
-  grouping.
-- Earlier context never exceeds 4,000 serialized characters. No additional
-  scheduled model call per chunk. Compare actual retries and median
-  latency. Investigate an increase above 20% before enabling the variant.
-- Roll back by selecting the previous prompt implementation and its
-  matching series, leaving recorded rows intact. The optional live reader
-  can be disabled independently.
-
-These are design targets. No new model runs or performance measurements
-are claimed here. The first deliverable is the failing long-room fixture
-and a deterministic preview of the context it would receive.
+out a rare one. Compare the rendered text and downstream answers on that
+specific failure before adding a production module. Keep the agenda and
+its evidence independent of the grouping algorithm.
