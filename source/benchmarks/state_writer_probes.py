@@ -88,10 +88,13 @@ class Recording:
                 self.rows[key] = row
         self.burst = 0
 
-    def request(self, case, arm, step=0, chat=None, *, think=False):
+    def request(self, case, arm, step=0, chat=None, *, think=False, ballot=None):
         key = (arm, case.name, step)
         if chat:
             payload = body(*chat, think=think)
+        elif ballot is not None:
+            evidence, questions = ballot
+            payload = dict(model=arm, evidence=evidence, checks=[vars(q) for q in questions])
         else:
             evidence = case.evidence()
             if step == 2:
@@ -124,6 +127,8 @@ class Recording:
             result = run_chat(payload)
         else:
             result = decision(arm, evidence, questions)
+            if result["ms"] is None:  # Refused before sending.
+                result["ms"] = 0
         row = dict(arm=arm, case=case.name, step=step, hash=digest, **result)
         with self.path.open("a") as out:
             print(json.dumps(row, ensure_ascii=False), file=out)
