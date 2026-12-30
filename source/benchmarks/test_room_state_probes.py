@@ -1,6 +1,9 @@
 """Offline checks. No database or inference server needed."""
+import json
 import unittest
 from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from agents import room_chunks as rc
@@ -114,6 +117,32 @@ class ReaderTests(unittest.TestCase):
             self.assertEqual(result["attempts"][-1]["parts"][0]["first_message"], case.cutoff)
             for attempt in result["attempts"]:
                 self.assertEqual(attempt["summary"].count("[error-count 1]"), int(name == "failure-10"))
+
+    def test_model_profiles_keep_seed_and_structured_output(self):
+        for model, think, options in [
+            (bench.MODEL, False, {"seed": 1999, "temperature": 0.3}),
+            (bench.QWEN, True, {"seed": 1999, "temperature": 0.2, "num_ctx": 102400}),
+        ]:
+            with self.subTest(model=model), patch.object(bench.http.client, "HTTPConnection") as conn:
+                response = conn.return_value.getresponse.return_value
+                response.status = 200
+                response.read.return_value = b'{"message":{"content":"{\\"parts\\":[]}"}}'
+                prompt = {"system": "instructions", "user": "chunk"}
+                bench.Local(model).request(prompt, rc.ChunkCheck, 1999, [])
+                body = json.loads(conn.return_value.request.call_args.args[2])
+                self.assertEqual(body["model"], model)
+                self.assertEqual(body["think"], think)
+                self.assertEqual(body["options"], options)
+                self.assertEqual(body["format"], rc.ChunkCheck.model_json_schema())
+
+    def test_resume_rejects_mixed_conditions_before_inference(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            path.write_text(json.dumps({"model": bench.MODEL}) + "\n")
+            with self.assertRaises(ValueError):
+                bench.run([], 1, path, model=bench.QWEN)
+            with self.assertRaises(ValueError):
+                bench.run([], 1, path, resolve=True)
 
     def test_cooldown(self):
         local = bench.Local()

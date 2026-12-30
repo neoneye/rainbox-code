@@ -16,6 +16,11 @@ from benchmarks.room_state_fixtures import EXPORT, Probe, probes
 
 
 MODEL = "gemma4:e4b-mlx"
+QWEN = "qwen3.8:27b-mlx"
+PROFILES = {
+    MODEL: (False, {"temperature": 0.3}),
+    QWEN: (True, {"temperature": 0.2, "num_ctx": 102400}),
+}
 STATE_LIMIT = 1400
 RESOLUTION_RULE = (
     "When a numbered request refers back to a prior choice or constraint, "
@@ -129,7 +134,8 @@ def evaluate(probe, arm, call, *, resolve=False):
 class Local:
     """Only synthetic inputs, only loopback, no proxies, redirects or retries."""
 
-    def __init__(self):
+    def __init__(self, model=MODEL):
+        self.model = model
         self.burst = 0
 
     def request(self, prompt, schema, seed, calls):
@@ -138,11 +144,13 @@ class Local:
             time.sleep(60)
             self.burst = 0
         self.burst += 1
-        body = json.dumps(dict(model=MODEL, stream=False, think=False,
-                               options=dict(seed=seed, temperature=0.3),
+        think, options = PROFILES[self.model]
+        body = json.dumps(dict(model=self.model, stream=False, think=think,
+                               options=dict(seed=seed, **options),
                                format=schema.model_json_schema(),
                                messages=[dict(role=r, content=prompt[r]) for r in ("system", "user")]))
-        conn = http.client.HTTPConnection("127.0.0.1", 11434, timeout=180)
+        timeout = 600 if self.model == QWEN else 180
+        conn = http.client.HTTPConnection("127.0.0.1", 11434, timeout=timeout)
         started = time.monotonic()
         try:
             conn.request("POST", "/api/chat", body, {"Content-Type": "application/json"})
@@ -157,13 +165,15 @@ class Local:
         return schema.model_validate_json(result["message"]["content"])
 
 
-def run(cases, repeats, path, *, resolve=False):
-    local = Local()
+def run(cases, repeats, path, *, resolve=False, model=MODEL):
+    local = Local(model)
     done = {}
     resume = path.exists()
     if path.exists():
         for line in path.read_text().splitlines():
             row = json.loads(line)
+            if row["model"] != model or row.get("resolve", False) != resolve:
+                raise ValueError("Model or instruction differs. Use a fresh result file.")
             done[row["case"], row["seed"], row["arm"]] = row["digest"]
     with path.open("a", encoding="utf-8") as out:
         for i, case in enumerate(cases):
@@ -187,7 +197,7 @@ def run(cases, repeats, path, *, resolve=False):
                         return local.request(prompt, schema, seed, calls)
 
                     result = evaluate(case, arm, call, resolve=resolve)
-                    row = dict(case=case.key, seed=seed, arm=arm, model=MODEL,
+                    row = dict(case=case.key, seed=seed, arm=arm, model=model,
                                digest=digest, calls=calls, resolve=resolve, **result)
                     print(json.dumps(row, ensure_ascii=False), file=out, flush=True)
                     print(*key, len(calls), result["attempts"][-1]["summary"], flush=True)
@@ -199,6 +209,8 @@ def review(path):
 
     cases = {probe.key: probe for probe in probes()}
     rows = [json.loads(line) for line in path.read_text().splitlines()]
+    if len({r["model"] for r in rows}) > 1:
+        raise ValueError("Compare one model per result file.")
     pairs = {}
     for row in rows:
         key = row["case"], row["seed"], row.get("resolve", False)
@@ -238,6 +250,8 @@ def review(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", choices=PROFILES, default=MODEL,
+                        help="Ollama profile for --run. Defaults to Gemma with thinking off.")
     parser.add_argument("--case", action="append", help="Probe key. Repeat to select several.")
     parser.add_argument("--repeat", type=int, default=1)
     mode = parser.add_mutually_exclusive_group()
@@ -258,7 +272,7 @@ def main():
         parser.error("Use positive repeats and keys from --list.")
     chosen = [cases[k] for k in dict.fromkeys(args.case or (cases if args.run else ["export-330"]))]
     if args.run:
-        run(chosen, args.repeat, args.run, resolve=args.resolve)
+        run(chosen, args.repeat, args.run, resolve=args.resolve, model=args.model)
         return
     for case in chosen:
         print(case.key, case.case.expected, "Avoid", case.case.forbidden)
