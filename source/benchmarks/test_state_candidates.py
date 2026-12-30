@@ -154,7 +154,8 @@ class CandidateTests(unittest.TestCase):
                  row({"scores": [score().model_dump()]})]
 
         def decisions(model, evidence, qs):
-            return row({q.name: dict(label="no" if q.name.endswith("temporary") else "yes")
+            return row({q.name: dict(p=0.1 if q.name.endswith("temporary") else 0.9,
+                                     label="no" if q.name.endswith("temporary") else "yes")
                         for q in qs})
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -165,6 +166,11 @@ class CandidateTests(unittest.TestCase):
             replay = probes.Recording(path)
             self.assertEqual(results, list(probes.compare(replay, [x])))
             self.assertEqual(len(replay.rows), 8)
+            with patch.object(probes, "EXAMPLES", (x,)), patch(
+                    "builtins.print") as report:
+                probes.sensitivity(replay)
+                self.assertEqual(report.call_count, 9)
+            self.assertEqual(results, list(probes.compare(replay, [x])))
             self.assertEqual([r["calls"] for r in results[1:]], [4, 4, 4, 6, 4])
             for result in results[1:]:
                 self.assertEqual(result["ballot"][4], "accept")

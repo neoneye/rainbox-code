@@ -140,16 +140,46 @@ def report(rows):
         print("Wrong writes", [r["case"] for r in group if r["accepted"] > r["matched"]])
 
 
+def sensitivity(tape):
+    """Offline only. Reband the saved probabilities without changing any proposals."""
+    from copy import deepcopy
+
+    for threshold in (0.5, 0.65, 0.8):
+        replay = deepcopy(tape)
+        replay.live = False
+        for row in replay.rows.values():
+            if row["arm"] not in MODELS or row["error"]:
+                continue
+            for answer in row["response"].values():
+                p = answer["p"]
+                answer["label"] = ("yes" if p >= threshold else
+                                   "no" if p <= round(1 - threshold, 2) else "unclear")
+        rows = list(compare(replay, EXAMPLES))
+        for arm in (*MODELS, HYBRID):
+            group = [r for r in rows if r["arm"] == arm]
+            counts = totals(group)
+            print(arm, threshold, "matched", counts["matched"],
+                  "wrong", counts["accepted"] - counts["matched"],
+                  "exact", counts["exact"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--run", type=Path)
     mode.add_argument("--replay", type=Path)
-    parser.add_argument("--trace", action="store_true")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--trace", action="store_true")
+    output.add_argument("--sensitivity", action="store_true", help="Replay alternate decision thresholds")
     args = parser.parse_args()
+    if args.run and args.sensitivity:
+        parser.error("--sensitivity requires offline replay")
     tape = Recording(args.run or args.replay or FIXTURE, live=bool(args.run))
     if args.run:
         verify_local(LOCAL, MODEL)
+    if args.sensitivity:
+        sensitivity(tape)
+        return
     rows = list(compare(tape))
     if args.trace:
         for row in rows:
