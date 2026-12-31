@@ -15,20 +15,24 @@ binding and every model call as its own row.
 
 ## The setting
 
-**Answer mode** is a per-room setting on the assistant's membership row
-(`chatroom_member.answer_mode`), shown in the chat's right-hand Settings
-panel under the persona:
-- **Loop** (the default): the production ReAct loop, unchanged.
-- **Plan**: the plan mode answers instead of the loop.
-- **Both (A/B)**: the loop answers, then the plan mode answers the same
-  request, and the chat shows the two answers as Response A and Response B.
+Choose **Answer mode** under **New chat → Assistant**. The first send stores
+it on the assistant's membership row (`chatroom_member.answer_mode`) before
+queueing work. The Settings panel displays that choice for the life of the room.
 
-It applies from the room's next turn. A wake-up turn (Continue) always runs
-the loop: it has no request of its own to plan for.
+- **Loop** runs the ReAct loop and remains the default.
+- **Plan** runs the plan mode.
+- **Both (A/B)** runs the loop and the plan for the same request, then
+  presents Response A and Response B.
+- **Loop + State**, **Loop + Guarded State** and **Loop + Reviewed State**
+  run the loop with experimental room-local conversation state.
+  See [comparison and limits](../../../source/benchmarks/conversation_state_modes.md).
 
-API: `GET /chat/api/rooms/<room>/answer-mode` returns
-`{"mode", "modes", "tally"}`; `PUT` with `{"mode"}` stores it and returns the
-same.
+Continue runs the loop. It can read state in a state room and never
+proposes an update of its own.
+
+Pass `answer_mode` to `POST /chat/api/rooms` only for an assistant room.
+`GET /chat/api/rooms/<room>/answer-mode` returns the mode, available modes
+and room tally. The endpoint is read-only.
 
 ## Both: how a turn runs
 
