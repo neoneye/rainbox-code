@@ -19,7 +19,11 @@ Read the design document of a subsystem before changing it.
 
 1. **Demystify personal assistants.** RainBox began as a way to understand
    how a personal assistant works by building one from scratch. A useful
-   result includes knowing how the system arrived at it.
+   result includes knowing how the system arrived at it. Treat architectural
+   decisions as hypotheses. When observations contradict the assumptions
+   behind a design, reconsider the design itself. Preserve enough evidence
+   for future coding agents to understand why we pursued, abandoned or
+   revisited an approach.
 2. **Run locally.** Design for models and storage on hardware the operator
    controls. Keep the assistant useful without cloud services or subscriptions.
 3. **Enforce boundaries in code.** The operator should be able to tell what
