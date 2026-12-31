@@ -15,8 +15,10 @@ def edit(action, statement=0, target=0):
     return dict(action=action, statement=statement, target=target)
 
 
-def resolve(text, decision, mode="state", items=None, verdict="accept"):
+def resolve(text, decision, mode="state", items=None, verdict="accept", owner="neither", name=""):
     def ask(system, user, schema):
+        if schema is state.NameAssignment:
+            return schema(participant=owner, name=name)
         if schema is state.Review:
             assert json.loads(user)["proposed"] == decision
             return schema(verdict=verdict)
@@ -45,8 +47,10 @@ def test_gate_and_scope():
     assert not resolve("x" * 6001, edit("remember", 1))[0]
 
 
-def turn(room_id, msg_id, decision=None, verdict="accept", fact=None):
+def turn(room_id, msg_id, decision=None, verdict="accept", fact=None,
+         owner="neither", name=""):
     agent = _agent({"modify_state": [decision] if decision else [],
+                    "identify_name": [dict(participant=owner, name=name)],
                     "review_state": [dict(verdict=verdict) if fact is None else dict(fact=fact)]})
     agent._slot_models = lambda slot: (
         [uuid4()] if slot == ASSISTANT_DECIDE_UUID else [], None, "test")
@@ -182,3 +186,72 @@ def test_guarded_forget_requires_unique_grounded_phrase():
     assert not matches("dark blue", "Forget dark blue.", target=102)
     assert not matches("blue", "Forget blue.")
     assert not matches("ark", "Forget ark.")
+
+
+@pytest.mark.parametrize("room", STATE_MODES, indirect=True)
+def test_distinct_room_names_survive_wrong_replacement_targets_and_history_cut(room):
+    from agents.assistant import ADDRESS_HUMAN, ROOM_NAME_INSTRUCTIONS
+
+    room_id, _ = room
+    human = db.get_human_user().uuid
+
+    def post(text):
+        return db.post_chat_message(room_id, human, text).uuid
+
+    # No prior name exists even though the model chose replace.
+    prompt, _ = turn(room_id, post("Your name here is Harbor."),
+                     edit("replace", 1, 0), owner="assistant", name="Harbor")
+    assert '"assistant_name": "Harbor"' in prompt
+    assert ADDRESS_HUMAN not in prompt
+    # The human's request points at the bot's id. Never repurpose that slot.
+    msg = post("I'm the organizer. Call me Cedar.")
+    prompt, run = turn(room_id, msg, edit("replace", 2, 101), owner="human_user", name="Cedar")
+    snapshot = run.metadata_["conversation_state"]
+    assert len(snapshot["items"]) == 2
+    assert "Cedar" not in json.dumps(snapshot)
+    assert ROOM_NAME_INSTRUCTIONS in prompt and ADDRESS_HUMAN in prompt
+    assert '"human_user_name": "Cedar"' in prompt and '"assistant_name": "Harbor"' in prompt
+    for _ in range(32):
+        post("More work.")
+    prompt, _ = turn(room_id, post("Who is who?"), edit("keep_settings"))
+    assert ADDRESS_HUMAN not in prompt
+    assert '"human_user_name": "Cedar"' in prompt and '"assistant_name": "Harbor"' in prompt
+    prompt, run = turn(room_id, post("Call me Maple."), edit("remember", 1),
+                       owner="human_user", name="Maple")
+    assert len(run.metadata_["conversation_state"]["items"]) == 2
+    assert '"human_user_name": "Maple"' in prompt and '"assistant_name": "Harbor"' in prompt
+
+
+def test_reject_invented_alias_and_keep_legacy_quotes():
+    assert not resolve("Call me Cedar.", edit("remember", 1), owner="human_user", name="Oak")[0]
+    assert not resolve("Call me Cedar?", edit("remember", 1), "state_guard",
+                       owner="human_user", name="Cedar")[0]
+    old = dict(source=1, start=0, end=8, digest=state.digest("Use CSV."))
+    assert '"quote": "Use CSV."' in state.render([old], {1: "Use CSV."}, "keep_settings")
+
+
+def test_empty_alias_preserves_preference_and_cannot_replace_a_name():
+    text = "Always use CSV."
+    items, outcome = resolve(text, edit("remember", 1), owner="human_user", name=" ")
+    assert outcome == "remember"
+    assert state.visible(items, {2: text}) == [{"id": 101, "quote": text}]
+    named = [dict(source=1, start=4, end=7, digest=state.digest("Use CSV."),
+                  named_participant="assistant")]
+    assert resolve(text, edit("replace", 1, 101), items=named) == (named, "check participant")
+
+
+def test_decline_self_assignment_then_accept_direct_address():
+    from agents.assistant import enabled_capabilities
+    from agents.assistant_state import RoomContext
+
+    agent = _agent(None)
+    agent._caps = enabled_capabilities()
+    agent._conversation_state = RoomContext("room names", True, "Cedar")
+    validate = agent._decide_validator()
+    with pytest.raises(ValueError, match="human_user_name"):
+        validate(_reply("I will be Cedar."))
+    with pytest.raises(ValueError, match="human_user_name"):
+        validate(_reply("Cedar, I will respond as Cedar."))
+    validate(_reply("Cedar, I'll use that name for you."))
+    agent._conversation_state = RoomContext("room names", True)
+    agent._decide_validator()(_reply("Here is your report."))

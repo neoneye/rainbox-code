@@ -7,6 +7,8 @@ from benchmarks.conversation_state_modes import compare
 def test_replay_never_supplies_gold_to_the_model():
     def ask(system, user, schema):
         data = json.loads(user)
+        if "message" in data:
+            return schema(participant="neither", name="")
         if "proposed" in data:
             return schema(verdict="unsupported")
         assert set(data) == {"active", "user"}

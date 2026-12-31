@@ -1,6 +1,7 @@
 """Resolve room-local state before the assistant's first dependent action."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 import logging
 from uuid import uuid4
@@ -13,7 +14,10 @@ logger = logging.getLogger(__name__)
 
 
 def _request(agent, system, user, schema):
-    purpose = "modify_state" if schema is state.Decision else "review_state"
+    purpose, reason = {
+        state.Decision: ("modify_state", "Propose updates to room state"),
+        state.NameAssignment: ("identify_name", "Check who is being named"),
+    }.get(schema, ("review_state", "Check proposed updates against the request"))
     agent._set_activity("updating conversation state" if schema is state.Decision
                         else "checking conversation state")
     models, group, _ = agent._slot_models(ASSISTANT_DECIDE_UUID)
@@ -39,8 +43,7 @@ def _request(agent, system, user, schema):
         db.append_assistant_step(
             run_uuid=run.uuid, uuid=step_id, step_index=0, action=purpose,
             phase="failed" if error else "observed", error=error,
-            reason="Propose updates to room state" if schema is state.Decision
-            else "Check proposed updates against the request",
+            reason=reason,
             code_driven=True, system_prompt=system, user_prompt=user,
             model_group_uuid=group, model_uuid=agent._last_model_uuid,
             model_response=agent._last_response_text, requested_at=started,
@@ -76,8 +79,25 @@ def _commit(run, prior, record, sources):
     db.session.commit()
 
 
-def _reuse(run, items, sources, outcome, reason):
-    rendered = state.render(items, sources, outcome)
+@dataclass(frozen=True)
+class RoomContext:
+    text: str
+    has_names: bool = False
+    new_human_name: str | None = None
+
+
+def _context(items, sources, outcome, source=None):
+    text = state.render(items, sources, outcome)
+    names = {i["named_participant"]: i for i in items if "named_participant" in i}
+    human = names.get("human_user")
+    name = None
+    if human and human["source"] == source:
+        name = sources[source][human["start"]:human["end"]]
+    return RoomContext(text, bool(names), name)
+
+
+def _reuse(run, items, sources, outcome, reason, source=None):
+    rendered = _context(items, sources, outcome, source)
     run.metadata_ = {**run.metadata_, "state_read": dict(reason=reason, count=len(items))}
     db.session.commit()
     return rendered
@@ -97,7 +117,7 @@ def advance(agent, mode, messages, profile, boundary, *, read_only=False):
     same_context = prior and prior["profile"] == profile and prior["boundary"] == boundary
     if prior and prior["source"] >= source:
         if prior["source"] == source and same_context and prior["digest"] == stamp:
-            return _reuse(run, prior["items"], sources, prior["outcome"], "retry")
+            return _reuse(run, prior["items"], sources, prior["outcome"], "retry", source)
         raise ValueError("stale or edited request")
     items = prior["items"] if same_context else []
     # An edited or deleted message must never supply a stale active quote.
@@ -116,4 +136,4 @@ def advance(agent, mode, messages, profile, boundary, *, read_only=False):
     record = dict(source=source, digest=stamp, items=updated, outcome=outcome,
                   profile=profile, boundary=boundary)
     _commit(run, prior, record, sources)
-    return state.render(updated, sources, outcome)
+    return _context(updated, sources, outcome, source)

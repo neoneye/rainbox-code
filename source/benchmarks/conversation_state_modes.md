@@ -22,12 +22,21 @@ supply new wording or select a future message.
 - **Reviewed State** asks the same model in a separate call to review every
   valid proposal against the full list and request.
 
+For a proposed addition or replacement with a valid statement number, one
+extra model call checks the full human message in isolation for an explicit
+name assignment. A name must occur in the selected statement. The human and
+assistant have separate name slots, so a change to one leaves the other
+intact. The reply acknowledges a new human name by addressing the user
+directly. A missing salutation or a repeated name can trigger a bounded retry
+on that turn.
+
 Each run records the resulting active source IDs, offsets, content digests,
-context boundary, profile and outcome in its metadata. The next turn checks
-the original text before reusing a span. It drops stale sources and starts
-empty after a context marker or profile switch. Concurrent updates are
-checked under a short room lock after inference. A retry of the latest
-request reuses the saved result. Continue can read state only.
+participant for a name, context boundary, profile and outcome in its
+metadata. The next turn checks the original text before reusing a span. It
+drops stale sources and starts empty after a context marker or profile
+switch. Concurrent updates are checked under a short room lock after
+inference. A retry of the latest request reuses the saved result. Continue
+can read state only.
 
 The active quotes travel as context in criteria, decisions, second opinions
 and reply audits. The current request takes precedence. Tool permissions and
@@ -37,12 +46,13 @@ separate long-term memory intact.
 
 ## Local replay
 
-The sample contained 33 selected human messages from four real assistant
-rooms, including four Danish queries. It emphasized preferences, corrections,
-requests to forget and questions with overlapping wording. Each room started
-empty. One room accounted for 23 turns. The excerpts include gaps.
-Eight additions and two removals were labeled before the first run.
-No tools ran and no chat records changed. Only aggregate results are published.
+The comparison excludes the separate name check. The sample contained 33
+selected human messages from four real assistant rooms, including four
+Danish queries. It emphasized preferences, corrections, requests to forget
+and questions with overlapping wording. Each room started empty. One room
+accounted for 23 turns. The excerpts include gaps. Eight additions and two
+removals were labeled before the first run. No tools ran and no chat records
+changed. Only aggregate results are published.
 
 The local model was `gemma4:e4b-mlx` with thinking off, seed 1999, temperature
 0.3, a 12,288 token context and a 768 token response cap. Identical inputs
@@ -71,6 +81,15 @@ inside the right message. The replay measures state updates only. It does
 not measure model-generated replies, tool execution, or improvement over
 Loop or Plan. Scripted integration tests separately check that active state
 reaches ReAct beyond its 30-message window.
+
+## Name assignment check
+
+In a separate local replay, the model identified the participant and copied
+the exact name in eight of eight trials across two assignments and four seeds.
+It returned an empty name for one request for suggestions and eight ordinary
+state updates. In eight of those nine controls it still selected a participant,
+so an empty name must leave the ordinary update alone. These trials test one
+exchange and a small set of controls. They do not measure general accuracy.
 
 ## Limits
 

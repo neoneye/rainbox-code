@@ -4708,7 +4708,7 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
         mode on the same request, the plan's answer posted as an alternative
         to the loop's reply. A wake-up always runs the loop."""
         room_uuid = self._room_uuid(payload)
-        self._conversation_state = ""
+        self._conversation_state = None
         mode = self._turn_answer_mode(room_uuid, self._message_uuid(payload))
         if mode == "plan":
             return self._handle_plan(journal_id, payload)
@@ -4845,7 +4845,7 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
             self._turn_log = self._build_turn_log(
                 context, self._persona, gate_on, self._prompt_layout)
             if state_mode in STATE_MODES:
-                from agents.assistant_state import advance
+                from agents.assistant_state import RoomContext, advance
                 try:
                     self._conversation_state = advance(
                         self, state_mode, messages, str(context.profile_uuid), boundary,
@@ -4853,7 +4853,7 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
                 except Exception as exc:
                     db.session.rollback()
                     logger.warning("assistant state unavailable (%s)", type(exc).__name__)
-                    self._conversation_state = (
+                    self._conversation_state = RoomContext(
                         "Room state unavailable. Confirm missing decisions before relying on them.")
             # Account for room state before budgeting the shared background.
             self._load_room_background(room_uuid, messages, run)
@@ -5536,7 +5536,20 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
 
         def validate(result: BaseModel) -> None:
             nonlocal refused
-            error = self._validate_decision(cast(AssistantStepDecision, result))
+            decision = cast(AssistantStepDecision, result)
+            error = self._validate_decision(decision)
+            # A bounded correction on the assignment turn only. Later turns
+            # and requests with competing formatting constraints stay free
+            # to answer without a salutation.
+            state = getattr(self, "_conversation_state", None)
+            if (not error and state and state.new_human_name
+                    and decision.action is AssistantActionName.REPLY):
+                message = decision.args["message"].strip()
+                name = state.new_human_name
+                prefix = name + ","
+                if (not message.startswith(prefix)
+                        or re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", message[len(prefix):])):
+                    error = ADDRESS_HUMAN
             if error is not None and refused < self.ARGUMENT_REJECTIONS:
                 refused += 1
                 raise ValueError(error)
@@ -8578,7 +8591,9 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
             if not (loaded.earlier or loaded.topics):
                 record["sent"] = "none"
                 return
-            base = self._history_window_chars(window) + len(getattr(self, "_conversation_state", ""))
+            base = self._history_window_chars(window)
+            if state := getattr(self, "_conversation_state", None):
+                base += len(state.text)
             base += min(len(messages[-1].get("text") or ""),
                         self.CURRENT_REQUEST_MAX_CHARS)
             context_window = assistant_context_window(ASSISTANT_DECIDE_UUID)
@@ -9473,6 +9488,17 @@ class _InFlightCheckpoint:
             run, model_uuid=model_uuid, error=f"{type(error).__name__}: {error}")
 
 
+ADDRESS_HUMAN = """The human has just chosen how to be addressed. Begin your acknowledgment with
+their exact human_user_name followed by a comma, then confirm the change.
+Use that name only once. Leave your own name unchanged."""
+
+
+ROOM_NAME_INSTRUCTIONS = """In conversation_state, human_user_name is what the assistant calls the human.
+Only assistant_name identifies the assistant. Keep the two identities separate.
+When the human assigns themselves a name, acknowledge it by addressing them
+directly. A reply taking that name for the assistant is incorrect."""
+
+
 class AssistantPromptBuilder:
     """Every assistant call's user prompt, assembled in one place.
 
@@ -9600,10 +9626,14 @@ class AssistantPromptBuilder:
         # Tier 1. Within a turn nothing here changes, so it sits ahead of
         # everything that does.
         agent._append_static_head(self._root, blocks=blocks)
-        state = getattr(agent, "_conversation_state", "")
-        if state and container_tag in ("assistant_turn", "acceptance_criteria_call",
-                                       "second_opinion_review", "reply_audit"):
-            self.append_text("conversation_state", state, authority="context_only")
+        state = getattr(agent, "_conversation_state", None)
+        self._room_names = False
+        self._address_human = False
+        if state and state.text and container_tag in (
+                "assistant_turn", "acceptance_criteria_call", "second_opinion_review", "reply_audit"):
+            self.append_text("conversation_state", state.text, authority="context_only")
+            self._room_names = state.has_names
+            self._address_human = container_tag == "assistant_turn" and bool(state.new_human_name)
 
     def append_text(self, tag: str, text: str, **attrs: str) -> None:
         """A leaf section. Goes through ET.SubElement, so `text` cannot close
@@ -9618,6 +9648,10 @@ class AssistantPromptBuilder:
 
     def append_turn_instructions(self, instructions: str) -> None:
         """Tier 2: this call's job description, from module constants only."""
+        if self._address_human:
+            instructions += "\n\n" + ADDRESS_HUMAN
+        if self._room_names:
+            instructions += "\n\n" + ROOM_NAME_INSTRUCTIONS
         self._agent._append_turn_instructions(self._root, instructions)
 
     def append_request_section(self) -> None:
