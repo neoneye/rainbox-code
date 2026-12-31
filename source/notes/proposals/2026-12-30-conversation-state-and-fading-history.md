@@ -1,6 +1,41 @@
 # Conversation state and fading history for chat summaries
 
-**Revised proposal · 2026-12-30 · Design only**
+**2026-12-30 proposal · Reviewed 2026-12-31 · Reader tested, extraction stopped**
+
+## Reader results
+
+The hypothesis was that reserving space for **what still applies** would
+let the next chunk summary name an earlier decision even when its original
+heading had fallen out of the prompt. We tested the reader first, giving
+it correct state by hand. At message 331 the new prompt contained both
+TSV and offline. The summary still lost the requirements.
+
+Five of twelve synthetic rooms tested a named choice at two cutoffs.
+Both versions had 4,000 characters for earlier context. The score counts
+choices connected to the current request in the resulting index.
+
+| Reader | Recent headings (A) | Verified state and headings (A+) | A+ after 330 messages | Median seconds per A+ index including audit |
+| --- | ---: | ---: | ---: | ---: |
+| [Gemma E4B](../../benchmarks/room_state_results.md) | 0/10 | 0/10 | 0/5 | 7.12 |
+| [Qwen 27B](../../benchmarks/room_state_qwen_results.md) | 0/10 | 3/10 | 1/5 | 90.63 |
+| [Gemma 31B](../../benchmarks/room_state_gemma31b_results.md) | 0/10 | 0/10 | 0/5 | 122.63 |
+
+The long cases are included in the ten. Qwen's one long success survived
+in a part summary only. The next chunk receives headings, so it would lose
+even that choice. On four seeds for the late export, each configuration
+scored 0/4 for naming TSV and offline together. The wording “both
+requirements” also allowed a reader to infer compatibility and offline.
+These results concern the tested prompts and index format.
+
+**Decision.** Stop after steps 1–2 of §4. Keep the existing
+[Housekeeping reader](../housekeeping-design.md#chatroom-chunk-summaries).
+We did not test automatic extraction, migrate old rooms or deploy the
+proposed event store. Fibonacci grouping (B and B+) remains untested.
+The [next experiment](2026-12-30-modify-conversation-state.md#implementation-and-results)
+moved decisions into the turn itself. The [live modes](../conversation-state.md)
+work independently of this design.
+
+## Original proposal
 
 A conversation about an export format can spend a hundred messages on
 performance. When someone says “try the faster writer”, what still has to
@@ -38,7 +73,7 @@ Evaluate its effect there before changing what a live assistant sees. The
 first implementation needs no new model slot, extra generative call,
 vector index or background job.
 
-## What RainBox does today
+## Baseline for the experiment
 
 - [Housekeeping](../housekeeping-design.md#chatroom-chunk-summaries) cuts
   the default series into ten counted messages at a time. Two more must

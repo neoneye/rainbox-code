@@ -742,6 +742,11 @@ undoing a merge, and the block in a prompt (see A room's background).
 
 ## A room's background
 
+The [conversation state modes](conversation-state.md) read selected human
+statements independently of Housekeeping. A turn budgets that text before
+fitting background. The [chunk reader experiment](proposals/2026-12-30-conversation-state-and-fading-history.md#reader-results)
+stopped before adding state extraction to this worker.
+
 What a turn's prompt holds of a room before its last 30 messages:
 `agents/room_background.py`, read through `db.load_room_background`. It is
 shown on a room's page (**as in the prompt**), and a turn is given it when

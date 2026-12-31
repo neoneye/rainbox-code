@@ -14,13 +14,17 @@ operator confirmation — is decided by code, never by prompt text.
 
 ## The loop
 
-`handle()` runs a bounded loop (`STEP_LIMIT = 6`). Its first model-facing
-activity is the
-[`response_language_classifier`](#response-language-classifier-experiment).
-A code-driven **step 0** then precedes the loop: one structured call
-establishes the reply's constraints before any work happens (see
-[Acceptance criteria](#acceptance-criteria)); neither preliminary call
-consumes the step limit. Each loop iteration:
+The loop has a six-step limit (`STEP_LIMIT = 6`). **Loop** is the default
+answer mode. The three [conversation state modes](conversation-state.md)
+run the same loop. They first resolve the room's active user statements
+and account for their size before budgeting optional room background.
+On a human Send, the state decision and any name or review calls use
+`ASSISTANT_DECIDE_UUID` and appear at step 0. Continue only reads state.
+
+After any long-request summary, the
+[`response_language_classifier`](#response-language-classifier-experiment)
+runs, followed by [acceptance criteria](#acceptance-criteria). These
+preliminary calls all sit outside the six steps. Each loop iteration:
 
 1. **Controls** — apply any pending operator `stop`/`redirect` at the step
    boundary (see [Controls](#controls-stop--redirect)).
@@ -329,6 +333,11 @@ turn.
   the operator's zone, not UTC).
   All of these are best-effort — a retrieval or formatter failure empties
   only its own block, never the turn.
+- **Conversation state.** In [state modes](conversation-state.md),
+  `AssistantPromptBuilder` adds `<conversation_state authority="context_only">`
+  after the static head for decisions, criteria, second opinions and reply
+  audits when items or a warning are present. The state writer reads the
+  triggering human message and active quotes separately.
 - **One declared-profile context snapshot per turn.**
   `user_profile.current_profile_context()` reads `profile.current`,
   `qa.facts_invalidated_at`, its cause (`qa.facts_invalidated_reason`), and
@@ -390,8 +399,8 @@ request). `_append_current_user_request` is the single renderer all five
 builders call, so the cap, the attributes and the summary cannot drift apart
 between the decide loop and the calls that judge its output.
 
-The description comes from a code-driven **summary call** that runs before
-everything else on the turn — before the language classifier, whose own prompt
+The description comes from a code-driven **summary call** that runs after
+any room state decision and before the language classifier, whose own prompt
 carries the request. It reads at `REQUEST_SUMMARY_INPUT_MAX_CHARS = 60 000`,
 far above the prompt cap because this call exists to see what the others
 cannot; its own middle is dropped the same way past that, and its system

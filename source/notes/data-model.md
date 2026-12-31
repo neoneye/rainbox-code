@@ -116,6 +116,8 @@ Room membership.
 Key fields:
 
 - `room_uuid`, `user_uuid`
+- `answer_mode` on the assistant member is fixed at creation. Its default
+  is `loop`. [The mode registry](../chat/answer_modes.py) lists the choices.
 - `persona_uuid`: which `/persona` this participant speaks with in this room;
   null = none. Bound per member, not per room, so one room can hold more than
   one assistant, each with its own voice
@@ -191,6 +193,13 @@ Key fields:
   `metadata.room_background` says what room background the turn was given
   (counts, sizes, `sent`, or `error`; no message text), written when
   `assistant.room_background` is on; see `housekeeping-design.md`.
+  In [state modes](conversation-state.md), `metadata.answer_mode` identifies
+  the strategy. `metadata.conversation_state` holds the triggering message
+  ID and digest, profile, context boundary, outcome and active items. Each
+  item references a human message by ID, digest and start/end offsets, with
+  an optional named participant. The newest source ID for the room and
+  agent supplies the next snapshot. A retry or Continue that reuses state
+  records `metadata.state_read` with its reason and count instead.
 - `summary`: a post-completion JSONB digest (`{trigger, obstacles[], outcome,
   summarized_at}`); failures receive a deterministic digest immediately, while
   the off-path `assistant.run_summarizer` may later replace it with a

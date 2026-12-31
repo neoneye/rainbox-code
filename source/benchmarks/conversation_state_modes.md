@@ -3,6 +3,8 @@
 Choose **New chat → Assistant → Loop + Guarded State** to try room memory.
 Loop stays selected by default. Each room keeps the choice it started with.
 The run on `/assistant` shows what happened and how many statements were active.
+See the [current implementation and trace guide](../notes/conversation-state.md)
+and the [experiments behind the design](../notes/proposals/2026-12-30-modify-conversation-state.md#implementation-and-results).
 
 ## What changes in a turn
 
@@ -46,7 +48,7 @@ separate long-term memory intact.
 
 ## Local replay
 
-The comparison excludes the separate name check. The sample contained 33
+The recorded comparison predates the separate name check. The sample contained 33
 selected human messages from four real assistant rooms, including four
 Danish queries. It emphasized preferences, corrections, requests to forget
 and questions with overlapping wording. Each room started empty. One room
@@ -104,6 +106,10 @@ quotes can still be missed. Test on fresh annotated rooms before changing
 the default.
 
 ## Repeat with a private sample
+
+The [runner](conversation_state_modes.py) calls the current `resolve`
+function, including name checks on eligible proposals. A new run tests the
+current code. The table above describes the earlier version.
 
 Use a local JSON file outside the repository. Each inner list is a room in
 chronological order. Each `active` array names the one-based source turns

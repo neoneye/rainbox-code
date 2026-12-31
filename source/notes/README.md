@@ -44,6 +44,9 @@ history); `proposals/` holds design-time intent and reviews.
   registry, acceptance-criteria step 0, write tiers (log-and-undo /
   confirm), undo ledger, controls, trace, worker-failure recovery, chat
   notices, inspector.
+- [conversation-state.md](conversation-state.md) — what the three opt-in
+  Assistant modes carry between turns, how to check a change in the trace,
+  and what the experiments established.
 - [housekeeping-design.md](housekeeping-design.md) — the work that follows a
   turn: one queue, giving way to a new message, the job log and its pages;
   a room's chunk summaries and topics, and the room's background a turn is
@@ -138,6 +141,11 @@ history); `proposals/` holds design-time intent and reviews.
   fixed positioning, viewport clamping (flip above when below won't fit).
 
 ## Proposals & reviews
+
+For conversation state, start with the
+[implementation and results](proposals/2026-12-30-modify-conversation-state.md#implementation-and-results).
+The [reader results](proposals/2026-12-30-conversation-state-and-fading-history.md#reader-results)
+explain why the summary experiment stopped before extraction.
 
 - `proposals/` — dated design proposals and reviews; start with
   [2026-06-25-security-review-mitigations.md](proposals/2026-06-25-security-review-mitigations.md)

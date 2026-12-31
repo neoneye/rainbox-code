@@ -1,6 +1,101 @@
 # Modify conversation state during the ReAct loop
 
-**Proposal · 2026-12-30 · Experiment only**
+**2026-12-30 proposal · Reviewed 2026-12-31 · A smaller version is available in Assistant rooms**
+
+## Implementation and results
+
+**What shipped.** Three [opt-in answer modes](../conversation-state.md)
+evaluate one proposed change before the ReAct loop. A run saves references
+to the user's own words. Subsequent turns read the resulting snapshot for
+the same room and assistant. **Loop remains the default.** The opt-in
+modes affect real prompts. They are outside the shadow trial proposed in §7.
+
+**What stayed in the simulator.** The batch in §3 can replace CSV with TSV
+and close a question together. The live writer can make one edit. It has
+no typed subjects, event replay, background repair or dispatcher that
+forces the saved format into an action. The trace is on `/assistant`.
+The proposed dashboard and board integration remain ideas.
+
+### A. Can a saved decision change an action?
+
+**Hypothesis.** Give the assistant the correct choices directly and it
+will apply them even after the original messages leave the window.
+
+**Result.** In the [Gemma export simulation](../../benchmarks/modify_state_results.md#counts)
+with both writers visible, ordinary context produced 0/20 correct exports.
+Adding hand-authored state produced 18/40. Checking the same state at
+dispatch produced 37/40. The first proposals were identical in the two
+state conditions. Code supplied missing arguments three times and a
+rejected attempt led to a successful retry sixteen times. Only 14/40
+bound runs also returned a reply naming both requirements. The state
+conditions tested two item orders across the same seeds and requests in
+one synthetic room.
+
+**Decision.** Keep execution and reply scores separate. The extra 19
+successes depended on a simulated dispatcher with known fields. The live
+loop supplies context and retains its existing tool checks.
+
+### B. Can a writer distinguish an instruction from material to process?
+
+Each test here starts from supplied state or recorded proposals. The
+fixtures and denominators change between rows. D1 and D3 are local
+System One decision models. These pipelines remain benchmark experiments.
+
+| Hypothesis and evidence | What happened | Decision |
+| --- | --- | --- |
+| [Dedicated or optional writer](../../benchmarks/state_writer_results.md), [thinking and extra fields](../../benchmarks/state_writer_thinking_results.md) | On 44 turns Gemma saved 16/27 required edits, optional ReAct 18/27. Pre-screening with D1 or D3 saved 13 or 14 and raised median latency. Even the fallback that found 22 accepted six wrong edits. | Keep an explicit decision before work. Neither a gate nor a second attempt reliably recovers missed intent. |
+| [B2 candidates](../../benchmarks/state_candidate_results.md) and [B3 selection](../../benchmarks/state_decision_results.md) | D3 found 26/27 required edits but made six wrong writes. It accepted a change in 42 of 43 fields with a single suggestion. | High recall can reflect accepting almost everything offered. Do not equate confidence with consent. |
+| [B4 scope](../../benchmarks/state_scope_results.md), [B5 per-edit review](../../benchmarks/state_challenge_results.md) and [B6 ownership](../../benchmarks/state_ownership_results.md) | On 48 English turns, D3 found 29/29 edits and made nine wrong writes. Both B5 reviews still treated five supplied passages as instructions. B6 caught four of those five but dropped a genuine answer. | Check who owns the words. Quoting or translating a command can look like adopting it. |
+| [B7 excerpts](../../benchmarks/state_evidence_results.md) and [B8 checklists](../../benchmarks/state_adherence_results.md) | On 60 English turns, mapping selected excerpts made one wrong write but found only 9/36 required edits. Direct review kept 36/36 with eight wrong writes. The checklist made the same decisions at higher cost. | Keep the original message available. The checklist added no protection on this set. |
+| [B9 ambiguity](../../benchmarks/state_clarity_results.md), [B10 fidelity](../../benchmarks/state_fidelity_results.md) and [B11–14 interpretation](../../benchmarks/state_planning_results.md) | On the 60 turns, the D3 veto preserved 36/36 but left seven wrong writes. Requiring agreement across option orders left five and kept only 28/36. Both models judged readiness correctly in 11/16 separate cases. | Use these judgments as diagnostics. They can flag suspect evidence but cannot reliably authorize a change or an action. |
+
+### C. Can a room recover from a wrong update?
+
+The [whole-room replay](../../benchmarks/state_room_results.md) began empty.
+D1, D3 and Gemma each captured 24/24 changes and matched all six value
+checkpoints through message 330. Every turn offering edits needed one.
+Accepting the largest batch every time would also have passed.
+
+- **Stress test.** On 20 harder endings all three found 11/11 changes.
+  D1 added 12 wrong edits, D3 seven and Gemma eleven. Even keeping only
+  their shared edits left five errors, including a quotation and a one-off
+  sample. Agreement failed as a safeguard.
+- **Ordering.** Resolving the switch before offering the writer gave
+  4/4 correct switch-and-run trials. A quoted example still became a new
+  default. The simulator changed instructions and arguments as well as
+  ordering, so the trial cannot isolate the cause.
+- **Recovery.** An injected missed reversal at 331 let stale TSV run at
+  333. A correction at 335 fixed the export at 336. Marking a global gap
+  blocked both exports, including the corrected one. Rebuilding dependent
+  decisions was demonstrated in memory only. A live warning asks the
+  assistant to confirm affected settings and cannot undo an action.
+
+### Why Guarded State is the suggested trial
+
+The [development replay](../../benchmarks/conversation_state_modes.md#local-replay)
+used 33 selected turns from four rooms with eight expected additions and
+two removals. Each mode inherited its own errors.
+
+| Mode | Correct active source sets | Required edits made | Unwanted additions | Wrong removals |
+| --- | ---: | ---: | ---: | ---: |
+| Loop + State | 18/33 | 6/10 | 0 | 1 |
+| Loop + Guarded State | 30/33 | 7/10 | 0 | 0 |
+| Loop + Reviewed State | 9/33 | 3/10 | 0 | 0 |
+
+Reviewing every change missed seven edits. A paired target check on both
+replacements and removals blocked a valid deletion. The guarded version
+instead asks for the fact to remove without showing the active list, then
+requires a unique match. It accepted both valid removals and held three
+repeats. Its three misses were additions.
+
+**Still open.** One room supplied 23 turns. The same sample informed the
+design, the separate name check came later, and a correct source ID can
+hide a wrong sentence. The proposed release conditions remain unmet.
+Compare against Loop on fresh rooms, scoring false changes, missed
+corrections, the next action, the following default, the reply and added
+latency separately. No live end-to-end gain has been established.
+
+## Original proposal and stop conditions
 
 At message 46 the user says “The reader takes tabs now. Switch to TSV.”
 At message 331 the user wants a faster export writer. What makes that writer
@@ -15,7 +110,7 @@ The first experiment should start at 331 with the correct state supplied by
 hand. If that still produces the wrong action, stop and fix how RainBox uses
 state before investing in how it writes state.
 
-## 1. Why stop the POST extraction experiment here?
+## 1. Why stop before POST extraction?
 
 The [conversation state and fading history proposal](https://github.com/neoneye/rainbox-code/blob/f1af87cc5ad6fc4422dbca393267e2039a030afb/source/notes/proposals/2026-12-30-conversation-state-and-fading-history.md)
 planned to extract changes while indexing completed chunks. **That approach

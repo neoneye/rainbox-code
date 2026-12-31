@@ -6,6 +6,12 @@ a room's background in a turn's prompt, behind `assistant.room_background`
 (`notes/housekeeping-design.md`, "A room's background").
 **Date:** 2026-11-09
 
+**2026-12-31 update.** [Conversation state](../conversation-state.md)
+now carries selected human statements in three opt-in Assistant modes.
+This work is separate from step 1's background and the proposed working
+set of earlier tool observations. See the [stopped summary experiment](2026-12-30-conversation-state-and-fading-history.md#reader-results)
+and [what reached the live loop](2026-12-30-modify-conversation-state.md#implementation-and-results).
+
 ## Where this started
 
 In room "assistant demo 8" the operator asked how to show the ReAct loop

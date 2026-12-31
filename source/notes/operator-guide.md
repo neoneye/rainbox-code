@@ -124,7 +124,10 @@ fallback.
 1. Open `/chat` or press **+ New chat**. The message box is ready to type in.
    Choose a folder's **New chat** to start inside it, or select a room to resume it.
 2. **Chat** talks directly to the default chat model. Choose **Assistant** for
-   the assistant or **Group chat** to pick agents.
+   the assistant or **Group chat** to pick agents. For **Assistant**, choose
+   **Answer mode** before the first Send. The room keeps that choice.
+   **Loop** is the default. Try **Loop + Guarded State** for experimental
+   [conversation state](conversation-state.md) within one room.
 3. Press **Send** or Enter. The first message creates the room and names it
    with the local date and time, for example `1999-dec-29 17:27`. Use the
    room menu to rename it.
@@ -163,6 +166,10 @@ helpers, and `direct_chat` backs one-to-one direct rooms — none of them are
 room responders you add.)
 
 ## Long Rooms: The Room's Background
+
+To check a specific saved instruction, open **Worked for … → Inspect**
+and check the [Answer mode card and decision prompt](conversation-state.md#how-to-diagnose-a-missed-change).
+The steps below configure a separate overview of earlier conversation.
 
 A turn reads a room's last 30 messages. What came before them reaches it as
 the room's background: the topics the room keeps coming back to, and what
