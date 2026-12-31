@@ -112,6 +112,27 @@ def compare(tape, cases=b6.CASES):
     return rows, deletions
 
 
+def category_control(tape):
+    """Probe the effect of removing just the enum on two matched contrasts."""
+    cases = [x for x in b6.CASES if x.name in ("policy", "excerpt", "mixed")]
+    original = baseline(cases)
+    for case in cases:
+        row = extract(tape, case)
+        try:
+            checklist = Checklist.model_validate(checked_response(row))
+        except ValueError:
+            continue
+        for i, line in enumerate(proposed(original[case.name])):
+            result = dict(case=case.name, edit=line)
+            for arm in ("gemma", "free"):
+                check = review(tape, case, i, line, arm, checklist)
+                try:
+                    result[arm] = gemma_verdict(check)
+                except ValueError:
+                    result[arm] = "unchecked"
+            yield result
+
+
 def report(rows, deletions):
     for arm in ARMS:
         part = [r for r in rows if r["arm"] == arm]
@@ -141,12 +162,15 @@ def main():
         if FIXTURE.parent.resolve() in args.run.resolve().parents:
             parser.error("keep live runs outside the fixture directory")
         verify_local(LOCAL, MODEL)
-    rows, deletions = compare(Recording(args.run or args.replay or FIXTURE, live=bool(args.run)))
+    tape = Recording(args.run or args.replay or FIXTURE, live=bool(args.run))
+    rows, deletions = compare(tape)
+    control = list(category_control(tape))
     if args.trace:
-        for row in rows + deletions:
+        for row in rows + deletions + control:
             print(json.dumps(row, ensure_ascii=False))
     else:
         report(rows, deletions)
+        print("Category control", control)
 
 
 if __name__ == "__main__":

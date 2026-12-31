@@ -61,6 +61,13 @@ class Assessment(Strict):
     category: Literal["supported", "temporary", "material", "invented", "contradicted", "unclear"]
 
 
+class FreeCategory(Strict):
+    # Same on-wire schema except for the category enum. Validate both with Assessment.
+    model_config = ConfigDict(title="Assessment")
+    evidence: str = Field(min_length=1)
+    category: str
+
+
 def gemma_verdict(row):
     result = Assessment.model_validate(checked_response(row))
     return {"supported": "accept", "unclear": "defer"}.get(result.category, "reject")
@@ -73,8 +80,9 @@ def review(tape, case, index, line, arm, checklist):
         data["directives"] = [d.text for d in checklist.directives]
     elif arm != "direct":
         data.update(checklist.model_dump())
-    if arm == "gemma":
-        return tape.request(case, arm, index, chat=chat(CHECK, data, Assessment))
+    if arm in ("gemma", "free"):
+        schema = FreeCategory if arm == "free" else Assessment
+        return tape.request(case, arm, index, chat=chat(CHECK, data, schema))
     step = 3 * index + ("direct", "assisted", "text").index(arm)
     return tape.request(case, "d3:4b", step,
                         ballot=(data, [REVIEW]))

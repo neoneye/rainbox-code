@@ -7,7 +7,9 @@ from unittest.mock import patch
 
 from benchmarks import state_adherence_probes as b8
 from benchmarks import state_writer_probes as writer
-from benchmarks.state_adherence import Checklist, OPTIONS, checked_choices, gemma_verdict
+from benchmarks.state_adherence import (
+    Assessment, Checklist, FreeCategory, OPTIONS, checked_choices, gemma_verdict,
+)
 from llm.systemone import Question
 
 
@@ -101,6 +103,17 @@ class AdherenceTests(unittest.TestCase):
             Checklist.model_validate({"directives": [], "extra": True})
         with self.assertRaises(ValueError):
             gemma_verdict(dict(result(category="supported", evidence="OK"), error="timeout"))
+
+    def test_category_control_changes_only_decoding(self):
+        schema = Assessment.model_json_schema()
+        del schema["properties"]["category"]["enum"]
+        self.assertEqual(schema, FreeCategory.model_json_schema())
+        with self.assertRaises(ValueError):
+            gemma_verdict(result(evidence="A claim.", category="something else"))
+        with patch.object(writer, "run_chat", side_effect=chat), patch.object(writer.time, "sleep"):
+            checks = list(b8.category_control(writer.Recording(self.path, live=True)))
+        self.assertEqual(len(checks), 4)
+        self.assertEqual(checks, list(b8.category_control(writer.Recording(self.path))))
 
     def test_every_directive_requires_a_valid_choice(self):
         questions = [Question(k, "choice", "Check", options=OPTIONS) for k in ("item0", "item1")]
