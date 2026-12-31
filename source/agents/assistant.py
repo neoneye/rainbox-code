@@ -2647,9 +2647,8 @@ def _action_workspace_read_command(
     ctx: AssistantActionContext, args: dict[str, Any]
 ) -> AssistantObservation:
     """Run one allowlisted, non-shell argv in the workspace root via the shared
-    command policy + runner. The policy excludes interpreters, mutation, and
-    network tools, so this stays a file-inspection reader — not a git/Python/
-    shell runner."""
+    command policy + runner. It allows read-only inspection of files and
+    directories and excludes Git, interpreters, mutation and network tools."""
     from tools.command_policy import validate_command
     from tools.workspace_command_runner import (
         COMMAND_TIMEOUT,
@@ -3941,8 +3940,9 @@ CAPABILITIES: dict[AssistantActionName, Capability] = {
     ),
     AssistantActionName.WORKSPACE_READ_COMMAND: Capability(
         name=AssistantActionName.WORKSPACE_READ_COMMAND, family="workspace",
-        description='run an allowlisted read-only file-inspection command. args: {"command": "..."}',
-        summary="run a read-only file-inspection command",
+        description=('inspect files and directories in the workspace with one allowlisted '
+                     'read-only command. args: {"command": "..."}'),
+        summary="inspect files and directories (read-only)",
         required_args=("command",), action=_action_workspace_read_command,
     ),
     AssistantActionName.FIND_UUID: Capability(

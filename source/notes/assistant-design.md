@@ -997,8 +997,9 @@ only by `undo_write_intent`.
   stay tellable apart. Details in `qa-system.md` and `memory-architecture.md`.
 - **`workspace_read_command`** — one allowlisted, non-shell argv run in the
   workspace root (`tools/command_policy.validate_command` +
-  `tools/workspace_command_runner`). The policy excludes interpreters,
-  mutation, and network tools, so it stays a file-inspection reader.
+  `tools/workspace_command_runner`). The policy allows read-only inspection
+  of files and directories and excludes Git, interpreters, mutation and
+  network tools.
 - **`kanban_read`** — a task's detail + 10 recent events, a board's JSON
   serialization (`kanban_board_llm_json`), or the folder tree of boards; every
   observation is JSON. Reading writes no events (unlike worker operations).

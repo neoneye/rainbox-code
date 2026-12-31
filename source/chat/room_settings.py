@@ -7,7 +7,7 @@ TOOL_FAMILY_LABELS: dict[str, str] = {
     "memory": "Memory",
     "diary": "Diary",
     "kanban": "Kanban",
-    "workspace": "Workspace files",
+    "workspace": "Workspace",
     "python": "Python",
     "lookup": "Lookup",
     "cron": "Reminders",

@@ -51,6 +51,7 @@ def test_families_are_listed_in_order_without_the_conversation_family(room):
     assert names[:3] == ["memory", "diary", "kanban"]
     assert "conversation" not in names
     assert tools[0]["label"] == "Memory"
+    assert tools[names.index("workspace")]["label"] == "Workspace"
 
 
 def test_tools_the_model_never_picks_are_left_out(room):
