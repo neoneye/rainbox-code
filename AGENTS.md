@@ -32,8 +32,13 @@ preferences in local settings and private data out of the public repository.
    behind a design, reconsider the design itself. Preserve enough evidence
    for future coding agents to understand why we pursued, abandoned or
    revisited an approach.
-2. **Run locally.** Design for models and storage on hardware the operator
-   controls. Keep the assistant useful without cloud services or subscriptions.
+2. **Run locally to preserve independence.** A provider can change a model,
+   restrict access or withdraw a download. The operator may also choose to
+   disconnect from the internet. Keep models and data on hardware the
+   operator controls. Design the assistant's core features to work offline
+   without a cloud account or subscription. When adding a dependency, ask
+   whether the operator could still run and restore a working version from
+   local copies if the provider disappeared tomorrow.
 3. **Enforce boundaries in code.** The operator should be able to tell what
    the assistant can read, disclose and change before trusting it with
    private data. Software checks permissions and required approvals even
