@@ -15,6 +15,13 @@ Read the design document of a subsystem before changing it.
 
 ## Project philosophy and research goals
 
+**RainBox is built for one person, its author.** The author is also the
+operator. Coding agents make it practical to adapt the software as the
+operator's needs change. A feature that solves a real problem for the
+operator needs no wider audience. When choosing between designs, ask
+which one best fits the operator's daily work. Keep personal preferences
+in local settings and private data out of the public repository.
+
 ### Enduring principles
 
 1. **Demystify personal assistants.** RainBox began as a way to understand
