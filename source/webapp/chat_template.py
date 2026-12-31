@@ -3350,6 +3350,21 @@ function draftDrop(uuid){
   try { draftStorage(uuid).removeItem(DRAFT_PREFIX + uuid); } catch (_) {}
 }
 
+// A fast Send must wait for this room's sidebar saves, even on a slow
+// connection. Keep edits in click order and let a failed save stop the
+// waiting Send so the user can check permissions before trying again.
+const roomSettingSaves = new Map();
+async function saveRoomSetting(room, path, body){
+  const previous = roomSettingSaves.get(room) || Promise.resolve();
+  const save = previous.then(() => putJSON('/chat/api/rooms/' + room + path, body));
+  roomSettingSaves.set(room, save);
+  try {
+    return await save;
+  } finally {
+    if (roomSettingSaves.get(room) === save) roomSettingSaves.delete(room);
+  }
+}
+
 async function send(){
   const text = input.value.trim();
   const room = currentRoom;
@@ -3358,6 +3373,8 @@ async function send(){
   input.value = '';
   autoGrow();  // collapse back to one line after sending
   try {
+    const saving = roomSettingSaves.get(room);
+    if (saving) await saving;
     await postJSON('/chat/api/rooms/' + room + '/messages', { text });
   } catch (e) {
     // Leave another room's composer alone. The failed text is still in
@@ -3961,7 +3978,7 @@ function drawToolFamilies(list, room, families){
 async function setRoomToolFamily(list, room, family, box){
   box.disabled = true;
   try {
-    const data = await putJSON('/chat/api/rooms/' + room + '/tools/' + encodeURIComponent(family),
+    const data = await saveRoomSetting(room, '/tools/' + encodeURIComponent(family),
       {on: box.checked});
     if (room === currentRoom) drawToolFamilies(list, room, data.tools || []);
   } catch (e) {
@@ -4052,7 +4069,7 @@ function renderPersonaMemberSection(m, showName){
 // is always what the member actually holds.
 async function setMemberPersona(userUuid, personaUuid){
   try {
-    await putJSON('/chat/api/rooms/' + currentRoom + '/members/' + userUuid + '/persona',
+    await saveRoomSetting(currentRoom, '/members/' + userUuid + '/persona',
       {persona_uuid: personaUuid});
   } catch (e) {
     alert('Persona update failed: ' + e.message);
@@ -4062,7 +4079,7 @@ async function setMemberPersona(userUuid, personaUuid){
 
 async function pinMemberPersonaRevision(userUuid, revisionUuid){
   try {
-    await putJSON('/chat/api/rooms/' + currentRoom + '/members/' + userUuid + '/persona',
+    await saveRoomSetting(currentRoom, '/members/' + userUuid + '/persona',
       {persona_revision_uuid: revisionUuid});
   } catch (e) {
     alert('Persona version update failed: ' + e.message);

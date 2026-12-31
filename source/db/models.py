@@ -697,6 +697,9 @@ class ChatroomMember(db.Model):
         ARRAY(Text), default=list, server_default="{}")
     enabled_tool_families: Mapped[list[str]] = mapped_column(
         ARRAY(Text), default=list, server_default="{}")
+    # Sidebar values before the first unsent edit. Cleared with the next
+    # human Send, or as soon as the edits cancel each other out.
+    settings_before_edit: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     # Fixed at room creation for this assistant (chat.answer_modes).
     answer_mode: Mapped[str] = mapped_column(
         Text, default="loop", server_default="loop")

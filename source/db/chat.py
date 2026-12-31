@@ -332,6 +332,41 @@ def resolve_member_persona(room_uuid: UUID, user_uuid: UUID) -> PersonaResolutio
                              persona_uuid=persona.uuid, name=persona.name)
 
 
+def _lock_member(room_uuid: UUID, user_uuid: UUID) -> ChatroomMember | None:
+    """Serialize sidebar changes with Send, including across browser tabs."""
+    return db.session.scalar(sa.select(ChatroomMember).where(
+        ChatroomMember.room_uuid == room_uuid, ChatroomMember.user_uuid == user_uuid
+    ).with_for_update().execution_options(populate_existing=True))
+
+
+def _sidebar(member: ChatroomMember) -> dict:
+    return {
+        "off": sorted(_disabled_families(member)),
+        "persona": str(member.persona_uuid or ""),
+        "pin": str(member.persona_revision_uuid or ""),
+    }
+
+
+def _track_settings(member: ChatroomMember, before: dict) -> None:
+    member.settings_before_edit = before if before != _sidebar(member) else None
+
+
+def take_room_settings_change(room_uuid: UUID, user_uuid: UUID) -> dict:
+    """Consume only the net changes, in the transaction that posts the request."""
+    member = _lock_member(room_uuid, user_uuid)
+    if member is None or not member.settings_before_edit:
+        return {}
+    before, after = member.settings_before_edit, _sidebar(member)
+    member.settings_before_edit = None
+    changes = {
+        "on": sorted(set(before["off"]) - set(after["off"])),
+        "off": sorted(set(after["off"]) - set(before["off"])),
+        "persona_changed": before["persona"] != after["persona"],
+        "version_changed": before["pin"] != after["pin"],
+    }
+    return {key: value for key, value in changes.items() if value}
+
+
 def set_member_persona(
     room_uuid: UUID,
     user_uuid: UUID,
@@ -339,6 +374,7 @@ def set_member_persona(
     persona_uuid: UUID | None = _UNSET,
     persona_revision_uuid: UUID | None = _UNSET,
     commit: bool = True,
+    initial: bool = False,
 ) -> ChatroomMember:
     """Link or unlink a participant's persona; only the fields passed change.
     persona_uuid=None unlinks and releases any pin; persona_revision_uuid=None
@@ -348,17 +384,21 @@ def set_member_persona(
     the same call: picking a persona starts in follow-newest, including when it
     replaces a persona that was pinned.
 
+    Pass initial=True only for the default persona of a newly created room.
     Applied mid-conversation — the next turn resolves fresh. Raises LookupError
     when that user is not a member of that room."""
-    member = get_member_persona_row(room_uuid, user_uuid)
+    member = _lock_member(room_uuid, user_uuid)
     if member is None:
         raise LookupError(f"user {user_uuid} is not a member of room {room_uuid}")
+    before = member.settings_before_edit or _sidebar(member)
     if persona_uuid is not _UNSET:
         member.persona_uuid = persona_uuid
         if persona_revision_uuid is _UNSET:
             member.persona_revision_uuid = None
     if persona_revision_uuid is not _UNSET:
         member.persona_revision_uuid = persona_revision_uuid
+    if not initial:
+        _track_settings(member, before)
     if commit:
         db.session.commit()
     return member
@@ -378,6 +418,10 @@ def member_disabled_tool_families(room_uuid: UUID, user_uuid: UUID) -> set[str]:
     member = get_member_persona_row(room_uuid, user_uuid)
     if member is None:
         return set(OPT_IN_TOOL_FAMILIES)
+    return _disabled_families(member)
+
+
+def _disabled_families(member: ChatroomMember) -> set[str]:
     switched_on = set(member.enabled_tool_families or [])
     return (set(member.disabled_tool_families or [])
             | (OPT_IN_TOOL_FAMILIES - switched_on))
@@ -392,9 +436,10 @@ def set_member_tool_family(
     offers; this stores whatever it is given. An opt-in family is recorded
     in `enabled_tool_families` (on is the exception), any other family in
     `disabled_tool_families` (off is the exception)."""
-    member = get_member_persona_row(room_uuid, user_uuid)
+    member = _lock_member(room_uuid, user_uuid)
     if member is None:
         raise LookupError(f"user {user_uuid} is not a member of room {room_uuid}")
+    before = member.settings_before_edit or _sidebar(member)
     if family in OPT_IN_TOOL_FAMILIES:
         families = set(member.enabled_tool_families or [])
         (families.add if on else families.discard)(family)
@@ -404,6 +449,7 @@ def set_member_tool_family(
         families = set(member.disabled_tool_families or [])
         (families.discard if on else families.add)(family)
         member.disabled_tool_families = sorted(families)
+    _track_settings(member, before)
     db.session.commit()
     return member
 
@@ -1166,9 +1212,11 @@ def post_chat_message(
     kind: str = "message",
     streaming: bool = False,
     meta: dict | None = None,
+    *, commit: bool = True,
 ) -> ChatMessage:
     """Insert a message and NOTIFY the chat channel in the same transaction, so
     every connected SSE stream is pushed the new message id on commit.
+    Pass commit=False to publish several rows together in the caller's transaction.
 
     `kind` tags the message's role ("message" by default; e.g. "thinking",
     "debug-router", or "progress" for diagnostic / in-flight-status output).
@@ -1220,7 +1268,8 @@ def post_chat_message(
         streaming=streaming if streaming else None,
         text=text if streaming else None,
     )
-    db.session.commit()
+    if commit:
+        db.session.commit()
     return msg
 
 

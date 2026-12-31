@@ -39,6 +39,7 @@ from chat.prompt_layout import (
     current_prompt_layout, latest_exchange, request_turns,
 )
 from chat.reply_result import reply_result
+from chat.room_settings import TOOL_FAMILY_LABELS, settings_notice
 from chat.wake import WAKE_KIND
 from diary.render import DIARY_SCRATCHPAD_RESERVE
 from agents import response_language_gate
@@ -4238,19 +4239,6 @@ def capability_report() -> list[dict[str, Any]]:
 
 
 
-# How the room Settings panel names and orders each family. A family missing
-# here still shows, after these, under its own name. `conversation` is left out:
-# answering and asking back are part of every turn, not a configured tool.
-TOOL_FAMILY_LABELS: dict[str, str] = {
-    "memory": "Memory",
-    "diary": "Diary",
-    "kanban": "Kanban",
-    "workspace": "Workspace files",
-    "python": "Python",
-    "lookup": "Lookup",
-    "cron": "Reminders",
-    "skill": "Skills",
-}
 _UNLISTED_FAMILIES = frozenset({"conversation"})
 
 # Why diary_query is not offered in a room, as diary_available reports it.
@@ -4798,23 +4786,20 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
             rows = db.list_room_messages(room_uuid)
             messages = [m for m in rows if m.get("kind") == "message"]
             state_mode = (getattr(self, "_loop_run_metadata", None) or {}).get("answer_mode")
+            # A second queued request may already be visible. Keep each
+            # settings change and the evidence it affects with its own Send.
+            trigger = next((row for row in rows if str(row["uuid"]) == str(message_uuid)), None)
             if state_mode in STATE_MODES:
-                # A second queued request may already be visible. Never attach
-                # its evidence or response to the request currently running.
                 boundary = max((m["id"] for m in messages if _is_context_marker(m)), default=0)
-                trigger = next((row for row in rows if str(row["uuid"]) == str(message_uuid)), None)
                 if trigger is None:
                     raise ValueError("state request no longer in room")
+            if trigger is not None and trigger.get("kind") in ("message", WAKE_KIND):
                 messages = [m for m in messages if m["id"] <= trigger["id"]]
             # A wake-up is the turn's trigger and not part of the
             # conversation: only the one that started this turn is read, and
             # it goes last, where the request sits.
-            self._wake = next(
-                (m for m in rows if m.get("kind") == WAKE_KIND
-                 and message_uuid is not None
-                 and str(m.get("uuid")) == str(message_uuid)), None)
-            # A context marker just posted is the newest row; keep the operator's
-            # message as the Current message by demoting it into history.
+            self._wake = trigger if trigger and trigger.get("kind") == WAKE_KIND else None
+            # A manual invocation without a trigger can still end in a marker.
             messages = _demote_trailing_context_marker(messages)
             # The invalidation marker is operator-facing status, not conversation
             # context. The system policy already requires a fresh read this turn,
@@ -9488,6 +9473,22 @@ class _InFlightCheckpoint:
             run, model_uuid=model_uuid, error=f"{type(error).__name__}: {error}")
 
 
+ROOM_TOOLS_CHANGED = (
+    "Earlier replies were made under different settings. A previous failure to find "
+    "information does not establish that it is unavailable. Leave the outcome open "
+    "until the relevant sources have been checked again. Use only currently offered tools.")
+
+DIARY_NOW_AVAILABLE = (
+    "A new source of evidence is available for this request. The assistant can now "
+    "read the user's diary. State the requested outcome positively. A prior answer "
+    "about missing records is obsolete. Do not prescribe an inability to answer or "
+    "assume what the new evidence contains.")
+
+DIARY_RECHECK = (
+    "For questions about what the user did on a specific date, check diary_query in "
+    "timeline mode for that date before answering. Do not rely on an earlier negative answer.")
+
+
 ADDRESS_HUMAN = """The human has just chosen how to be addressed. Begin your acknowledgment with
 their exact human_user_name followed by a comma, then confirm the change.
 Use that name only once. Leave your own name unchanged."""
@@ -9635,6 +9636,29 @@ class AssistantPromptBuilder:
             self._room_names = state.has_names
             self._address_human = container_tag == "assistant_turn" and bool(state.new_human_name)
 
+        # Only the triggering human post carries the delta. Its chat notice
+        # stays outside history, and a switch is never a grant of access.
+        self._settings_guidance = ""
+        change = ((self.current or {}).get("meta") or {}).get("room_settings_change")
+        if change and container_tag in (
+                "assistant_turn", "acceptance_criteria_call", "second_opinion_review",
+                "reply_audit", "plan_call"):
+            self.append_text("room_settings_change", settings_notice(change))
+            if change.get("on") or change.get("off"):
+                self._settings_guidance = ROOM_TOOLS_CHANGED
+                if ("diary" in change.get("on", [])
+                        and AssistantActionName.DIARY_QUERY in agent._caps):
+                    if container_tag == "acceptance_criteria_call":
+                        self._settings_guidance = DIARY_NOW_AVAILABLE
+                    elif container_tag in ("assistant_turn", "plan_call"):
+                        self._settings_guidance += "\n" + DIARY_RECHECK
+            if change.get("persona_changed") or change.get("version_changed"):
+                self._settings_guidance += (
+                    "\nUse the current persona setting. Earlier replies may reflect a different persona.")
+            if container_tag == "plan_call":
+                # The planner uses its own instructions after this shared head.
+                self.append_text("settings_guidance", self._settings_guidance.strip())
+
     def append_text(self, tag: str, text: str, **attrs: str) -> None:
         """A leaf section. Goes through ET.SubElement, so `text` cannot close
         or forge a section tag however hostile it is."""
@@ -9652,6 +9676,8 @@ class AssistantPromptBuilder:
             instructions += "\n\n" + ADDRESS_HUMAN
         if self._room_names:
             instructions += "\n\n" + ROOM_NAME_INSTRUCTIONS
+        if self._settings_guidance:
+            instructions += "\n\n" + self._settings_guidance.strip()
         self._agent._append_turn_instructions(self._root, instructions)
 
     def append_request_section(self) -> None:

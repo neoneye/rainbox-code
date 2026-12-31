@@ -165,7 +165,7 @@ def chat_rooms() -> Response | tuple[Response, int]:
             default = _default_persona()
             if default is not None:
                 db.set_member_persona(room.uuid, ASSISTANT_UUID,
-                                      persona_uuid=UUID(default["uuid"]),
+                                      persona_uuid=UUID(default["uuid"]), initial=True,
                                       commit=first_message is None)
         if first_message is not None:
             # post_chat_message commits the room, memberships and text together.
@@ -428,7 +428,23 @@ def _maybe_trigger_direct_chat(
 
 
 def _post_room_message(room: db.Chatroom, sender: UUID, text: str) -> db.ChatMessage:
-    msg = db.post_chat_message(room.uuid, sender, text, db.detect_content_type(text))
+    changes = {}
+    if room.room_type != "direct":
+        author = db.get_chat_user(sender)
+        if author and author.user_type == "human":
+            changes = db.take_room_settings_change(room.uuid, ASSISTANT_UUID)
+    content_type = db.detect_content_type(text)
+    if changes:
+        from chat.room_settings import settings_notice
+
+        # Only the human post triggers responders. The notice stays out of
+        # conversation history and becomes visible in the same commit.
+        msg = db.post_chat_message(room.uuid, sender, text, content_type,
+                                   meta={"room_settings_change": changes}, commit=False)
+        db.post_chat_message(room.uuid, ASSISTANT_UUID, settings_notice(changes), kind="notice",
+                             meta={"room_settings_notice": str(msg.uuid)})
+    else:
+        msg = db.post_chat_message(room.uuid, sender, text, content_type)
     if room.room_type == "direct":
         _maybe_trigger_direct_chat(room.uuid, sender, msg.uuid)
     else:

@@ -937,6 +937,21 @@ operator-effective set, before the diary check, and records them on the run
 as `room_disabled_tool_families`. A switch only narrows: a capability turned
 off in `assistant.disabled_capabilities` stays off whatever the room says, and
 the conversation family has no switch, so a turn can always answer.
+
+**Room settings notice.** A sidebar edit saves immediately. The first edit
+stores the previous tool switches, persona and pin on the membership row in
+`settings_before_edit`. Send waits for outstanding saves in that room. The
+next human Send commits the request, one visible `notice` for the net
+changes and the clearing of that snapshot together. Changing everything
+back cancels the notice. Continue and agent posts leave it pending.
+
+The request carries the changes in `meta.room_settings_change`. The loop,
+its criteria and reviewers, and the plan receive the changes for that turn
+only. A newly enabled Diary gets a specific reminder to check dated
+activities when `diary_query` is actually available. The tool catalog and
+read-time checks still govern access. The notice stays out of conversation
+history and preserves room state across a settings change.
+
 Internal capabilities (`prompt_exposed=False`) are undo inverses: the model
 can never request them — validation rejects them — and they are dispatched
 only by `undo_write_intent`.

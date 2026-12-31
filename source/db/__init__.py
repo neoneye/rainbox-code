@@ -728,6 +728,8 @@ def init_db(app: Flask) -> None:
                                "disabled_tool_families TEXT[] NOT NULL DEFAULT '{}'")
         _add_column_if_missing("chatroom_member", "enabled_tool_families",
                                "enabled_tool_families TEXT[] NOT NULL DEFAULT '{}'")
+        _add_column_if_missing("chatroom_member", "settings_before_edit",
+                               "settings_before_edit JSONB")
         # The room Settings panel's Answer mode.
         _add_column_if_missing("chatroom_member", "answer_mode",
                                "answer_mode TEXT NOT NULL DEFAULT 'loop'")
