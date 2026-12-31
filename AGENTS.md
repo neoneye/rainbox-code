@@ -13,6 +13,64 @@ The code is in `source/`. Unless a path says otherwise, commands here run from
 
 Read the design document of a subsystem before changing it.
 
+## Project philosophy and research goals
+
+### Enduring principles
+
+1. **Demystify personal assistants.** RainBox began as a way to understand
+   how a personal assistant works by building one from scratch. A useful
+   result includes knowing how the system arrived at it.
+2. **Run locally.** Design for models and storage on hardware the operator
+   controls. Keep the assistant useful without cloud services or subscriptions.
+3. **Enforce boundaries in code.** The operator should be able to tell what
+   the assistant can read, disclose and change before trusting it with
+   private data. Software checks permissions and required approvals even
+   when a model proposes an action confidently.
+4. **Give small models structure.** PlanExe motivated the hypothesis that
+   good scaffolding can help local models handle complex work. Break tasks
+   into steps with explicit inputs and outputs that code can validate.
+   Local trials found native tool calling slow, and many models lack it.
+   Prefer structured output with function calling disabled. The model
+   describes the action and code validates and dispatches it.
+5. **Match the model to the task.** Test generative models such as Gemma 4
+   E4B for interpretation and writing, and System One models such as D1
+   and D3 for bounded choices. Measure where each fails. Use deterministic
+   code when a rule settles the question.
+6. **Preserve conversational continuity.** Keep track of the current goal,
+   decisions, corrections, failed attempts and open questions. An earlier
+   reply establishes what the assistant said. Check the underlying facts
+   again when they may have changed.
+7. **Learn how the operator changes.** Preferences, knowledge, projects and
+   circumstances evolve. Preserve the evidence for a preference and its
+   scope so a one-time exception need not become a lasting rule.
+8. **Make the assistant inspectable.** If the operator cannot see how a
+   reply came about, it feels like magic. Make it easy to inspect the exact
+   prompts, retrieved evidence, responses, tool calls and failures. Replay
+   examples and record what worked, what failed and why in the
+   [proposals](source/notes/proposals/).
+9. **Protect the operator’s time.** A slow reply can break the thread of a
+   conversation. Measure latency and call counts alongside answer quality.
+   Keep the feedback cycle short enough to test one change at a time.
+10. **Work toward useful autonomy.** The long-term goal is an assistant
+    that can investigate problems, work with files and repositories, and
+    pursue goals across turns. Expand its responsibilities as it demonstrates
+    reliable memory, execution and respect for the operator’s boundaries.
+
+### Current research priorities
+
+**Short-term amnesia comes first.** Can the assistant understand a follow-up
+about something said one to three messages ago without asking the operator
+to repeat it? Try reversing two options in the previous reply while keeping
+“Use the second one” unchanged. Check whether the chosen action and the
+answer both change correctly.
+
+Next, test whether decisions survive long conversations and whether the
+assistant can recall relevant information across rooms. Treat new tools,
+skills and delegation as secondary to these goals. See the
+[conversation state guide](source/notes/conversation-state.md) for what
+works today and the [experiment results](source/notes/proposals/2026-12-30-modify-conversation-state.md#implementation-and-results)
+for what remains unproven.
+
 ## Safety rules
 
 ### Databases
