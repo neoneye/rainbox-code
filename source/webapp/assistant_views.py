@@ -437,8 +437,7 @@ ASSISTANT_TEMPLATE = """
         </div>
       </div>
 
-      {# A run in a room whose answer mode is Plan or Both: which mode it
-         ran in, and the run it was paired with in a Both turn. #}
+      {# Mode, state outcome when available, and paired run for Both. #}
       {% if answer_mode %}
       <div class="card">
         <div class="card-header">
@@ -1314,7 +1313,18 @@ def _run_dashboard(run, steps: list, reviews: list | None = None) -> dict:
 def answer_mode_card(run: Any) -> dict[str, Any] | None:
     """What the Answer mode card says of a run: None for a run whose room
     ran the loop alone (no answer mode on record)."""
+    from chat.answer_modes import LABELS, STATE_MODES
+
     mode = (run.metadata_ or {}).get("answer_mode")
+    if mode in STATE_MODES:
+        read = run.metadata_.get("state_read")
+        if read:
+            return {"text": f"{LABELS[mode]} · {read['reason']} · {read['count']} active",
+                    "paired": None}
+        state = run.metadata_.get("conversation_state")
+        status = "State unavailable" if not state else (
+            f"{state['outcome'].replace('_', ' ')} · {len(state['items'])} active")
+        return {"text": f"{LABELS[mode]} · {status}", "paired": None}
     if mode == "plan":
         paired = (run.metadata_ or {}).get("paired_run")
         if paired:

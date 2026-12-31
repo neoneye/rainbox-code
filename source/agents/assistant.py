@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 import db
 import skills
 import user_profile
+from chat.answer_modes import STATE_MODES
 from chat.prompt_layout import (
     EXCHANGE_TURNS, REQUEST_MESSAGE_LAYOUTS, SINGLE_TURN,
     current_prompt_layout, latest_exchange, request_turns,
@@ -4707,10 +4708,15 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
         mode on the same request, the plan's answer posted as an alternative
         to the loop's reply. A wake-up always runs the loop."""
         room_uuid = self._room_uuid(payload)
+        self._conversation_state = ""
         mode = self._turn_answer_mode(room_uuid, self._message_uuid(payload))
         if mode == "plan":
             return self._handle_plan(journal_id, payload)
-        self._loop_run_metadata = {"answer_mode": "loop"} if mode == "both" else None
+        self._loop_run_metadata = None
+        if mode in STATE_MODES:
+            self._loop_run_metadata = {"answer_mode": mode}
+        elif mode == "both":
+            self._loop_run_metadata = {"answer_mode": "loop"}
         result = self._handle_loop(journal_id, payload)
         if mode == "both":
             loop_run = self._run
@@ -4724,15 +4730,15 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
         return result
 
     def _turn_answer_mode(self, room_uuid: UUID, message_uuid: UUID | None) -> str:
-        """The room's answer mode for this turn; "loop" for a wake-up or a
-        turn with no request message."""
+        """Continue runs the loop and may read existing state in state rooms."""
         if message_uuid is None:
             return "loop"
         try:
             request = db.get_chat_message_by_uuid(message_uuid)
-            if request is None or request.get("kind") != "message":
+            if request is None or request.get("kind") not in ("message", WAKE_KIND):
                 return "loop"
-            return db.member_answer_mode(room_uuid, self.agent_uuid)
+            mode = db.member_answer_mode(room_uuid, self.agent_uuid)
+            return mode if request["kind"] == "message" or mode in STATE_MODES else "loop"
         except Exception:
             logger.warning("assistant: answer mode lookup failed", exc_info=True)
             return "loop"
@@ -4791,6 +4797,15 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
             # (debug-*, progress, thinking) are operator-only and excluded.
             rows = db.list_room_messages(room_uuid)
             messages = [m for m in rows if m.get("kind") == "message"]
+            state_mode = (getattr(self, "_loop_run_metadata", None) or {}).get("answer_mode")
+            if state_mode in STATE_MODES:
+                # A second queued request may already be visible. Never attach
+                # its evidence or response to the request currently running.
+                boundary = max((m["id"] for m in messages if _is_context_marker(m)), default=0)
+                trigger = next((row for row in rows if str(row["uuid"]) == str(message_uuid)), None)
+                if trigger is None:
+                    raise ValueError("state request no longer in room")
+                messages = [m for m in messages if m["id"] <= trigger["id"]]
             # A wake-up is the turn's trigger and not part of the
             # conversation: only the one that started this turn is read, and
             # it goes last, where the request sits.
@@ -4816,10 +4831,6 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
             gate_on = self._response_language_gate_enabled()
             # One layout for every call of the turn, read with the switches.
             self._prompt_layout = current_prompt_layout()
-            # The room's background, once, before any call builds a prompt:
-            # the blocks lead tier 0, so a call without them would share no
-            # prefix with the calls that have them.
-            self._load_room_background(room_uuid, messages, run)
             # The room's persona, read fresh: an edit on /persona reaches the
             # next reply. Best-effort — a resolution failure must not break
             # the turn, it just means no persona block this time.
@@ -4833,6 +4844,19 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
             self._persona_block = self._persona.text if self._persona else ""
             self._turn_log = self._build_turn_log(
                 context, self._persona, gate_on, self._prompt_layout)
+            if state_mode in STATE_MODES:
+                from agents.assistant_state import advance
+                try:
+                    self._conversation_state = advance(
+                        self, state_mode, messages, str(context.profile_uuid), boundary,
+                        read_only=self._wake is not None)
+                except Exception as exc:
+                    db.session.rollback()
+                    logger.warning("assistant state unavailable (%s)", type(exc).__name__)
+                    self._conversation_state = (
+                        "Room state unavailable. Confirm missing decisions before relying on them.")
+            # Account for room state before budgeting the shared background.
+            self._load_room_background(room_uuid, messages, run)
             # A request too long to travel whole reaches every prompt with its
             # middle dropped, so the description of what was dropped has to
             # exist before the first of them is built — including the
@@ -8554,7 +8578,7 @@ class AssistantAgent(PlanModeMixin, ModelGroupAgent):
             if not (loaded.earlier or loaded.topics):
                 record["sent"] = "none"
                 return
-            base = self._history_window_chars(window)
+            base = self._history_window_chars(window) + len(getattr(self, "_conversation_state", ""))
             base += min(len(messages[-1].get("text") or ""),
                         self.CURRENT_REQUEST_MAX_CHARS)
             context_window = assistant_context_window(ASSISTANT_DECIDE_UUID)
@@ -9576,6 +9600,10 @@ class AssistantPromptBuilder:
         # Tier 1. Within a turn nothing here changes, so it sits ahead of
         # everything that does.
         agent._append_static_head(self._root, blocks=blocks)
+        state = getattr(agent, "_conversation_state", "")
+        if state and container_tag in ("assistant_turn", "acceptance_criteria_call",
+                                       "second_opinion_review", "reply_audit"):
+            self.append_text("conversation_state", state, authority="context_only")
 
     def append_text(self, tag: str, text: str, **attrs: str) -> None:
         """A leaf section. Goes through ET.SubElement, so `text` cannot close
