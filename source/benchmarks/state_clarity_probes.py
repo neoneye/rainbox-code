@@ -1,6 +1,7 @@
 """B9. Can D3 detect bad splits and unclear instructions before writing memory?"""
 import argparse
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -9,12 +10,14 @@ from benchmarks.state_candidate_probes import snapshot
 from benchmarks.state_challenge import revised_batch
 from benchmarks.state_clarity import MODEL, compare_boundaries, locate, rate, split
 from benchmarks.state_clarity_cases import CONTROLS
+from benchmarks.state_writer import parse_edit
+from benchmarks.state_writer_cases import FIELDS
 from benchmarks.state_writer_probes import LOCAL, Recording
 from benchmarks.state_writer_score import outcome, totals
 from llm.systemone import verify_local
 
 FIXTURE = b8.FIXTURE.with_name("state_clarity.jsonl")
-ARMS = ("b8", "clarify", "role", "both", "quality", "whole")
+ARMS = ("b8", "clarify", "role", "both", "quality", "whole", "implicit")
 
 
 def inspect_parts(tape, case, median):
@@ -50,15 +53,27 @@ def decision(arm, ratings, part, threshold):
     return "accept"
 
 
+def implicit(case, line):
+    """Exploratory English proxy for a decision that needs reference resolution."""
+    edit = parse_edit(line, case.evidence())
+    return (FIELDS[edit.field][0] == "decision" and edit.op != "close" and
+            not re.search(r"(?<!\w)" + re.escape(edit.value) + r"(?!\w)", case.message, re.I))
+
+
 def apply(case, base, arm, ratings, links, calls, threshold):
     lines = b8.proposed(base)
     batch = base["batch"]
     decisions = []
-    if arm != "b8" and lines:
+    check = [arm != "implicit" or implicit(case, line) for line in lines]
+    if arm == "implicit" and not any(check):
+        calls = []
+    elif arm != "b8" and lines:
         if ratings is None or links is None:
             batch = None
         else:
-            decisions = [decision(arm, ratings, part, threshold) for part in links]
+            rule = "clarify" if arm == "implicit" else arm
+            decisions = [decision(rule, ratings, part, threshold) if needed else "accept"
+                         for part, needed in zip(links, check, strict=True)]
             batch = revised_batch(case, lines, decisions)
     row = outcome(case, arm, calls, batch, "reviewed" if decisions else "skipped")
     return dict(row, batch=batch, decisions=decisions, state_match=snapshot(case, batch),

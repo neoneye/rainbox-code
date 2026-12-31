@@ -92,7 +92,8 @@ class ClarityTests(unittest.TestCase):
                                                                 input=100, output=0, ms=40)):
             rows, _ = b9.compare(self.tape, [x], [])
         self.assertTrue(rows[0]["exact"])
-        self.assertTrue(all(r["status"] == "unchecked" for r in rows[1:]))
+        self.assertTrue(all(r["status"] == "unchecked" for r in rows[1:] if r["arm"] != "implicit"))
+        self.assertTrue(next(r for r in rows if r["arm"] == "implicit")["exact"])
         answer = dict(probabilities=dict(r1=.25, r2=.2, r3=.1, r4=.1, r5=.35))
         self.assertEqual(ordinal_label(answer, "r5", False), 5)
         self.assertEqual(ordinal_label(answer, "r5", True), 3)
@@ -100,6 +101,12 @@ class ClarityTests(unittest.TestCase):
         self.assertTrue(b9.high("uncertain", 5))
         self.assertEqual(b9.decision("quality", {"quality": 4}, 1, 4), "defer")
         self.assertEqual(b9.decision("role", {"role1": "material"}, 1, 4), "reject")
+
+    def test_implicit_decision_requires_a_missing_value(self):
+        self.assertTrue(b9.implicit(case("choose"), "inventory.writer|stream|Use B.|Stream"))
+        self.assertFalse(b9.implicit(case("m46"), "export.format|TSV|Switch to TSV."))
+        self.assertFalse(b9.implicit(case("m58"), "export.processing|CLOSE|Lift"))
+        self.assertFalse(b9.implicit(case("m2"), "export.goal|old_reader|old reader"))
 
     def test_frozen_writes_and_complete_audit(self):
         with patch.object(writer, "decision", side_effect=native), patch.object(writer.sys, "stderr"):
