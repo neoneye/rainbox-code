@@ -43,10 +43,15 @@ Read the design document of a subsystem before changing it.
 7. **Learn how the operator changes.** Preferences, knowledge, projects and
    circumstances evolve. Preserve the evidence for a preference and its
    scope so a one-time exception need not become a lasting rule.
-8. **Make the assistant inspectable.** If the operator cannot see how a
-   reply came about, it feels like magic. Make it easy to inspect the exact
-   prompts, retrieved evidence, responses, tool calls and failures. Replay
-   examples and record what worked, what failed and why in the
+8. **Make the assistant inspectable.** The operator and coding agents
+   should both be able to explain how a reply came about. Make each step’s
+   exact prompts, retrieved evidence, model responses, tool calls, results
+   and failures easy to inspect. Follow PlanExe’s approach to root cause
+   analysis (RCA). Trace a bad outcome back to the earliest step where a
+   consequential mistake occurred. Check what that step received and what
+   it passed on. Fix the cause there when possible. A downstream workaround
+   can break as soon as the same mistake takes a different form. Replay the
+   failing example and record what worked, what failed and why in the
    [proposals](source/notes/proposals/).
 9. **Protect the operator’s time.** A slow reply can break the thread of a
    conversation. Measure latency and call counts alongside answer quality.
