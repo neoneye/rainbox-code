@@ -66,8 +66,11 @@
 .cmd-filter-modes{display:flex;gap:2px}
 .cmd-filter button{font:inherit;font-size:0.875rem;padding:1px 9px;border:1px solid transparent;border-radius:var(--cmd-radius);
   background:none;color:var(--cmd-text);cursor:pointer}
-.cmd-filter button:hover:not(.on){background:var(--cmd-hover)}
+.cmd-filter button:hover:not(.on):enabled{background:var(--cmd-hover)}
 .cmd-filter-modes button.on{background:var(--cmd-text);border-color:var(--cmd-text);color:var(--cmd-surface)}
+.cmd-size-filter,.cmd-size-filter .cmd-filter-modes{flex-wrap:wrap}
+.cmd-size-filter button:disabled{opacity:.5;cursor:default}
+.cmd-size-filter button span{font-variant-numeric:tabular-nums;opacity:.75}
 .cmd-filter button.hide,.cmd-filter button.cmd-filter-kind{border-color:var(--cmd-line-strong);background:var(--cmd-surface);white-space:nowrap;
   box-shadow:var(--cmd-shadow-button)}
 .cmd-filter button.hide{margin-left:auto}
@@ -135,6 +138,7 @@
 /* A menu whose rows have no key: the place of the mark, the name, and what the choice does. */
 .cmd-picker-menu.no-keys button{grid-template-columns:14px 36px auto}
 .cmd-picker-menu.no-keys.kinds button{grid-template-columns:14px 64px auto}
+.cmd-picker-menu.no-keys button.cmd-size-toggle{grid-template-columns:14px auto;font-weight:600}
 /* The picker of when a list is filtered, at the right of the panel's head. Its button says
    "Filter auto"; while the filter is off the word is struck out, and while it is on the button is lit. */
 .cmd-filter-use{flex:none}

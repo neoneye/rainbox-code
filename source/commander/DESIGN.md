@@ -673,15 +673,15 @@ as it was left. What a filter shows and the name typed into it are on the
 page only: they are not kept over a reload, and the Commander lists the whole
 directory as before.
 
-**The filter picker.** At the right of a panel's head stands a picker that says when the panel
-filters its list. It is one button and, under it, a menu with three rows,
-which work as the rows of the inspector's picker do: a click, or ↑ ↓ and Enter
-while the menu is open, and Esc or a press beside it closes it.
+**The filter picker.** At the right of a panel's head stands a picker for
+filtering by name and size. The first three rows control the name filter.
+Choose a row with a click or with ↑ ↓ and Enter while the menu is open.
+Esc or a press beside the menu closes it.
 
 | Choice | The button | What it does |
 |---|---|---|
 | auto | Filter auto | A letter, a digit or a sign of names typed in the list filters it. The bar comes when the first is typed and goes when the last is taken back. |
-| off | Filter, struck out | The list is never filtered, and what is typed in it does nothing. |
+| off | Filter, struck out | Typing a name does nothing. |
 | on | Filter, lit | The bar stays over the list, with nothing typed into it too, and typing is done in its field. |
 
 A panel starts on **auto**. There the keyboard stays in the list while a name
@@ -717,6 +717,19 @@ Hide filter, puts the picker back where it was before: on auto or off. Going
 from on to auto keeps a bar that has a name typed into it. The browser keeps
 the choice of each panel (`commander.filterUse` in its local storage), and a
 panel whose filter was on starts with the bar over its list.
+
+**Filter by size** opens a second bar, below the name bar when both are
+shown. It starts on **All**. **Smallest**, **Medium** and **Biggest** each
+show only files in that group and the way up (`..`). Each button gives the
+file count for the directory, and pointing at it shows the range of sizes.
+All clears the size choice. Hide filter or choosing Filter by size again
+closes the bar and clears that choice. The name filter works independently.
+
+The bar uses the byte sizes in the listing. It divides the files as close
+to thirds by count as it can while keeping equal sizes together and filling
+all three groups when possible. Two distinct sizes give Smallest and Biggest,
+one gives Smallest. Empty groups are disabled. The groups are calculated
+again when the directory is listed, and stay the same while a name is typed.
 
 **Search** looks through everything under the directory of one panel: the
 panel with the keyboard, or the one beside the inspector when the wizard is
@@ -889,7 +902,7 @@ Esc work in the menu as in that of a picker, and a second click on the tab
 closes it.
 
 A tab keeps its directory, its cursor, its selection, how far its lists were
-scrolled, the name it is filtered by, its order and its size bars. *When* a list is
+scrolled, its name and size filters, its order and its size bars. *When* a list is
 filtered, the picker in the head, is the panel's. A tab that is shown again is
 there at once as it was left, and its directory is then read again, as Reload
 does it, since other programs may have changed it meanwhile. When it cannot be

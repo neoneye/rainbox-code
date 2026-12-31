@@ -3840,6 +3840,61 @@ fn the_arrows_move_the_choice_among_the_favorites_that_are_shown() {
 }
 
 #[test]
+fn size_groups_keep_equal_files_together_and_ignore_items_without_a_file_size() {
+    let Some(value) = node_value(
+        "commander.js",
+        "(() => {
+            const bins = sizes => m.sizeBins([{kind:'dir', size:9}, {kind:'other', size:1},
+                ...sizes.map(size => ({kind:'file', size}))]);
+            return [[null], [0,0], [20,0], [20,2,2,2,0,1000000]].map(bins);
+        })()",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            {"smallest":null, "medium":null, "biggest":null},
+            {"smallest":{"min":0,"max":0,"count":2}, "medium":null, "biggest":null},
+            {"smallest":{"min":0,"max":0,"count":1}, "medium":null, "biggest":{"min":20,"max":20,"count":1}},
+            {"smallest":{"min":0,"max":0,"count":1}, "medium":{"min":2,"max":2,"count":3},
+             "biggest":{"min":20,"max":1000000,"count":2}}
+        ])
+    );
+}
+
+#[test]
+fn the_size_filter_works_with_the_name_filter_and_keeps_the_order_and_way_up() {
+    let Some(value) = node_value(
+        "commander.js",
+        "(() => {
+            const listed = [{kind:'dir',name:'docs'}, ...[5,3,6,2,4,1].map(size =>
+                ({kind:'file', size, name:'file' + size}))];
+            const panel = {listed, parent:'/', sort:'size', sizeBins:m.sizeBins(listed)};
+            const names = sizeFilter => m.rowsInOrder({...panel, sizeFilter}).map(row => row.name);
+            const groups = ['smallest', 'medium', 'biggest'].map(names);
+            panel.filter = {kind:'all', mode:'fuzzy', text:'f3'};
+            return [groups, names('medium'), names('smallest'), names('all')];
+        })()",
+    ) else {
+        return;
+    };
+    assert_eq!(
+        value,
+        json!([
+            [
+                ["..", "file2", "file1"],
+                ["..", "file4", "file3"],
+                ["..", "file6", "file5"]
+            ],
+            ["..", "file3"],
+            [".."],
+            ["..", "file3"]
+        ])
+    );
+}
+
+#[test]
 fn a_panel_filters_its_list_on_auto_unless_the_browser_kept_another_choice() {
     let Some(value) = node_value(
         "commander.js",

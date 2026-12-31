@@ -1056,7 +1056,7 @@
   // `label` is the word after "Filter" on the picker's button.
   const FILTER_USES = [
     { id: 'auto', label: 'auto', does: 'filters as a name is typed in the list' },
-    { id: 'off', label: 'off', does: 'never filters' },
+    { id: 'off', label: 'off', does: 'turns off name filtering' },
     { id: 'on', label: 'on', does: 'keeps the filter bar over the list' },
   ];
 
@@ -1118,6 +1118,29 @@
     if (row.kind === 'dir' || filter.kind === 'all') return true;
     if (row.kind !== 'file') return false;
     return filter.kind === 'images' ? mediaKind(row.name) === 'image' : isTextName(row.name);
+  }
+
+  // Split the directory's files near the thirds by count. Cut only between
+  // different sizes, leaving room for all three groups whenever possible.
+  // With two sizes there is no middle group, with one only the smallest.
+  function sizeBins(entries) {
+    const sizes = entries.filter(row => row.kind === 'file' && Number.isFinite(row.size))
+      .map(row => row.size).sort((a, b) => a - b);
+    const gaps = [];
+    for (let i = 1; i < sizes.length; i++) {
+      if (sizes[i] !== sizes[i - 1]) gaps.push(i);
+    }
+    const count = sizes.length;
+    let first = gaps[0] ?? count, last = first;
+    if (gaps.length > 1) {
+      const nearest = (choices, target) => choices.reduce((best, gap) =>
+        Math.abs(gap - target) < Math.abs(best - target) ? gap : best);
+      first = nearest(gaps.slice(0, -1), count / 3);
+      last = nearest(gaps.filter(gap => gap > first), 2 * count / 3);
+    }
+    const bin = (start, end) => start === end ? null :
+      { min: sizes[start], max: sizes[end - 1], count: end - start };
+    return { smallest: bin(0, first), medium: bin(first, last), biggest: bin(last, count) };
   }
 
   // What a reader typed or pasted into the field of Go to, read as a path.
@@ -2179,7 +2202,7 @@
           { keys: ['Esc'], does: 'Stop a wait: a directory, a file or an action that takes its time.' },
           { keys: ['Esc'], does: 'In a file panel that waits for nothing: clear the selection.' },
           { keys: ['Esc'], does: 'In an edit: go back to the view. With changes that are not saved, the first Esc says so and the second discards them.' },
-          { keys: ['Esc'], does: 'In a list that is filtered by a typed name: show every item again.' },
+          { keys: ['Esc'], does: 'In a list filtered by a typed name, clear the name filter.' },
           { keys: ['Esc'], does: 'In the field of a filter: hide the filter.' },
         ] },
         { title: 'In the inspector', rows: [
@@ -2332,7 +2355,7 @@
       runsOfBytes, sameVersion, hexEditFoot, formatSize, mediaKind, imagesOf, stepAmongTiles, thumbnailSize, defaultMode, languagesOn, languageOf, lastLine, resultOf, answerOf,
       SEARCH_PLACES, SEARCH_READINGS, choiceAfter, pathBelow, searchingInWords, searchInWords,
       actionChoices, pathTyped, pathFrom, scrollOnShowing, SCROLL_KEPT_FOR, FILTER_KINDS, FILTER_USES, filterUseKept, nameAfterKey, nameMatches, filterLetsThrough, fileManagerName, assessmentInWords, mayDelete, renameCheck, stemLength, copiedInWords,
-      duplicateName, symlinkName, symlinkPlaces, SYMLINK_TARGETS, SORT_ORDERS, extensionOf, sortEntries,
+      duplicateName, symlinkName, symlinkPlaces, SYMLINK_TARGETS, SORT_ORDERS, extensionOf, sortEntries, sizeBins, rowsInOrder,
       surveyInWords, mayTransfer, secondsLeft, timeLeftInWords, transferInWords, transferFraction,
       downloadable, downloadedInWords, uploadPlan, carriesFiles, droppedPlan, filesInWords, tookInWords, sentInWords, transferredInWords, downloadsSoFar,
       archiveOf, isArchive, extractName, archiveName, archiveNameCheck, unpackingInWords, packingInWords, extractedInWords, compressedInWords, endedWell, isKeyThatCloses, linesCounted, lineCount, shareScrolled, shareOfList, percentInWords, rowsOfHex,
@@ -2396,10 +2419,20 @@
                 <span class="cmd-picker-menu no-keys kinds" data-el="filterKindMenu" hidden></span>
               </span>
               <span class="cmd-filter-modes" data-el="filterModes"></span>
-              <button type="button" class="hide" data-el="filterHide" title="Show every item again (Esc in the field)">Hide filter</button>
+              <button type="button" class="hide" data-el="filterHide" title="Hide the name filter (Esc in the field)">Hide filter</button>
             </div>
             <input type="text" data-el="filterField" aria-label="Name to filter by" placeholder="Type letters of a name"
               spellcheck="false" autocomplete="off" autocapitalize="off">
+          </div>
+          <div class="cmd-filter cmd-filter-top cmd-size-filter" data-el="sizeFilterBar" hidden>
+            <span class="what">Size</span>
+            <span class="cmd-filter-modes" role="group" aria-label="Filter by size">
+              <button type="button" data-bin="all">All</button>
+              <button type="button" data-bin="smallest">Smallest <span></span></button>
+              <button type="button" data-bin="medium">Medium <span></span></button>
+              <button type="button" data-bin="biggest">Biggest <span></span></button>
+            </span>
+            <button type="button" class="hide" data-el="sizeFilterHide" aria-label="Hide size filter">Hide filter</button>
           </div>
           <div class="cmd-head">
             <span class="cmd-path"><bdi data-el="path"></bdi></span>
@@ -2407,7 +2440,7 @@
               <button type="button" class="cmd-picker-button cmd-look" data-el="look" aria-pressed="false"
                 title="Show thumbnails" aria-label="Show thumbnails"></button>
               <button type="button" class="cmd-picker-button cmd-filter-use" data-el="filterUseButton" aria-haspopup="true" aria-expanded="false"
-                title="Choose when this list is filtered by a typed name"><span class="word">Filter</span><span class="how" data-el="filterUseLabel"></span><span class="arrow" aria-hidden="true">▾</span></button>
+                title="Filter by name or size"><span class="word">Filter</span><span class="how" data-el="filterUseLabel"></span><span class="arrow" aria-hidden="true">▾</span></button>
               <span class="cmd-picker-menu at-end no-keys" data-el="filterUseMenu" hidden></span>
             </span>
           </div>
@@ -2517,6 +2550,8 @@
       listed: [],        // the items as the Commander listed them, in name order
       sort: 'name',      // the order the rows are in, an id of SORT_ORDERS
       filter: null,      // {kind, mode, text} while the filter bar is shown (filterLetsThrough)
+      sizeFilter: null,  // null when hidden, 'all' or a key of sizeBins while shown
+      sizeBins: null,    // ranges for the whole listing, independent of the name filter
       filterUse: 'auto', // when the list is filtered, an id of FILTER_USES
       filterUseBefore: 'auto', // what filterUse was before it was put on: auto or off
       filterMatch: 'fuzzy',    // the way a typed name is looked for, an id of FILTER_MODES, kept while no bar is shown
@@ -2875,6 +2910,7 @@
     // counts: an answer that was not given holds nothing back.
     p.locked = d.writable === false;
     p.listed = d.entries.map(e => Object.assign(e, { path: joinPath(d.path, e.name) }));
+    renderSizeFilter(p, true);
     p.rows = rowsInOrder(p);
     p.marks = new Set();
     p.gesture = null;
@@ -2910,12 +2946,47 @@
   // The rows of a panel: '..' first, except at the root, then what is listed,
   // in the panel's order.
   function rowsInOrder(p) {
-    const shown = p.filter ? p.listed.filter(entry => filterLetsThrough(entry, p.filter)) : p.listed;
+    let shown = p.filter ? p.listed.filter(entry => filterLetsThrough(entry, p.filter)) : p.listed;
+    if (p.sizeFilter && p.sizeFilter !== 'all') {
+      const bin = p.sizeBins[p.sizeFilter];
+      shown = shown.filter(row => bin && row.kind === 'file' && Number.isFinite(row.size) &&
+        row.size >= bin.min && row.size <= bin.max);
+    }
     return (p.parent === null ? [] : [{ name: '..', kind: 'up', path: p.parent }])
       .concat(sortEntries(shown, p.sort));
   }
 
   // ---- filter -------------------------------------------------------------
+
+  // Measure once when the bar opens or the listing changes. Typing in the
+  // name field and changing bins both leave the ranges alone.
+  function renderSizeFilter(p, newListing) {
+    p.el.sizeFilterBar.hidden = !p.sizeFilter;
+    p.el.sizeFilterToggle.classList.toggle('on', !!p.sizeFilter);
+    p.el.sizeFilterToggle.setAttribute('aria-expanded', String(!!p.sizeFilter));
+    if (!p.sizeFilter) { p.sizeBins = null; return; }
+    if (newListing || !p.sizeBins) p.sizeBins = sizeBins(p.listed);
+    p.el.sizeFilterBar.querySelectorAll('[data-bin]').forEach(button => {
+      const id = button.dataset.bin;
+      const selected = id === p.sizeFilter;
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', String(selected));
+      if (id === 'all') return;
+      const bin = p.sizeBins[id];
+      button.disabled = !bin;
+      button.querySelector('span').textContent = '(' + (bin ? bin.count : 0) + ')';
+      button.title = !bin ? 'No files in this group' : bin.min === bin.max
+        ? sizeInWords(bin.min) : sizeInWords(bin.min) + ' – ' + sizeInWords(bin.max);
+    });
+  }
+
+  function setSizeFilter(p, choice) {
+    const previous = p.sizeFilter;
+    p.sizeFilter = choice;
+    renderSizeFilter(p);
+    if ((previous || 'all') !== (choice || 'all')) applyFilter(p);
+    else if (!previous) p.el.list.children[p.cursor]?.scrollIntoView({ block: 'nearest' });
+  }
 
   // The filter bar of a panel, as its filter is: hidden without one; with
   // one, what it shows of the files, the way of looking that is on, and the
@@ -2963,7 +3034,7 @@
     applyFilter(p);
   }
 
-  // Takes the filter bar of a panel away: every item is shown again. A
+  // Takes the name filter bar of a panel away. A
   // filter that was on is as it was before it was put on, auto or off.
   function hideFilter(p) {
     p.filter = null;
@@ -2978,7 +3049,7 @@
   //
   //   auto  A letter typed in the list filters it: the bar comes when the
   //         first is typed and goes when the last is taken back.
-  //   off   The list is never filtered. The word on the button is struck out.
+  //   off   Typing does nothing. The word on the button is struck out.
   //   on    The bar stays over the list, with nothing typed too. The button
   //         is lit.
 
@@ -2990,9 +3061,14 @@
     button.classList.toggle('off', p.filterUse === 'off');
     p.el.filterUseLabel.textContent = p.filterUse === 'auto' ? 'auto' : '';
     button.setAttribute('aria-label', 'Filter: ' + p.filterUse);
-    p.el.filterUseMenu.querySelectorAll('button').forEach(row => {
+    p.el.filterUseMenu.querySelectorAll('[data-use]').forEach(row => {
       row.classList.toggle('on', row.dataset.use === p.filterUse);
     });
+  }
+
+  function chooseFilter(p, row) {
+    if (row === p.el.sizeFilterToggle) setSizeFilter(p, p.sizeFilter ? null : 'all');
+    else setFilterUse(p, row.dataset.use);
   }
 
   // Has a panel filter its list as `use` says (an id of FILTER_USES), which
@@ -3044,7 +3120,7 @@
   function openListMenu() {
     for (const p of panels) {
       if (!p.el.tabMenu.hidden) return { menu: p.el.tabMenu, choose: row => chooseForTab(p, row.dataset.does) };
-      if (!p.el.filterUseMenu.hidden) return { menu: p.el.filterUseMenu, choose: row => setFilterUse(p, row.dataset.use) };
+      if (!p.el.filterUseMenu.hidden) return { menu: p.el.filterUseMenu, choose: row => chooseFilter(p, row) };
       if (!p.el.filterKindMenu.hidden) return { menu: p.el.filterKindMenu, choose: row => setFilterKind(p, row.dataset.kind) };
     }
     return null;
@@ -3753,7 +3829,7 @@
     const under = p.rows[p.cursor];
     p.tabs[p.shown] = {
       path: p.path, parent: p.parent, locked: p.locked, listed: p.listed,
-      cursorName: under ? under.name : null, marks: p.marks, filter: p.filter,
+      cursorName: under ? under.name : null, marks: p.marks, filter: p.filter, sizeFilter: p.sizeFilter,
       leftAt: p.leftAt, sort: p.sort, sizeBars: p.sizeBars, sizes: p.sizes, sizesSaid: p.sizesSaid,
       thumbnails: p.thumbnails,
     };
@@ -3783,6 +3859,8 @@
     p.filter = p.filterUse === 'off' ? null : tab.filter || null;
     if (p.filterUse === 'on' && !p.filter) p.filter = { kind: 'all', mode: p.filterMatch, text: '' };
     if (p.filterUse === 'auto' && p.filter && p.filter.text === '') p.filter = null;
+    p.sizeFilter = tab.sizeFilter || null;
+    renderSizeFilter(p, true);
     p.rows = rowsInOrder(p);
     p.marks = tab.marks || new Set();
     p.gesture = null;
@@ -3833,7 +3911,7 @@
     putTabAway(p);
     const from = p.tabs[index];
     p.shown = index + 1;
-    p.tabs.splice(p.shown, 0, Object.assign({}, from, { marks: new Set(), filter: null, leftAt: new Map(from.leftAt) }));
+    p.tabs.splice(p.shown, 0, Object.assign({}, from, { marks: new Set(), filter: null, sizeFilter: null, leftAt: new Map(from.leftAt) }));
     takeTab(p);
   }
 
@@ -8533,7 +8611,7 @@
     else if (e.key === 'Backspace') { /* nothing to take back */ }
     else if (e.key === 'Escape' && p.waiting) stop(p);
     else if (e.key === 'Escape' && p.measuring.request) stop(p.measuring);
-    // Esc shows every item again in a list that typed letters filter.
+    // Esc clears the name typed in the list.
     else if (e.key === 'Escape' && p.filterUse === 'auto' && p.filter) hideFilter(p);
     else if (e.key === 'Escape') { p.marks = new Set(); p.gesture = null; renderState(p); }
     else return false;
@@ -9008,6 +9086,17 @@
       row.append(name, does);
       p.el.filterUseMenu.append(row);
     });
+    const sizeToggle = document.createElement('button');
+    sizeToggle.type = 'button';
+    sizeToggle.className = 'cmd-size-toggle';
+    sizeToggle.textContent = 'Filter by size';
+    p.el.sizeFilterToggle = sizeToggle;
+    p.el.filterUseMenu.append(span('cmd-picker-line', ''), sizeToggle);
+    p.el.sizeFilterBar.addEventListener('mousedown', e => e.preventDefault());
+    p.el.sizeFilterBar.addEventListener('click', e => {
+      const button = e.target.closest('button');
+      if (button) setSizeFilter(p, button === p.el.sizeFilterHide ? null : button.dataset.bin);
+    });
     const filterUsePicker = p.el.filterUseButton.parentElement;
     filterUsePicker.addEventListener('mousedown', e => e.preventDefault());
     p.el.filterUseButton.addEventListener('click', () => {
@@ -9017,7 +9106,7 @@
       const row = e.target.closest('button');
       if (!row) return;
       closePicker();
-      setFilterUse(p, row.dataset.use);
+      chooseFilter(p, row);
     });
     p.el.filterUseMenu.addEventListener('mousemove', e => {
       const row = e.target.closest('button');
