@@ -697,11 +697,7 @@ class ChatroomMember(db.Model):
         ARRAY(Text), default=list, server_default="{}")
     enabled_tool_families: Mapped[list[str]] = mapped_column(
         ARRAY(Text), default=list, server_default="{}")
-    # How this participant answers a request in this room (db.chat.ANSWER_MODES):
-    # "loop" the step-by-step loop, "plan" the plan mode, "both" the loop and
-    # then the plan mode on the same request, shown as an A/B pair. The room
-    # Settings panel's Answer mode. On the membership row for the reason the
-    # tool switches are.
+    # Fixed at room creation for this assistant (chat.answer_modes).
     answer_mode: Mapped[str] = mapped_column(
         Text, default="loop", server_default="loop")
     __table_args__ = (

@@ -1,5 +1,6 @@
 from flask import Response, abort, make_response, render_template_string, url_for
 
+from chat.answer_modes import ANSWER_MODES, LABELS, HELP
 from user_profile.identity import current_profile
 from user_profile.languages import declared_language_candidates
 
@@ -46,7 +47,8 @@ def chat_page():
     # The page is a single inline-JS document we iterate on often; tell the
     # browser not to cache it so frontend changes show up on a normal reload.
     resp = make_response(render_template_string(
-        CHAT_TEMPLATE, stt_engines=_dictate_engines(),
+        CHAT_TEMPLATE, answer_modes=ANSWER_MODES,
+        mode_labels=LABELS, mode_help=HELP, stt_engines=_dictate_engines(),
         dictate_languages=_dictate_languages(), to_wav_js=TO_WAV_JS))
     resp.headers["Cache-Control"] = "no-store"
     return resp

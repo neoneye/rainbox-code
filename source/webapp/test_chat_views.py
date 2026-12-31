@@ -919,3 +919,19 @@ def test_whisper_dictation_forwards_the_clip_and_its_language():
 def test_dictation_with_an_unknown_engine_is_not_found():
     resp = app.test_client().post("/chat/api/dictate/parrot")
     assert resp.status_code == 404
+
+
+def test_answer_modes_only_in_new_assistant_draft():
+    from chat.answer_modes import ANSWER_MODES
+
+    body = _body()
+    draft = body.split('id="new-chat"', 1)[1].split('id="compose"', 1)[0]
+    assert 'id="new-answer-mode" hidden' in draft
+    assert 'name="answer-mode" value="loop" checked' in draft
+    for mode in ANSWER_MODES:
+        assert draft.count(f'name="answer-mode" value="{mode}"') == 1
+    assert "document.getElementById('new-answer-mode').hidden = (type !== 'assistant')" in body
+    assert "if (room_type === 'assistant') body.answer_mode =" in body
+    sidebar = body.split("async function renderAnswerModeSection", 1)[1].split("// Continue:", 1)[0]
+    assert "answerTallyText" in sidebar
+    assert "putJSON" not in sidebar and "createElement('select')" not in sidebar

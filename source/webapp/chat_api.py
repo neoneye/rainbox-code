@@ -124,6 +124,11 @@ def chat_rooms() -> Response | tuple[Response, int]:
         room_type = data.get("room_type") or "agents"
         if room_type not in db.ROOM_TYPES:
             abort(400, "room_type must be one of " + ", ".join(db.ROOM_TYPES))
+        answer_mode = data.get("answer_mode", "loop")
+        if "answer_mode" in data and room_type != "assistant":
+            abort(400, "answer_mode is for assistant rooms only")
+        if answer_mode not in db.ANSWER_MODES:
+            abort(400, "unknown answer_mode")
         human = db.get_human_user()
         if human is None:
             abort(500, "no human user seeded")
@@ -150,6 +155,7 @@ def chat_rooms() -> Response | tuple[Response, int]:
         try:
             room = db.create_chatroom(name, human.uuid, member_uuids,
                                       room_type=room_type, folder_uuid=folder_uuid,
+                                      answer_mode=answer_mode,
                                       prompt_uuid=prompt_uuid, commit=first_message is None)
         except ValueError as err:
             abort(400, str(err))
@@ -1141,22 +1147,14 @@ def _answer_mode_payload(room_uuid: UUID) -> dict[str, Any]:
             "tally": db.answer_preference_tally(room_uuid)}
 
 
-@app.route("/chat/api/rooms/<room_uuid>/answer-mode", methods=["GET", "PUT"])
+@app.route("/chat/api/rooms/<room_uuid>/answer-mode", methods=["GET"])
 def chat_room_answer_mode(room_uuid: str) -> Response:
-    """The assistant's answer mode in this room (loop, plan or both) and the
-    room's A/B tally. PUT {"mode": ...} stores it, from the next turn, and
-    returns what GET does."""
+    """The fixed answer mode and A/B tally for this room."""
     ruuid = _parse_uuid(room_uuid)
     if db.get_chatroom(ruuid) is None:
         abort(404, "room not found")
     if db.get_member_persona_row(ruuid, ASSISTANT_UUID) is None:
         abort(404, "this room has no assistant")
-    if request.method == "PUT":
-        data = request.get_json(silent=True)
-        mode = data.get("mode") if isinstance(data, dict) else None
-        if mode not in db.ANSWER_MODES:
-            abort(400, f"mode must be one of {', '.join(db.ANSWER_MODES)}")
-        db.set_member_answer_mode(ruuid, ASSISTANT_UUID, mode)
     return jsonify(_answer_mode_payload(ruuid))
 
 

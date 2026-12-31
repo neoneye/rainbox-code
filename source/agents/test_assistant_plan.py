@@ -33,10 +33,11 @@ def app_ctx():
 
 
 @pytest.fixture
-def room(app_ctx):
+def room(app_ctx, request):
     human = db.get_human_user()
     chatroom = db.create_chatroom(f"answer-mode-{uuid4().hex[:8]}", human.uuid,
-                                  [ASSISTANT_UUID])
+                                  [ASSISTANT_UUID], room_type="assistant",
+                                  answer_mode=getattr(request, "param", "loop"))
     msg = db.post_chat_message(chatroom.uuid, human.uuid, "What colour is the shed?")
     try:
         yield chatroom.uuid, msg.uuid
@@ -113,9 +114,9 @@ def test_loop_is_the_default_and_runs_no_plan(room):
     assert "answer_mode" not in run.metadata_
 
 
+@pytest.mark.parametrize("room", ["plan"], indirect=True)
 def test_plan_mode_answers_with_a_reply_and_records_every_call_and_read(room):
     room_uuid, message_uuid = room
-    db.set_member_answer_mode(room_uuid, ASSISTANT_UUID, "plan")
     agent = _agent(GOOD)
     result = agent.handle(uuid4(), _payload(room_uuid, message_uuid))
     rows = _agent_rows(room_uuid)
@@ -139,9 +140,9 @@ def test_plan_mode_answers_with_a_reply_and_records_every_call_and_read(room):
     assert any(e["kind"] == "action" and e["label"] == "plan_check" for e in events)
 
 
+@pytest.mark.parametrize("room", ["plan"], indirect=True)
 def test_a_python_step_runs_the_program_the_loops_writer_wrote(room):
     room_uuid, message_uuid = room
-    db.set_member_answer_mode(room_uuid, ASSISTANT_UUID, "plan")
     plan = {"steps": [{"id": "p", "action": "python_run",
                        "args": {"description": "525 feet in meters"}, "expect": "meters"}]}
     agent = _agent(GOOD | {"plan_from_draft": [plan]})
@@ -163,6 +164,7 @@ def test_a_python_step_runs_the_program_the_loops_writer_wrote(room):
                     {"description": "525 feet in meters", "code": "print(525 * 0.3048)\n"})]
 
 
+@pytest.mark.parametrize("room", ["plan"], indirect=True)
 def test_the_classified_language_reaches_the_answer_call(room):
     """Results in another language than the request pulled the answer into
     theirs; the loop's classifier decides the reply language for the plan
@@ -170,7 +172,6 @@ def test_the_classified_language_reaches_the_answer_call(room):
     from agents.assistant import (
         ResponseLanguageClassification, ResponseLanguageItem)
     room_uuid, message_uuid = room
-    db.set_member_answer_mode(room_uuid, ASSISTANT_UUID, "plan")
     agent = _agent(GOOD)
     agent._response_language_gate_enabled = lambda: False
     agent._request_response_language_classification = (
@@ -193,9 +194,9 @@ def test_the_classified_language_reaches_the_answer_call(room):
     assert (first.action, first.phase) == ("response_language_classifier", "observed")
 
 
+@pytest.mark.parametrize("room", ["plan"], indirect=True)
 def test_the_plan_call_sees_the_loops_window_and_the_time_in_its_system_prompt(room):
     room_uuid, _ = room
-    db.set_member_answer_mode(room_uuid, ASSISTANT_UUID, "plan")
     human = db.get_human_user()
     for n in range(6):
         db.post_chat_message(room_uuid, human.uuid, f"earlier message {n}")
@@ -223,12 +224,12 @@ def test_the_plan_call_sees_the_loops_window_and_the_time_in_its_system_prompt(r
     assert "\n\nThe user's local time now: " in seen_system["assistant.plan_from_draft"]
 
 
+@pytest.mark.parametrize("room", ["plan"], indirect=True)
 def test_in_the_exchange_turns_layout_the_request_is_the_final_message(room, monkeypatch):
     import agents.assistant as assistant_module
     from chat.prompt_layout import (
         EXCHANGE_TURNS_ACKNOWLEDGEMENT, REQUEST_TURN_ACKNOWLEDGEMENT)
     room_uuid, message_uuid = room
-    db.set_member_answer_mode(room_uuid, ASSISTANT_UUID, "plan")
     monkeypatch.setattr(assistant_module, "current_prompt_layout",
                         lambda: assistant_module.EXCHANGE_TURNS)
 
@@ -286,9 +287,9 @@ def test_in_the_exchange_turns_layout_the_request_is_the_final_message(room, mon
     assert step.followup_turns == seen["assistant.plan_answer"]["followup_turns"]
 
 
+@pytest.mark.parametrize("room", ["both"], indirect=True)
 def test_both_posts_the_plan_answer_as_an_alternative_to_the_loop_reply(room):
     room_uuid, message_uuid = room
-    db.set_member_answer_mode(room_uuid, ASSISTANT_UUID, "both")
     agent = _agent(GOOD)
     agent._decide_next_step = scripted_decisions(_reply("Green."))
     result = agent.handle(uuid4(), _payload(room_uuid, message_uuid))
@@ -309,9 +310,9 @@ def test_both_posts_the_plan_answer_as_an_alternative_to_the_loop_reply(room):
     assert "It is green." not in [m["text"] for m in history]
 
 
+@pytest.mark.parametrize("room", ["both"], indirect=True)
 def test_a_plan_run_that_fails_still_completes_the_pair(room):
     room_uuid, message_uuid = room
-    db.set_member_answer_mode(room_uuid, ASSISTANT_UUID, "both")
     agent = _agent(None, fail=True)
     agent._decide_next_step = scripted_decisions(_reply("Green."))
     agent.handle(uuid4(), _payload(room_uuid, message_uuid))
@@ -331,9 +332,9 @@ def client(app_ctx):
     return webapp_core.app.test_client()
 
 
+@pytest.mark.parametrize("room", ["both"], indirect=True)
 def test_a_preference_is_stored_by_arm_and_shown_on_reload(room, client):
     room_uuid, message_uuid = room
-    db.set_member_answer_mode(room_uuid, ASSISTANT_UUID, "both")
     agent = _agent(GOOD)
     agent._decide_next_step = scripted_decisions(_reply("Green."))
     agent.handle(uuid4(), _payload(room_uuid, message_uuid))
@@ -358,29 +359,27 @@ def test_a_preference_is_stored_by_arm_and_shown_on_reload(room, client):
 def test_the_answer_mode_api(room, client):
     room_uuid, _ = room
     got = client.get(f"/chat/api/rooms/{room_uuid}/answer-mode").get_json()
-    assert got["mode"] == "loop" and got["modes"] == ["loop", "plan", "both"]
+    assert got["mode"] == "loop" and got["modes"] == list(db.ANSWER_MODES)
     put = client.put(f"/chat/api/rooms/{room_uuid}/answer-mode", json={"mode": "both"})
-    assert put.get_json()["mode"] == "both"
-    assert db.member_answer_mode(room_uuid, ASSISTANT_UUID) == "both"
-    assert client.put(f"/chat/api/rooms/{room_uuid}/answer-mode",
-                      json={"mode": "fast"}).status_code == 400
+    assert put.status_code == 405
+    assert db.member_answer_mode(room_uuid, ASSISTANT_UUID) == "loop"
 
 
+@pytest.mark.parametrize("room", ["plan"], indirect=True)
 def test_a_wake_up_runs_the_loop_whatever_the_mode(room):
     room_uuid, _ = room
-    db.set_member_answer_mode(room_uuid, ASSISTANT_UUID, "plan")
     human = db.get_human_user()
     wake = db.post_chat_message(room_uuid, human.uuid, "", kind="wake")
     agent = _agent(None)
     assert agent._turn_answer_mode(room_uuid, wake.uuid) == "loop"
 
 
+@pytest.mark.parametrize("room", ["plan"], indirect=True)
 def test_the_memory_reads_are_scoped_to_the_user_and_the_people_chosen(room, monkeypatch):
     import agents.assistant as assistant_module
     from memory.seed_memory import PersonScope
 
     room_uuid, message_uuid = room
-    db.set_member_answer_mode(room_uuid, ASSISTANT_UUID, "plan")
     monkeypatch.setattr(assistant_module, "current_prompt_layout",
                         lambda: assistant_module.EXCHANGE_TURNS)
     agent = _agent({**GOOD, "rewrite_prompt": [{**REWRITE, "about_people": ["human.ada"]}]})

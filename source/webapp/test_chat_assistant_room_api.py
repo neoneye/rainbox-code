@@ -147,3 +147,31 @@ def test_the_persona_picker_accepts_an_assistant_room(client, created,
                       json={"persona_uuid": None})
     assert resp.status_code == 200
     assert db.get_member_persona_row(room_uuid, ASSISTANT_UUID).persona_uuid is None
+
+
+@pytest.mark.parametrize("mode", db.ANSWER_MODES)
+def test_mode_fixed_before_first_turn(client, created, no_default_persona, mode):
+    room = _create(client, created, first_message="hello", answer_mode=mode)
+    queued = [r for r in db.session.query(db.Inbox).filter_by(agent_uuid=ASSISTANT_UUID)
+              if str(room) in r.payload]
+    try:
+        assert len(queued) == 1
+        assert db.member_answer_mode(room, db.get_human_user().uuid) == "loop"
+        url = f"/chat/api/rooms/{room}/answer-mode"
+        assert client.get(url).get_json()["mode"] == mode
+        assert client.put(url, json={"mode": "plan"}).status_code == 405
+        assert db.member_answer_mode(room, ASSISTANT_UUID) == mode
+    finally:
+        for row in queued:
+            db.session.delete(row)
+        db.session.commit()
+
+
+@pytest.mark.parametrize("room_type,mode", [
+    ("direct", "loop"), ("agents", "state"), ("assistant", None),
+    ("assistant", "other"), ("assistant", ["state"])])
+def test_bad_answer_mode_rejected_before_creation(client, room_type, mode):
+    response = client.post("/chat/api/rooms", json={
+        "name": f"invalid-room-{uuid4().hex[:6]}", "room_type": room_type,
+        "answer_mode": mode, "first_message": "hello"})
+    assert response.status_code == 400

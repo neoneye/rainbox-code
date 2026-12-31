@@ -460,6 +460,12 @@ CHAT_TEMPLATE: str = """
   #agent-list{display:flex;flex-wrap:wrap;gap:.5em 1em;margin-top:.5em;max-height:25vh;overflow:auto}
   #agent-list label{display:flex;align-items:center;gap:.35em;cursor:pointer}
   .new-chat h2{margin:0 0 .65em;font-size:1.25rem;overflow-wrap:anywhere}
+  #new-answer-mode{margin:1.15em 0 0;padding:0;border:0;min-width:0}
+  #new-answer-mode label{align-content:start}
+  #new-answer-mode legend{font-weight:600;padding:0}
+  #new-answer-mode p{color:var(--muted);font-size:.875rem;line-height:1.45;margin:.3em 0 .75em}
+  #new-answer-mode .new-chat-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-size:.9rem}
+  @media(max-width:850px){ #new-answer-mode .new-chat-modes{grid-template-columns:1fr}}
   .new-chat-modes{display:flex;flex-wrap:wrap;gap:.8em}
   .new-chat-modes label{flex:1 1 11em;display:grid;grid-template-columns:1.1em 1fr;
       gap:.35em .6em;align-items:center;padding:1em;border:1px solid var(--border);
@@ -595,6 +601,18 @@ CHAT_TEMPLATE: str = """
         <button type="button" id="new-prompt-choose" aria-haspopup="dialog">Choose stored prompt…</button>
         <button type="button" id="new-prompt-clear" hidden>Clear</button>
       </div>
+      <fieldset id="new-answer-mode" hidden aria-describedby="answer-mode-note">
+        <legend>Answer mode</legend>
+        <p id="answer-mode-note">The mode is fixed after the first send. State modes use experimental memory limited to this room.</p>
+        <div class="new-chat-modes">
+          {% for mode in answer_modes %}
+          <label><input type="radio" name="answer-mode" value="{{ mode }}"{% if mode == 'loop' %} checked{% endif %}>
+            <strong>{{ mode_labels[mode] }}</strong>
+            <span>{% if mode == 'state_guard' %}<b>Recommended for memory.</b> {% endif %}{{ mode_help[mode] }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
       <div class="room-persona" id="chat-room-persona" hidden></div>
       <div class="agents" id="chat-room-agents" hidden>
         <span class="lbl">Add agents</span>
@@ -3235,6 +3253,7 @@ function showNewChat(){
     folder ? 'New chat in ' + folder.name : 'New chat';
   agentListEl.querySelectorAll('input:checked').forEach(cb => { cb.checked = false; });
   newChatEl.querySelector('input[value="direct"]').checked = true;
+  newChatEl.querySelector('input[name="answer-mode"][value="loop"]').checked = true;
   restoreDraftPrompt(pendingChat);
   syncRoomTypeUI();
   form.classList.add('one-to-one');
@@ -3274,6 +3293,7 @@ async function sendFirstMessage(text){
   try {
     await flushPendingTreeSave();
     const body = {name, room_type, member_uuids, folder_uuid: draft.folderId, first_message: text};
+    if (room_type === 'assistant') body.answer_mode = newChatEl.querySelector('input[name="answer-mode"]:checked').value;
     if (room_type === 'direct' && draft.prompt) body.prompt_uuid = draft.prompt.uuid;
     created = await postJSON('/chat/api/rooms', body);
   } catch (e) {
@@ -3677,16 +3697,8 @@ async function renderAgentsSettings(){
   await renderToolsSection(room);
 }
 
-// Answer mode: how the assistant answers a request in this room. Loop is the
-// step-by-step loop; Plan plans its reads up front and runs them; Both runs
-// the loop and then the plan on the same request and shows the two answers as
-// Response A and Response B (docs/superpowers/specs/2026-12-07-answer-mode-ab-design.md).
-const ANSWER_MODE_LABELS = {loop: 'Loop', plan: 'Plan', both: 'Both (A/B)'};
-const ANSWER_MODE_HELP = {
-  loop: 'Decides one read at a time, then replies.',
-  plan: 'Plans its reads up front, runs them, then answers. Every call is on /assistant.',
-  both: 'Runs the loop, then the plan, on the same request. You choose the better answer.',
-};
+// The room's answer mode is read-only after creation.
+const ANSWER_MODE_LABELS = {{ mode_labels|tojson }};
 
 function answerTallyText(tally){
   const t = tally || {};
@@ -3706,40 +3718,16 @@ async function renderAnswerModeSection(room){
   label.className = 'ds-label ds-tools-label';
   label.textContent = 'Answer mode';
   sidebarEl.appendChild(label);
-  const sel = document.createElement('select');
-  sel.className = 'ds-model';
-  sel.setAttribute('aria-label', 'Answer mode');
-  (data.modes || []).forEach((mode) => {
-    const opt = document.createElement('option');
-    opt.value = mode;
-    opt.textContent = ANSWER_MODE_LABELS[mode] || mode;
-    sel.appendChild(opt);
-  });
-  sel.value = data.mode;
-  sidebarEl.appendChild(sel);
-  const help = document.createElement('p');
-  help.className = 'ds-trouble-help';
-  help.textContent = ANSWER_MODE_HELP[data.mode] || '';
-  sidebarEl.appendChild(help);
-  const tally = document.createElement('p');
-  tally.className = 'ds-note';
-  tally.textContent = answerTallyText(data.tally);
-  sidebarEl.appendChild(tally);
-  sel.addEventListener('change', async () => {
-    const before = data.mode;
-    sel.disabled = true;
-    try {
-      data = await putJSON('/chat/api/rooms/' + room + '/answer-mode', {mode: sel.value});
-      sel.value = data.mode;
-      help.textContent = ANSWER_MODE_HELP[data.mode] || '';
-      tally.textContent = answerTallyText(data.tally);
-    } catch (e) {
-      sel.value = before;
-      alert('Could not change the answer mode: ' + e.message);
-    } finally {
-      sel.disabled = false;
-    }
-  });
+  const value = document.createElement('span');
+  value.className = 'ds-note';
+  value.textContent = ANSWER_MODE_LABELS[data.mode] || data.mode;
+  sidebarEl.appendChild(value);
+  if (data.mode === 'both') {
+    const tally = document.createElement('p');
+    tally.className = 'ds-note';
+    tally.textContent = answerTallyText(data.tally);
+    sidebarEl.appendChild(tally);
+  }
 }
 
 // Continue: wake the assistant without writing to it. One press is a series
@@ -5302,6 +5290,7 @@ function syncRoomTypeUI(){
   document.getElementById('chat-room-prompt').hidden = (type !== 'direct');
   if (type === 'direct') renderDraftPrompt();
   document.getElementById('chat-room-agents').hidden = (type !== 'agents');
+  document.getElementById('new-answer-mode').hidden = (type !== 'assistant');
   document.getElementById('chat-room-persona').hidden = (type !== 'assistant');
   if (type === 'assistant') loadRoomPersonaLine();
   if (type === 'agents' && !agentsLoaded){

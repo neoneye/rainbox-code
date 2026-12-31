@@ -16,6 +16,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 
+from chat.answer_modes import ANSWER_MODES
 from db.models import (
     CHAT_NOTIFY_CHANNEL,
     CHAT_NOTIFY_MAX_TEXT,
@@ -162,7 +163,7 @@ ROOM_TYPES = ("assistant", "agents", "direct")
 def create_chatroom(
     name: str, created_by: UUID, member_uuids: list[UUID],
     room_type: str = "agents", folder_uuid: UUID | None = None,
-    *, prompt_uuid: UUID | None = None, commit: bool = True,
+    *, prompt_uuid: UUID | None = None, answer_mode: str = "loop", commit: bool = True,
 ) -> Chatroom:
     """Create a room. The creator (the human) is always a member; `member_uuids`
     are the additional participants (agents). Duplicates are ignored.
@@ -175,6 +176,8 @@ def create_chatroom(
     message together."""
     if room_type not in ROOM_TYPES:
         raise ValueError(f"invalid room_type: {room_type!r}")
+    if answer_mode not in ANSWER_MODES or (room_type != "assistant" and answer_mode != "loop"):
+        raise ValueError("invalid answer mode for room type")
     position = 0
     if folder_uuid is not None:
         # Serialize new rooms in this folder so concurrent sends get distinct positions.
@@ -197,7 +200,9 @@ def create_chatroom(
         if member in seen:
             continue
         seen.add(member)
-        db.session.add(ChatroomMember(room_uuid=room.uuid, user_uuid=member))
+        db.session.add(ChatroomMember(
+            room_uuid=room.uuid, user_uuid=member,
+            answer_mode=answer_mode if member != created_by else "loop"))
     if commit:
         db.session.commit()
     return room
@@ -414,8 +419,6 @@ def get_chat_message_by_uuid(message_uuid: UUID) -> dict[str, Any] | None:
             "meta": m.meta or {}}
 
 
-# The answer modes a room's assistant can run (ChatroomMember.answer_mode).
-ANSWER_MODES: tuple[str, ...] = ("loop", "plan", "both")
 # The kind of the plan mode's answer in a Both turn: shown beside the loop's
 # reply it names in meta["alternative_of"], never part of the conversation.
 ALTERNATIVE_KIND = "alternative"
@@ -428,20 +431,6 @@ def member_answer_mode(room_uuid: UUID, user_uuid: UUID) -> str:
     member = get_member_persona_row(room_uuid, user_uuid)
     mode = getattr(member, "answer_mode", None) if member is not None else None
     return mode if mode in ANSWER_MODES else "loop"
-
-
-def set_member_answer_mode(room_uuid: UUID, user_uuid: UUID, mode: str) -> ChatroomMember:
-    """Store this participant's answer mode in this room, from its next turn.
-    Raises LookupError when that user is not a member of that room, and
-    ValueError for a mode not in ANSWER_MODES."""
-    if mode not in ANSWER_MODES:
-        raise ValueError(f"unknown answer mode {mode!r}")
-    member = get_member_persona_row(room_uuid, user_uuid)
-    if member is None:
-        raise LookupError(f"user {user_uuid} is not a member of room {room_uuid}")
-    member.answer_mode = mode
-    db.session.commit()
-    return member
 
 
 def record_answer_preference(
