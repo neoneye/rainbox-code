@@ -154,6 +154,9 @@ depends on what the assistant does.
 The [local prompt writing and node discovery proposal](proposals/2027-01-01-local-prompt-writing-and-node-discovery.md)
 asks whether a local model can improve a downstream prompt, judge the
 result or identify a missing step.
+The [task generator proposal](proposals/2027-01-01-a-system-prompt-that-creates-tasks.md)
+asks whether a local model can invent language tasks that expose repeatable
+errors. It also describes how to compare Markdown and JSON answers.
 
 - `proposals/` — dated design proposals and reviews; start with
   [2026-06-25-security-review-mitigations.md](proposals/2026-06-25-security-review-mitigations.md)
