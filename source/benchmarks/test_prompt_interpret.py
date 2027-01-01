@@ -18,6 +18,8 @@ def simulate(prefer, invalid=(), *, mode=study.MODE, prompt_prefix="Prompt"):
         _, role, name = label.split("/", 2)
         if role == "write":
             return f"Prompt {name}"
+        if role == "explain":
+            return json.dumps(dict(what_is_going_on=f"Observed behavior of {name}."))
         if role == "diagnose":
             return json.dumps(dict(analysis=f"Inspect evidence for {name}.",
                                    hypothesis="Request one supporting phrase."))
@@ -137,6 +139,26 @@ class InterpretationTests(unittest.TestCase):
         data = json.loads(body["messages"][1]["content"])
         self.assertEqual(data["output"], first["answers"]["SP2"])
         self.assertEqual(data["grades"], [g["SP2"] for g in first["checks"]["SP1"]["grades"]])
+
+    def test_explanation_tracks_the_current_parent_without_grades(self):
+        for mode in (study.MODE, study.TWEAK_MODE, study.CHAIN):
+            for prefer in (newer, lambda a, b: (3, 3)):
+                result, calls = simulate(prefer, mode=study.EXPLAINED[mode])
+                self.assertLessEqual(len(calls), 50)
+                for i, row in enumerate(result["rounds"], 1):
+                    parent = row["parent"]
+                    explain = calls[f"{i}/explain/{parent}"]
+                    self.assertEqual(explain["format"], study.EXPLANATION)
+                    data = json.loads(explain["messages"][1]["content"])
+                    diagnosis = calls[f"{i}/diagnose/{parent}"]
+                    rated = json.loads(diagnosis["messages"][1]["content"])
+                    self.assertEqual(data, {k: rated[k] for k in ("system_prompt", "input", "output")})
+                    writer = calls[f"{i}/revise/{row['child']}"]
+                    self.assertEqual(json.loads(writer["messages"][1]["content"])["hint"], row["hint"])
+                    self.assertEqual(row["hint"]["what_is_going_on"], f"Observed behavior of {parent}.")
+                for label, body in calls.items():
+                    if "/revise/" not in label:
+                        self.assertNotIn("Observed behavior of", json.dumps(body))
 
     def test_revision_contract(self):
         review = dict(reasoning="Clarify the evidence rule.", new_system_prompt="Use evidence.")

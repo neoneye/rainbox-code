@@ -385,8 +385,8 @@ Fresh `prompt_interpret` runs diagnose the prompt that advances before
 each of four revisions. The first diagnosis uses the winning or fallback
 writer's original grades. If a candidate loses, the next diagnosis looks
 at the surviving parent's answer on the most recent passage. In chain
-mode the latest candidate always advances. A run now takes up to 46
-calls. Use `--without-hint` for the original control with up to 42.
+mode the latest candidate always advances. The KPI-only control
+uses `--without-explanation` and takes up to 46 calls. Use `--without-hint` for the original control with up to 42.
 The recorded experiments above retain their original requests.
 
 ### What the node found
@@ -450,6 +450,75 @@ trial generates a new diagnosis and tests three writers. With
 [three-writer trial](fixtures/hypothesis.json) and tests the two hybrid
 writers. The original hybrid and divergence benchmarks remain available
 as unassisted controls.
+
+## Experiment 11 · What is going on?
+
+The [explanation node](prompt_interpret.py) sees exactly three things
+from a completed call. It receives the system prompt, the input and the
+output. Its single text field, `what_is_going_on`, describes what the
+model was asked to do, how it interpreted the input and where the
+response may have departed from the evidence. It has no access to the
+grades, the KPI diagnosis, competing answers or the next test passage.
+
+The two advisory nodes run independently. The writer receives
+`what_is_going_on` alongside `analysis` and `hypothesis`. The latter two
+still come from the KPI diagnosis. The writer may disagree with either.
+The worker and judge receive no advisory fields.
+
+Fresh `prompt_interpret` selection, chain and tiny-edit runs use both
+nodes by default, up to 50 calls. Each node describes the prompt and
+answer that actually advance to the next revision. Use
+`--without-explanation` for KPI guidance alone or `--without-hint`
+to skip both.
+
+### Test against KPI guidance alone
+
+The [comparison](prompt_hypothesis.py) holds experiment 10's diagnosis
+fixed. One explanation of the conversation replay example goes to all
+five writers. Each revised prompt runs on the restart passage. Gemma
+grades the new answer against the recorded KPI-only answer in both
+orders. The explanation and the instructions for using it are new.
+The table shows **with explanation / KPI only** out of 30.
+
+| Writer | KPI only shown first | Explanation shown first | Verdict |
+| --- | ---: | ---: | --- |
+| Regular revision | 15 / 22 | 18 / 23 | KPI only |
+| Divergent | 18 / 18 | 21 / 24 | Inconclusive |
+| Tiny edit | 15 / 22 | 18 / 18 | Inconclusive |
+| Hybrid | 18 / 23 | 18 / 24 | KPI only |
+| Deduplicate | 24 / 24 | 22 / 22 | Tie |
+
+### Two nodes disagreed
+
+The explanation traced the reading about repairing a relationship to
+an instruction in the prompt. The source passage describes a procedure
+for evaluating conversations. The KPI diagnosis instead attributed weak
+nuance to insufficient use of that same analogy in the alternative reading.
+
+The regular and hybrid writers both required the alternative to use the
+analogy. On the new passage, the regular writer's revised prompt drew
+the answer “The system fears deep commitment.” The text describes a
+choice to limit the scope of the first implementation. Both writers
+lost to their KPI-only controls in both orders. The divergent writer
+changed the expected JSON keys again, which the worker's enforced schema
+concealed.
+
+**No writer won with the extra explanation.** The explanation exposed a
+possible cause of the original error, yet the writers could still follow
+the conflicting hypothesis. Keep the two accounts visible separately
+when reviewing a revision. One passage and one sample per writer cannot
+show whether this conflict explains the losses. The same Gemma model
+explained, revised, answered and judged. The 21 new calls took 38.2
+seconds of request time plus two cooldowns. No live prompt changed.
+
+From `source/`, replay the [recording](fixtures/explanation.json)
+offline. To generate a fresh explanation and five candidates against
+the same controls, use `--explain --run` with an unused path.
+
+```bash
+venv/bin/python -m benchmarks.prompt_hypothesis --replay benchmarks/fixtures/explanation.json
+venv/bin/python -m benchmarks.prompt_hypothesis --explain --run /tmp/explanation.json
+```
 
 ## Run and inspect experiments 3–5
 

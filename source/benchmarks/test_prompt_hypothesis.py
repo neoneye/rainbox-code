@@ -73,10 +73,54 @@ class HypothesisTests(unittest.TestCase):
                     for value in result["hint"].values():
                         self.assertNotIn(value, str(body))
 
+    def test_explanation_contract(self):
+        for result in ({}, {"what_is_going_on": " "}, {"what_is_going_on": 4},
+                       {"what_is_going_on": "An account.", "grades": []}):
+            with self.subTest(result=result), self.assertRaises(ValueError):
+                study.explain(lambda *_: json.dumps(result), "test", "Ask", "Input", "Output")
+
+    def test_independent_explanation_reaches_all_five_writers(self):
+        calls = {}
+        explanation = "The answer follows the requested analogy."
+
+        def record(label, body):
+            self.assertNotIn(label, calls)
+            calls[label] = body
+            if label == "explain/hybrid":
+                return json.dumps(dict(what_is_going_on=explanation))
+            if label.startswith("write/"):
+                return json.dumps(dict(reasoning="Brief", new_system_prompt="Read.", confidence=3))
+            if "/worker/" in label:
+                return json.dumps(dict(quote="two words", reading="One", alternative="Two"))
+            return json.dumps({side: dict.fromkeys(study.RUBRIC, 3) for side in "AB"})
+
+        trial = run.experiment(record, run.EXPLAIN)
+        self.assertEqual(len(calls), 21)
+        observer = calls["explain/hybrid"]
+        self.assertEqual(observer["format"], study.EXPLANATION)
+        self.assertEqual(json.loads(observer["messages"][1]["content"]),
+                         dict(system_prompt=trial["prompt"], input=trial["input"], output=trial["output"]))
+        self.assertEqual(set(trial["proposals"]), {"revise", "diverge", "tweak", "hybrid", "deduplicate"})
+        prior = run.replay(study.FIXTURES / "hypothesis.json")
+        self.assertEqual(trial["hint"], dict(prior["hint"], what_is_going_on=explanation))
+        for writer in trial["proposals"]:
+            payload = json.loads(calls[f"write/{writer}"]["messages"][1]["content"])
+            self.assertEqual(payload["hint"], trial["hint"])
+            self.assertNotIn("grades", payload)
+            self.assertNotIn(trial["test_input"], str(payload))
+        for label, body in calls.items():
+            if not label.startswith("write/"):
+                self.assertNotIn(explanation, json.dumps(body))
+
     def test_recorded_comparison(self):
         with patch.object(run.ab, "ollama", side_effect=AssertionError("unexpected network")):
             trial = run.replay(study.FIXTURES / "hypothesis.json")
             hybrids = run.replay(study.FIXTURES / "hypothesis_hybrids.json")
+            explained = run.replay(study.FIXTURES / "explanation.json")
+        self.assertEqual(set(explained["hint"]), set(study.COMBINED_HINT["properties"]))
+        for name, result in {**trial["results"], **hybrids["results"]}.items():
+            self.assertEqual(explained["results"][name]["answers"]["guided"],
+                             result["answers"]["guided"])
         self.assertEqual(set(trial["hint"]), {"analysis", "hypothesis"})
         self.assertEqual(hybrids["hint"], trial["hint"])
         for comparison in (trial, hybrids):

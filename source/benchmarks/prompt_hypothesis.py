@@ -10,9 +10,50 @@ from benchmarks import prompt_interpret as study
 
 MODE = "hypothesis"
 HYBRIDS = "hypothesis-hybrids"
+EXPLAIN = "hypothesis-explained"
+
+
+def propose(write, mode, source, passage, answer, advice):
+    parent = source["proposal"]["new_system_prompt"]
+    if mode == HYBRIDS:
+        return {
+            name: hybrid.hybrid(write, source["parents"]["SP1"], parent,
+                                task=study.TASK, deduplicate=dedup, hint=advice)
+            for name, dedup in (("hybrid", False), ("deduplicate", True))
+        }
+    return diverge.propose(write, [parent], passage, answer,
+                           writers={**diverge.WRITERS, "tweak": study.TWEAK}, hint=advice)
+
+
+def explanation_trial(call):
+    """Change only the guidance. Reuse the verified KPI-only answers from experiment 10."""
+    original = ab.replay(study.FIXTURES / "hypothesis.json", require_mode=MODE, runner=experiment)
+    hybrids = ab.replay(study.FIXTURES / "hypothesis_hybrids.json", require_mode=HYBRIDS,
+                        runner=experiment)
+    source = hybrid.replay(study.FIXTURES / "hybrid.json")
+    explanation = study.explain(call, "explain/hybrid", original["prompt"],
+                                original["input"], original["output"])
+    hint = {**original["hint"], **explanation}
+    proposals = {}
+    for group in (MODE, HYBRIDS):
+        proposals.update(propose(call, group, source, original["input"], original["output"], hint))
+
+    controls = {**original["results"], **hybrids["results"]}
+    passage = original["test_input"]
+    results = {}
+    for writer, revision in proposals.items():
+        body = ab.request(revision["new_system_prompt"], passage, 0.0, 2000, study.ANALYSIS)
+        output = study.decode(call(f"{writer}/worker/explained", body), study.ANALYSIS)
+        answers = dict(guided=controls[writer]["answers"]["guided"], explained=output)
+        check = study.compare(call, writer, passage, answers)
+        results[writer] = dict(answers=answers, check=check)
+    return dict(prompt=original["prompt"], input=original["input"], output=original["output"],
+                hint=hint, proposals=proposals, test_input=passage, results=results)
 
 
 def experiment(call, mode):
+    if mode == EXPLAIN:
+        return explanation_trial(call)
     if mode not in (MODE, HYBRIDS):
         raise ValueError("Expected a hypothesis recording")
     source = hybrid.replay(study.FIXTURES / "hybrid.json")
@@ -34,16 +75,7 @@ def experiment(call, mode):
         def write(label, body, prefix=arm):
             return call(f"{prefix}/{label}", body)
 
-        if mode == HYBRIDS:
-            proposals[arm] = {
-                name: hybrid.hybrid(write, source["parents"]["SP1"], parent,
-                                    task=study.TASK, deduplicate=dedup, hint=advice)
-                for name, dedup in (("hybrid", False), ("deduplicate", True))
-            }
-        else:
-            proposals[arm] = diverge.propose(
-                write, [parent], passages["replay"], answer,
-                writers={**diverge.WRITERS, "tweak": study.TWEAK}, hint=advice)
+        proposals[arm] = propose(write, mode, source, passages["replay"], answer, advice)
 
     results = {}
     for writer in proposals["plain"]:
@@ -67,12 +99,15 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", type=Path)
     mode.add_argument("--replay", type=Path)
-    parser.add_argument("--hybrids", action="store_true", help="Compare the two hybrid writers")
+    design = parser.add_mutually_exclusive_group()
+    design.add_argument("--explain", action="store_true", help="Add an explanation to the recorded KPI hint")
+    design.add_argument("--hybrids", action="store_true", help="Compare the two hybrid writers")
     args = parser.parse_args()
-    variant = HYBRIDS if args.hybrids else MODE
+    variant = EXPLAIN if args.explain else HYBRIDS if args.hybrids else MODE
     if args.run:
-        result = ab.run(args.run, variant, runner=experiment, max_calls=12 if args.hybrids else 19)
-    elif args.hybrids:
+        limit = {MODE: 19, HYBRIDS: 12, EXPLAIN: 21}[variant]
+        result = ab.run(args.run, variant, runner=experiment, max_calls=limit)
+    elif args.hybrids or args.explain:
         result = ab.replay(args.replay, require_mode=variant, runner=experiment)
     else:
         result = replay(args.replay)

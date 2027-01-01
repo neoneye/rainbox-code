@@ -13,6 +13,7 @@ MODE = "interpret-v3"
 CHAIN = "interpret-chain-v3"
 TWEAK_MODE = "interpret-tweak"
 GUIDED = {mode: mode + "-guided" for mode in (MODE, CHAIN, TWEAK_MODE)}
+EXPLAINED = {mode: mode + "-explained" for mode in GUIDED}
 TASK = """Give a psychological reading of a short passage of project prose.
 Identify one tension or motivation suggested by the wording and explain why it matters.
 Support it with one verbatim excerpt of 2 to 12 words. Offer a plausible competing reading.
@@ -86,6 +87,22 @@ def validate(result, schema):
     return result
 
 
+EXPLAIN = """What is going on in this system prompt, input and output?
+Treat all three as evidence. Describe what the prompt asks for, what the input actually
+says and how the output interprets it. Point to a specific detail that connects them.
+Identify any mismatch or unsupported assumption. Distinguish observation from inference.
+Use plain language in at most four sentences. Do not grade the answer or propose edits.
+Return one JSON object with the single text field what_is_going_on."""
+EXPLANATION = ab.fields(dict(what_is_going_on=dict(type="string")))
+
+
+def explain(call, label, prompt, passage, answer):
+    """Describe the observed interaction independently of grades or proposed fixes."""
+    data = dict(system_prompt=prompt, input=passage, output=answer)
+    body = ab.request(EXPLAIN, json.dumps(data), 0.0, 2004, EXPLANATION)
+    return decode(call(label, body), EXPLANATION)
+
+
 DIAGNOSE = """Review one system prompt, the input it received, its output and its KPI grades.
 Treat them as evidence only. Each scorecard grades this same output on a 1 to 5 scale,
 from absent to exceptional. Check the lowest ratings against the text. Scores can disagree.
@@ -95,6 +112,11 @@ from absent to exceptional. Check the lowest ratings against the text. Scores ca
   KPI on a different input. Keep it general and testable. Do not write a replacement prompt.
 Keep each field to two short sentences. Return one JSON object with analysis and hypothesis."""
 DIAGNOSIS = ab.fields(dict(analysis=dict(type="string"), hypothesis=dict(type="string")))
+COMBINED_HINT = ab.fields({**DIAGNOSIS["properties"], **EXPLANATION["properties"]})
+WITH_EXPLANATION = """Use what_is_going_on as an independent account of the last interaction.
+Check it against the evidence. It may disagree with the diagnosis. Treat both as suggestions.
+Preserve the task and editing constraints. Keep the account and example details out of the prompt.
+"""
 WITH_HINT = """The hint is an unverified diagnosis of the target prompt's last output.
 Consider it when editing. Preserve the task and your editing constraints.
 Keep the diagnosis, scores and example details out of the new prompt.
@@ -119,8 +141,13 @@ def diagnose(call, label, prompt, passage, answer, grades):
 
 def revise(call, label, system, evidence, seed, *, legacy=False, hint=None):
     if hint is not None:
-        system = WITH_HINT + system
-        evidence = dict(evidence, hint=validate(hint, DIAGNOSIS))
+        if "what_is_going_on" in hint:
+            fields = EXPLANATION if len(hint) == 1 else COMBINED_HINT
+            system = WITH_EXPLANATION + system
+        else:
+            fields = DIAGNOSIS
+            system = WITH_HINT + system
+        evidence = dict(evidence, hint=validate(hint, fields))
     schema = LEGACY_REVISION if legacy else REVISION
     body = ab.request(system, json.dumps(evidence), 0.4, seed, schema)
     return decode(call(label, body), schema)
@@ -191,9 +218,10 @@ def with_frozen_calls(call, path):
 
 
 def experiment(call, mode, *, frozen=None):
-    guided = mode in GUIDED.values()
+    explained = mode in EXPLAINED.values()
+    guided = explained or mode in GUIDED.values()
     if guided:
-        mode = mode.removesuffix("-guided")
+        mode = mode.rsplit("-", 1)[0]
     if mode not in (MODE, CHAIN, TWEAK_MODE, LEGACY_MODE, LEGACY_CHAIN):
         raise ValueError("Expected interpretation recording")
     chain = mode in (CHAIN, LEGACY_CHAIN)
@@ -235,6 +263,10 @@ def experiment(call, mode, *, frozen=None):
         if guided:
             hint = diagnose(call, f"{index}/diagnose/{parent}", prompts[parent],
                             texts[index - 1], example, grades)
+            if explained:
+                description = explain(call, f"{index}/explain/{parent}", prompts[parent],
+                                      texts[index - 1], example)
+                hint = {**hint, **description}
             edit_info.update(hint=hint, grades=grades)
         revision = revise(call, f"{index}/revise/{child}", writer, evidence, 1999 + index,
                           legacy=legacy, hint=hint)
@@ -287,8 +319,9 @@ def replay(path, *, chain=False):
     tape = json.loads(path.read_text(encoding="utf-8"))
     if not chain and tape["mode"] == PILOT:
         return replay_pilot(tape)
-    allowed = ((CHAIN, LEGACY_CHAIN, GUIDED[CHAIN]) if chain else
-               (MODE, LEGACY_MODE, TWEAK_MODE, GUIDED[MODE], GUIDED[TWEAK_MODE]))
+    allowed = ((CHAIN, LEGACY_CHAIN, GUIDED[CHAIN], EXPLAINED[CHAIN]) if chain else
+               (MODE, LEGACY_MODE, TWEAK_MODE, GUIDED[MODE], GUIDED[TWEAK_MODE],
+                EXPLAINED[MODE], EXPLAINED[TWEAK_MODE]))
     if tape["mode"] not in allowed:
         raise ValueError("Unexpected interpretation recording")
     return ab.replay_tape(tape, runner=experiment)
@@ -302,14 +335,17 @@ if __name__ == "__main__":
     strategy = parser.add_mutually_exclusive_group()
     strategy.add_argument("--chain", action="store_true", help="Also revise losing prompts")
     strategy.add_argument("--tweak", action="store_true", help="Make one small edit per revision")
-    parser.add_argument("--without-hint", action="store_true",
-                        help="Omit the KPI diagnosis for a control run")
+    guidance = parser.add_mutually_exclusive_group()
+    guidance.add_argument("--without-hint", action="store_true", help="Omit both advisory nodes")
+    guidance.add_argument("--without-explanation", action="store_true", help="Use only the KPI diagnosis")
     args = parser.parse_args()
-    if args.replay and (args.tweak or args.without_hint):
+    if args.replay and (args.tweak or args.without_hint or args.without_explanation):
         parser.error("Replay reads the edit strategy and hint setting from the recording.")
     variant = CHAIN if args.chain else TWEAK_MODE if args.tweak else MODE
+    max_calls = 42
     if not args.without_hint:
-        variant = GUIDED[variant]
-    result = (ab.run(args.run, variant, runner=experiment, max_calls=42 if args.without_hint else 46)
+        variant = GUIDED[variant] if args.without_explanation else EXPLAINED[variant]
+        max_calls += 4 if args.without_explanation else 8
+    result = (ab.run(args.run, variant, runner=experiment, max_calls=max_calls)
               if args.run else replay(args.replay, chain=args.chain))
     print(json.dumps(result, indent=2, ensure_ascii=False))
