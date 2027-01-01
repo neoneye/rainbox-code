@@ -152,3 +152,56 @@ nor the selection rubric or grades. The writer receives the review on
 that example, including which parent supplied it for a crossover. Empty
 or truncated reviews are omitted. Each attempt counts toward the call
 limit and appears in the journal. Fitness and D3 selection are unchanged.
+
+## 2027-01-01 · Do KPI hints improve the next prompt?
+
+**Keep the revised reviewer optional.** We expected advice about one
+parent answer to help a writer produce a better prompt for other inputs.
+The hinted versions scored lower in eight of ten paired edits. Mean answer
+score fell from 24.4 to 23.9 out of 30. The median change per edit was −1.
+
+We picked ten first-attempt edits across eight mutation types, including
+known failures and strong survivors. We fixed the two evaluation passages
+per edit before generating any hints. Neither passage appeared in that
+edit's writer or immediate feedback examples. The reserved pair stayed
+closed. The only change to each recorded writer request was attaching
+the revised KPI review to its first example. This preserved both parents
+where applicable, prior feedback, sampling settings and seed. Two pairs
+of edits shared a first example, leaving eight distinct review inputs.
+
+| Edit | Mutation | Passage IDs | Original mean | With hint | Change |
+| --- | --- | --- | ---: | ---: | ---: |
+| #1 | Challenge | 10, 5 | 25 | 25.5 | +0.5 |
+| #8 | Weaken | 8, 1 | 25.5 | 24 | −1.5 |
+| #16 | Hybrid | 10, 13 | 26 | 25 | −1 |
+| #19 | Tiny | 12, 4 | 26.5 | 24.5 | −2 |
+| #22 | Wild | 8, 9 | 21.5 | 21 | −0.5 |
+| #24 | Deduplicate | 1, 13 | 25.5 | 25 | −0.5 |
+| #29 | Hybrid | 8, 1 | 20.5 | 26 | +5.5 |
+| #30 | Repair | 9, 12 | 24 | 21 | −3 |
+| #35 | Improve | 12, 11 | 23 | 22 | −1 |
+| #38 | Hybrid | 9, 12 | 26.5 | 25 | −1.5 |
+
+The fixed grader scored each answer separately without the hint or prompt.
+Each passage counted equally. Across 20 answers there were four wins,
+four ties and twelve losses. Depth fell most, by seven points in total.
+
+- **Did the writer use the suggestion?** All ten prompts changed. Only
+  #35 clearly adopted the main suggestion on inspection. Its writer
+  explicitly credited the review for adding a preliminary step. The worker
+  followed that instruction but lost a point for depth on each passage.
+- **Did the reviewer diagnose the biggest improvement?** #29 gained
+  eleven points on one passage and tied on the other. The rewrite dropped
+  an empty placeholder and the worker finally answered. The reviewer
+  saw a successful parent answer and suggested stating assumptions. It
+  never saw the failure. Excluding #29, the mean change was −1.17.
+- **What remains uncertain?** One sample per condition cannot separate
+  useful advice from variation caused by changing the writer's context.
+  The cases share ancestry and passages. Gemma wrote, answered and graded.
+  A useful control would give the writer a different example's review of
+  similar length and check whether matching the advice actually matters.
+
+The separate check used 64 local calls. Ten reviews took 63.88 seconds
+in total. Ten writers produced valid prompts. We reused 18 recorded
+answers and grades and generated the two missing controls alongside
+the 20 hinted answers. The 450-call search remained paused.
