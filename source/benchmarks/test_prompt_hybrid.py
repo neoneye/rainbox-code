@@ -49,6 +49,38 @@ class HybridTests(unittest.TestCase):
 
         self.assertEqual(run.hybrid(call, "First", "Second"), review)
 
+    def test_deduplicate_receives_just_concatenated_text(self):
+        first = "Use evidence.\nKeep the quote."
+        second = "Keep the quote. Include the attribution."
+        review = dict(reasoning="The quote rule repeats.",
+                      new_system_prompt="Use evidence. Keep the quote. Include the attribution.",
+                      confidence=4)
+
+        def call(label, body):
+            self.assertEqual(label, "write/deduplicate")
+            self.assertEqual(body["format"], run.study.REVISION)
+            self.assertEqual(body["messages"][0]["content"], run.DEDUPLICATE)
+            self.assertEqual(body["messages"][1]["content"], first + "\n\n" + second)
+            return json.dumps(review)
+
+        result = run.hybrid(call, first, second, task="Hidden task", deduplicate=True)
+        self.assertEqual(result, review)
+
+    def test_deduplication_reuses_all_three_controls(self):
+        with patch.object(run.ab, "ollama", side_effect=AssertionError("unexpected network")):
+            original = run.replay(run.study.FIXTURES / "hybrid.json")
+            trial = run.replay(run.study.FIXTURES / "hybrid_deduplicate.json")
+        self.assertEqual(trial["parents"], original["parents"])
+        self.assertEqual(set(trial["proposal"]), {"reasoning", "new_system_prompt", "confidence"})
+        for case, row in trial["cases"].items():
+            controls = original["cases"][case]["answers"]
+            self.assertEqual(set(row["checks"]), set(controls))
+            for name, response in controls.items():
+                self.assertEqual(row["answers"][name], response)
+                check = row["checks"][name]
+                self.assertEqual([list(grade) for grade in check["grades"]],
+                                 [[name, "deduplicated"], ["deduplicated", name]])
+
     def test_separate_writer_worker_and_judge(self):
         result, calls = simulate()
         self.assertEqual(len(calls), 15)

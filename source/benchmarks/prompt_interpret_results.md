@@ -305,6 +305,66 @@ venv/bin/python -m benchmarks.prompt_hybrid --run /tmp/hybrid.json --parents fir
 venv/bin/python -m benchmarks.prompt_hybrid --replay /tmp/hybrid.json --parents first.txt second.txt
 ```
 
+## Experiment 9 · Concatenate the prompts and remove repetitions
+
+Can an editor keep more of what each parent does well? The new
+[`DEDUPLICATE` instruction](prompt_hybrid.py) asks Gemma to remove repeated
+requirements, including paraphrases, while retaining each distinct rule.
+The entire user message is SP1, a blank line and SP4, in that order.
+The writer receives no separate task brief, examples or grades. It
+returns the same three fields as the first hybrid writer.
+
+We replayed [experiment 8](fixtures/hybrid.json) to recover the exact
+answers from SP1, SP4 and the first hybrid. We then ran the edited
+prompt on both passages and compared it with all three answers in
+both orders. Passing requires a distinct prompt under 150 words,
+valid quotes and lengths, and wins in both orders against all three
+on each passage. The writer's confidence stays hidden from the judge.
+
+### Result
+
+Gemma reduced 179 words to 102 and predicted **5/5**. The editor kept
+SP1's opening and most of its instructions. It added SP4's role of
+metaphorical analyst and its instruction to map technical disparity to
+relational dynamics. The response format and evidence limits appeared
+once each. The edited prompt passed all six comparisons. Scores below
+show the edited prompt first in both columns, out of 30.
+
+| Passage | Opponent | Edited shown first | Edited shown second |
+| --- | --- | ---: | ---: |
+| Restart | SP1 | 23 / 18 | 23 / 18 |
+| Restart | SP4 | 23 / 18 | 23 / 22 |
+| Restart | First hybrid | 23 / 18 | 24 / 18 |
+| Conversation replay | SP1 | 22 / 18 | 24 / 18 |
+| Conversation replay | SP4 | 22 / 18 | 24 / 18 |
+| Conversation replay | First hybrid | 22 / 15 | 24 / 19 |
+
+**Keep the edited prompt as a candidate.** On restart it identified
+the tradeoff between ambitious features and a manageable first phase.
+On conversation replay it claimed that optimization requires erasing
+prior data. The source says a correction might never occur in a better
+conversation. No stored data has to be erased. The judge rewarded this
+answer in every comparison despite the unsupported claim.
+
+The 15 new local Gemma calls took 26.8 seconds of request time plus
+the cooldown. The comparisons share just two new answers and one
+model wrote, answered and graded. The first hybrid writer also saw
+a separate task brief. To isolate the effect of deleting repetition,
+compare the edited prompt with the unedited concatenation on fresh
+passages and check the interpretations independently.
+
+From `source/`, replay the [recording](fixtures/hybrid_deduplicate.json)
+offline or generate one edited prompt from two plain-text files.
+
+```bash
+venv/bin/python -m benchmarks.prompt_hybrid --replay benchmarks/fixtures/hybrid_deduplicate.json
+venv/bin/python -m benchmarks.prompt_hybrid --deduplicate --parents first.txt second.txt --run /tmp/edited.json
+```
+
+For a fresh benchmark use `--deduplicate --run` with an unused path and
+omit `--parents`. For custom replay keep `--deduplicate` and both files
+in the same order and replace `--run` with `--replay`.
+
 ## Run and inspect experiments 3–5
 
 The [runner](prompt_interpret.py) uses local `gemma4:e4b-mlx` in fresh
