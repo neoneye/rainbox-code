@@ -1,18 +1,23 @@
+from contextlib import redirect_stdout
+from io import StringIO
+from itertools import combinations, islice
 import json
 import random
 import unittest
-from itertools import combinations, islice
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from benchmarks import prompt_three as run
 
 
 class ThreeTests(unittest.TestCase):
-    def simulate(self, truncate=False, **limits):
+    def simulate(self, truncate=False, fail_worker=None, **limits):
         labels = []
 
         def call(label, body):
             labels.append(label)
-            if truncate and len(labels) == 1:
+            if (truncate and len(labels) == 1) or (fail_worker and label.startswith(fail_worker)):
                 raise run.gen.tree.TruncatedResponse(label)
             if "/writer" in label:
                 return json.dumps(dict(change="edit", prompt=f"Explore {label}"))
@@ -34,6 +39,14 @@ class ThreeTests(unittest.TestCase):
         self.assertEqual(self.simulate(max_calls=1, truncate=True)["calls"], 1)
         with self.assertRaises(ValueError):
             self.simulate(max_calls=151)
+
+    def test_exhausted_worker_leaves_candidate_unranked(self):
+        r = self.simulate(fail_worker="n1/p3/worker")
+        self.assertEqual(r["calls"], 150)
+        self.assertEqual(len(r["nodes"][1]["tests"]), 2)
+        self.assertNotIn(1, r["rounds"][0]["evaluated"])
+        self.assertNotIn(1, r["rounds"][0]["elite"])
+        self.assertIn(2, r["rounds"][0]["evaluated"])
 
     def test_node_ceiling(self):
         self.assertEqual(self.simulate(max_nodes=1)["best"], [])
@@ -84,3 +97,38 @@ class ThreeTests(unittest.TestCase):
         row = data["result"]["rounds"][0]
         self.assertEqual(row["scores"], {"0": 24, "1": 24})
         self.assertEqual(row["ranking"], r["best"] + [2])
+
+    def test_continuation_is_pinned_to_original_boundary(self):
+        chats = []
+
+        def fake(path, body=None):
+            if path == "tags":
+                return dict(models=[dict(name=run.gen.ab.MODEL, digest="local")])
+            if path == "version":
+                return dict(version="test")
+            self.assertEqual(path, "chat")
+            chats.append(body)
+            system = body["messages"][0]["content"]
+            if system == run.gen.WRITE:
+                response = json.dumps(dict(change="edit", prompt=f"Explore {len(chats)}"))
+            elif system == run.gen.JUDGE:
+                response = json.dumps(dict.fromkeys(run.gen.study.RUBRIC, 4))
+            elif system.endswith(run.REVIEW):
+                response = json.dumps(dict(feedback="hint"))
+            else:
+                response = "answer"
+            return dict(message=dict(content=response))
+
+        with TemporaryDirectory() as folder, redirect_stdout(StringIO()), \
+                patch.object(run.gen.ab, "ollama", side_effect=fake), patch.object(run.gen.tree.time, "sleep"):
+            directory = Path(folder)
+            run.run(directory, live=True)
+            self.assertEqual(len(chats), 150)
+            with self.assertRaises(ValueError):
+                run.run(directory, live=True, resume_at=151)
+            result = run.run(directory, live=True, resume_at=150)
+            self.assertEqual(len(chats), 300)
+            self.assertEqual(result["limits"], dict(calls=300, nodes=100))
+            self.assertEqual(run.run(directory, live=True, resume_at=150), result)
+            self.assertEqual(run.run(directory), result)
+            self.assertEqual(len(chats), 300)

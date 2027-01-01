@@ -155,11 +155,11 @@ function diagram(focus){
         (elite?"#19364c":pair?"#c9e8dd":"#f2e9dc")+'"/>'+
         label(x,y+17,"#"+id,color,14)+label(x,y+34,title,color,11)+label(x,y+50,(blind?score(id,r.passage):r.scores[id]??"—")+"/30",color)+'</a>';
     });
-    const caption="G"+r.generation+" · "+(blind?names[r.passage]:r.batch.map(p=>names[p]).join(" / "));
-    if(!blind&&rounds.length<=2){
-      cards+=label(135,r.generation===1?y-26:y+81,caption,"#006454",12);
+    if(blind){
+      cards+=label(560,y+81,"G"+r.generation+" · "+names[r.passage],"#006454",12);
     }else{
-      cards+=label(560,y+81,caption,"#006454",12);
+      cards+=label(43,y+8,"G"+r.generation,"#006454",14);
+      r.batch.forEach((p,k)=>{cards+=label(43,y+26+k*15,names[p],"#17354a",11)});
     }
     previous=next;
   }
@@ -186,6 +186,12 @@ function threeOverview(focus){
     link(i),...(compact?[]:[nodes[i].move,links(nodes[i].parents)||"—"]),...r.batch.map(p=>nodes[i].tests[p]?.total??"—"),
     "<b>"+grade(r,i)+"</b>"]));
   const selected=rounds.findLast(r=>r.elite.length===4)??rounds[0];
+  const survivors=[...new Set(rounds.flatMap(r=>r.elite))];
+  const history=table(["Prompt","Edit",...rounds.map(r=>"G"+r.generation+(r.complete?"":" · partial"))],
+    survivors.map(i=>[link(i),nodes[i].move,...rounds.map(r=>{
+      const rank=r.elite.indexOf(i);
+      return rank<0?grade(r,i):"<b class='good'>"+grade(r,i)+" · rank "+(rank+1)+"</b>";
+    })]));
   const vague=nodes.filter(n=>n.move==="generalize").map(n=>{
     const r=rounds[n.generation-1], p=n.parents[0];
     const change=r.scores[n.id]-r.scores[p];
@@ -200,6 +206,7 @@ function threeOverview(focus){
     '<h2>Generation '+selected.generation+(selected.complete?' selection':' provisional ranking')+'</h2>'+
     scores(selected,selected.elite)+
     '<p>All three answers must be graded. Each contributes a quarter of the score and the weakest contributes one extra quarter. Ties favor shorter prompts, then earlier IDs. Gemma wrote, answered and graded. No blind test was run.</p>'+
+    '<h2>Which prompts held up?</h2><p>Each column uses a different batch of three passages. Green marks the top four. A dash means the prompt had no complete score for that batch.</p>'+history+
     '<h2>Making the prompt vaguer</h2><div class="grid">'+vague.join("")+'</div>'+
     '<h2>Which branches combined?</h2><p>Navy cards mark the top four. Green lines join two parents, orange lines show single edits and dashed lines carry prompts forward. Choose any card to see what the writer saw.</p>'+
     '<div class="tabs">'+tab("overview","All prompts",focus==null)+best.map(i=>tab("path"+i,"Path to #"+i,i===focus)).join("")+'</div>'+

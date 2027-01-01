@@ -62,6 +62,10 @@ def structured(call, label, body, schema):
             body = {**body, "options": {**body["options"], "seed": body["options"]["seed"] + 1}}
 
 
+class IncompleteAnswer(RuntimeError):
+    """The worker exhausted all output budgets without a complete answer."""
+
+
 class Worker:
     """Keep the text unconstrained. Learn the output budget from completed calls."""
 
@@ -82,7 +86,7 @@ class Worker:
                     return answer
             except tree.TruncatedResponse:
                 self.overflows += 1
-        raise RuntimeError(f"No complete answer at {label}")
+        raise IncompleteAnswer(f"No complete answer at {label}")
 
 
 def evaluate(call, worker, node, index, passage):

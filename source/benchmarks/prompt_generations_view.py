@@ -40,7 +40,7 @@ if __name__ == "__main__":
     parser.add_argument("--three", action="store_true", help="Replay a bounded three-passage search")
     args = parser.parse_args()
     folder = args.directory
-    result = gen.tree.run(folder, runner=three.search if args.three else gen.search)
+    result = three.run(folder) if args.three else gen.tree.run(folder, runner=gen.search)
     rows = [json.loads(s) for s in (folder / "calls.jsonl").read_text().splitlines()]
     meta = json.loads((folder / "model.json").read_text())
     (folder / "report.html").write_text(render(result, rows, meta), encoding="utf-8")

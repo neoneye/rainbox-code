@@ -1,5 +1,6 @@
 """Bounded prompt evolution on three shared passages per generation."""
 import argparse
+from functools import partial
 from itertools import combinations
 import json
 from pathlib import Path
@@ -107,6 +108,10 @@ def propose(call, nodes, batch, passages, g, move, parents, rng):
 def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES):
     if not (1 <= max_calls <= MAX_CALLS and 1 <= max_nodes <= MAX_NODES):
         raise ValueError("Limits may only be reduced")
+    return _search(call, progress=progress, max_calls=max_calls, max_nodes=max_nodes)
+
+
+def _search(call, *, progress, max_calls, max_nodes):
     passages = gen.study.passages()
     stream = batches([i for i in range(len(passages)) if i not in gen.TEST], random.Random(1999))
     rng = random.Random(2000)
@@ -127,7 +132,12 @@ def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES):
     def measure(n):
         node = nodes[n]
         for t in batch:
-            gen.evaluate(limited, worker, node, t, passages[t])
+            try:
+                gen.evaluate(limited, worker, node, t, passages[t])
+            except gen.IncompleteAnswer:
+                progress(f"#{n} incomplete answer on passage {t}, excluding from selection")
+        if any(str(t) not in node["tests"] for t in batch):
+            return
         current["evaluated"].append(n)
         progress(f"#{n} {node['move']} {node['parents']} · {fitness(node, batch):g}/30")
 
@@ -141,7 +151,11 @@ def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES):
             progress(f"Generation {g} · passages {batch} · parents {elite}")
             for n in elite:
                 measure(n)
+            if not current["evaluated"]:
+                raise gen.IncompleteAnswer("No fully evaluated parents")
             for move, parents in schedule(g, elite):
+                if not all(p in current["evaluated"] for p in parents):
+                    continue
                 node = propose(limited, nodes, batch, passages, g, move, parents, rng)
                 nodes.append(node)
                 measure(node["id"])
@@ -158,9 +172,28 @@ def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES):
                     passages=passages, limits=dict(calls=max_calls, nodes=max_nodes))
 
 
+def run(directory, live=False, *, resume_at=0):
+    """Pin the continuation to a recorded boundary so restarts cannot extend it."""
+    journal = directory / "calls.jsonl"
+    if resume_at < 0:
+        raise ValueError("Invalid continuation boundary")
+    if resume_at:
+        with journal.open() as stream:
+            recorded = sum(1 for _ in stream)
+        if not resume_at <= recorded <= resume_at + MAX_CALLS:
+            raise ValueError("Journal does not cover the requested continuation")
+    limit = resume_at + MAX_CALLS
+    if not live and not resume_at and (directory / "result.json").exists():
+        limit = json.loads((directory / "result.json").read_text())["limits"]["calls"]
+    runner = partial(_search, max_calls=limit, max_nodes=MAX_NODES)
+    return gen.tree.run(directory, live, runner=runner)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--live", action="store_true", help="Run locally. Default is offline replay.")
+    parser.add_argument("--resume-at", type=int, default=0,
+                        help="Allow up to 150 calls beyond this recorded call count")
     args = parser.parse_args()
-    gen.tree.run(args.directory, args.live, runner=search)
+    run(args.directory, args.live, resume_at=args.resume_at)
