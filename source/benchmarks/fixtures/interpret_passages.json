@@ -22,5 +22,13 @@
   {
     "source": "RainBox@dfa02f63/2026-10-17-conversation-working-set.md",
     "text": "The failure that matters most is **path dependence**. Five messages ago a diary lookup surfaced a fact that still matters. This turn starts without it. A ReAct loop's next action is a function of the evidence in front of it, so the loop takes a different path — a different query, a different capability, or none — and the fact does not come back. The same question, asked twice in one conversation, gets answers that differ by what the loop happened to search for. It is not forgetting so much as never arriving at the same place twice.\n\nAnd it is invisible. The waterfall shows every call that happened; \"should have known, and did not\" leaves no row."
+  },
+  {
+    "source": "Diary / 2026, the weirdest year in my life so far",
+    "text": "2026, the weirdest year in my life so far.\n\n- I'm a developer, what used to take me years, AI can do in 15-60 minutes and take it to a level beyond my capabilities.\n- I haven’t written any code myself this year."
+  },
+  {
+    "source": "Diary / Dreaming versus remembering dreams",
+    "text": "Dreaming versus remembering dreams\n\nI woke up at 11h30. Slept medium. Some of my dreams were in colors. It’s rare that I see colors in my dreams, usually it’s greyscale. Currently I barely dream anything, and I can't remember what I dreamt"
   }
 ]

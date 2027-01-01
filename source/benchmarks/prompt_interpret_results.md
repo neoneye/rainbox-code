@@ -5,7 +5,7 @@ weakness, yet none of its four proposals won promotion. Two lost in both
 orders and two had mixed results. Keep SP1 as the experimental baseline.
 The final comparison did not establish that SP1 beats the raw task brief.
 
-The [six passages](fixtures/interpret_passages.json) are two or three
+These experiments used the [first six passages](fixtures/interpret_passages.json), two or three
 paragraphs each, copied from project documentation with whitespace
 normalized. They include RainBox design proposals and “Why PlanExe exists”
 from the PlanExe README. The source revision and filename accompany each

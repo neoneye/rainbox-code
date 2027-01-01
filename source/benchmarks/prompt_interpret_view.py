@@ -76,7 +76,7 @@ def render():
     forward to SP5, even after losses. Both runs share the first two comparisons.</p>
     <p>Each heading gives Gemma’s verdict across both orders. Open a card for its prompt.
     Interpretations are model hypotheses about the prose.</p></header><nav>{nav}</nav>"""]
-    for i, passage in enumerate(study.passages()):
+    for i, passage in enumerate(study.passages()[:len(TITLES)]):
         blocks.append(f'<section id="p{i}"><small>PASSAGE {i+1} / 6 · <a href="#top">Back to top</a></small>'
                       f'<h2>{TITLES[i]}</h2>' + details("Source passage", passage))
         for label, result in (("Selection", pilot), ("Diagnostic chain", chain)):

@@ -250,8 +250,9 @@ def qualifies(candidate, comparisons):
 def passages():
     path = FIXTURES / "interpret_passages.json"
     texts = [p["text"] for p in json.loads(path.read_text(encoding="utf-8"))]
-    if len(texts) != 6 or len(set(texts)) != 6 or any(len(t.split("\n\n")) not in (2, 3) for t in texts):
-        raise ValueError("Need six distinct passages of two or three paragraphs")
+    if (len(texts) < 6 or len(set(texts)) != len(texts)
+            or any(len(t.split("\n\n")) not in (2, 3) for t in texts)):
+        raise ValueError("Need at least six distinct passages of two or three paragraphs")
     return texts
 
 

@@ -17,7 +17,7 @@ def experiment(call, mode):
     if not promoted:
         raise ValueError("No intermediate revision passed both comparisons")
     name = promoted[-1]
-    passage = study.passages()[-1]
+    passage = study.passages()[5]  # Original holdout, even when new passages are appended.
     body = ab.request(chain["prompts"][name], passage, 0.0, 2000, study.ANALYSIS)
     answer = study.decode(call(f"5/worker/{name}", body), study.ANALYSIS)
     answers = {"SP1": chain["holdout"]["answers"]["SP1"], name: answer}
