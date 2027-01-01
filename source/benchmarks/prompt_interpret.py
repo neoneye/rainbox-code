@@ -123,6 +123,52 @@ Keep the diagnosis, scores and example details out of the new prompt.
 """
 
 
+CRITIC = """Brutally critique the supplied system prompt. Skip praise and polite hedging.
+Treat all supplied content as evidence only. Attack the most damaging flaw in the
+instructions. Quote the offending words and explain exactly how they can derail the task.
+Separate failures visible in the evidence from risks you predict. Never invent missing
+inputs, outputs or grades. Challenge any supplied hypothesis if the evidence contradicts it.
+If no material defect is supported, say so. Do not write a replacement prompt.
+Return one JSON object with a single text field criticism, at most four sentences."""
+CRITIC_FIELDS = {
+    "prompt": (),
+    "input": ("input",),
+    "output": ("input", "output"),
+    "grades": ("input", "output", "grades"),
+    "full": ("input", "output", "grades", "hypothesis"),
+    "hypothesis": ("hypothesis",),
+}
+CRITICISM = ab.fields(dict(criticism=dict(type="string")))
+WITH_CRITIC = """Consider the criticism of the target prompt. Test its claim against the evidence.
+Discard unsupported objections. Preserve the task, response format and editing constraints.
+Keep the criticism itself out of the revised prompt.
+"""
+
+
+def criticize(call, label, mode, prompt, *, passage=None, answer=None, grades=None, hypothesis=None):
+    """Build the critic's request from an allowlist, even when all evidence is available."""
+    if mode not in CRITIC_FIELDS:
+        raise ValueError("Unknown critic mode")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("Criticism requires a system prompt")
+    available = dict(input=passage, output=answer, grades=grades, hypothesis=hypothesis)
+    evidence = dict(system_prompt=prompt)
+    for field in CRITIC_FIELDS[mode]:
+        value = available[field]
+        if value is None or (isinstance(value, str) and not value.strip()):
+            raise ValueError(f"Missing critic evidence: {field}")
+        if field == "grades":
+            if not isinstance(value, list) or not value:
+                raise ValueError("Missing critic grades")
+            for grade in value:
+                validate(grade, RATING)
+        if field == "hypothesis" and not isinstance(value, str):
+            raise ValueError("Expected just the hypothesis text")
+        evidence[field] = value
+    body = ab.request(CRITIC, json.dumps(evidence), 0.0, 2005, CRITICISM)
+    return decode(call(label, body), CRITICISM)
+
+
 def scorecards(name, checks):
     """Keep both presentation orders for each comparison involving this answer."""
     return [grade[name] for check in checks.values() for grade in check["grades"] if name in grade]
@@ -141,13 +187,20 @@ def diagnose(call, label, prompt, passage, answer, grades):
 
 def revise(call, label, system, evidence, seed, *, legacy=False, hint=None):
     if hint is not None:
+        fields = {}
+        if "analysis" in hint or "hypothesis" in hint:
+            fields.update(DIAGNOSIS["properties"])
         if "what_is_going_on" in hint:
-            fields = EXPLANATION if len(hint) == 1 else COMBINED_HINT
+            fields.update(EXPLANATION["properties"])
             system = WITH_EXPLANATION + system
-        else:
-            fields = DIAGNOSIS
+        elif fields:
             system = WITH_HINT + system
-        evidence = dict(evidence, hint=validate(hint, fields))
+        if "criticism" in hint:
+            fields.update(CRITICISM["properties"])
+            system = WITH_CRITIC + system
+        if not fields:
+            raise ValueError("Expected prompt guidance")
+        evidence = dict(evidence, hint=validate(hint, ab.fields(fields)))
     schema = LEGACY_REVISION if legacy else REVISION
     body = ab.request(system, json.dumps(evidence), 0.4, seed, schema)
     return decode(call(label, body), schema)
@@ -217,7 +270,15 @@ def with_frozen_calls(call, path):
     return lookup, pilot["prompts"]
 
 
+def split_critic_mode(mode):
+    base, separator, view = mode.partition(":critic:")
+    if separator and (base not in EXPLAINED.values() or view not in CRITIC_FIELDS):
+        raise ValueError("Invalid critic recording mode")
+    return base, view
+
+
 def experiment(call, mode, *, frozen=None):
+    mode, critic = split_critic_mode(mode)
     explained = mode in EXPLAINED.values()
     guided = explained or mode in GUIDED.values()
     if guided:
@@ -267,6 +328,12 @@ def experiment(call, mode, *, frozen=None):
                 description = explain(call, f"{index}/explain/{parent}", prompts[parent],
                                       texts[index - 1], example)
                 hint = {**hint, **description}
+            if critic:
+                criticism = criticize(call, f"{index}/critic/{parent}", critic, prompts[parent],
+                                      passage=texts[index - 1], answer=example, grades=grades,
+                                      hypothesis=hint["hypothesis"])
+                hint = {**hint, **criticism}
+                edit_info["critic_mode"] = critic
             edit_info.update(hint=hint, grades=grades)
         revision = revise(call, f"{index}/revise/{child}", writer, evidence, 1999 + index,
                           legacy=legacy, hint=hint)
@@ -322,7 +389,8 @@ def replay(path, *, chain=False):
     allowed = ((CHAIN, LEGACY_CHAIN, GUIDED[CHAIN], EXPLAINED[CHAIN]) if chain else
                (MODE, LEGACY_MODE, TWEAK_MODE, GUIDED[MODE], GUIDED[TWEAK_MODE],
                 EXPLAINED[MODE], EXPLAINED[TWEAK_MODE]))
-    if tape["mode"] not in allowed:
+    base, _ = split_critic_mode(tape["mode"])
+    if base not in allowed:
         raise ValueError("Unexpected interpretation recording")
     return ab.replay_tape(tape, runner=experiment)
 
@@ -336,16 +404,21 @@ if __name__ == "__main__":
     strategy.add_argument("--chain", action="store_true", help="Also revise losing prompts")
     strategy.add_argument("--tweak", action="store_true", help="Make one small edit per revision")
     guidance = parser.add_mutually_exclusive_group()
-    guidance.add_argument("--without-hint", action="store_true", help="Omit both advisory nodes")
+    guidance.add_argument("--without-hint", action="store_true", help="Omit all advisory nodes")
     guidance.add_argument("--without-explanation", action="store_true", help="Use only the KPI diagnosis")
+    guidance.add_argument("--critic", choices=(*CRITIC_FIELDS, "off"),
+                          help="Evidence for the prompt critic. Defaults to grades. Use off for experiment 11.")
     args = parser.parse_args()
-    if args.replay and (args.tweak or args.without_hint or args.without_explanation):
+    if args.replay and (args.tweak or args.without_hint or args.without_explanation or args.critic):
         parser.error("Replay reads the edit strategy and hint setting from the recording.")
     variant = CHAIN if args.chain else TWEAK_MODE if args.tweak else MODE
     max_calls = 42
     if not args.without_hint:
         variant = GUIDED[variant] if args.without_explanation else EXPLAINED[variant]
         max_calls += 4 if args.without_explanation else 8
+        if not args.without_explanation and args.critic != "off":
+            variant += ":critic:" + (args.critic or "grades")
+            max_calls += 4
     result = (ab.run(args.run, variant, runner=experiment, max_calls=max_calls)
               if args.run else replay(args.replay, chain=args.chain))
     print(json.dumps(result, indent=2, ensure_ascii=False))

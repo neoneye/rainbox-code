@@ -465,8 +465,8 @@ The two advisory nodes run independently. The writer receives
 still come from the KPI diagnosis. The writer may disagree with either.
 The worker and judge receive no advisory fields.
 
-Fresh `prompt_interpret` selection, chain and tiny-edit runs use both
-nodes by default, up to 50 calls. Each node describes the prompt and
+Use `--critic off` to reproduce this two-node design in new
+`prompt_interpret` runs, up to 50 calls. Each node describes the prompt and
 answer that actually advance to the next revision. Use
 `--without-explanation` for KPI guidance alone or `--without-hint`
 to skip both.
@@ -518,6 +518,107 @@ the same controls, use `--explain --run` with an unused path.
 ```bash
 venv/bin/python -m benchmarks.prompt_hypothesis --replay benchmarks/fixtures/explanation.json
 venv/bin/python -m benchmarks.prompt_hypothesis --explain --run /tmp/explanation.json
+```
+
+## Experiment 12 · Give the writers a blunt critic
+
+The [critic](prompt_interpret.py) attacks the most damaging instruction,
+quotes it and explains the likely consequence. Its sole response field
+is `criticism`. Code selects exactly which evidence to send. Every mode
+gets the system prompt. The table lists everything else it receives.
+
+| `--critic` | Additional evidence |
+| --- | --- |
+| `prompt` | None |
+| `input` | Example input |
+| `output` | Example input and output |
+| `grades` | Example input, output and the output's KPI scorecards |
+| `full` | Example input, output, scorecards and hypothesis |
+| `hypothesis` | Hypothesis alone |
+
+The hypothesis is the single proposed explanation or change. Its
+accompanying analysis stays out of the critic request. No mode sees
+the independent explanation or the evaluation passage.
+
+Fresh `prompt_interpret` runs make one critic call per revision. We
+chose `grades` as the default so the critic sees the scored example
+without being led by the proposed fix. Select a different mode with
+`--critic`. Use `--critic off` for experiment 11, `--without-explanation`
+for KPI guidance alone or `--without-hint` to skip all three nodes.
+The maximum is now 54 calls. Each round records which mode was used.
+
+### What changed with more evidence?
+
+We gave Gemma the first hybrid prompt under [all six conditions](fixtures/critic_views.json).
+Five critiques singled out the instruction to interpret technical
+prose as human relationships. With the full evidence it instead
+attacked the demand to find an underlying tension or motivation.
+The hypothesis-only critic questioned how the suggested change would
+affect nuance without seeing its definition.
+
+The prompt-only critic claimed the analogy guaranteed failure. It had
+seen no output. Several critiques also claimed that asking for an
+interpretation conflicts with distinguishing observations from
+inferences. Those instructions are compatible. A forceful critique
+can be wrong even when it identifies a real problem.
+
+### Does the criticism help?
+
+Before running the comparisons we chose the `grades` critique. The
+[five writers](prompt_critic.py) received that same text alongside
+experiment 11's analysis, hypothesis and explanation. The judge saw
+only the restart passage and anonymous answers. We compared against
+the [recorded answers without criticism](fixtures/explanation.json)
+in both orders. Scores are **with critic / without critic** out of 30.
+
+| Writer | Without critic shown first | With critic shown first | Verdict |
+| --- | ---: | ---: | --- |
+| Regular revision | 22 / 15 | 18 / 12 | With critic |
+| Divergent | 18 / 18 | 18 / 18 | Tie |
+| Tiny edit | 18 / 18 | 18 / 18 | Tie |
+| Hybrid | 18 / 18 | 18 / 18 | Tie |
+| Deduplicate | 18 / 18 | 18 / 12 | Inconclusive |
+
+The regular revision moved from human relationships to system
+behavior. Its answer tied the scope limit to the immediate goal of
+basic persistence. It won both orders, yet the proposed prompt dropped
+the explicit instruction to avoid diagnosis or claims about private
+lives. The divergent prompt renamed the `reading` field to `friction`.
+The tiny-edit writer inserted a four-word phrase, exceeding the
+selection loop's three-word limit. These failures are visible in
+the prompts even when the answers pass the quote and length checks.
+
+For future genetic selection, check that a candidate preserves required
+constraints before using output scores to select parents. A critic
+can suggest a mutation. Its confidence or severity provides no
+evidence that the offspring is fitter.
+
+The six critic calls and 20 calls for the writer comparison took
+55.0 seconds of request time excluding cooldowns. Only `grades` went
+through live downstream evaluation, on one passage. Gemma wrote,
+criticized, answered and judged. This run cannot rank the six modes.
+No live assistant prompt changed.
+
+### Reproduce
+
+From `source/`, replay the six views and the [five-writer trial](fixtures/critic_grades.json)
+offline.
+
+```bash
+venv/bin/python -m benchmarks.prompt_critic --replay benchmarks/fixtures/critic_views.json
+venv/bin/python -m benchmarks.prompt_critic --replay benchmarks/fixtures/critic_grades.json
+```
+
+For fresh calls choose one of the following. The first generates six
+critiques. The second uses one of the six checked-in critiques so all
+writers see the same text. The third generates a new critique of the
+current parent at each revision. Use unused paths and observe the
+[local model cooldown](../../AGENTS.md#local-models).
+
+```bash
+venv/bin/python -m benchmarks.prompt_critic --run /tmp/views.json
+venv/bin/python -m benchmarks.prompt_critic --critic grades --run /tmp/grades.json
+venv/bin/python -m benchmarks.prompt_interpret --critic hypothesis --run /tmp/selection.json
 ```
 
 ## Run and inspect experiments 3–5

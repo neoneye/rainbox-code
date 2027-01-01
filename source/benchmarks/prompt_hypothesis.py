@@ -30,25 +30,32 @@ def explanation_trial(call):
     original = ab.replay(study.FIXTURES / "hypothesis.json", require_mode=MODE, runner=experiment)
     hybrids = ab.replay(study.FIXTURES / "hypothesis_hybrids.json", require_mode=HYBRIDS,
                         runner=experiment)
-    source = hybrid.replay(study.FIXTURES / "hybrid.json")
     explanation = study.explain(call, "explain/hybrid", original["prompt"],
                                 original["input"], original["output"])
     hint = {**original["hint"], **explanation}
-    proposals = {}
-    for group in (MODE, HYBRIDS):
-        proposals.update(propose(call, group, source, original["input"], original["output"], hint))
-
     controls = {**original["results"], **hybrids["results"]}
     passage = original["test_input"]
+    proposals, results = compare_guidance(call, original, hint, controls, "guided", "explained")
+    return dict(prompt=original["prompt"], input=original["input"], output=original["output"],
+                hint=hint, proposals=proposals, test_input=passage, results=results)
+
+
+def compare_guidance(call, example, hint, controls, previous, current):
+    """Run all five writers with one hint and compare to matched, recorded answers."""
+    source = hybrid.replay(study.FIXTURES / "hybrid.json")
+    proposals = {}
+    for group in (MODE, HYBRIDS):
+        proposals.update(propose(call, group, source, example["input"], example["output"], hint))
+
+    passage = example["test_input"]
     results = {}
     for writer, revision in proposals.items():
         body = ab.request(revision["new_system_prompt"], passage, 0.0, 2000, study.ANALYSIS)
-        output = study.decode(call(f"{writer}/worker/explained", body), study.ANALYSIS)
-        answers = dict(guided=controls[writer]["answers"]["guided"], explained=output)
+        output = study.decode(call(f"{writer}/worker/{current}", body), study.ANALYSIS)
+        answers = {previous: controls[writer]["answers"][previous], current: output}
         check = study.compare(call, writer, passage, answers)
         results[writer] = dict(answers=answers, check=check)
-    return dict(prompt=original["prompt"], input=original["input"], output=original["output"],
-                hint=hint, proposals=proposals, test_input=passage, results=results)
+    return proposals, results
 
 
 def experiment(call, mode):

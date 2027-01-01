@@ -18,6 +18,8 @@ def simulate(prefer, invalid=(), *, mode=study.MODE, prompt_prefix="Prompt"):
         _, role, name = label.split("/", 2)
         if role == "write":
             return f"Prompt {name}"
+        if role == "critic":
+            return json.dumps(dict(criticism=f"Blunt objection for {name}."))
         if role == "explain":
             return json.dumps(dict(what_is_going_on=f"Observed behavior of {name}."))
         if role == "diagnose":
@@ -159,6 +161,34 @@ class InterpretationTests(unittest.TestCase):
                 for label, body in calls.items():
                     if "/revise/" not in label:
                         self.assertNotIn("Observed behavior of", json.dumps(body))
+
+    def test_critic_tracks_the_prompt_that_advances(self):
+        for base in (study.MODE, study.TWEAK_MODE, study.CHAIN):
+            for view in study.CRITIC_FIELDS:
+                variant = f"{study.EXPLAINED[base]}:critic:{view}"
+                result, calls = simulate(newer, mode=variant)
+                self.assertLessEqual(len(calls), 54)
+                for i, row in enumerate(result["rounds"], 1):
+                    parent = row["parent"]
+                    body = calls[f"{i}/critic/{parent}"]
+                    data = json.loads(body["messages"][1]["content"])
+                    self.assertEqual(data["system_prompt"], result["prompts"][parent])
+                    self.assertEqual(row["critic_mode"], view)
+                    writer = calls[f"{i}/revise/{row['child']}"]
+                    payload = json.loads(writer["messages"][1]["content"])
+                    self.assertEqual(payload["hint"], row["hint"])
+                    self.assertEqual(row["hint"]["criticism"], f"Blunt objection for {parent}.")
+                    if "input" in data:
+                        self.assertEqual(data["input"], payload["passage"])
+                    if "output" in data:
+                        self.assertEqual(data["output"], payload["answer"])
+                    if "hypothesis" in data:
+                        self.assertEqual(data["hypothesis"], row["hint"]["hypothesis"])
+                    if "grades" in data:
+                        self.assertEqual(data["grades"], row["grades"])
+                for label, body in calls.items():
+                    if "/revise/" not in label:
+                        self.assertNotIn("Blunt objection for", json.dumps(body))
 
     def test_revision_contract(self):
         review = dict(reasoning="Clarify the evidence rule.", new_system_prompt="Use evidence.")
