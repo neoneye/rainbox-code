@@ -32,6 +32,14 @@ components possess?
 
 ### Research background and methodology
 
+| Project or competition | Relevant experience |
+| --- | --- |
+| ARCathon 2023 | Genetic algorithms for ARC-AGI-1. Placed 3rd with 6 puzzles solved. |
+| ARCathon 2024 | Genetic algorithms for ARC-AGI-1. Placed 4th with 8 puzzles solved. |
+| PlanExe | Long-term planning through task decomposition, scaffolding and root cause analysis. |
+| Agent Memory Atlas | Comparing how memory systems store, retrieve and correct information. |
+| RainBox | Exploring how local models, memory and deterministic software work together. |
+
 **Explore decomposition and scaffolding.** PlanExe demonstrated how to
 organize a complex task into a work breakdown structure and pass new
 information to the steps that depend on it. The original motivation is
