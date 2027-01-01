@@ -232,6 +232,10 @@ def run(path, mode="pilot", *, runner=experiment, max_calls=10):
 
 def replay(path, *, require_mode=None, runner=experiment):
     tape = json.loads(path.read_text(encoding="utf-8"))
+    return replay_tape(tape, require_mode=require_mode, runner=runner)
+
+
+def replay_tape(tape, *, require_mode=None, runner=experiment):
     if tape["model"] != MODEL:
         raise ValueError("Recording uses a different model")
     if require_mode and tape["mode"] != require_mode:

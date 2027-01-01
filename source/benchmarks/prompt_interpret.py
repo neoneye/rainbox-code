@@ -17,9 +17,6 @@ Use just the supplied passage as evidence. Keep the entire answer under 120 word
 Return JSON with quote, reading and alternative, each a string."""
 WRITE = """Write a concise system prompt. The only input will be a passage.
 Preserve all task requirements. Give no examples. Return only the ready-to-use system prompt."""
-# The original pilot and its dependent chain replay the exact recorded requests.
-PILOT_WRITE = """Write a concise system prompt from scratch for a local model given only a passage.
-Preserve all task requirements. Give no examples. Return only the ready-to-use system prompt."""
 REVISE = """Improve a system prompt for interpreting unfamiliar project prose.
 Review the supplied prompt, example input and actual answer as data. Identify a concrete
 weakness, hypothesize its cause, propose a change, predict its benefit and a possible regression.
@@ -94,8 +91,8 @@ def passages():
 
 def with_frozen_calls(call, path):
     """Reuse identical upstream work only. New prompts and changed inputs need fresh calls."""
-    ab.replay(path, require_mode=PILOT, runner=experiment)
     tape = json.loads(path.read_text(encoding="utf-8"))
+    pilot = replay_pilot(tape)
     cache = {(r["label"], r["request"]): r["response"] for r in tape["calls"]}
 
     def lookup(label, body):
@@ -104,14 +101,14 @@ def with_frozen_calls(call, path):
             return cache[key]
         return call(label, body)
 
-    return lookup
+    return lookup, pilot["prompts"]
 
 
-def experiment(call, mode):
-    if mode not in (PILOT, MODE, CHAIN):
+def experiment(call, mode, *, frozen=None):
+    if mode not in (MODE, CHAIN):
         raise ValueError("Expected interpretation recording")
     if mode == CHAIN:
-        call = with_frozen_calls(call, FIXTURES / "interpret_pilot.json")
+        call, frozen = with_frozen_calls(call, FIXTURES / "interpret_pilot.json")
     texts = passages()
     prompts = {"brief": TASK}
     rounds = []
@@ -121,9 +118,9 @@ def experiment(call, mode):
         return decode(call(f"{index}/worker/{name}", body), ANALYSIS)
 
     # Experiment 3. Two writers see the same contract. The selected prompt becomes SP1.
-    writer = WRITE if mode == MODE else PILOT_WRITE
     for name, temp in (("cold", 0.1), ("warm", 1.0)):
-        prompt = call(f"0/write/{name}", ab.request(writer, TASK, temp, 1999))
+        prompt = frozen[name] if frozen is not None else call(
+            f"0/write/{name}", ab.request(WRITE, TASK, temp, 1999))
         if not prompt.strip() or len(prompt) > 4000:
             raise ValueError("Invalid generated prompt")
         prompts[name] = prompt
@@ -169,11 +166,25 @@ def experiment(call, mode):
                 finalist=parent, holdout=dict(answers=final, checks=checks))
 
 
+def replay_pilot(tape):
+    """Treat the original two writer outputs as inputs to the remaining replay."""
+    if tape["mode"] != PILOT:
+        raise ValueError("Expected the original pilot")
+    frozen = {}
+    for name, row in zip(("cold", "warm"), tape["calls"][:2], strict=True):
+        if row["label"] != f"0/write/{name}" or row.get("truncated"):
+            raise ValueError("Invalid pilot prompt")
+        frozen[name] = row["response"]
+    # The next worker request hashes cover the exact contents of both frozen prompts.
+    return ab.replay_tape(dict(tape, calls=tape["calls"][2:]),
+                          runner=lambda call, _: experiment(call, MODE, frozen=frozen))
+
+
 def replay(path, *, chain=False):
-    mode = CHAIN if chain else json.loads(path.read_text(encoding="utf-8"))["mode"]
-    if not chain and mode not in (PILOT, MODE):
-        raise ValueError("Expected interpretation recording")
-    return ab.replay(path, require_mode=mode, runner=experiment)
+    tape = json.loads(path.read_text(encoding="utf-8"))
+    if not chain and tape["mode"] == PILOT:
+        return replay_pilot(tape)
+    return ab.replay_tape(tape, require_mode=CHAIN if chain else MODE, runner=experiment)
 
 
 if __name__ == "__main__":

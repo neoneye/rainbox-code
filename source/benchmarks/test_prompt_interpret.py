@@ -136,14 +136,20 @@ class InterpretationTests(unittest.TestCase):
 
     def test_cache_uses_request_and_label(self):
         path = study.FIXTURES / "interpret_pilot.json"
-        lookup = study.with_frozen_calls(lambda *_: "fresh", path)
+        lookup, prompts = study.with_frozen_calls(lambda *_: "fresh", path)
         body = study.ab.request(study.WRITE, study.TASK, 0.1, 1999)
         self.assertEqual(lookup("0/write/cold", body), "fresh")
-        body = study.ab.request(study.PILOT_WRITE, study.TASK, 0.1, 1999)
-        self.assertNotEqual(lookup("0/write/cold", body), "fresh")
+        body = study.ab.request(prompts["cold"], study.passages()[0], 0.0, 2000, study.ANALYSIS)
+        self.assertNotEqual(lookup("0/worker/cold", body), "fresh")
         self.assertEqual(lookup("another-label", body), "fresh")
         body["options"]["seed"] += 1
-        self.assertEqual(lookup("0/write/cold", body), "fresh")
+        self.assertEqual(lookup("0/worker/cold", body), "fresh")
+
+    def test_changed_frozen_prompt_invalidates_replay(self):
+        tape = json.loads((study.FIXTURES / "interpret_pilot.json").read_text())
+        tape["calls"][0]["response"] += " changed"
+        with self.assertRaisesRegex(ValueError, "changed request"):
+            study.replay_pilot(tape)
 
     def test_independent_judges(self):
         with patch.object(other.judges, "ask_model", side_effect=AssertionError("unexpected network")):
