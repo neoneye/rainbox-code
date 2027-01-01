@@ -148,6 +148,9 @@ The [reader results](proposals/2026-12-30-conversation-state-and-fading-history.
 explain why the summary experiment stopped before extraction.
 The [notation experiment](proposals/2027-01-01-conversation-state-notation.md)
 proposes testing Prolog-style facts, Python-style edits and rule-based replay separately.
+The [simulated human proposal](proposals/2027-01-01-simulated-human.md)
+describes how to compare conversations when the operator's next reply
+depends on what the assistant does.
 
 - `proposals/` — dated design proposals and reviews; start with
   [2026-06-25-security-review-mitigations.md](proposals/2026-06-25-security-review-mitigations.md)

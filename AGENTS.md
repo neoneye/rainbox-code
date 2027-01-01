@@ -64,6 +64,19 @@ In RainBox, replay a missed correction with the same evidence in different
 positions. Keep its format and authority fixed. Check whether both the
 first proposed action and the reply reflect the correction.
 
+**Compare situations when testing conversational improvements.** In
+PlanExe's self-improvement experiments, the DAG let the author freeze
+upstream files, change a prompt and compare downstream reports across
+eight models. More than three regressions stopped the attempt. Claude
+and Codex reviewed the outputs and code to suggest the next change.
+
+In RainBox, replay a fixed conversation up to a failing decision to
+isolate the cause. Beyond that point, either participant can misunderstand
+the other. A better reply may eliminate the need for a correction. For
+end-to-end comparisons, hold the starting situation and operator goal
+fixed, let the dialogue branch and measure the outcome and effort spent
+on repairs. See the [simulated human proposal](source/notes/proposals/2027-01-01-simulated-human.md).
+
 ### Enduring principles
 
 1. **Demystify personal assistants.** RainBox began as a way to understand
