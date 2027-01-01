@@ -48,12 +48,12 @@ def divergent_prompt(call, history):
     return method + "\n\n" + study.TASK
 
 
-def propose(call, history, passage, answer, *, writers=WRITERS, legacy=False):
+def propose(call, history, passage, answer, *, writers=WRITERS, legacy=False, hint=None):
     """History runs oldest to newest. The example belongs to the newest prompt."""
     validate_history(history)
     evidence = dict(task=study.TASK, earlier_prompts=history[:-1], prompt=history[-1],
                     passage=passage, answer=answer)
-    return {name: study.revise(call, f"write/{name}", system, evidence, 2002, legacy=legacy)
+    return {name: study.revise(call, f"write/{name}", system, evidence, 2002, legacy=legacy, hint=hint)
             for name, system in writers.items()}
 
 

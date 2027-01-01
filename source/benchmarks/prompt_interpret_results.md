@@ -365,6 +365,92 @@ For a fresh benchmark use `--deduplicate --run` with an unused path and
 omit `--parents`. For custom replay keep `--deduplicate` and both files
 in the same order and replace `--run` with `--replay`.
 
+## Experiment 10 · Diagnose the graded answer before revising
+
+Can a prompt writer improve a weak KPI if a separate node first explains
+what went wrong? The [diagnostic node](prompt_interpret.py) receives the
+exact system prompt, input, output, six KPI definitions, all scorecards
+for that output and any quote or length violations. It keeps both
+presentation orders, including disagreements. It sees neither competing
+answers nor future passages.
+
+The two required text fields are `analysis` and `hypothesis`. The first
+links a weak KPI to evidence in the answer. The second proposes one
+general change and predicts its effect on a new input. The writer gets
+both fields as an advisory hint. The worker receives only the proposed
+prompt and the next passage. The judge sees anonymous answers and that
+passage. Scores, hints and writer confidence stay separate.
+
+Fresh `prompt_interpret` runs diagnose the prompt that advances before
+each of four revisions. The first diagnosis uses the winning or fallback
+writer's original grades. If a candidate loses, the next diagnosis looks
+at the surviving parent's answer on the most recent passage. In chain
+mode the latest candidate always advances. A run now takes up to 46
+calls. Use `--without-hint` for the original control with up to 42.
+The recorded experiments above retain their original requests.
+
+### What the node found
+
+The [matched trial](prompt_hypothesis.py) starts from experiment 8's
+hybrid answer on conversation replay. The alternative reading called
+the situation a procedural reset. The judge gave nuance 3, 2, 2 and 2.
+Gemma identified nuance as weak and suggested requiring the alternative
+to describe a different relationship. That diagnosis assumes the
+relationship metaphor is useful in the first place.
+
+We gave each writer one attempt with the hint and one without it, keeping
+the model, seed and temperature fixed. Both hybrid writers paired SP1
+with the diagnosed prompt. All writers finished before the worker saw
+the restart passage. Each score is **guided / plain** out of 30, with
+nuance alone shown in parentheses out of 5.
+
+| Writer | Plain shown first | Guided shown first | Overall verdict |
+| --- | ---: | ---: | --- |
+| Regular revision | 22 / 18 (3 / 3) | 22 / 21 (3 / 4) | Guided |
+| Divergent | 22 / 19 (3 / 2) | 19 / 19 (3 / 3) | Inconclusive |
+| Tiny edit | 18 / 18 (3 / 3) | 18 / 18 (3 / 3) | Tie |
+| Hybrid | 24 / 18 (4 / 3) | 22 / 17 (4 / 2) | Guided |
+| Deduplicate | 19 / 19 (3 / 3) | 22 / 19 (4 / 3) | Inconclusive |
+
+**Only the hybrid improved the targeted KPI in both orders.** The
+guided version explicitly asked for another relational interpretation.
+It described delayed gratification and offered protection from
+complexity as the alternative. The two readings still overlap. The
+regular revision won on total score while nuance tied once and fell
+once. Track the named KPI separately when testing the hypothesis.
+
+Both divergent proposals changed the requested JSON keys. Constrained
+decoding enforced the original schema downstream, hiding that error
+from the judge. The guided deduplication writer added a requirement
+about how to frame the alternative even though the editor was asked
+only to remove repetition. These are output comparisons. No prompt
+was installed.
+
+The [revision trial](fixtures/hypothesis.json) took 19 calls and the
+[hybrid trial](fixtures/hypothesis_hybrids.json) took 12, for 68.8
+seconds of local inference requests excluding cooldowns. Gemma wrote,
+answered and judged. One diagnosis and one evaluation passage cannot
+establish that guidance generally helps. The original task did not
+require a relationship metaphor. The diagnosis may reinforce a
+weakness of the parent prompt.
+
+### Inspect the trial
+
+From `source/`, replay both recordings offline. The JSON includes the
+evidence, diagnosis, prompts, answers and paired scores.
+
+```bash
+venv/bin/python -m benchmarks.prompt_hypothesis --replay benchmarks/fixtures/hypothesis.json
+venv/bin/python -m benchmarks.prompt_hypothesis --replay benchmarks/fixtures/hypothesis_hybrids.json
+```
+
+For fresh comparisons, use `--run` with an unused path. The default
+trial generates a new diagnosis and tests three writers. With
+`--hybrids` the runner reuses the diagnosis from the checked-in
+[three-writer trial](fixtures/hypothesis.json) and tests the two hybrid
+writers. The original hybrid and divergence benchmarks remain available
+as unassisted controls.
+
 ## Run and inspect experiments 3–5
 
 The [runner](prompt_interpret.py) uses local `gemma4:e4b-mlx` in fresh

@@ -1,0 +1,177 @@
+{
+  "mode": "hypothesis-hybrids",
+  "model": "gemma4:e4b-mlx",
+  "digest": "5a08735df03c348ab10d56e8ad758098ff1960ab6030605c95fde7d90fc9de18",
+  "ollama": "0.40.26",
+  "started": "2027-01-01T04:25:10.275484+00:00",
+  "calls": [
+    {
+      "label": "plain/write/hybrid",
+      "request": "cf9bd4abc39a2d0d4bb090e01041be9d6546bba8cff932229b66684cfb7a867c",
+      "options": {
+        "seed": 2002,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"reasoning\": \"Parent A provides the 'psychological' framing and the specific instruction to 'identify one suggested tension or motivation.' Parent B provides the structural analysis instruction ('mapping structural elements to relational dynamics') which is a more robust method for technical prose. The combination integrates the required psychological lens with a structural analytical method, while both parents adhere to the strict output constraints (word count, JSON format, evidence limitations).\",\n  \"new_system_prompt\": \"Analyze the provided prose, treating its structure as relational dynamics. Identify one underlying tension or motivation suggested by the wording and explain its significance. Support this with one 2-12 word verbatim quote. Offer a plausible competing reading. Distinguish interpretation from observation, avoiding diagnosis or claims about private life. Use only the supplied passage. Keep the total answer under 120 words. Return strictly as a JSON object with keys \\\"quote\\\", \\\"reading\\\", and \\\"alternative\\\", where each value is a string.\",\n  \"confidence\": 5\n}",
+      "seconds": 3.597,
+      "input_tokens": 552,
+      "output_tokens": 209
+    },
+    {
+      "label": "plain/write/deduplicate",
+      "request": "ef18c729291790f4816ed2b7d4b92da9dcdebf2026805b613e0856a06c8cf9d3",
+      "options": {
+        "seed": 2002,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"reasoning\": \"The repetition removed was the redundant instruction to 'provide a psychological reading'/'analyze...as if it described human relationships' and the overlapping constraints (e.g., 'Use only the supplied passage', 'Distinguish interpretation from observation'). The more precise wording from the second prompt was retained, and the specific output structure (JSON with 'quote', 'reading', 'alternative') was maintained.\",\n  \"new_system_prompt\": \"You are an analytical literary interpreter. Your task is to provide a psychological reading of the provided project prose passage. Identify one underlying tension or motivation suggested by the wording, explaining its significance by mapping structural elements to relational dynamics. Support this with one 2-12 word verbatim quote. Offer a plausible competing reading. Distinguish interpretation from observation, avoiding diagnosis or claims about private life. Use only the supplied passage as evidence and keep the entire response under 120 words. Return the output strictly as a JSON object with keys \\\"quote\\\", \\\"reading\\\", and \\\"alternative\\\", where each value is a string.\",\n  \"confidence\": 5\n}",
+      "seconds": 2.548,
+      "input_tokens": 437,
+      "output_tokens": 228
+    },
+    {
+      "label": "guided/write/hybrid",
+      "request": "c0d47f0c2508715d473e8a5de79aebced47d79702360c364f79b9128bc2fd43f",
+      "options": {
+        "seed": 2002,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"reasoning\": \"Parent A focuses on 'psychological reading' and 'literary interpreter,' while Parent B focuses on 'technical prose' and 'relational dynamics.' The hint suggests the 'alternative' reading needs more relational framing. The combination merges the analytical rigor of Parent A with the specific relational focus of Parent B, ensuring the 'alternative' reading is also framed as a dynamic, thus improving nuance while maintaining the strict output constraints.\",\n  \"new_system_prompt\": \"As an analytical interpreter, provide a psychological reading of the provided prose. Identify one underlying tension or motivation, explaining its significance by mapping structural elements to relational dynamics. Support this with one 2-12 word verbatim quote. Offer a plausible competing reading, also framed as a relational dynamic. Distinguish interpretation from observation, avoiding diagnosis or private life claims. Use only the supplied passage. Keep the total answer under 120 words. Return strictly as a JSON object with keys \\\"quote\\\", \\\"reading\\\", and \\\"alternative\\\", where each value is a string.\",\n  \"confidence\": 5\n}",
+      "seconds": 3.192,
+      "input_tokens": 703,
+      "output_tokens": 224
+    },
+    {
+      "label": "guided/write/deduplicate",
+      "request": "b87f4e7852538770a056005b4e4d3efc9c29bd5791fbdc77e86a286f3771eb5b",
+      "options": {
+        "seed": 2002,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"reasoning\": \"The repetition removed was the core task description and constraints (e.g., 'Distinguish interpretation from observation, avoiding diagnosis or claims about private life,' 'Use only the supplied passage,' and the JSON structure requirement). The unique detail retained from the second prompt, which the hint focused on, was the instruction to 'Analyze the provided technical prose as if it described human relationships' and 'mapping structural elements to relational dynamics,' which was integrated into the primary instruction set for clarity and completeness.\",\n  \"new_system_prompt\": \"You are an analytical literary interpreter. Your task is to provide a psychological reading of the provided project prose passage, analyzing the technical prose as if it described human relationships. You must identify one suggested tension or motivation, explaining its significance by mapping structural elements to relational dynamics. Support this with one verbatim excerpt (2-12 words). You must also offer a plausible competing reading, ensuring this reading is also framed as a relational dynamic. Distinguish interpretation from observation, avoiding diagnosis or claims about private life. Use only the supplied passage as evidence and keep the entire response under 120 words. Return the output strictly as a JSON object with keys \\\"quote\\\", \\\"reading\\\", and \\\"alternative\\\", where each value is a string.\",\n  \"confidence\": 5\n}",
+      "seconds": 3.651,
+      "input_tokens": 599,
+      "output_tokens": 270
+    },
+    {
+      "label": "hybrid/worker/plain",
+      "request": "f1ed82eec58ee70d8d425a63d288c9dfaba1ee39fb7434c24658c506f5880b83",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"Phase 1 should not try to build any of that.\",\n  \"reading\": \"The underlying tension is between ambitious future capability and necessary immediate constraint.\",\n  \"alternative\": \"The text observes a clear prioritization of scope limitation over immediate feature implementation.\"\n}",
+      "seconds": 1.084,
+      "input_tokens": 197,
+      "output_tokens": 60
+    },
+    {
+      "label": "hybrid/worker/guided",
+      "request": "e06f670781ef6c04050db6259433fc63015025c5bdf1e4917c0c47e523cdf932",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"Phase 1 should not try to build any of that.\",\n  \"reading\": \"The underlying tension is between ambitious potential and necessary restraint. The structural listing of advanced features (pgvector, graph enrichment) creates a dynamic of deferred gratification, where the current limitation is a deliberate boundary set against overreach.\",\n  \"alternative\": \"A competing reading suggests a dynamic of necessary simplification. The focus on 'not trying' implies a protective mechanism against complexity, prioritizing foundational stability over immediate feature expansion.\"\n}",
+      "seconds": 2.056,
+      "input_tokens": 208,
+      "output_tokens": 109
+    },
+    {
+      "label": "hybrid/A=plain",
+      "request": "a01d32d9762c1a7f753fd61d3c7f7f62f274ca1154790123e3804964a1b9cc4c",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  },\n  \"B\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 4,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 2.003,
+      "input_tokens": 426,
+      "output_tokens": 119
+    },
+    {
+      "label": "hybrid/A=guided",
+      "request": "72cea5a1a7ccee0c02e0f777285b7c9c04f9c58a43f74369faf0bcb6c9810252",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 3,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 3,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 2,\n    \"calibration\": 3,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 1.012,
+      "input_tokens": 426,
+      "output_tokens": 119
+    },
+    {
+      "label": "deduplicate/worker/plain",
+      "request": "c8fbfcbefa5504b7fd8950361b1af2ae58798cb63489fc9f3956157253795736",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"Phase 1 should not try to build any of that.\",\n  \"reading\": \"The underlying tension is between ambitious potential and necessary restraint. The structure suggests a fear of over-commitment, where the scope of the 'long-term memory' threatens to overwhelm the immediate, achievable goal.\",\n  \"alternative\": \"The passage reflects a pragmatic prioritization, where the current focus is deliberately narrowed to ensure a stable foundation before tackling complex, advanced features.\"\n}",
+      "seconds": 1.776,
+      "input_tokens": 218,
+      "output_tokens": 100
+    },
+    {
+      "label": "deduplicate/worker/guided",
+      "request": "224a548fff91705bcd85879010b7da10cd95fa46c069a56cc868c0aabfd3067d",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"does not wake up empty\",\n  \"reading\": \"The primary tension is a desire for sustained relational presence; the system seeks to maintain a continuous, reliable connection despite transactional resets.\",\n  \"alternative\": \"A competing reading suggests a fear of over-commitment; the restraint ('should not try to build') indicates a protective boundary against premature relational complexity.\"\n}",
+      "seconds": 1.662,
+      "input_tokens": 241,
+      "output_tokens": 81
+    },
+    {
+      "label": "deduplicate/A=plain",
+      "request": "b0cf944fae0c07b83d786977c9772567a586cb37647ab1f22846a18b1ffcfc74",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 1.481,
+      "input_tokens": 438,
+      "output_tokens": 119
+    },
+    {
+      "label": "deduplicate/A=guided",
+      "request": "612d08cfc236132155c8e963145eefe93792bf1ff23f682810976814ac4c881a",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 3,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 3,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 1.167,
+      "input_tokens": 438,
+      "output_tokens": 119
+    }
+  ]
+}

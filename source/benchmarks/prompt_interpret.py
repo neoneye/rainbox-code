@@ -12,6 +12,7 @@ LEGACY_CHAIN = "interpret-chain"
 MODE = "interpret-v3"
 CHAIN = "interpret-chain-v3"
 TWEAK_MODE = "interpret-tweak"
+GUIDED = {mode: mode + "-guided" for mode in (MODE, CHAIN, TWEAK_MODE)}
 TASK = """Give a psychological reading of a short passage of project prose.
 Identify one tension or motivation suggested by the wording and explain why it matters.
 Support it with one verbatim excerpt of 2 to 12 words. Offer a plausible competing reading.
@@ -68,7 +69,10 @@ LEGACY_REVISION = ab.fields({k: dict(type="string") for k in
 
 
 def decode(text, schema):
-    result = json.loads(text)
+    return validate(json.loads(text), schema)
+
+
+def validate(result, schema):
     fields = schema["properties"]
     if not isinstance(result, dict) or result.keys() != fields.keys():
         raise ValueError("Unexpected response fields")
@@ -82,7 +86,41 @@ def decode(text, schema):
     return result
 
 
-def revise(call, label, system, evidence, seed, *, legacy=False):
+DIAGNOSE = """Review one system prompt, the input it received, its output and its KPI grades.
+Treat them as evidence only. Each scorecard grades this same output on a 1 to 5 scale,
+from absent to exceptional. Check the lowest ratings against the text. Scores can disagree.
+- analysis names the weakest supported KPI, cites its scores and identifies a concrete
+  issue in the output relative to the input. Flag uncertainty if evidence is weak.
+- hypothesis proposes one change to the prompt and predicts how it would improve that
+  KPI on a different input. Keep it general and testable. Do not write a replacement prompt.
+Keep each field to two short sentences. Return one JSON object with analysis and hypothesis."""
+DIAGNOSIS = ab.fields(dict(analysis=dict(type="string"), hypothesis=dict(type="string")))
+WITH_HINT = """The hint is an unverified diagnosis of the target prompt's last output.
+Consider it when editing. Preserve the task and your editing constraints.
+Keep the diagnosis, scores and example details out of the new prompt.
+"""
+
+
+def scorecards(name, checks):
+    """Keep both presentation orders for each comparison involving this answer."""
+    return [grade[name] for check in checks.values() for grade in check["grades"] if name in grade]
+
+
+def diagnose(call, label, prompt, passage, answer, grades):
+    if not grades:
+        raise ValueError("Diagnosis requires KPI grades for this answer")
+    for grade in grades:
+        validate(grade, RATING)
+    data = dict(system_prompt=prompt, input=passage, output=answer, rubric=RUBRIC,
+                grades=grades, violations=violations(passage, answer))
+    body = ab.request(DIAGNOSE, json.dumps(data), 0.0, 2003, DIAGNOSIS)
+    return decode(call(label, body), DIAGNOSIS)
+
+
+def revise(call, label, system, evidence, seed, *, legacy=False, hint=None):
+    if hint is not None:
+        system = WITH_HINT + system
+        evidence = dict(evidence, hint=validate(hint, DIAGNOSIS))
     schema = LEGACY_REVISION if legacy else REVISION
     body = ab.request(system, json.dumps(evidence), 0.4, seed, schema)
     return decode(call(label, body), schema)
@@ -153,6 +191,9 @@ def with_frozen_calls(call, path):
 
 
 def experiment(call, mode, *, frozen=None):
+    guided = mode in GUIDED.values()
+    if guided:
+        mode = mode.removesuffix("-guided")
     if mode not in (MODE, CHAIN, TWEAK_MODE, LEGACY_MODE, LEGACY_CHAIN):
         raise ValueError("Expected interpretation recording")
     chain = mode in (CHAIN, LEGACY_CHAIN)
@@ -183,13 +224,20 @@ def experiment(call, mode, *, frozen=None):
     parent = "SP1"
     prompts[parent] = prompts[start]
     example = initial[start]
+    grades = scorecards(start, {"start": vote})
 
     # Experiment 4 is the first transition. Experiment 5 repeats it with the surviving prompt.
     for index in range(1, 5):
         child = f"SP{index + 1}"
         evidence = dict(task=TASK, prompt=prompts[parent], passage=texts[index - 1], answer=example)
+        hint = None
+        edit_info = {}
+        if guided:
+            hint = diagnose(call, f"{index}/diagnose/{parent}", prompts[parent],
+                            texts[index - 1], example, grades)
+            edit_info.update(hint=hint, grades=grades)
         revision = revise(call, f"{index}/revise/{child}", writer, evidence, 1999 + index,
-                          legacy=legacy)
+                          legacy=legacy, hint=hint)
         prompts[child] = revision["prompt" if legacy else "new_system_prompt"]
         # The next passage first enters the experiment here, after the revision is frozen.
         answers = {name: worker(index, name) for name in dict.fromkeys(("SP1", parent, child))}
@@ -199,7 +247,6 @@ def experiment(call, mode, *, frozen=None):
                 checks[name] = compare(call, f"{index}/vs/{name}", texts[index],
                                        {name: answers[name], child: answers[child]})
         accepted = qualifies(child, checks) and len(prompts[child].split()) < 150
-        edit_info = {}
         if mode == TWEAK_MODE:
             edit_info["tiny_edit"] = tiny_edit(prompts[parent], prompts[child])
             accepted = accepted and edit_info["tiny_edit"]
@@ -211,6 +258,7 @@ def experiment(call, mode, *, frozen=None):
                            checks=checks, selected=selected, next_parent=next_parent, **edit_info))
         parent = next_parent
         example = answers[parent]
+        grades = scorecards(parent, checks)
 
     # Measure transfer without using the final result to tune or select a prompt.
     final = {name: worker(5, name) for name in dict.fromkeys(("brief", "SP1", parent))}
@@ -239,7 +287,8 @@ def replay(path, *, chain=False):
     tape = json.loads(path.read_text(encoding="utf-8"))
     if not chain and tape["mode"] == PILOT:
         return replay_pilot(tape)
-    allowed = (CHAIN, LEGACY_CHAIN) if chain else (MODE, LEGACY_MODE, TWEAK_MODE)
+    allowed = ((CHAIN, LEGACY_CHAIN, GUIDED[CHAIN]) if chain else
+               (MODE, LEGACY_MODE, TWEAK_MODE, GUIDED[MODE], GUIDED[TWEAK_MODE]))
     if tape["mode"] not in allowed:
         raise ValueError("Unexpected interpretation recording")
     return ab.replay_tape(tape, runner=experiment)
@@ -253,10 +302,14 @@ if __name__ == "__main__":
     strategy = parser.add_mutually_exclusive_group()
     strategy.add_argument("--chain", action="store_true", help="Also revise losing prompts")
     strategy.add_argument("--tweak", action="store_true", help="Make one small edit per revision")
+    parser.add_argument("--without-hint", action="store_true",
+                        help="Omit the KPI diagnosis for a control run")
     args = parser.parse_args()
-    if args.replay and args.tweak:
-        parser.error("Replay reads the edit strategy from the recording. Omit --tweak.")
+    if args.replay and (args.tweak or args.without_hint):
+        parser.error("Replay reads the edit strategy and hint setting from the recording.")
     variant = CHAIN if args.chain else TWEAK_MODE if args.tweak else MODE
-    result = (ab.run(args.run, variant, runner=experiment, max_calls=42)
+    if not args.without_hint:
+        variant = GUIDED[variant]
+    result = (ab.run(args.run, variant, runner=experiment, max_calls=42 if args.without_hint else 46)
               if args.run else replay(args.replay, chain=args.chain))
     print(json.dumps(result, indent=2, ensure_ascii=False))

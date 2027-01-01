@@ -18,6 +18,9 @@ def simulate(prefer, invalid=(), *, mode=study.MODE, prompt_prefix="Prompt"):
         _, role, name = label.split("/", 2)
         if role == "write":
             return f"Prompt {name}"
+        if role == "diagnose":
+            return json.dumps(dict(analysis=f"Inspect evidence for {name}.",
+                                   hypothesis="Request one supporting phrase."))
         if role == "revise":
             return json.dumps(dict(reasoning="Clarify the evidence rule.",
                                    new_system_prompt=f"{prompt_prefix} {name}", confidence=1))
@@ -95,6 +98,45 @@ class InterpretationTests(unittest.TestCase):
         row = result["rounds"][1]
         self.assertEqual(row["checks"]["SP2"]["winner"], "SP3")
         self.assertEqual(row["selected"], "SP2")
+
+    def test_diagnose_the_prompt_that_advances(self):
+        for prefer in (newer, lambda a, b: (5, 1)):
+            for mode in (study.MODE, study.TWEAK_MODE):
+                result, calls = simulate(prefer, mode=study.GUIDED[mode])
+                start = result["initial"]["start"]
+                expected = [g[start] for g in result["initial"]["vote"]["grades"]]
+                for i, row in enumerate(result["rounds"], 1):
+                    parent, child = row["parent"], row["child"]
+                    diag = calls[f"{i}/diagnose/{parent}"]
+                    self.assertEqual(diag["format"], study.DIAGNOSIS)
+                    data = json.loads(diag["messages"][1]["content"])
+                    self.assertEqual(data["system_prompt"], result["prompts"][parent])
+                    self.assertEqual(data["input"], study.passages()[i-1])
+                    self.assertEqual(data["output"]["reading"], parent if i > 1 else start)
+                    self.assertEqual(data["grades"], expected)
+                    self.assertEqual(row["grades"], expected)
+                    revise = calls[f"{i}/revise/{child}"]
+                    payload = json.loads(revise["messages"][1]["content"])
+                    self.assertEqual(payload["hint"], row["hint"])
+                    self.assertNotIn("grades", payload)
+                    self.assertNotIn(study.passages()[i], json.dumps([data, payload], ensure_ascii=False))
+                    selected = row["next_parent"]
+                    expected = [g[selected] for check in row["checks"].values()
+                                for g in check["grades"] if selected in g]
+                self.assertLessEqual(len(calls), 46)
+                for label, body in calls.items():
+                    if "/worker/" in label or "/A=" in label:
+                        self.assertNotIn("Request one supporting phrase.", json.dumps(body))
+
+    def test_guided_chain_diagnoses_a_rejected_child(self):
+        result, calls = simulate(lambda a, b: (3, 3), mode=study.GUIDED[study.CHAIN])
+        first = result["rounds"][0]
+        self.assertEqual(first["selected"], "SP1")
+        self.assertEqual(first["next_parent"], "SP2")
+        body = calls["2/diagnose/SP2"]
+        data = json.loads(body["messages"][1]["content"])
+        self.assertEqual(data["output"], first["answers"]["SP2"])
+        self.assertEqual(data["grades"], [g["SP2"] for g in first["checks"]["SP1"]["grades"]])
 
     def test_revision_contract(self):
         review = dict(reasoning="Clarify the evidence rule.", new_system_prompt="Use evidence.")

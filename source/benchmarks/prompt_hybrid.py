@@ -40,20 +40,24 @@ Use 1 for very likely worse, 2 for likely worse, 3 for uncertain or unchanged,
 Return one JSON object with reasoning, new_system_prompt and confidence."""
 
 
-def hybrid(call, first, second, *, task=None, deduplicate=False):
-    """The deletion writer sees only the two prompts joined by a blank line."""
+def hybrid(call, first, second, *, task=None, deduplicate=False, hint=None):
+    """When present, the diagnosis describes the second parent."""
     if not all(isinstance(p, str) and p.strip() for p in (first, second)):
         raise ValueError("Both parent prompts must contain text")
     if first.split() == second.split():
         raise ValueError("Supply two distinct parent prompts")
+    context = "The hint concerns the second parent.\n" if hint is not None else ""
     if deduplicate:
         combined = first + "\n\n" + second
+        if hint is not None:
+            return study.revise(call, "write/deduplicate", context + DEDUPLICATE,
+                                dict(concatenated_prompts=combined), 2002, hint=hint)
         body = ab.request(DEDUPLICATE, combined, 0.4, 2002, study.REVISION)
         return study.decode(call("write/deduplicate", body), study.REVISION)
     evidence = dict(parent_a=first, parent_b=second)
     if task is not None:
         evidence["task"] = task
-    return study.revise(call, "write/hybrid", HYBRID, evidence, 2002)
+    return study.revise(call, "write/hybrid", context + HYBRID, evidence, 2002, hint=hint)
 
 
 def experiment(call, mode):
