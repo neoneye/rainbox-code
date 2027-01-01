@@ -111,3 +111,44 @@ directory and resume boundary for any interrupted attempt.
 venv/bin/python -m benchmarks.prompt_three /tmp/chains --chains --live --resume-at 300
 venv/bin/python -m benchmarks.prompt_generations_view /tmp/chains --three
 ```
+
+## 2027-01-01 · Can a reviewer discover useful KPIs?
+
+Gemma 4 E4B MLX reviewed five saved answers from the 450-call checkpoint.
+The first instruction asked for an evaluation on several KPIs, a paragraph
+on improving the answer and traits of an ideal result. After reading all
+five reviews we changed the [instruction](prompt_three.py) to check the
+task and input first, ask for evidence, propose one transferable change
+and aim for fewer than 150 words. Both versions left the KPIs and scale
+open. Gemma chose five-point ratings in all ten reviews.
+
+| Candidate / passage | First review | Revised review |
+| --- | --- | --- |
+| #29 / 8 | Spotted an unanswered request but praised the template | Prioritized answering the supplied input |
+| #34 / 9 | Rewarded an invented subject for creativity | Identified the switch of subject |
+| #0 / 3 | Proposed an intervention outside the task | Suggested explaining the limits of an analogy |
+| #19 / 10 | Proposed predicting what happens next | Suggested identifying an audience the task never specified |
+| #38 / 4 | Suggested a design change with an invented percentage | Suggested clarifying the domain of interpretation |
+
+Each pair used the same task, input, answer, model, temperature 0,
+seed 2003, context 8192 and output limit 1024. Median output fell from
+916 to 275 tokens and median elapsed time from 17.53 to 5.95 seconds.
+One original review hit the token limit. All revisions finished, though
+three exceeded 150 words by whitespace count. Some repeated details
+specific to the example. The revision explicitly targets failures seen
+in these examples. This was a development check with no new candidates,
+held-out evaluations or evidence yet of better downstream prompts.
+
+**Use as a hint.** The optional `--kpi-from ID` flag on
+`benchmarks.prompt_three` enables one review per proposal from that
+candidate onward. Use 1 for a fresh search or 44 for the next candidate
+after this checkpoint. The saved result remembers the boundary. Reuse
+the flag after an interruption until the first result is saved.
+Omitting the flag preserves existing experiments.
+
+The reviewer sees the original goal and the first input and answer in
+the writer's random sample. It sees neither the mutation instructions
+nor the selection rubric or grades. The writer receives the review on
+that example, including which parent supplied it for a crossover. Empty
+or truncated reviews are omitted. Each attempt counts toward the call
+limit and appears in the journal. Fitness and D3 selection are unchanged.

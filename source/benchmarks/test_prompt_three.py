@@ -98,6 +98,46 @@ class ThreeTests(unittest.TestCase):
         self.assertEqual(row["scores"], {"0": 24, "1": 24})
         self.assertEqual(row["ranking"], r["best"] + [2])
 
+    def test_kpi_review_uses_one_ungraded_example_and_only_advises_the_writer(self):
+        for move, parents in (("repair", [0]), ("hybrid", [0, 1])):
+            calls = {}
+            nodes = [dict(prompt=f"parent {i}", tests={
+                str(t): dict(answer=f"answer {i} {t}", ratings={"fixed": 5}) for t in range(3)
+            }) for i in range(2)]
+
+            def call(label, body):
+                calls[label] = json.loads(body["messages"][1]["content"])
+                if label.endswith("/kpi"):
+                    self.assertNotIn("format", body)
+                    return "one observation"
+                if "/writer" in label:
+                    return json.dumps(dict(change="edit", prompt="new approach"))
+                return json.dumps(dict(feedback="other review"))
+
+            node = run.propose(call, nodes, [0, 1, 2], ["a", "b", "c"], 2, move, parents,
+                               random.Random(12), kpi_from=2)
+            example = calls["n2/writer0"]["examples"][0]
+            self.assertEqual(calls["n2/kpi"], dict(task=run.gen.GOAL, input=example["input"],
+                                                  result=example["output"]))
+            self.assertEqual(example["kpi_feedback"], "one observation")
+            source = parents[example["prompt_number"] - 1]
+            self.assertEqual(node["exposure"]["kpi"],
+                             dict(sources=[source], texts=["abc".index(example["input"])], scores=False))
+
+    def test_truncated_review_consumes_budget_but_is_not_forwarded(self):
+        def call(label, body):
+            if label.endswith("/kpi"):
+                raise run.gen.tree.TruncatedResponse(label)
+            if "/writer" in label:
+                self.assertNotIn("kpi_feedback", body["messages"][1]["content"])
+                return json.dumps(dict(change="edited", prompt="new approach"))
+            return json.dumps(dict(feedback="other review"))
+
+        parent = dict(prompt="original", tests={"0": dict(answer="output", ratings={})})
+        node = run.propose(call, [parent], [0], ["text"], 1, "tiny", [0], random.Random(8), kpi_from=1)
+        self.assertNotIn("kpi", node["exposure"])
+        self.assertEqual(self.simulate(kpi_from=1)["calls"], 150)
+
     def test_continuation_is_pinned_to_original_boundary(self):
         chats = []
 
@@ -122,11 +162,16 @@ class ThreeTests(unittest.TestCase):
         with TemporaryDirectory() as folder, redirect_stdout(StringIO()), \
                 patch.object(run.gen.ab, "ollama", side_effect=fake), patch.object(run.gen.tree.time, "sleep"):
             directory = Path(folder)
-            run.run(directory, live=True)
+            first = run.run(directory, live=True)
             self.assertEqual(len(chats), 150)
             with self.assertRaises(ValueError):
                 run.run(directory, live=True, resume_at=151)
-            result = run.run(directory, live=True, resume_at=150)
+            start = len(first["nodes"]) + 1  # The last proposal may still be in progress.
+            result = run.run(directory, live=True, resume_at=150, kpi_from=start)
+            self.assertTrue(any("kpi" in n.get("exposure", {}) for n in result["nodes"][start:]))
+            self.assertFalse(any("kpi" in n.get("exposure", {}) for n in result["nodes"][:start]))
+            with self.assertRaises(ValueError):
+                run.run(directory, kpi_from=1)
             self.assertEqual(len(chats), 300)
             self.assertEqual(result["limits"], dict(calls=300, nodes=100))
             self.assertEqual(run.run(directory, live=True, resume_at=150), result)
