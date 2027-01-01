@@ -146,6 +146,8 @@ For conversation state, start with the
 [implementation and results](proposals/2026-12-30-modify-conversation-state.md#implementation-and-results).
 The [reader results](proposals/2026-12-30-conversation-state-and-fading-history.md#reader-results)
 explain why the summary experiment stopped before extraction.
+The [notation experiment](proposals/2027-01-01-conversation-state-notation.md)
+proposes testing Prolog-style facts, Python-style edits and rule-based replay separately.
 
 - `proposals/` — dated design proposals and reviews; start with
   [2026-06-25-security-review-mitigations.md](proposals/2026-06-25-security-review-mitigations.md)
