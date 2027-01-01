@@ -8,9 +8,14 @@ Change only the text shown to the model. This first test needs no Datalog
 engine, database change or extra inference step.
 
 A second question runs in the other direction. Can the model express an
-edit more reliably as `state.replace(target=101, statement=2)` than as JSON?
+change and its reason more reliably as a Python call than as JSON?
 A third question is whether a rule engine helps RainBox compute which
 decisions still apply. Each question can have a different answer.
+
+Every committed change must answer a later question. Who decided this,
+when, and why? Try the [existing Python sandbox](#reuse-the-python-sandbox)
+as a way to propose edits. Keep [decision history](#who-decided-this-when-and-why)
+available regardless of which notation wins.
 
 ## Why try this?
 
@@ -69,7 +74,7 @@ recover options it never received.
 Add a renderer at the point where
 [the harness](../../benchmarks/modify_state_turn.py) formats selected items.
 Keep the existing bullet list as the control. Compare a JSON array of
-rows, one fact per line and a plain delimited table. For example, the same six fields from
+rows, one fact per line and a plain delimited table. The same six fields from
 [message 46](../../benchmarks/modify_state.py) look like this.
 
 ```text
@@ -101,60 +106,135 @@ loop to measure executed result, accurate reply, calls and elapsed time.
 
 ## B. Let the model propose one edit
 
-Give every writer the same active item 101 (“Use CSV for future exports.”)
-and the same two numbered statements, “The reader changed.” and “Use TSV
-instead.” Compare these alternative outputs for exactly one replacement.
+Start with a synthetic export setting. The operator wrote “Use CSV for
+future exports.” Later they write “The reader takes tabs now. Switch to
+TSV.” The proposed Python interface in a room with typed settings is
 
-```text
-{"action":"replace","statement":2,"target":101}
-state.replace(target=101, statement=2)
-replace(101, 2).
-edit("replace", 2, 101).
+```python
+state.replace("export_format", "tsv", reason="The reader takes tabs now.")
 ```
 
-The last form uses a fixed relation for every operation. The preceding
-form uses a predicate per operation. Both are data. In all four arms,
-the model selects evidence. RainBox supplies the actual text and binds
-the source message, room, assistant and snapshot version.
+The reason explains the change. “Switch to TSV” is the instruction.
+Preserve the distinction. The host must verify both against the message.
+A plausible explanation cannot establish that the operator chose TSV.
+
+### Keep the writer comparison fair
+
+The live room has quotes and temporary IDs. It has no `export_format` key.
+Use the keyed call above in the typed simulator only. In the quote-based
+comparison give each writer the same active item 101 and the same two
+numbered statements. Each alternative must express the same edit.
+
+```text
+{"action":"replace","statement":2,"target":101,"reason":"The reader takes tabs now."}
+state.replace(target=101, statement=2, reason="The reader takes tabs now.")
+replace(101, 2, "The reader takes tabs now.").
+edit("replace", 2, 101, "The reader takes tabs now.").
+```
 
 | Operation | Arguments in the call form | Effect after validation |
 | --- | --- | --- |
-| remember | statement | Add the selected user statement |
-| replace | target, statement | Supersede one active statement |
-| forget | target | Withdraw one active statement from room state |
+| remember | statement, reason | Add the selected user statement |
+| replace | target, statement, reason | Supersede one active statement |
+| forget | target, reason | Withdraw one active statement from room state |
 | use_once | none | Leave the default intact |
 | keep_settings | none | Preserve state |
 | uncertain | none | Preserve state and flag ambiguity |
 
-Normalize every output to the existing
-[`Decision`](../../agents/conversation_state.py). Use zero for unused fields.
+Require a nonblank `reason` of at most 240 characters for every mutation.
+Prefer a verbatim explanation with a source span. When the operator gives
+no rationale, use a factual description such as “Explicit format change
+requested. No reason stated.” Mark it as an assistant summary. Never
+invent a motive. An exact match alone cannot prove that quoted text is
+the operator's reason. Label an explanation as stated only when its link
+to the decision is supported. Otherwise keep it attributed to the assistant.
+
+Decode into a proposed edit that pairs the reason with the existing
+[`Decision`](../../agents/conversation_state.py). Use zero for unused integer
+fields. Validate evidence, target, participant, scope and size as today.
+An invalid proposal leaves the snapshot unchanged and records the failure.
 The IDs starting at 101 are positions in the presented snapshot. Never
-reuse them against a newer snapshot. Keep the existing evidence, name,
-target, size and stale-source checks. A failed parse or check leaves the
-snapshot unchanged and records the reason. Never turn failure into a
-successful `keep_settings`.
+reuse them against a newer snapshot or as durable history IDs.
 
-### A small language with no Python execution
+### Reuse the Python sandbox
 
-Accept one bounded expression with a fixed vocabulary and integer references.
-For the Python spelling, recognize only the exact `state` receiver, one of
-the six method names and the required keyword arguments. A tiny grammar
-suffices. Reject extra text, duplicate keys, strings as values, expressions,
-nested calls and multiple operations. For the fact spellings allow only the
-specified predicates, arities and action names. Limit input length before
-parsing. Never pass model text to `eval`, `exec`, a logic interpreter or SQL.
-Test that malformed and stale proposals produce no writes.
+The [assistant's `python_run` capability](../assistant-design.md#the-capability-registry)
+uses a separate program writer and second opinion for pure computation.
+[Room state](../../agents/assistant_state.py) is resolved before the action
+loop. Give the state writer its own opt-in job at that point, reusing the
+[Python parent](../../tools/python_sandbox/sandbox.py) and
+[Pyodide runner](../../tools/python_sandbox/runner.mjs). Leave ordinary
+`python_run` jobs without a state object or a path to publish edits.
 
-If a task later needs explicit reads, try a separate read-only vocabulary
-such as `state.get(target=101)` against a frozen, room-scoped snapshot.
-Measure the extra round trip against supplying that same evidence up front.
-A read cannot grant permission or commit an edit.
+1. The host selects the room, assistant, profile, context boundary and
+   source revision. Pass only the permitted snapshot and numbered evidence
+   to a fresh job as data. Keep credentials and database handles outside.
+2. Expose `state` over a disposable copy. It can read the supplied items
+   and stage at most one edit. For a typed replacement require a unique
+   existing key and a new value supported by the selected statement.
+   The host resolves these against the original snapshot. A sandbox script
+   cannot assign the actor, timestamp, permissions or committed status.
+3. Return a bounded, structured proposal separate from printed output,
+   errors and expression results. Treat the entire result as untrusted.
+   Keep the program review, offline restrictions and parent-enforced
+   limits from the [sandbox design](../../../docs/superpowers/specs/2026-07-19-python-sandbox-design.md).
+   Reject multiple edits, malformed output, timeouts and failed jobs.
+4. Only the host can commit. Recheck the snapshot and all referenced
+   evidence under the room lock, including the old target and any reason
+   source. Publish the new snapshot and its history entry atomically.
+   A conflict, rejected review or unavailable sandbox cannot fall back
+   to executing model code on the host.
+
+Keep a cheaper control for a single call. Parse just the six allowed
+`state` methods with exact keyword names, integer references and one
+literal reason where required. Reject nested expressions, extra statements
+and duplicate arguments. Apply equivalent limits to the other spellings.
+Never evaluate generated text on the host. Compare the same accepted call
+through the parser and sandbox. Measure startup, program writing and review
+separately. Test an actual read before an edit to find out whether executing
+Python adds enough value to justify the extra time.
+
+### Who decided this, when and why?
+
+Make `state.blame("export_format")` answer for the current value and
+`state.history("export_format")` follow its predecessors. These are proposed
+read-only views over authorized history. For example, an operator might see
+
+```text
+export_format    CSV → TSV     D2 replaces D1
+Decided by       Operator      1999-01-14 09:12:00 UTC   message 46
+Instruction      “Switch to TSV.”
+Reason           “The reader takes tabs now.”           message 46
+Proposed by      Assistant     run 27, step 0
+Recorded by      RainBox       1999-01-14 09:12:03 UTC   accepted
+```
+
+Use the original message author and timestamp for the decision, and the
+host clock for publication. Link to the exact evidence spans and revision,
+the proposing agent, model, run and step, and any separate approval.
+Show an inference as an inference. If nobody confirmed it, leave the human
+decision unattributed. The reason is display evidence only. Keep it out
+of active instructions and permission checks.
+
+Assign stable event IDs and link each accepted edit to its predecessor
+within the same room, assistant and context. For untyped quotes, follow
+the event ID from the selected item. Keep the event with the run's state
+record. A retry reuses it. A withdrawal ends the active chain, and a
+later switch back to CSV gets a new ID. Keep failed attempts in the run
+trace, outside the accepted history. Show “history unavailable” for
+older snapshots lacking attribution. Do not backfill them.
+
+Apply the same visibility and deletion rules to history as to its sources.
+Resolve quoted reasons by reference. Invalidate or redact dependent text
+when evidence changes or disappears, including copied values in summaries.
+An edited or deleted message must never be recoverable through blame.
 
 ### Separate notation from constrained decoding
 
 The [current replay](../../benchmarks/conversation_state_modes.py) requests
-schema-constrained JSON. Keep that control and add plain
-JSON alongside plain Python and fact outputs. Leave native function calling
+schema-constrained JSON. Retain the unchanged writer as a baseline for
+the cost of collecting reasons. Also run a reason-bearing schema alongside
+plain JSON, Python and fact outputs. Leave native function calling
 off. Compare plain outputs to isolate notation, then compare the winner
 with constrained JSON to decide whether switching is worthwhile.
 
@@ -170,6 +250,14 @@ edits, unwanted additions and wrong removals separately. Inspect the proposed
 edit before guards and the committed result afterwards. Check the next
 action and the following default. A valid call can still express the wrong
 intent.
+
+Check the history against labeled decisions. Include a correction with no
+stated reason, a quoted third-party explanation, a spoofed author or time,
+a failed script after staging an edit, a retry, an edited source and a
+second room using the same key. Verify attribution, reason fidelity, old
+and new values, timestamps and predecessor links. Require zero invented
+human decisions, duplicate commits or cross-room disclosures in the test
+set before considering a live trial.
 
 ## C. Would a Datalog engine earn its place?
 
