@@ -1,0 +1,37 @@
+{
+  "mode": "baseline",
+  "model": "gemma4:e4b-mlx",
+  "digest": "5a08735df03c348ab10d56e8ad758098ff1960ab6030605c95fde7d90fc9de18",
+  "ollama": "0.40.26",
+  "started": "2027-01-01T02:44:16.992058+00:00",
+  "calls": [
+    {
+      "label": "primary",
+      "request": "3d8913ef8d5287b1795ec4a6b3e4bf98f75d6dbcaf638fc24485d795a0e7c20d",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"heights\": [\n    1,\n    3,\n    2,\n    5,\n    3,\n    4,\n    1,\n    2\n  ]\n}",
+      "seconds": 0.541,
+      "input_tokens": 122,
+      "output_tokens": 44
+    },
+    {
+      "label": "repeat_values",
+      "request": "aca9504d31b2d5377d8833bc1ae1cdb17d32ffe6fda6488be20c83515c548496",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"heights\": [\n    5,\n    3,\n    3,\n    4,\n    2,\n    5,\n    4,\n    5\n  ]\n}",
+      "seconds": 0.364,
+      "input_tokens": 122,
+      "output_tokens": 44
+    }
+  ]
+}

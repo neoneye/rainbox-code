@@ -1,6 +1,15 @@
 # Can a local model write a better prompt and discover a missing step?
 
-**2027-01-01 · Research proposal. No implementation or measurements yet.**
+**2027-01-01 · Research proposal with a first local writing and grading pilot.**
+
+The [Gemma 4 E4B pilot](../../benchmarks/prompt_ab_results.md) starts with
+a smaller numeric task before attempting conversations. The generated
+prompts tied the direct task description on total absolute error in both
+pilot cases. The judge gave full marks to wrong outputs. Supplying the
+answer key helped it distinguish a correct answer from a near miss, but
+it still tied two wrong outputs with different errors. Keep independent
+checks. Prompt revision, node discovery and the name scenarios below
+remain untested by this pilot.
 
 Give a local model a failing conversation, the prompts and the observed
 outputs. Can it improve the next attempt? Now withhold the name of the

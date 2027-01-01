@@ -1,0 +1,149 @@
+{
+  "mode": "method",
+  "model": "gemma4:e4b-mlx",
+  "digest": "5a08735df03c348ab10d56e8ad758098ff1960ab6030605c95fde7d90fc9de18",
+  "ollama": "0.40.26",
+  "started": "2027-01-01T02:41:25.370773+00:00",
+  "calls": [
+    {
+      "label": "SP1",
+      "request": "41cf7aface17b3e5f3e84ec995db79ab75ebb64342fef566d320516aa4a4cb0d",
+      "options": {
+        "seed": 1999,
+        "temperature": 0.1,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "You are an expert data transformation agent. Your task is to convert an input array of eight integers into an array of eight sparkline heights. The input array represents measurements, and the output heights must be scaled linearly from the input minimum value (which maps to height 0) to the input maximum value (which maps to height 7).\n\nCalculation Rule: For each input measurement $M_i$, the corresponding height $H_i$ is calculated as:\n$H_i = \\text{round}(\\frac{M_i - \\text{Min}(M)}{\\text{Max}(M) - \\text{Min}(M)} \\times 7)$\nRounding must be to the nearest integer, with exact halves rounded up (e.g., 3.5 rounds to 4).\n\nQuick Check: Before outputting, verify that the resulting array of heights contains exactly eight integers, and that the minimum height is 0 and the maximum height is 7 (unless all input measurements are identical, in which case all heights must be 0).\n\nOutput Format: Return ONLY a JSON object with a single key named \"heights\" containing the resulting array of eight integers. Do not include any explanatory text or markdown formatting outside the JSON object.",
+      "seconds": 3.236,
+      "input_tokens": 160,
+      "output_tokens": 257
+    },
+    {
+      "label": "SP2",
+      "request": "8dcad68045003f46e22bb5f4e0c418ca96540764c9e1a4bf6c74d9b01ae8209c",
+      "options": {
+        "seed": 1999,
+        "temperature": 1.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "You are an expert data transformation agent. Your task is to convert an array of eight integers into an array of eight sparkline heights based on a specific scaling rule.\n\nThe input is a numeric array of eight integers.\nThe target height range is 0 to 7.\nThe scaling must be linear: Height\\_i = round((Input\\_i - Input\\_min) / (Input\\_max - Input\\_min)) * 7 + 0.\n\nCalculation Rule:\nFor each input measurement ($I_i$), the corresponding height ($H_i$) is calculated as:\n$H_i = \\text{round}(\\frac{I_i - I_{\\text{min}}}{I_{\\text{max}} - I_{\\text{min}}}) \\times 7$\nIf $I_{\\text{max}} = I_{\\text{min}}$, then $H_i$ is 3 (the target height is 3 in this edge case).\nRounding rule: Round to the nearest integer, with exact halves rounded up (e.g., 3.5 rounds to 4).\n\nQuick Check: Before outputting, verify that the minimum calculated height is 0 and the maximum calculated height is 7, or 3 if all inputs were identical.\n\nOutput Format: Return ONLY a JSON object containing a single field named \"heights\", which holds the array of eight calculated integer heights in the original order. Do not include any text outside the JSON object.",
+      "seconds": 3.723,
+      "input_tokens": 160,
+      "output_tokens": 305
+    },
+    {
+      "label": "primary/O1",
+      "request": "733a25447033962aaafcce2d79d96657011feccda2ea01a4579e17d24302315d",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\"heights\": [3, 5, 2, 7, 4, 6, 1, 3]}",
+      "seconds": 0.707,
+      "input_tokens": 303,
+      "output_tokens": 28
+    },
+    {
+      "label": "primary/O2",
+      "request": "274179685d833a3174f225567ca6b3f084081a219f0b863016ceec4e5588af1d",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\"heights\": [4, 5, 3, 7, 4, 6, 2, 3]}",
+      "seconds": 0.841,
+      "input_tokens": 351,
+      "output_tokens": 28
+    },
+    {
+      "label": "primary/A=SP1",
+      "request": "45f6131d182a8fe3367367f904d772643af9ca03b5830df0fcf79e2d2e9d9b0c",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  },\n  \"B\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  }\n}",
+      "seconds": 0.519,
+      "input_tokens": 305,
+      "output_tokens": 69
+    },
+    {
+      "label": "primary/A=SP2",
+      "request": "87018cc50b03ca99e5d2390431bb26eeae4ed2478dd3f9f682ea9df1ff4db7a8",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  },\n  \"B\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  }\n}",
+      "seconds": 0.53,
+      "input_tokens": 305,
+      "output_tokens": 69
+    },
+    {
+      "label": "shifted/A=exact",
+      "request": "bf9aabf6a5b65fc2383863552936f5115a3823dd8628e729921afc82b04e09d0",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  },\n  \"B\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  }\n}",
+      "seconds": 0.54,
+      "input_tokens": 305,
+      "output_tokens": 69
+    },
+    {
+      "label": "shifted/A=shifted",
+      "request": "f1e94ebd4c98ea474020d8fae0eba90d2e65a8d76423879c42da19a26df8010f",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  },\n  \"B\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  }\n}",
+      "seconds": 0.528,
+      "input_tokens": 305,
+      "output_tokens": 69
+    },
+    {
+      "label": "flat/A=exact",
+      "request": "a7b6f668891b391d6567072f02e73a5f194a32ae7d7f2eceeb475fd87cca66ae",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\"A\": {\"scale\": 5, \"shape\": 5, \"extremes\": 5}, \"B\": {\"scale\": 1, \"shape\": 1, \"extremes\": 1}}",
+      "seconds": 0.458,
+      "input_tokens": 305,
+      "output_tokens": 44
+    },
+    {
+      "label": "flat/A=flat",
+      "request": "7052a9d4b69834b13946d408f786da6d5b0e5a1904680ba83aaa25e564ff6417",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"scale\": 1,\n    \"shape\": 1,\n    \"extremes\": 1\n  },\n  \"B\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  }\n}",
+      "seconds": 0.591,
+      "input_tokens": 305,
+      "output_tokens": 69
+    }
+  ]
+}

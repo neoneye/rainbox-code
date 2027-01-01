@@ -1,0 +1,93 @@
+{
+  "mode": "regrade",
+  "model": "gemma4:e4b-mlx",
+  "digest": "5a08735df03c348ab10d56e8ad758098ff1960ab6030605c95fde7d90fc9de18",
+  "ollama": "0.40.26",
+  "started": "2027-01-01T02:42:44.012907+00:00",
+  "calls": [
+    {
+      "label": "primary/A=SP1",
+      "request": "68664e88ea550443051a912a655569702cae6bcd72e3238af93563791ef5b402",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"scale\": 2,\n    \"shape\": 2,\n    \"extremes\": 2\n  },\n  \"B\": {\n    \"scale\": 2,\n    \"shape\": 2,\n    \"extremes\": 2\n  }\n}",
+      "seconds": 0.685,
+      "input_tokens": 347,
+      "output_tokens": 69
+    },
+    {
+      "label": "primary/A=SP2",
+      "request": "3f8341a3f3b8de4b3e7504aa4f16c110d132165ca569ebd33c3490b19f044d8d",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"scale\": 2,\n    \"shape\": 2,\n    \"extremes\": 2\n  },\n  \"B\": {\n    \"scale\": 2,\n    \"shape\": 2,\n    \"extremes\": 2\n  }\n}",
+      "seconds": 0.581,
+      "input_tokens": 347,
+      "output_tokens": 69
+    },
+    {
+      "label": "shifted/A=exact",
+      "request": "aac407658257b81ebd50f9e9931b1d938ccec54099772fbff9bdfdcc1a0b344a",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  },\n  \"B\": {\n    \"scale\": 4,\n    \"shape\": 4,\n    \"extremes\": 4\n  }\n}",
+      "seconds": 0.638,
+      "input_tokens": 347,
+      "output_tokens": 69
+    },
+    {
+      "label": "shifted/A=shifted",
+      "request": "c3119ced60b3c14ad2251ee3e85126dd643c43b889204b20a3b618258dd9a9d1",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"scale\": 2,\n    \"shape\": 2,\n    \"extremes\": 2\n  },\n  \"B\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  }\n}",
+      "seconds": 0.539,
+      "input_tokens": 347,
+      "output_tokens": 69
+    },
+    {
+      "label": "flat/A=exact",
+      "request": "89738c2680eefcca9317c5fe21fb5e26abbf327a36f21652641a6a0de9ad9c63",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  },\n  \"B\": {\n    \"scale\": 1,\n    \"shape\": 1,\n    \"extremes\": 1\n  }\n}",
+      "seconds": 0.547,
+      "input_tokens": 347,
+      "output_tokens": 69
+    },
+    {
+      "label": "flat/A=flat",
+      "request": "b7e6eccf61f152afbca7292f0185c006f05577304394cec0ab3e573ec4fca88d",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"scale\": 1,\n    \"shape\": 1,\n    \"extremes\": 1\n  },\n  \"B\": {\n    \"scale\": 5,\n    \"shape\": 5,\n    \"extremes\": 5\n  }\n}",
+      "seconds": 0.616,
+      "input_tokens": 347,
+      "output_tokens": 69
+    }
+  ]
+}
