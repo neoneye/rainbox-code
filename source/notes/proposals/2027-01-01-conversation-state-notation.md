@@ -7,7 +7,7 @@ it make a better first decision if each item looks like a Prolog fact?
 Change only the text shown to the model. This first test needs no Datalog
 engine, database change or extra inference step.
 
-A second question runs in the other direction. Can the model express an
+A second question runs in the other direction. Can the model express a
 change and its reason more reliably as a Python call than as JSON?
 A third question is whether a rule engine helps RainBox compute which
 decisions still apply. Each question can have a different answer.
