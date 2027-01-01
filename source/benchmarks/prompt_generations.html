@@ -127,11 +127,11 @@ function comparison(id,p){
 }
 function diagram(focus){
   const keep=focus==null?null:ancestors(focus);
-  const stride=result.chains?242:155;
-  let lines="", cards="", previous=new Map([[0,{x:560,y:29}]]);
+  const stride=result.chains?242:155, mid=result.chains?638:560;
+  let lines="", cards="", previous=new Map([[0,{x:mid,y:29}]]);
   const label=(x,y,text,color="#17354a",size=12)=>
     '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+color+'" font-size="'+size+'">'+text+'</text>';
-  cards+='<a href="#n0">'+label(560,23,"#0 · Original", "#006454",14)+'</a>';
+  cards+='<a href="#n0">'+label(mid,23,"#0 · Original", "#006454",14)+'</a>';
   for(const r of rounds){
     const top=85+(r.generation-1)*stride, items=r.ranking.slice();
     const follow=i=>nodes[i].generation===r.generation&&nodes[i].follow_up!=null;
@@ -143,7 +143,7 @@ function diagram(focus){
     items.sort((a,b)=>center(a)-center(b)||a-b);
     const next=new Map(), positions=new Map();
     items.forEach((id,j)=>{
-      const x=560+(j-(items.length-1)/2)*68, n=nodes[id];
+      const x=mid+(j-(items.length-1)/2)*68, n=nodes[id];
       const elite=r.elite.includes(id), carried=n.generation<r.generation;
       const visible=!keep||keep.has(id), pair=n.parents.length===2;
       const y=top+(follow(id)?87:0);
@@ -174,7 +174,7 @@ function diagram(focus){
     }
     previous=next;
   }
-  return '<div class="scroll map"><svg viewBox="0 0 1120 '+(30+stride*rounds.length)+'" aria-label="Prompt generations">'+lines+cards+'</svg></div>';
+  return '<div class="scroll map"><svg viewBox="0 0 '+(result.chains?1200:1120)+' '+(30+stride*rounds.length)+'" aria-label="Prompt generations">'+lines+cards+'</svg></div>';
 }
 const tab=(hash,text,active)=>'<a href="#'+hash+'" class="'+(active?"active":"")+'">'+text+'</a>';
 function population(){
@@ -241,6 +241,7 @@ function threeOverview(focus){
     ' / '+result.limits.nodes+' prompts · '+rows.filter(r=>r.reason==="length").length+' truncated attempts</p>'+
     '<h2>Generation '+selected.generation+(selected.complete?' selection':' provisional ranking')+'</h2>'+
     scores(selected,selected.elite)+
+    (result.chains&&!selected.complete?"<p><b>Selection is pending.</b> Only fully graded prompts appear in the provisional ranking. Equal scores are shown by length and ID until tie-breaking finishes.</p>":"")+
     '<p>All three answers must be graded. Each contributes a quarter of the score and the weakest contributes one extra quarter. '+(result.chains?"Purple links show follow-up edits. Unresolved ties favor shorter prompts.":"Ties favor shorter prompts, then earlier IDs.")+' Gemma wrote, answered and graded. No blind test was run.</p>'+
     (result.chains?chains():"")+
     '<h2>Which prompts held up?</h2><p>Each column uses a different batch of three passages. Green marks the top four. A dash means the prompt had no complete score for that batch.</p>'+history+
