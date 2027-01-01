@@ -77,6 +77,12 @@ preferences in local settings and private data out of the public repository.
     that can investigate problems, work with files and repositories, and
     pursue goals across turns. Expand its responsibilities as it demonstrates
     reliable memory, execution and respect for the operator’s boundaries.
+11. **Value craftsmanship and long-term ownership.** The operator will live
+    with the consequences of today's engineering decisions. Treat security,
+    maintainability, refactoring, observability and preventive engineering
+    as worthwhile activities in their own right. Investigate underlying
+    problems and make technical debt explicit. A closed issue is insufficient
+    evidence of a good solution.
 
 ### Current research priorities
 
