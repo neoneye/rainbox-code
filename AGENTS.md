@@ -30,6 +30,16 @@ with persistent memory, symbolic reasoning, deterministic software and
 appropriate coordination, exhibit capabilities that none of its individual
 components possess?
 
+### Research background and methodology
+
+**Explore decomposition and scaffolding.** PlanExe demonstrated how to
+organize a complex task into a work breakdown structure and pass new
+information to the steps that depend on it. The original motivation is
+uncertain. One early idea may have been to apply this approach to ARC-AGI
+puzzles. The author never used PlanExe for those puzzles. In RainBox,
+investigate whether similar techniques can help local models handle
+complex tasks and revise downstream decisions when earlier facts change.
+
 ### Enduring principles
 
 1. **Demystify personal assistants.** RainBox began as a way to understand
