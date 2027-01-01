@@ -10,7 +10,7 @@ def probs(a, b, tie=0.1, garbage=0.1):
     return {k: dict(A=a, B=b, tie=tie, garbage=garbage) for k in chain.pairs.AXES}
 
 
-def simulate(limit):
+def simulate(limit, *, five_starts=True):
     labels = []
 
     def call(label, body):
@@ -26,13 +26,14 @@ def simulate(limit):
             return "answer"
         return json.dumps(dict(feedback="hint"))
 
-    result = three._search(call, progress=lambda s: None, max_calls=limit, max_nodes=100, policy=chain)
+    result = three._search(call, progress=lambda s: None, max_calls=limit, max_nodes=100,
+                           policy=chain, five_starts=five_starts)
     return result, labels
 
 
 class ChainTests(unittest.TestCase):
     def test_follow_even_low_scores(self):
-        r, _ = simulate(150)
+        r, _ = simulate(150, five_starts=False)
         for i, move in ((2, "generalize"), (4, "wild")):
             middle, child = r["nodes"][i:i+2]
             self.assertEqual(middle["move"], move)
@@ -51,7 +52,13 @@ class ChainTests(unittest.TestCase):
         self.assertEqual((len(prefix), len(full)), (150, 300))
         self.assertEqual(prefix, full[:150])
         self.assertTrue(any(label.startswith("d3/") for label in prefix))
-        self.assertFalse(first["rounds"][0]["complete"])
+        self.assertTrue(first["rounds"][0]["complete"])
+        self.assertFalse(first["rounds"][-1]["complete"])
+        self.assertEqual(first["rounds"][0]["evaluated"], [1, 2, 3, 4, 5])
+        self.assertEqual(len(first["rounds"][0]["elite"]), 4)
+        self.assertEqual(first["rounds"][1]["parents"], first["rounds"][0]["elite"])
+        self.assertEqual(first["nodes"][7]["follow_up"], 6)
+        self.assertEqual(first["nodes"][9]["follow_up"], 8)
 
     def test_order_and_garbage(self):
         self.assertAlmostEqual(chain.share(probs(.6, .2), probs(.6, .2)), .5)

@@ -6,7 +6,7 @@ from statistics import median
 from pathlib import Path
 
 from benchmarks import prompt_generations as gen
-from benchmarks import prompt_three as three
+from benchmarks import prompt_starts, prompt_three as three
 from benchmarks.prompt_chains import MOVES
 
 
@@ -30,7 +30,7 @@ def render(result, rows, model):
             rounds.append(dict(r, ranking=ranking, scores=scores))
         result = dict(result, rounds=rounds)
     bundle = dict(result=result, rows=rows, model=model,
-                  moves=dict(gen.OPERATORS, generalize=three.GENERALIZE, **MOVES),
+                  moves=dict(gen.OPERATORS, generalize=three.GENERALIZE, **MOVES, **prompt_starts.DIRECTIONS),
                   spread=diversity(result) if "blind" in result else [])
     data = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return template.replace("/*BUNDLE*/", data)

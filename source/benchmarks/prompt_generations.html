@@ -75,6 +75,8 @@ function ancestors(id,set=new Set()){
   return set;
 }
 function pedigree(n){
+  if(result.five_starts&&n.id===0)return "Shared goal · not scored";
+  if(result.five_starts&&n.generation===1)return "Independent start from "+link(0);
   if(!n.parents.length)return n.id===0?"Initial goal":"From scratch";
   return (blind&&n.move==="invent"?"Approaches to avoid · ":"Parents · ")+links(n.parents);
 }
@@ -113,6 +115,7 @@ function nodeView(id){
       html+="<b>"+esc(row.label.slice(prefix.length))+" output</b>"+block(row.response)+trace(row);
     }
   }
+  if(!id&&result.five_starts)return html+"<h3>Shared goal</h3>"+block(n.prompt)+"</div>";
   html+="<h3>Worker system prompt</h3>"+block(n.prompt);
   for(const [p,t] of Object.entries(n.tests)){
     html+="<h3>"+names[p]+" · "+t.total+"/30</h3>"+fold("Input",block(passages[p]))+
@@ -151,7 +154,7 @@ function diagram(focus){
   let lines="", cards="", previous=new Map([[0,{x:mid,y:29}]]);
   const label=(x,y,text,color="#17354a",size=12)=>
     '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+color+'" font-size="'+size+'">'+text+'</text>';
-  cards+='<a href="#n0">'+label(mid,23,"#0 · Original", "#006454",14)+'</a>';
+  cards+='<a href="#n0">'+label(mid,23,result.five_starts?"#0 · Shared goal":"#0 · Original", "#006454",14)+'</a>';
   for(const r of rounds){
     const top=85+(r.generation-1)*stride, items=r.ranking.slice();
     const follow=i=>nodes[i].generation===r.generation&&nodes[i].follow_up!=null;
@@ -179,7 +182,7 @@ function diagram(focus){
         lines=visible?lines+line:line+lines;
       }
       const color=elite?"#fff":"#19364c";
-      const title=carried?"kept":n.move==="deduplicate"?"dedup":n.move;
+      const title=carried?"kept":({deduplicate:"dedup",five_whys:"5 whys",next_level:"next level"}[n.move]??n.move);
       cards+='<a href="#n'+id+'" opacity="'+(visible?1:.32)+'"><title>#'+id+" "+n.move+" · "+esc(n.prompt)+
         '</title><rect x="'+(x-31)+'" y="'+y+'" width="62" height="60" rx="8" fill="'+
         (elite?"#19364c":pair?"#c9e8dd":"#f2e9dc")+'"/>'+
@@ -234,6 +237,16 @@ function chains(){
     (ties.length?table(["Generation","Candidates","Score","Elo","Breakdown"],ties):"")+
     (decisions.length?fold("Inspect D3 comparisons",decisions.map(trace).join("")):"");
 }
+function startingPrompts(){
+  const titles={open:"Make it more vague",explicit:"Make it more explicit",opinion:"Make it opinionated",
+    five_whys:"Ask the Five Whys",next_level:"Take it to the next level"};
+  return nodes.filter(n=>n.generation===1).map(n=>{
+    const row=rows.find(r=>r.label.startsWith("n"+n.id+"/start/"));
+    const system=row?.body.messages[0].content??moves[n.move];
+    return '<div class="box"><h3>'+link(n.id)+' · '+titles[n.move]+'</h3><p>'+esc(n.prompt)+'</p>'+
+      fold("Generator system prompt",block(system))+fold("Writer’s explanation",block(n.change))+"</div>";
+  }).join("");
+}
 function threeOverview(focus){
   const count=rows.length, capped=result.stop==="calls"?"call":"node";
   const heading=r=>r.batch.map(p=>names[p]);
@@ -256,9 +269,17 @@ function threeOverview(focus){
       "</b></p>"+fold("Parent prompt",block(nodes[p].prompt))+block(n.prompt)+scores(r,[p,n.id],true)+"</div>";
   });
   let html='<div class="kicker">'+esc(model.model)+" · "+esc(model.started.slice(0,10))+' UTC</div>'+
-    '<h1>'+(result.chains?"Do exploratory edits pay off?":"Can a vaguer prompt help?")+'</h1><p class="lead">'+esc(nodes[0].prompt)+'</p>'+
+    '<h1>'+(result.five_starts?"Five starting prompts":result.chains?"Do exploratory edits pay off?":"Can a vaguer prompt help?")+'</h1><p class="lead">'+esc(nodes[0].prompt)+'</p>'+
     '<p>Stopped at the '+capped+' limit · '+count+' / '+result.limits.calls+' calls · '+nodes.length+
-    ' / '+result.limits.nodes+' prompts · '+rows.filter(r=>r.reason==="length").length+' truncated attempts</p>'+
+    ' / '+result.limits.nodes+' nodes · '+rows.filter(r=>r.reason==="length").length+' truncated attempts</p>'+
+    (result.five_starts?'<p>Five independent writers share the goal above. Each receives a different system prompt and no passages. The goal itself is unscored. The four highest-ranked starts advance.</p>':"");
+  if(result.five_starts){
+    if(!rows.some(r=>r.label.includes("/worker"))){
+      return html+'<small>PREVIEW · NO ANSWERS OR GRADES YET</small>'+startingPrompts()+diagram(focus);
+    }
+    html+=fold("Compare starting prompts",startingPrompts());
+  }
+  html+=
     '<h2>Generation '+selected.generation+(selected.complete?' selection':' provisional ranking')+'</h2>'+
     scores(selected,selected.elite)+
     (result.chains&&!selected.complete?"<p><b>Selection is pending.</b> Only fully graded prompts appear in the provisional ranking. Equal scores are shown by length and ID until tie-breaking finishes.</p>":"")+

@@ -273,3 +273,34 @@ blocked that criticism. An accurate quote could still support an
 incorrect inference. The six critic calls took 12.28 seconds in total.
 These deliberately selected cases establish neither reduced bias nor
 better downstream answers. The search and reserved passages were untouched.
+
+## 2027-01-01 · Five independent starting prompts
+
+**Hypothesis.** An early near-duplicate can occupy a slot that might
+otherwise explore another approach. Can dedicated generators give the
+first selection a broader choice?
+
+Fresh three-passage searches now use [five writers](prompt_starts.py).
+Each gets only the common goal and its own system prompt. They make the
+goal more open, explicit, opinionated, informed by Five Whys, or more
+ambitious. Five Whys guides the writer during prompt design. All five
+first attempts use temperature 0.85 and seed 2000. A writer retries if its
+prompt exceeds the word limit or has a word-sequence distance below 0.20
+from the goal or any accepted start. Retries count against the budget.
+
+The goal remains unscored as #0. All five prompts are written before any
+worker sees a passage. The first generation tests them on the same three
+passages and selects the top four. Crossovers and mutations begin in the
+second generation. Old journals retain their original starting procedure.
+
+**Preview only.** Five Gemma calls produced five accepted prompts in
+11.41 seconds. Across the ten pairs, the closest pair had a word-sequence
+distance of 0.76 and the median was 0.83. For comparison, the first five
+edits in the earlier 450-call graph had a minimum of 0.08 and median of
+0.82. The earlier set included follow-up edits, so this is a descriptive
+comparison across different procedures. Word distance measures phrasing.
+It cannot establish diversity of reasoning or answer quality.
+
+The explicit prompt presupposed recurring symbols. The more ambitious
+prompt invited speculation about an unstated detail. Both could encourage
+unsupported interpretations. No worker or judge was called in the preview.

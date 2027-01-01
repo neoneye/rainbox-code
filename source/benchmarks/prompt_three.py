@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import random
 
-from benchmarks import prompt_generations as gen, prompt_regression
+from benchmarks import prompt_generations as gen, prompt_regression, prompt_starts
 
 MAX_CALLS = 150
 MAX_NODES = 100
@@ -190,15 +190,15 @@ def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None,
     raise RuntimeError(f"No valid edit for #{i}")
 
 
-def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES,
+def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES, five_starts=True,
            kpi_from=None, kpi_action_from=None, regression_from=None):
     if not (1 <= max_calls <= MAX_CALLS and 1 <= max_nodes <= MAX_NODES):
         raise ValueError("Limits may only be reduced")
-    return _search(call, progress=progress, max_calls=max_calls, max_nodes=max_nodes,
+    return _search(call, progress=progress, max_calls=max_calls, max_nodes=max_nodes, five_starts=five_starts,
                    kpi_from=kpi_from, kpi_action_from=kpi_action_from, regression_from=regression_from)
 
 
-def _search(call, *, progress, max_calls, max_nodes, policy=None,
+def _search(call, *, progress, max_calls, max_nodes, policy=None, five_starts=True,
             kpi_from=None, kpi_action_from=None, regression_from=None):
     if any(i is not None and i < 1 for i in (kpi_from, kpi_action_from, regression_from)):
         raise ValueError("Feedback starts at a positive candidate ID")
@@ -208,7 +208,8 @@ def _search(call, *, progress, max_calls, max_nodes, policy=None,
     stream = batches([i for i in range(len(passages)) if i not in gen.TEST], random.Random(1999))
     rng = random.Random(2000)
     nodes = [dict(id=0, generation=0, move="goal", prompt=gen.GOAL, parents=[], tests={})]
-    rounds, elite, used = [], [0], 0
+    rounds, used = [], 0
+    elite = [] if five_starts else [0]
 
     def limited(label, body):
         nonlocal used
@@ -241,12 +242,21 @@ def _search(call, *, progress, max_calls, max_nodes, policy=None,
             current = dict(generation=g, batch=batch, parents=elite, evaluated=[], complete=False)
             rounds.append(current)
             progress(f"Generation {g} · passages {batch} · parents {elite}")
-            for n in elite:
-                measure(n)
+            if five_starts and g == 1:
+                # Finish the whole starting population before evaluating any of it.
+                for direction in prompt_starts.DIRECTIONS:
+                    nodes.append(prompt_starts.write(limited, nodes, direction))
+                    progress(f"#{nodes[-1]['id']} start · {direction}")
+                for node in nodes[1:]:
+                    measure(node["id"])
+                moves = ()
+            else:
+                for n in elite:
+                    measure(n)
+                eligible = current["evaluated"].copy()
+                moves = policy.schedule(g, eligible, nodes) if policy else schedule(g, elite)
             if not current["evaluated"]:
-                raise gen.IncompleteAnswer("No fully evaluated parents")
-            eligible = current["evaluated"].copy()
-            moves = policy.schedule(g, eligible, nodes) if policy else schedule(g, elite)
+                raise gen.IncompleteAnswer("No fully evaluated candidates")
             for move, parents in moves:
                 if not policy and not all(p in current["evaluated"] for p in parents):
                     continue
@@ -270,6 +280,7 @@ def _search(call, *, progress, max_calls, max_nodes, policy=None,
                     **({"kpi_from": kpi_from} if kpi_from is not None else {}),
                     **({"kpi_action_from": kpi_action_from} if kpi_action_from is not None else {}),
                     **({"regression_from": regression_from} if regression_from is not None else {}),
+                    **({"five_starts": True} if five_starts else {}),
                     **({"chains": True} if policy else {}),
                     passages=passages, limits=dict(calls=max_calls, nodes=max_nodes))
 
@@ -278,6 +289,11 @@ def run(directory, live=False, *, resume_at=0, chains=False, kpi_from=None, kpi_
         regression_from=None):
     """Pin the continuation to a recorded boundary so restarts cannot extend it."""
     journal = directory / "calls.jsonl"
+    # An interrupted recording can have a journal but no saved result yet.
+    five_starts = True
+    if journal.exists() and journal.stat().st_size:
+        with journal.open() as stream:
+            five_starts = json.loads(next(stream))["label"].startswith("n1/start/")
     if resume_at < 0:
         raise ValueError("Invalid continuation boundary")
     if resume_at:
@@ -306,7 +322,8 @@ def run(directory, live=False, *, resume_at=0, chains=False, kpi_from=None, kpi_
     if chains:
         from benchmarks import prompt_chains as policy
     runner = partial(_search, max_calls=limit, max_nodes=MAX_NODES, policy=policy,
-                     kpi_from=kpi_from, kpi_action_from=kpi_action_from, regression_from=regression_from)
+                     five_starts=five_starts, kpi_from=kpi_from, kpi_action_from=kpi_action_from,
+                     regression_from=regression_from)
     return gen.tree.run(directory, live, runner=runner, invoke=policy.invoke if policy else None)
 
 

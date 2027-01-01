@@ -58,6 +58,59 @@ class ThreeTests(unittest.TestCase):
         self.assertEqual(r["stop"], "nodes")
         self.assertNotIn(2, r["best"])
 
+    def test_five_independent_writers_precede_all_evaluations(self):
+        requests = []
+
+        def write(label, body):
+            requests.append(body)
+            return json.dumps(dict(change="edit", prompt=f"Explore {label}"))
+
+        r = run.search(write, max_calls=5, progress=lambda s: None)
+        self.assertEqual(r["best"], [])
+        self.assertEqual(len(requests), 5)
+        self.assertEqual(len({b["messages"][0]["content"] for b in requests}), 5)
+        for body in requests:
+            self.assertEqual(json.loads(body["messages"][1]["content"]), {"goal": run.gen.GOAL})
+            self.assertEqual(body["options"], requests[0]["options"])
+        self.assertEqual([n["move"] for n in r["nodes"][1:]], list(run.prompt_starts.DIRECTIONS))
+        self.assertTrue(all(not n["tests"] for n in r["nodes"]))
+        full = self.simulate(max_calls=35)
+        first = full["rounds"][0]
+        self.assertTrue(first["complete"])
+        self.assertEqual(first["evaluated"], [1, 2, 3, 4, 5])
+        self.assertEqual(len(first["elite"]), 4)
+        self.assertFalse(full["nodes"][0]["tests"])
+        for n in full["nodes"][1:]:
+            self.assertEqual(set(map(int, n["tests"])), set(first["batch"]))
+
+    def test_duplicate_start_retries_within_budget(self):
+        replies = iter(["same words", "Same words!", "new angle"])
+
+        def write(label, body):
+            return json.dumps(dict(change="edit", prompt=next(replies)))
+
+        r = run.search(write, max_calls=3, progress=lambda s: None)
+        self.assertEqual(r["calls"], 3)
+        self.assertEqual(len(r["nodes"]), 3)
+        self.assertEqual(r["nodes"][2]["rejected"], 1)
+        self.assertEqual(r["nodes"][2]["prompt"], "new angle")
+
+    def test_legacy_recording_still_starts_from_the_scored_goal(self):
+        def fake(path, body=None):
+            if path == "tags":
+                return dict(models=[dict(name=run.gen.ab.MODEL, digest="local")])
+            if path == "version":
+                return dict(version="test")
+            return dict(message=dict(content="answer"))
+
+        with TemporaryDirectory() as folder, redirect_stdout(StringIO()), \
+                patch.object(run.gen.ab, "ollama", side_effect=fake):
+            directory = Path(folder)
+            old = run.gen.tree.run(directory, live=True, runner=lambda call, progress:
+                                   run.search(call, progress=progress, max_calls=1, five_starts=False))
+            self.assertEqual(old["rounds"][0]["parents"], [0])
+            self.assertEqual(run.run(directory), old)
+
     def test_schedule(self):
         for size in (3, 5, 12, 17):
             counts = [0] * size
@@ -78,6 +131,9 @@ class ThreeTests(unittest.TestCase):
         self.assertEqual(pairs, list(combinations(r["rounds"][0]["elite"], 2)))
         for n in r["nodes"][1:]:
             batch = r["rounds"][n["generation"] - 1]["batch"]
+            if n["generation"] == 1:
+                self.assertNotIn("exposure", n)
+                continue
             for sample in n["exposure"].values():
                 self.assertIn(len(sample["texts"]), (1, 2))
                 self.assertTrue(set(sample["texts"]) <= set(batch))
@@ -85,20 +141,19 @@ class ThreeTests(unittest.TestCase):
     def test_vague_edit_and_weighting(self):
         r = self.simulate()
         edits = [n for n in r["nodes"] if n["move"] == "generalize"]
-        self.assertEqual(edits[0]["parents"], [0])
-        self.assertEqual(edits[1]["parents"], r["rounds"][0]["elite"][:1])
+        self.assertEqual(edits[0]["parents"], r["rounds"][0]["elite"][:1])
         self.assertTrue(all(len(n["prompt"].split()) <= 18 for n in edits))
         node = dict(tests={str(i): dict(total=t) for i, t in enumerate((16, 24, 28))})
         self.assertEqual(run.fitness(node, [0, 1, 2]), 21)
 
     def test_report_omits_incomplete_scores(self):
         from benchmarks.prompt_generations_view import render
-        r = self.simulate(max_nodes=3)
+        r = self.simulate(max_calls=18)
         html = render(r, [], dict(model="offline", started="1999"))
         data = json.loads(html.split('id="data">', 1)[1].split('</script>', 1)[0])
         row = data["result"]["rounds"][0]
-        self.assertEqual(row["scores"], {"0": 24, "1": 24})
-        self.assertEqual(row["ranking"], r["best"] + [2])
+        self.assertEqual(row["scores"], {"1": 24, "2": 24})
+        self.assertEqual(row["ranking"], r["best"] + [3, 4, 5])
 
     def test_kpi_review_uses_one_ungraded_example_and_only_advises_the_writer(self):
         for move, parents in (("repair", [0]), ("hybrid", [0, 1])):
@@ -197,7 +252,8 @@ class ThreeTests(unittest.TestCase):
         result = self.simulate(kpi_action_from=1)
         self.assertEqual(result["calls"], 150)
         self.assertLess(len(result["nodes"]), len(baseline["nodes"]))
-        for old, new in zip(baseline["nodes"][1:], result["nodes"][1:]):
+        self.assertEqual(baseline["nodes"][:6], result["nodes"][:6])
+        for old, new in zip(baseline["nodes"][6:], result["nodes"][6:]):
             self.assertEqual(new["exposure"], old["exposure"])
             self.assertIn(new["kpi_actions"]["selected"], ["one", "two"])
         with self.assertRaises(ValueError):
@@ -216,7 +272,7 @@ class ThreeTests(unittest.TestCase):
             system = body["messages"][0]["content"]
             if system == run.prompt_regression.CRITIC:
                 response = json.dumps(dict(verdict="none", earlier_quote="", current_quote="", criticism=""))
-            elif system.endswith(run.gen.WRITE):
+            elif body.get("format") == run.gen.SCHEMA:
                 response = json.dumps(dict(change="edit", prompt=f"Explore {len(chats)}"))
             elif system == run.EXTRACT_ACTIONS:
                 response = json.dumps(dict(actions=["one", "two"]))
