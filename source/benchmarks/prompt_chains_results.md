@@ -66,3 +66,48 @@ venv/bin/python -m benchmarks.prompt_generations_view /tmp/chains --three
 venv/bin/python -m benchmarks.prompt_three /tmp/chains --chains --live --resume-at 150
 venv/bin/python -m benchmarks.prompt_generations_view /tmp/chains --three
 ```
+
+## Continuation through call 450
+
+The third block added 126 Gemma requests, including one truncated writer
+attempt, and 24 D3 requests. The first 300 journal entries remained
+byte-identical. Four generations covered all 12 search passages once
+each. The search produced 44 prompts. Both reserved passages remain unused.
+
+**Did D3 pick a prompt that held up?** At the end of generation three,
+D3 favored #19 over #30 by 1513.47 to 1486.53 Elo. Both advanced. On
+the next three passages Gemma scored #19 higher every time, 25 vs 23,
+28 vs 25 and 25 vs 24. This gives us one encouraging comparison.
+
+| Generation four selection | Parents | Passage 9 | Passage 12 | Passage 4 | Weighted /30 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| #38 hybrid | #19, #1 | 25 | 28 | 27 | 26.25 |
+| #19 tiny edit | #2 | 25 | 28 | 25 | 25.75 |
+| #32 weaken | #19 | 23 | 28 | 27 | 25.25 |
+| #37 deduplicate | #19, #27 | 25 | 27 | 24 | 25.00 |
+
+D3 broke the three-way tie at 25 for the last slot. It favored #37
+(1507.31) over #27 (1496.42) and #41 (1496.27) on each passage after
+averaging both answer orders. This decision used 18 calls.
+
+**The four survivors share one lineage.** #19 scored 26.25, 26 and
+25.75 across three batches. All three other survivors descend from it.
+The writer of #38 saw #19's example and grades for passage 4 alone.
+That passage accounts for the entire lead, with one extra point each
+for grounding and specificity. On the first passage of generation five,
+#38 scored 26 where #19 previously scored 28. The budget ended there.
+We still need independent evidence that the hybrid improves on #19.
+
+**Immediate follow-ups still lagged.** #32 advanced despite losing half
+a point to #19. Repair #33 scored 23. The wild edit #34 scored 23
+against #30's 23.75 and its follow-up #35 scored 22.50. Across eight
+chains, three follow-ups improved on the intermediate prompt and zero
+beat the starting parent.
+
+To reproduce the third block from the 300-call checkpoint, use the same
+directory and resume boundary for any interrupted attempt.
+
+```bash
+venv/bin/python -m benchmarks.prompt_three /tmp/chains --chains --live --resume-at 300
+venv/bin/python -m benchmarks.prompt_generations_view /tmp/chains --three
+```
