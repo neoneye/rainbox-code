@@ -164,7 +164,85 @@ comparisons, so the selection runner permits up to 42 calls per run.
 three earlier prompts and tests whether changing the method improves the
 answer while keeping the writer temperature fixed.
 
-## Run and inspect
+## Experiment 7 · Can the writer make one tiny edit?
+
+The regular, divergent and tiny-edit revision writers now return the
+same three fields. Old recordings replay with their original requests.
+
+| Field | Meaning |
+| --- | --- |
+| `reasoning` | Brief justification for the proposed edit, tied to the observed answer |
+| `new_system_prompt` | Complete replacement text sent to the worker |
+| `confidence` | Predicted change on unseen passages relative to the parent |
+
+Confidence is an integer. 1 means very likely worse, 2 likely worse,
+3 uncertain or unchanged, 4 likely better and 5 very likely better.
+The judge sees only the passage and anonymous answers. Confidence
+never affects which prompt survives.
+
+### What happened
+
+We gave local Gemma 4 E4B the diagnostic chain's SP3 and the answer it
+produced on the database passage. The first instruction asked for one
+edit of up to three consecutive words. Gemma described replacing a word,
+rated the proposal 5 and returned SP3 unchanged. The two workers gave
+identical answers on both test passages and both comparisons tied.
+
+We compared this instruction with a narrower request to insert one
+word near the start and quote the edited phrase in the justification.
+Both writers saw identical evidence at temperature 0.4. The table shows
+what actually changed, with the writer's confidence in parentheses.
+
+| Seed | Smallest edit | Insert one word |
+| --- | --- | --- |
+| 2002 | Unchanged (5) | “an analytical” → “a critical” (4) |
+| 2003 | Unchanged (5) | “an analytical” → “a meticulous analytical” (4) |
+| 2004 | Deleted “or motivation” (5) | “an analytical” → “a meticulous” (5) |
+| 2005 | Replaced “tension” twice with “contrast” (5) | Added “subtle” (4) |
+
+Keep the insertion instruction for further trials. It yielded four local
+edits versus one, although only the last was literally one insertion.
+The selection run requires a change within one span of at most three
+whitespace-separated words on each side, allowing for article agreement.
+It strips common leading and trailing words before checking the span.
+An unchanged or oversized proposal cannot advance even if the judge
+prefers its output. The check measures locality only.
+
+### Did the edit help?
+
+Repeating the seed 2002 insertion request gave the same request hash
+but a different response. This time the writer changed “an analytical
+interpreter” to “a deep analytical interpreter” and predicted 4/5.
+It expected a stronger psychological reading. On the restart passage
+the parent won 23–18 and 24–18 across the two presentation orders.
+On conversation replay both orders tied 18–18. Neither worker violated
+the length or quotation checks. Keep SP3. An edit that passes the size
+check can still make the answer worse.
+
+These trials took 25 calls including the original comparison, seven
+additional writer samples and the recorded repeat. Gemma wrote, answered
+and judged. Two passages cannot establish how well confidence predicts
+improvement. The seed table summarizes the exploratory runs. Only the
+final nine-call comparison below has a checked-in recording.
+
+### Reproduce
+
+From `source/`, replay the [paired trial](fixtures/tweak.json) offline.
+
+```bash
+venv/bin/python -m benchmarks.prompt_diverge --replay benchmarks/fixtures/tweak.json
+```
+
+For fresh inference choose one command and a new recording path. The
+first compares one edit against SP3. The second runs four selection
+rounds, keeping the parent whenever a proposed edit fails a check.
+
+```bash
+venv/bin/python -m benchmarks.prompt_diverge --tweak --run /tmp/tweak.json
+venv/bin/python -m benchmarks.prompt_interpret --tweak --run /tmp/tweak-selection.json
+```
+
+## Run and inspect experiments 3–5
 
 The [runner](prompt_interpret.py) uses local `gemma4:e4b-mlx` in fresh
 contexts with structured answers and no tools. The writer seed was 1999.

@@ -7,7 +7,7 @@ from benchmarks import prompt_interpret as study
 from benchmarks import prompt_interpret_judges as other
 
 
-def simulate(prefer, invalid=()):
+def simulate(prefer, invalid=(), *, mode=study.MODE, prompt_prefix="Prompt"):
     """Synthetic worker embeds its prompt ID so the test judge can rank it."""
     requests = {}
 
@@ -19,9 +19,8 @@ def simulate(prefer, invalid=()):
         if role == "write":
             return f"Prompt {name}"
         if role == "revise":
-            review = dict.fromkeys(study.REVISION["properties"], "Test.")
-            review["prompt"] = f"Prompt {name}"
-            return json.dumps(review)
+            return json.dumps(dict(reasoning="Clarify the evidence rule.",
+                                   new_system_prompt=f"{prompt_prefix} {name}", confidence=1))
         if role == "worker":
             quote = " ".join(user.split()[:3])
             if name in invalid:
@@ -32,7 +31,7 @@ def simulate(prefer, invalid=()):
         return json.dumps({side: dict.fromkeys(study.RUBRIC, score)
                            for side, score in zip("AB", scores)})
 
-    return study.experiment(call, study.MODE), requests
+    return study.experiment(call, mode), requests
 
 
 def newer(a, b):
@@ -97,6 +96,48 @@ class InterpretationTests(unittest.TestCase):
         self.assertEqual(row["checks"]["SP2"]["winner"], "SP3")
         self.assertEqual(row["selected"], "SP2")
 
+    def test_revision_contract(self):
+        review = dict(reasoning="Clarify the evidence rule.", new_system_prompt="Use evidence.")
+        for rating in range(1, 6):
+            valid = dict(review, confidence=rating)
+            self.assertEqual(study.decode(json.dumps(valid), study.REVISION), valid)
+        invalid = [review, dict(valid, extra=True), dict(valid, reasoning=" "),
+                   dict(valid, new_system_prompt=1), dict(valid, new_system_prompt="")]
+        for value in (True, False, "4", 2.0, None, 0, 6):
+            invalid.append(dict(review, confidence=value))
+        for obj in invalid:
+            with self.subTest(obj=obj), self.assertRaises(ValueError):
+                study.decode(json.dumps(obj), study.REVISION)
+
+    def test_confidence_is_private_to_revision(self):
+        result, calls = simulate(newer)
+        for i, row in enumerate(result["rounds"], 1):
+            child = row["child"]
+            self.assertEqual(row["revision"]["confidence"], 1)
+            self.assertEqual(row["selected"], child)
+            request = calls[f"{i}/revise/{child}"]
+            self.assertEqual(request["format"], study.REVISION)
+            self.assertEqual(request["messages"][0]["content"], study.REVISE)
+            worker = calls[f"{i}/worker/{child}"]
+            self.assertEqual(worker["messages"][0]["content"], row["revision"]["new_system_prompt"])
+        for label, body in calls.items():
+            if "/revise/" not in label:
+                self.assertNotIn("Clarify the evidence rule.", json.dumps(body))
+
+    def test_tiny_edit(self):
+        original = "one two three four five"
+        for candidate in ("one two four five", "one two new three four five", "one x y z five"):
+            self.assertTrue(study.tiny_edit(original, candidate))
+        for candidate in (original, original + " ", "one a b c d", "x two three four z"):
+            self.assertFalse(study.tiny_edit(original, candidate))
+
+    def test_tweak_requires_a_small_change_even_when_it_wins(self):
+        small, calls = simulate(newer, mode=study.TWEAK_MODE)
+        self.assertEqual(calls["1/revise/SP2"]["messages"][0]["content"], study.TWEAK)
+        self.assertEqual(small["survivor"], "SP5")
+        large, _ = simulate(newer, mode=study.TWEAK_MODE, prompt_prefix="An entirely different prompt")
+        self.assertEqual(large["survivor"], "SP1")
+
     def test_limits_and_types(self):
         answer = dict(quote="two words", reading="word " * 117, alternative="Other")
         self.assertEqual(study.violations("two words", answer), ["answer length"])
@@ -122,8 +163,7 @@ class InterpretationTests(unittest.TestCase):
     def test_frozen_chain(self):
         with patch.object(study.ab, "ollama", side_effect=AssertionError("unexpected network")):
             pilot = study.replay(study.FIXTURES / "interpret_pilot.json")
-            chain = study.ab.replay(study.FIXTURES / "interpret_chain.json",
-                                    require_mode=study.CHAIN, runner=study.experiment)
+            chain = study.replay(study.FIXTURES / "interpret_chain.json", chain=True)
         self.assertEqual(pilot["survivor"], "SP1")
         self.assertIsNone(chain["survivor"])
         self.assertEqual(chain["finalist"], "SP5")

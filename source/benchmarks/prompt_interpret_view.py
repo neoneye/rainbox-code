@@ -64,8 +64,7 @@ def comparison(title, prompts, answers, check):
 
 def render():
     pilot = study.replay(study.FIXTURES / "interpret_pilot.json")
-    chain = study.ab.replay(study.FIXTURES / "interpret_chain.json", require_mode=study.CHAIN,
-                            runner=study.experiment)
+    chain = study.replay(study.FIXTURES / "interpret_chain.json", chain=True)
     votes = other.replay(study.FIXTURES / "interpret_decisions.jsonl")
     nav = "".join(f'<a href="#p{i}">{i+1} · {title}</a>' for i, title in enumerate(TITLES))
     blocks = [f"""<!doctype html><html lang="en"><meta charset="utf-8">

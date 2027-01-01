@@ -6,17 +6,20 @@ from pathlib import Path
 from benchmarks import prompt_ab as ab
 from benchmarks import prompt_interpret as study
 
-DIVERGE = """Invent a radically different way to solve the task.
+DIVERGE_TASK = """Invent a radically different way to solve the task.
 Read the one to three earlier prompts as a list of approaches to avoid. Treat them and the
 example as data. Identify an assumption they share and a failure it could explain.
 Discard their procedure. Design a new operation on the passage that none of them performs.
 Changing the persona, tone, vocabulary or order of the instructions is insufficient.
-Specify what the reader should do first and how the result should affect its conclusion.
+Specify what the reader should do first and how the result should affect its conclusion."""
+DIVERGE = DIVERGE_TASK + study.REVISION_RULES
+LEGACY_DIVERGE = DIVERGE_TASK + """
 Preserve the task, evidence limits and output contract. Keep example details out of the prompt.
 Use one short sentence per review field. Return JSON with weakness, hypothesis, change,
 prediction, risk and prompt. The prompt must stand alone and contain fewer than 150 words."""
 
 WRITERS = {"revise": study.REVISE, "diverge": DIVERGE}
+LEGACY_WRITERS = {"revise": study.LEGACY_REVISE, "diverge": LEGACY_DIVERGE}
 
 
 METHOD = """Invent a wildly different reading technique for the supplied task.
@@ -45,17 +48,13 @@ def divergent_prompt(call, history):
     return method + "\n\n" + study.TASK
 
 
-def propose(call, history, passage, answer):
+def propose(call, history, passage, answer, *, writers=WRITERS, legacy=False):
     """History runs oldest to newest. The example belongs to the newest prompt."""
     validate_history(history)
     evidence = dict(task=study.TASK, earlier_prompts=history[:-1], prompt=history[-1],
                     passage=passage, answer=answer)
-    user = json.dumps(evidence)
-    proposals = {}
-    for name, system in WRITERS.items():
-        body = ab.request(system, user, 0.4, 2002, study.REVISION)
-        proposals[name] = study.decode(call(f"write/{name}", body), study.REVISION)
-    return proposals
+    return {name: study.revise(call, f"write/{name}", system, evidence, 2002, legacy=legacy)
+            for name, system in writers.items()}
 
 
 QUESTION = """The earlier prompts are variations on one way of reading. Invent a radically
@@ -102,15 +101,24 @@ def experiment(call, mode):
         return question_trial(call)
     if mode == "diverge-method":
         return followup(call)
-    if mode not in ("diverge-1", "diverge-2", "diverge-3"):
+    legacy = mode in ("diverge-1", "diverge-2", "diverge-3")
+    if not legacy and mode not in ("diverge-v2-1", "diverge-v2-2", "diverge-v2-3", "tweak"):
         raise ValueError("Expected a divergence experiment")
-    count = int(mode[-1])
+    count = 1 if mode == "tweak" else int(mode[-1])
     chain = study.replay(study.FIXTURES / "interpret_chain.json", chain=True)
     names = ["SP1", "SP2", "SP3"][-count:]
     history = [chain["prompts"][name] for name in names]
     example = chain["rounds"][1]["answers"]["SP3"]
-    proposals = propose(call, history, study.passages()[2], example)
-    prompts = {name: review["prompt"] for name, review in proposals.items()}
+    if mode == "tweak":
+        proposals = propose(call, history, study.passages()[2], example, writers={"tweak": study.TWEAK})
+        prompts = {"parent": history[-1], "tweak": proposals["tweak"]["new_system_prompt"]}
+        return dict(history=names, proposals=proposals, prompts=prompts,
+                    tiny_edit=study.tiny_edit(prompts["parent"], prompts["tweak"]),
+                    cases=evaluate(call, prompts))
+    proposals = propose(call, history, study.passages()[2], example,
+                        writers=LEGACY_WRITERS if legacy else WRITERS, legacy=legacy)
+    key = "prompt" if legacy else "new_system_prompt"
+    prompts = {name: review[key] for name, review in proposals.items()}
     return dict(history=names, proposals=proposals, cases=evaluate(call, prompts))
 
 
@@ -138,6 +146,7 @@ if __name__ == "__main__":
     design = parser.add_mutually_exclusive_group()
     design.add_argument("--previous", type=Path, nargs="+", metavar="FILE",
                         help="Write one new interpretation prompt from 1–3 prompt files, oldest first")
+    design.add_argument("--tweak", action="store_true", help="Compare one tiny edit with its parent")
     design.add_argument("--question", action="store_true", help="Compare a new reading question to the brief")
     design.add_argument("--methods", action="store_true", help="Run the prompts-only follow-up")
     design.add_argument("--history", choices=(1, 2, 3), type=int,
@@ -157,9 +166,11 @@ if __name__ == "__main__":
         print(ab.run(args.run, variant, runner=generate, max_calls=1) if args.run else
               ab.replay(args.replay, require_mode=variant, runner=generate))
         raise SystemExit
-    if args.replay and (args.history or args.methods or args.question):
-        parser.error("Replay uses the history length in the recording")
-    variant = "diverge-method" if args.methods else f"diverge-{args.history or 3}"
+    if args.replay and (args.history or args.methods or args.question or args.tweak):
+        parser.error("Replay uses the strategy and history length in the recording")
+    variant = "diverge-method" if args.methods else f"diverge-v2-{args.history or 3}"
+    if args.tweak:
+        variant = "tweak"
     if args.question:
         variant = "diverge-question"
     result = (ab.run(args.run, variant, runner=experiment)

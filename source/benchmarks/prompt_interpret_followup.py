@@ -12,8 +12,7 @@ MODE = "interpret-followup"
 def experiment(call, mode):
     if mode != MODE:
         raise ValueError("Expected intermediate-prompt check")
-    chain = ab.replay(study.FIXTURES / "interpret_chain.json", require_mode=study.CHAIN,
-                      runner=study.experiment)
+    chain = study.replay(study.FIXTURES / "interpret_chain.json", chain=True)
     promoted = [r["child"] for r in chain["rounds"][:-1] if r["child"] == r["selected"]]
     if not promoted:
         raise ValueError("No intermediate revision passed both comparisons")
