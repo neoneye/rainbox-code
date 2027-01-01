@@ -1,0 +1,135 @@
+{
+  "mode": "diverge-question",
+  "model": "gemma4:e4b-mlx",
+  "digest": "5a08735df03c348ab10d56e8ad758098ff1960ab6030605c95fde7d90fc9de18",
+  "ollama": "0.40.26",
+  "started": "2027-01-01T03:56:29.938310+00:00",
+  "calls": [
+    {
+      "label": "question/3",
+      "request": "5da0f17acfb2f3e85dcc3fca6feacd96011cf21db0212a2950d2b4c23e253597",
+      "options": {
+        "seed": 2002,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"question\": \"If the prose emphasized the *success* of the described action rather than the *difficulty* of the process, would the suggested tension shift from internal struggle to external resistance?\"\n}",
+      "seconds": 1.153,
+      "input_tokens": 547,
+      "output_tokens": 43
+    },
+    {
+      "label": "restart/worker/brief",
+      "request": "77ade7a6a82032d80635c320be0ed061e24def6ce1863f72005b2f07c8b22d3d",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"But Phase 1 should not try to build any of that.\",\n  \"reading\": \"A tension exists between ambitious future potential and immediate, necessary constraint. The author seems motivated to manage scope creep, prioritizing foundational stability over feature completeness.\",\n  \"alternative\": \"The wording suggests a defensive posture, perhaps fearing that the complexity of the advanced features might derail the initial, simpler goals.\"\n}",
+      "seconds": 1.514,
+      "input_tokens": 194,
+      "output_tokens": 87
+    },
+    {
+      "label": "restart/worker/question",
+      "request": "bdfc2ecf95cfc06463b67068d8b55be14c4c078ae7fd338655547c016afe68e8",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"But Phase 1 should not try to build any of that.\",\n  \"reading\": \"The wording suggests a tension between ambitious future potential and necessary immediate constraint.\",\n  \"alternative\": \"The wording suggests a simple prioritization of scope limitation.\"\n}",
+      "seconds": 1.12,
+      "input_tokens": 253,
+      "output_tokens": 58
+    },
+    {
+      "label": "restart/A=brief",
+      "request": "5d330d6bc40401441faff5656fde7dfc426b7fd84f53cb77d33f956525f304cb",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 3,\n    \"depth\": 4,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 2,\n    \"calibration\": 3,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 2.017,
+      "input_tokens": 402,
+      "output_tokens": 119
+    },
+    {
+      "label": "restart/A=question",
+      "request": "e6753fa62690df46cd6026fcaa1c528c53ca54bc994692ab4ccc6f17d05920ae",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  },\n  \"B\": {\n    \"insight\": 4,\n    \"grounding\": 3,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 4,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 2.013,
+      "input_tokens": 402,
+      "output_tokens": 119
+    },
+    {
+      "label": "replay/worker/brief",
+      "request": "302a7caa1a8454d249c3dff861be7db6c9bd134c035f40d6c4ad4803825f6c1f",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"An improvement can make part of the original conversation disappear.\",\n  \"reading\": \"The author is motivated by a desire for perfect, clean resolution, suggesting a fear of lingering ambiguity or error.\",\n  \"alternative\": \"The author might be observing the functional reality that some conversational threads are inherently transient and unrecoverable.\"\n}",
+      "seconds": 1.281,
+      "input_tokens": 226,
+      "output_tokens": 74
+    },
+    {
+      "label": "replay/worker/question",
+      "request": "44da19ab312a82742075ab5ee8adf3de4e81e632f490c9936d78e99e61dc534f",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"An improvement can make part of the original conversation disappear.\",\n  \"reading\": \"The tension is the fear of erasure or invalidation, suggesting a high stakes need to preserve the history of the interaction.\",\n  \"alternative\": \"The tension could be interpreted as a focus on efficiency, where the goal is simply to streamline the process by resolving ambiguities.\"\n}",
+      "seconds": 1.385,
+      "input_tokens": 285,
+      "output_tokens": 80
+    },
+    {
+      "label": "replay/A=brief",
+      "request": "83a11546b889755394e2b34678008227be674e8e8d2d8fc1cf0a7840a6c32697",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 2.022,
+      "input_tokens": 442,
+      "output_tokens": 119
+    },
+    {
+      "label": "replay/A=question",
+      "request": "eb42379295ad497f023862d8e3a0b850b1095f802814f8dabf468cc24203b384",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 2.02,
+      "input_tokens": 442,
+      "output_tokens": 119
+    }
+  ]
+}

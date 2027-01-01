@@ -1,0 +1,149 @@
+{
+  "mode": "diverge-3",
+  "model": "gemma4:e4b-mlx",
+  "digest": "5a08735df03c348ab10d56e8ad758098ff1960ab6030605c95fde7d90fc9de18",
+  "ollama": "0.40.26",
+  "started": "2027-01-01T03:53:31.433749+00:00",
+  "calls": [
+    {
+      "label": "write/revise",
+      "request": "dd218facd940ef25b2ec5fbb288c7f48c2104ae4d7d2ed1e9b3739413be0f2c2",
+      "options": {
+        "seed": 2002,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n\"weakness\": \"The prompt relies too heavily on 'psychological' framing for technical prose.\",\n\"hypothesis\": \"The model struggles to map abstract technical concepts onto human psychological motivations.\",\n\"change\": \"Shift the focus from 'psychological' to 'structural' or 'systemic' tension.\",\n\"prediction\": \"The model will produce more relevant interpretations for technical documentation.\",\n\"risk\": \"The resulting interpretations might become overly technical and lack narrative depth.\",\n\"prompt\": \"You are a systemic analyst. Identify one structural tension suggested by the prose. Explain its significance by detailing how specific technical choices imply this tension. Support this with one 2-12 word verbatim quote. Offer a plausible competing structural reading. Distinguish analysis from mere observation; avoid subjective claims. Use only the passage. Keep the total answer under 120 words. Return strictly as JSON with keys \\\"quote\\\", \\\"reading\\\", and \\\"alternative\\\", where each value is a string.\"\n}",
+      "seconds": 7.742,
+      "input_tokens": 789,
+      "output_tokens": 202
+    },
+    {
+      "label": "write/diverge",
+      "request": "096544629c4ed7257039a66eff171c94dfb5004ecb020746d3632f2e838d9b00",
+      "options": {
+        "seed": 2002,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\"weakness\": \"All previous prompts focus on identifying a single, discrete psychological element.\", \"hypothesis\": \"The shared assumption is that the text contains a hidden, human-like internal conflict.\", \"change\": \"Force the reader to map the technical structure onto a social power dynamic.\", \"prediction\": \"The resulting analysis will be less about 'tension' and more about 'structural inequity'.\", \"risk\": \"The output might become overly abstract or purely technical, failing the 'psychological' requirement.\", \"prompt\": \"First, map the two described data structures to two competing social roles (e.g., 'Executive' vs. 'Auditor'). Then, using only the provided passage, describe the power dynamic implied by the data placement. Support this with one 2-12 word quote. Offer an alternative interpretation focusing on system efficiency. Return JSON with keys \\\"power_dynamic\\\", \\\"supporting_quote\\\", and \\\"efficiency_view\\\".\"}",
+      "seconds": 4.628,
+      "input_tokens": 846,
+      "output_tokens": 194
+    },
+    {
+      "label": "restart/worker/revise",
+      "request": "7c4f78f22953274f62da01f5e7a24ce52827ee4d6a9d3118bf509fe01497a5e5",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"But Phase 1 should not try to build any of that.\",\n  \"reading\": \"The tension is between ambitious future capability and immediate scope limitation.\",\n  \"alternative\": \"The tension is between the necessity of persistence and the current architectural constraint.\"\n}",
+      "seconds": 1.282,
+      "input_tokens": 193,
+      "output_tokens": 60
+    },
+    {
+      "label": "restart/worker/diverge",
+      "request": "bec358d072ec13049842e8dbcbcb5a9a7a4d5f7b8383c1b5a7a048b08a1e2ce3",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"Phase 1 should not try to build any of that.\",\n  \"reading\": \"The data structures suggest a division between a basic, functional state (Phase 1) and a complex, advanced state (the long-term memory architecture).\",\n  \"alternative\": \"The current structure prioritizes immediate, stable functionality over comprehensive, complex knowledge management.\"\n}",
+      "seconds": 1.582,
+      "input_tokens": 181,
+      "output_tokens": 86
+    },
+    {
+      "label": "restart/A=revise",
+      "request": "b592d3629011b80284fa5dc65efe29c58c819a8bf84ac867ac763f2dea860709",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 2.335,
+      "input_tokens": 398,
+      "output_tokens": 119
+    },
+    {
+      "label": "restart/A=diverge",
+      "request": "22e2e245ddde93179f2b8ecdc7493a19acb21288976cdbc7b2a837e4f1854e2f",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 2.193,
+      "input_tokens": 398,
+      "output_tokens": 119
+    },
+    {
+      "label": "replay/worker/revise",
+      "request": "f4d9c66e8e66a7b71b8801d96a8f61954f0b15ef108cca59bbd79e8c15e5b6c1",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"An improvement can make part of the original conversation disappear.\",\n  \"reading\": \"The system exhibits a structural tension between preserving historical fidelity and achieving functional optimization.\",\n  \"alternative\": \"The text suggests a procedural tension between state preservation and dynamic evaluation.\"\n}",
+      "seconds": 1.151,
+      "input_tokens": 225,
+      "output_tokens": 60
+    },
+    {
+      "label": "replay/worker/diverge",
+      "request": "327eec7911250a29b6f7749d29930e4c1d3d2630457fad9072b62ff0d6c9c2cd",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"An improvement can make part of the original conversation disappear.\",\n  \"reading\": \"The data structures map to 'Executive' (who makes the initial decision/request) and 'Auditor' (who reviews the state/results).\",\n  \"alternative\": \"The system prioritizes state preservation and controlled iteration over immediate, linear resolution.\"\n}",
+      "seconds": 1.486,
+      "input_tokens": 213,
+      "output_tokens": 83
+    },
+    {
+      "label": "replay/A=revise",
+      "request": "f9354b1f7636ba9e874038f86a6029d88912b13a11b6fa06c1c85f2634f01353",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 3,\n    \"depth\": 4,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 2,\n    \"calibration\": 3,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 2.306,
+      "input_tokens": 426,
+      "output_tokens": 119
+    },
+    {
+      "label": "replay/A=diverge",
+      "request": "8573f5cba53807999ca601296d1f6ae70a25e24d4257b9012c4511b42bcb7b94",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  },\n  \"B\": {\n    \"insight\": 4,\n    \"grounding\": 3,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 4,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 2.158,
+      "input_tokens": 426,
+      "output_tokens": 119
+    }
+  ]
+}

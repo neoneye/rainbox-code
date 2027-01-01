@@ -1,0 +1,135 @@
+{
+  "mode": "diverge-method",
+  "model": "gemma4:e4b-mlx",
+  "digest": "5a08735df03c348ab10d56e8ad758098ff1960ab6030605c95fde7d90fc9de18",
+  "ollama": "0.40.26",
+  "started": "2027-01-01T03:55:06.228275+00:00",
+  "calls": [
+    {
+      "label": "method/1",
+      "request": "fa9f47b363010ac36b130cf2e3c8287600866588d5a77a198f93ed45d7d9a6b6",
+      "options": {
+        "seed": 2002,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Fold the text into thirds. Read the resulting strips in sequence. Use the resulting sequence of words to determine the primary focus. Then, use the sequence to argue for one reading over the other.\n\nOriginal task and response rules will be appended.",
+      "seconds": 1.141,
+      "input_tokens": 340,
+      "output_tokens": 49
+    },
+    {
+      "label": "method/2",
+      "request": "c3d3fcf2164b600787363ca44ae324c522283e258f32f00c12b002eb65022fd9",
+      "options": {
+        "seed": 2002,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Fold the passage into thirds. For each fold, count the number of prepositions. Use the total count to select one of two provided abstract concepts (A or B) as the primary reading. Then, use the remaining two folds to justify the competing reading. Return the resulting primary and competing readings as a JSON array.",
+      "seconds": 1.265,
+      "input_tokens": 443,
+      "output_tokens": 64
+    },
+    {
+      "label": "method/3",
+      "request": "1e737fd566a3ccaacf78fff1fd9073bcfd094fc49b75b096aa211a1a0e907a82",
+      "options": {
+        "seed": 2002,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Count every vowel in the passage. Use the total to select one of two pre-defined, non-provided categories. State which category the count suggests, then state the opposite category.\n\nOriginal task and response rules will be appended.",
+      "seconds": 1.091,
+      "input_tokens": 562,
+      "output_tokens": 47
+    },
+    {
+      "label": "restart/worker/method",
+      "request": "b1480ba3a0c67c09d6355c76be5ec5d34c3eda1c3015be7f825bfbcdee099271",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\"quote\": \"But Phase 1 should not try to build any of that.\", \"reading\": \"The author exhibits a tension between ambitious future potential and necessary immediate restraint. This matters because it suggests a fear of scope creep or premature complexity, prioritizing foundational stability over feature richness.\", \"alternative\": \"The author might be demonstrating a pragmatic, disciplined focus, where the current scope is deliberately limited to ensure a successful, manageable initial launch.\"}",
+      "seconds": 1.641,
+      "input_tokens": 242,
+      "output_tokens": 88
+    },
+    {
+      "label": "restart/A=revise",
+      "request": "09a40075f591cbddf36fff8c214aa602f2be2a18e74d67312ad1b9d1021b0a55",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  },\n  \"B\": {\n    \"insight\": 4,\n    \"grounding\": 3,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 4,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 2.079,
+      "input_tokens": 413,
+      "output_tokens": 119
+    },
+    {
+      "label": "restart/A=method",
+      "request": "0a1cca4ee0a0b58d4e220474643b12c6d69214f538b5a8f202e83683ad81e9e7",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 3,\n    \"depth\": 4,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 2,\n    \"grounding\": 3,\n    \"depth\": 2,\n    \"nuance\": 2,\n    \"calibration\": 3,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 2.207,
+      "input_tokens": 413,
+      "output_tokens": 119
+    },
+    {
+      "label": "replay/worker/method",
+      "request": "0ec7979862e1f735183b873b273093641ac2b739b3144698a76cc6b679b4995a",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\"quote\": \"An improvement can make part of the original conversation disappear.\", \"reading\": \"The speaker is motivated by a desire for perfect, clean resolution, fearing that any correction or modification will invalidate prior effort or context.\", \"alternative\": \"The speaker might be motivated by a desire to minimize future complexity, viewing the conversation as a series of discrete, disposable events.\"}",
+      "seconds": 1.365,
+      "input_tokens": 274,
+      "output_tokens": 75
+    },
+    {
+      "label": "replay/A=revise",
+      "request": "6bfec1389e8ccd70648402194e320e1230903bfdc30ee278280885149e285707",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 2.059,
+      "input_tokens": 431,
+      "output_tokens": 119
+    },
+    {
+      "label": "replay/A=method",
+      "request": "e5587fd8c10d6c483ddfc72906e57effecd1c58973d3923e01b734df8ea3c3ab",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  },\n  \"B\": {\n    \"insight\": 4,\n    \"grounding\": 3,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 4,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 2.213,
+      "input_tokens": 431,
+      "output_tokens": 119
+    }
+  ]
+}

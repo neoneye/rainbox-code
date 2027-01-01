@@ -158,6 +158,12 @@ follow-up added three, and System One added eight. These 67 requests
 include 59 generative calls. Accepted candidates can change future
 comparisons, so the selection runner permits up to 42 calls per run.
 
+## Follow-up
+
+[Experiment 6](prompt_diverge_results.md) gives a different writer one to
+three earlier prompts and tests whether changing the method improves the
+answer while keeping the writer temperature fixed.
+
 ## Run and inspect
 
 The [runner](prompt_interpret.py) uses local `gemma4:e4b-mlx` in fresh
