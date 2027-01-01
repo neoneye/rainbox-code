@@ -94,6 +94,20 @@ function nodeView(id){
           "<p>No usable action. The writer received no KPI hint.</p>";
       }else html+="<p>The writer also received the feedback from every listed review stage.</p>";
     }
+    if(n.regression){
+      const {earlier,current,status,feedback}=n.regression;
+      html+="<h3>Regression check · "+link(earlier)+" → "+link(current)+"</h3>"+
+        fold("Compare system prompts",'<div class="grid"><div>Predecessor'+block(nodes[earlier].prompt)+
+          "</div><div>Current"+block(nodes[current].prompt)+"</div></div>");
+      if(feedback){
+        html+="<b>Criticism sent to the writer</b>"+block(feedback.criticism)+
+          "<p>Earlier wording · "+esc(feedback.earlier_quote)+"<br>Current wording · "+esc(feedback.current_quote)+"</p>";
+      }else{
+        const reason={none:"No regression reported",unverified:"Could not verify a change in the quoted text",
+                      invalid:"Invalid or incomplete comparison"};
+        html+="<p>"+reason[status]+". No criticism sent.</p>";
+      }
+    }
     if(n.rejected)html+="<p>Rejected proposals · "+n.rejected+"</p>";
     for(const row of rows.filter(r=>r.label.startsWith(prefix)&&!r.label.startsWith(prefix+"p"))){
       html+="<b>"+esc(row.label.slice(prefix.length))+" output</b>"+block(row.response)+trace(row);

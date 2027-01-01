@@ -233,3 +233,43 @@ into three named sections. #16 already used the suggested approach.
 Some actions were vague and #1 copied an example from its action.
 These ten calls tested delivery and wording. Downstream answer quality
 remains unmeasured.
+
+## 2027-01-01 · Criticize a change against its predecessor
+
+Can Gemma identify a specific mistake more reliably when it can see the
+previous wording? The [comparison node](prompt_regression.py) sees the
+original goal and two prompts. It gets no grades, examples or answers.
+It may report one newly introduced defect or abstain. A criticism needs
+an exact quote from each prompt and at least one quote that distinguishes
+the versions. This verifies wording only. The criticism remains a
+hypothesis about the effect on answers.
+
+Enable `--regression-from 1` for a new experiment or
+`--regression-from 44` for the next candidate after the 450-call
+checkpoint. Each proposal gets at most one comparison call within the
+budget. The root has no predecessor. For a crossover, a separate random
+draw seeded by candidate ID picks one eligible input and one of that
+input's direct parents. The writer receives the criticism and both quotes
+with the input's number. Retries reuse this feedback. The walkthrough
+shows both prompts and whether the criticism reached the writer.
+This can run independently of either KPI mode.
+
+**Six comparisons and four writer calls.** We reused four saved edits
+and supplied the new criticism to the original writers with their
+original examples, other feedback and seeds. The writers were asked to
+explain whether they acted on it. Inspection of their prompts showed
+mixed results.
+
+| Compared | Criticism | Effect on the next rewrite |
+| --- | --- | --- |
+| #0 → #4 | Replaced the requested analysis with structural mapping | #5 restored the task but kept the mapping |
+| #19 → #22 | Switched to plot mechanics | #23 retained the instruction to abandon the task |
+| #19 → #32 | Dropped the explicit synthesis | #33 restored the missing step |
+| #30 → #34 | Assumed an unsupported subject and motive | #35 removed the motive but still assumed a technical input |
+
+Gemma abstained on identical prompts. It incorrectly reported a lost
+step on a close rewording (#19 → #38). An extra comma in its quotation
+blocked that criticism. An accurate quote could still support an
+incorrect inference. The six critic calls took 12.28 seconds in total.
+These deliberately selected cases establish neither reduced bias nor
+better downstream answers. The search and reserved passages were untouched.

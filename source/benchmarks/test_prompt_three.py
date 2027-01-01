@@ -214,7 +214,9 @@ class ThreeTests(unittest.TestCase):
             self.assertEqual(path, "chat")
             chats.append(body)
             system = body["messages"][0]["content"]
-            if system.endswith(run.gen.WRITE):
+            if system == run.prompt_regression.CRITIC:
+                response = json.dumps(dict(verdict="none", earlier_quote="", current_quote="", criticism=""))
+            elif system.endswith(run.gen.WRITE):
                 response = json.dumps(dict(change="edit", prompt=f"Explore {len(chats)}"))
             elif system == run.EXTRACT_ACTIONS:
                 response = json.dumps(dict(actions=["one", "two"]))
@@ -235,7 +237,11 @@ class ThreeTests(unittest.TestCase):
                 run.run(directory, live=True, resume_at=151)
             start = len(first["nodes"]) + 1  # The last proposal may still be in progress.
             result = run.run(directory, live=True, resume_at=150, kpi_from=start,
-                             kpi_action_from=start + 2)
+                             kpi_action_from=start + 2, regression_from=start + 1)
+            self.assertNotIn("regression", result["nodes"][start])
+            self.assertEqual(result["nodes"][start + 1]["regression"]["status"], "none")
+            with self.assertRaises(ValueError):
+                run.run(directory, regression_from=start)
             self.assertNotIn("kpi_actions", result["nodes"][start])
             self.assertIn("kpi_actions", result["nodes"][start + 2])
             with self.assertRaises(ValueError):

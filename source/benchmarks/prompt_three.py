@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import random
 
-from benchmarks import prompt_generations as gen
+from benchmarks import prompt_generations as gen, prompt_regression
 
 MAX_CALLS = 150
 MAX_NODES = 100
@@ -107,7 +107,8 @@ def rank(node, batch):
     return fitness(node, batch), -len(gen.tree.words(node["prompt"])), -node["id"]
 
 
-def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None, kpi_from=None, kpi_action_from=None):
+def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None,
+            kpi_from=None, kpi_action_from=None, regression_from=None):
     i = len(nodes)
     if policy and move in policy.MOVES:
         instruction = policy.MOVES[move]
@@ -167,6 +168,14 @@ def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None,
                 example["kpi_feedback"] = hint
             writer = exposure["writer"]
             exposure["kpi"] = dict(texts=writer["texts"][:1], sources=writer["sources"][:1], scores=False)
+    if regression_from is not None and i >= regression_from:
+        comparison = prompt_regression.review(call, i, nodes, parents)
+        if comparison:
+            review_trace["regression"] = comparison
+            if comparison["status"] == "forwarded":
+                number = parents.index(comparison["current"]) + 1
+                data["regression_feedback"] = dict(prompt_number=number, **comparison["feedback"])
+                writer_system = prompt_regression.WRITE + "\n" + writer_system
     for attempt in range(5):
         item = request(f"writer{attempt}", writer_system, data, gen.SCHEMA, 0.85,
                        2000 + i * 10 + attempt)
@@ -181,16 +190,18 @@ def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None,
     raise RuntimeError(f"No valid edit for #{i}")
 
 
-def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES, kpi_from=None, kpi_action_from=None):
+def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES,
+           kpi_from=None, kpi_action_from=None, regression_from=None):
     if not (1 <= max_calls <= MAX_CALLS and 1 <= max_nodes <= MAX_NODES):
         raise ValueError("Limits may only be reduced")
     return _search(call, progress=progress, max_calls=max_calls, max_nodes=max_nodes,
-                   kpi_from=kpi_from, kpi_action_from=kpi_action_from)
+                   kpi_from=kpi_from, kpi_action_from=kpi_action_from, regression_from=regression_from)
 
 
-def _search(call, *, progress, max_calls, max_nodes, policy=None, kpi_from=None, kpi_action_from=None):
-    if any(i is not None and i < 1 for i in (kpi_from, kpi_action_from)):
-        raise ValueError("KPI feedback starts at a positive candidate ID")
+def _search(call, *, progress, max_calls, max_nodes, policy=None,
+            kpi_from=None, kpi_action_from=None, regression_from=None):
+    if any(i is not None and i < 1 for i in (kpi_from, kpi_action_from, regression_from)):
+        raise ValueError("Feedback starts at a positive candidate ID")
     if kpi_from is not None and kpi_action_from is not None and kpi_action_from <= kpi_from:
         raise ValueError("The action stage must start after the full-review stage")
     passages = gen.study.passages()
@@ -240,7 +251,8 @@ def _search(call, *, progress, max_calls, max_nodes, policy=None, kpi_from=None,
                 if not policy and not all(p in current["evaluated"] for p in parents):
                     continue
                 node = propose(limited, nodes, batch, passages, g, move, parents, rng,
-                               policy=policy, kpi_from=kpi_from, kpi_action_from=kpi_action_from)
+                               policy=policy, kpi_from=kpi_from, kpi_action_from=kpi_action_from,
+                               regression_from=regression_from)
                 if policy and nodes[parents[0]]["generation"] == g:
                     node["follow_up"] = parents[0]
                 nodes.append(node)
@@ -257,11 +269,13 @@ def _search(call, *, progress, max_calls, max_nodes, policy=None, kpi_from=None,
         return dict(nodes=nodes, rounds=rounds, best=best, calls=used, stop=str(stop),
                     **({"kpi_from": kpi_from} if kpi_from is not None else {}),
                     **({"kpi_action_from": kpi_action_from} if kpi_action_from is not None else {}),
+                    **({"regression_from": regression_from} if regression_from is not None else {}),
                     **({"chains": True} if policy else {}),
                     passages=passages, limits=dict(calls=max_calls, nodes=max_nodes))
 
 
-def run(directory, live=False, *, resume_at=0, chains=False, kpi_from=None, kpi_action_from=None):
+def run(directory, live=False, *, resume_at=0, chains=False, kpi_from=None, kpi_action_from=None,
+        regression_from=None):
     """Pin the continuation to a recorded boundary so restarts cannot extend it."""
     journal = directory / "calls.jsonl"
     if resume_at < 0:
@@ -279,19 +293,20 @@ def run(directory, live=False, *, resume_at=0, chains=False, kpi_from=None, kpi_
         if live and chains != saved.get("chains", False):
             raise ValueError("Choose the same search mode as the recording")
         chains = saved.get("chains", False)
-        if "kpi_from" in saved:
-            if kpi_from is not None and kpi_from != saved["kpi_from"]:
-                raise ValueError("Cannot change the recorded KPI feedback boundary")
-            kpi_from = saved["kpi_from"]
-        if "kpi_action_from" in saved:
-            if kpi_action_from is not None and kpi_action_from != saved["kpi_action_from"]:
-                raise ValueError("Cannot change the recorded KPI action boundary")
-            kpi_action_from = saved["kpi_action_from"]
+
+        def boundary(key, requested):
+            if key in saved and requested is not None and saved[key] != requested:
+                raise ValueError(f"Cannot change the recorded {key} boundary")
+            return saved.get(key, requested)
+
+        kpi_from = boundary("kpi_from", kpi_from)
+        kpi_action_from = boundary("kpi_action_from", kpi_action_from)
+        regression_from = boundary("regression_from", regression_from)
     policy = None
     if chains:
         from benchmarks import prompt_chains as policy
     runner = partial(_search, max_calls=limit, max_nodes=MAX_NODES, policy=policy,
-                     kpi_from=kpi_from, kpi_action_from=kpi_action_from)
+                     kpi_from=kpi_from, kpi_action_from=kpi_action_from, regression_from=regression_from)
     return gen.tree.run(directory, live, runner=runner, invoke=policy.invoke if policy else None)
 
 
@@ -306,6 +321,9 @@ if __name__ == "__main__":
                         help="Give writers an open KPI review from candidate ID onward (1 for a new search)")
     parser.add_argument("--kpi-action-from", type=int, metavar="ID",
                         help="Give writers one randomly selected KPI action from this candidate onward")
+    parser.add_argument("--regression-from", type=int, metavar="ID",
+                        help="Critique an input prompt against its predecessor from this candidate onward")
     args = parser.parse_args()
     run(args.directory, args.live, resume_at=args.resume_at, chains=args.chains,
-        kpi_from=args.kpi_from, kpi_action_from=args.kpi_action_from)
+        kpi_from=args.kpi_from, kpi_action_from=args.kpi_action_from,
+        regression_from=args.regression_from)
