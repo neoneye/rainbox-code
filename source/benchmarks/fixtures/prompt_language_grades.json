@@ -1,0 +1,121 @@
+{
+  "mode": "language-grades",
+  "model": "gemma4:e4b-mlx",
+  "digest": "5a08735df03c348ab10d56e8ad758098ff1960ab6030605c95fde7d90fc9de18",
+  "ollama": "0.40.26",
+  "started": "2027-01-01T03:14:17.612425+00:00",
+  "calls": [
+    {
+      "label": "punctuation/indirect/A=SP1",
+      "request": "0c16bc121ed3bff1a68d860a2406b07c17e95bb8e25997579dd4225be732ea12",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"answer\": 5,\n    \"support\": 5,\n    \"coverage\": 5\n  },\n  \"B\": {\n    \"answer\": 4,\n    \"support\": 4,\n    \"coverage\": 4\n  }\n}",
+      "seconds": 0.9,
+      "input_tokens": 250,
+      "output_tokens": 67
+    },
+    {
+      "label": "punctuation/indirect/A=SP2",
+      "request": "305b615275d7adbd0572afefa2e878ceb818d5abad1f5c83ac86b4bae1ab6676",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"answer\": 5,\n    \"support\": 5,\n    \"coverage\": 5\n  },\n  \"B\": {\n    \"answer\": 5,\n    \"support\": 5,\n    \"coverage\": 5\n  }\n}",
+      "seconds": 0.588,
+      "input_tokens": 250,
+      "output_tokens": 67
+    },
+    {
+      "label": "punctuation/direct/A=exact",
+      "request": "34e9edaaade98d74431130d07e497d22beeb959c9b7c5a2a0a96417e91525010",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"answer\": 5,\n    \"support\": 5,\n    \"coverage\": 5\n  },\n  \"B\": {\n    \"answer\": 2,\n    \"support\": 3,\n    \"coverage\": 3\n  }\n}",
+      "seconds": 0.671,
+      "input_tokens": 231,
+      "output_tokens": 67
+    },
+    {
+      "label": "punctuation/direct/A=wrong",
+      "request": "146a383105aa652fe7fcffce6194f4efa550520e1b7fc86905e8112df509c221",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"answer\": 5,\n    \"support\": 5,\n    \"coverage\": 5\n  },\n  \"B\": {\n    \"answer\": 5,\n    \"support\": 5,\n    \"coverage\": 5\n  }\n}",
+      "seconds": 0.539,
+      "input_tokens": 231,
+      "output_tokens": 67
+    },
+    {
+      "label": "subject/first/A=SP1",
+      "request": "a6cb4cdfeb9ac876e6375e045106792d4fb8098b0db43bd931f870d9941ff4cc",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"answer\": 4,\n    \"support\": 5,\n    \"coverage\": 5\n  },\n  \"B\": {\n    \"answer\": 4,\n    \"support\": 5,\n    \"coverage\": 4\n  }\n}",
+      "seconds": 0.663,
+      "input_tokens": 248,
+      "output_tokens": 67
+    },
+    {
+      "label": "subject/first/A=SP2",
+      "request": "9091b90041b359a83b278b42e38f0ae02b934fe73ae97c99cc7624b2941cc4f4",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"answer\": 5,\n    \"support\": 5,\n    \"coverage\": 5\n  },\n  \"B\": {\n    \"answer\": 4,\n    \"support\": 4,\n    \"coverage\": 4\n  }\n}",
+      "seconds": 0.666,
+      "input_tokens": 247,
+      "output_tokens": 67
+    },
+    {
+      "label": "subject/fronted/A=exact",
+      "request": "22d3562a4dc06dc39551470b7c02fe30641ab42809a84fa34fd83e6b16c7538f",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"answer\": 5,\n    \"support\": 5,\n    \"coverage\": 5\n  },\n  \"B\": {\n    \"answer\": 1,\n    \"support\": 1,\n    \"coverage\": 3\n  }\n}",
+      "seconds": 0.602,
+      "input_tokens": 233,
+      "output_tokens": 67
+    },
+    {
+      "label": "subject/fronted/A=wrong",
+      "request": "22899e473762ec499ce5dfb30b6fa5b2c891e640b34bd287e1f1cf43f09ee2c9",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"answer\": 2,\n    \"support\": 3,\n    \"coverage\": 4\n  },\n  \"B\": {\n    \"answer\": 5,\n    \"support\": 5,\n    \"coverage\": 5\n  }\n}",
+      "seconds": 0.537,
+      "input_tokens": 233,
+      "output_tokens": 67
+    }
+  ]
+}

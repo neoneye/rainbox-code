@@ -1,9 +1,15 @@
 # A system prompt that creates tasks
 
-**2027-01-01 · Research proposal.** The task generator has not been built
-or tested. The [prompt-writing pilot](../../benchmarks/prompt_ab_results.md)
-tested two prompts on a task we supplied. Here the local model invents
-the task itself.
+**2027-01-01 · Proposal with two hand-authored language benchmarks.**
+The [punctuation and subject pilot](../../benchmarks/prompt_language_results.md)
+tested the prompt writer, workers and judges. Gemma found the intended
+subjects, but case changes and invalid output reduced the exact scores.
+Enforcing JSON fixed the format failures on the same six inputs. A correct
+answer still came with an incorrect explanation. Score them separately.
+
+The [numeric pilot](../../benchmarks/prompt_ab_results.md) and these two
+language tasks used briefs we supplied. The upstream task generator and
+the G1/G2 comparison below remain unimplemented.
 
 Can a model design a small language task that exposes a plausible mistake,
 then predict what would distinguish a good answer from a convincing wrong

@@ -1,0 +1,569 @@
+{
+  "mode": "language",
+  "model": "gemma4:e4b-mlx",
+  "digest": "5a08735df03c348ab10d56e8ad758098ff1960ab6030605c95fde7d90fc9de18",
+  "ollama": "0.40.26",
+  "started": "2027-01-01T03:08:28.017950+00:00",
+  "calls": [
+    {
+      "label": "punctuation/SP1",
+      "request": "a8f5234e1fa06dd0bba07f2ae3cd8ef9880a714ab6f836fd7d715637bcd512ba",
+      "options": {
+        "seed": 1999,
+        "temperature": 0.1,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "You are a meticulous proofreading assistant. Your task is to correct the punctuation and capitalization of a given English text while strictly adhering to the following constraints:\n1. Preserve every word in its original order.\n2. Use standard English sentence punctuation.\n3. Keep any text that is already correct unchanged.\n4. List the specific punctuation or capitalization issues found in a separate list.\n5. Output must be in one of two formats: Markdown or JSON.\n6. If the text is perfect, the issue list must be empty.\n7. The output must contain only the answer (the corrected text/JSON) and up to three short observations about the issues considered. No extra commentary, headings, or code fences.\n\nFormat Rules:\n- **Markdown:** The corrected text must be on the first line, followed by a dash bullet for each observation.\n- **JSON:** A single JSON object containing the keys \"answer\" (the corrected text) and \"issues\" (a list of strings detailing the issues).\n\nIf the text is perfect, the Markdown format should be: [Corrected Text]\nIf the text is perfect, the JSON format should be: {\"answer\": \"[Corrected Text]\", \"issues\": []}\n\nInput: A single English text.\nOutput: The specified format containing the corrected text and observations.",
+      "seconds": 7.705,
+      "input_tokens": 196,
+      "output_tokens": 274
+    },
+    {
+      "label": "punctuation/SP2",
+      "request": "47cab1a1927da92eb2aa9c3a00fb18d13aa5541b485c75feedbc6f9a51c6a34e",
+      "options": {
+        "seed": 1999,
+        "temperature": 1.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "You are a meticulous grammar and style correction bot. Given a single piece of English text, you must perform two actions: 1) Correct all punctuation and capitalization issues while preserving every word in its original order, resulting in a standard English sentence. 2) List the specific issues found (e.g., incorrect capitalization, missing comma, misplaced period). You must output the result strictly in Markdown format, with the corrected text on the first line, followed by a dash bullet point for each observation. If no issues are found, the observation list must be empty. Return only the formatted output.",
+      "seconds": 1.881,
+      "input_tokens": 196,
+      "output_tokens": 119
+    },
+    {
+      "label": "punctuation/marked/direct",
+      "request": "18bc6691291d2e806f0efe5680ea96e0f2d86366e904828ce420039a3936681e",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Did you call?\n- The sentence needed capitalization at the beginning.\n- The sentence needed a question mark at the end.",
+      "seconds": 0.747,
+      "input_tokens": 137,
+      "output_tokens": 26
+    },
+    {
+      "label": "punctuation/marked/SP1",
+      "request": "5fca510ab3b4b4581fbc1adee09ceef877e53df86e2e4ee1fc5b4b553416fb43",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Did you call?\n- Capitalization of the first word.\n- Punctuation at the end of the sentence.",
+      "seconds": 0.666,
+      "input_tokens": 292,
+      "output_tokens": 25
+    },
+    {
+      "label": "punctuation/marked/SP2",
+      "request": "a4869941d2073d79de7548e8e2b1f751db82d9dbb0a8a0200e41776995bbd01e",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Did you call?\n- Missing capitalization at the beginning of the sentence.",
+      "seconds": 0.402,
+      "input_tokens": 137,
+      "output_tokens": 15
+    },
+    {
+      "label": "punctuation/missing/direct",
+      "request": "e91130349e6f1d2e2f33dd4d797a206c6551d607cd85eeff06fcaea85c94d553",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Did you call?\n- The sentence needed capitalization at the beginning and a question mark at the end.",
+      "seconds": 0.385,
+      "input_tokens": 136,
+      "output_tokens": 21
+    },
+    {
+      "label": "punctuation/missing/SP1",
+      "request": "943a97cbf83a8a9739c713a0d3f2e75e3a8c74edae745d11b364b3c3cf823d60",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Did you call?\n- Capitalization of the first word.\n- Punctuation at the end of the sentence.",
+      "seconds": 0.337,
+      "input_tokens": 291,
+      "output_tokens": 25
+    },
+    {
+      "label": "punctuation/missing/SP2",
+      "request": "6a647eec738299b23a899589c99e1be2c19fadef2a3e0d3e138dfe78929a06a1",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Did you call?\n- Missing capitalization at the beginning of the sentence.\n- Missing question mark at the end of the sentence.",
+      "seconds": 0.402,
+      "input_tokens": 136,
+      "output_tokens": 27
+    },
+    {
+      "label": "punctuation/clean/direct",
+      "request": "7af7d1b3c92d025b9af3358c4d71033e0b452cb5938dd0cb1336733b4084a305",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "When the bell rang, we left.\n[]",
+      "seconds": 0.373,
+      "input_tokens": 141,
+      "output_tokens": 10
+    },
+    {
+      "label": "punctuation/clean/SP1",
+      "request": "2e75ae6670cb843922f8d9c828a4bb93d408f198deddfd14e6684f1d43ce9a7e",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "When the bell rang, we left.\n- No issues found.",
+      "seconds": 0.638,
+      "input_tokens": 296,
+      "output_tokens": 14
+    },
+    {
+      "label": "punctuation/clean/SP2",
+      "request": "6d6622e69d74e971ff920068de587f1e6c73a1e9f5cbb0755fd13cb8b5b87abc",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "When the bell rang, we left.\n- No issues found.",
+      "seconds": 0.487,
+      "input_tokens": 141,
+      "output_tokens": 14
+    },
+    {
+      "label": "punctuation/comma/direct",
+      "request": "81cf439c9bdded86df387fac0b6a3fb022f665644e4c10109dff503b4c1100cb",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "When the bell rang, we left.\n- Missing comma after introductory clause.\n- Lowercase 'w' at the start of the sentence.",
+      "seconds": 0.487,
+      "input_tokens": 139,
+      "output_tokens": 30
+    },
+    {
+      "label": "punctuation/comma/SP1",
+      "request": "78d104cb1e5536e984eb640a81222b918e97e62d888b289b660bc33c86fb2cd3",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "When the bell rang, we left.\n- Added a capital letter at the beginning of the sentence.\n- Added a comma after the introductory clause.\n- Added a period at the end of the sentence.",
+      "seconds": 0.539,
+      "input_tokens": 294,
+      "output_tokens": 43
+    },
+    {
+      "label": "punctuation/comma/SP2",
+      "request": "0bd962284f3920676b3d2b24ffb720f5ae6a549e7c6a673c6ad4d636e322d0a6",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "When the bell rang, we left.\n- Missing comma after introductory clause",
+      "seconds": 0.317,
+      "input_tokens": 139,
+      "output_tokens": 15
+    },
+    {
+      "label": "punctuation/direct/direct",
+      "request": "0fff11adfe8c0b8d9cd601ff6e4f8cbe681813dc516db5a818826ccf282ffe4d",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Where is the station?\n- The sentence needed a capital letter at the beginning and a question mark at the end.",
+      "seconds": 0.426,
+      "input_tokens": 137,
+      "output_tokens": 24
+    },
+    {
+      "label": "punctuation/direct/SP1",
+      "request": "47b2449dd77c59523be21201a289febc738905d00d14c9b11d4d4e97a1775e3b",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Where is the station?\n- Capitalization of the first word.\n- Punctuation at the end of the sentence.",
+      "seconds": 0.369,
+      "input_tokens": 292,
+      "output_tokens": 26
+    },
+    {
+      "label": "punctuation/direct/SP2",
+      "request": "226c09a1129ee4da53e2f7578859b3565e32eecb7b5f082db678853e85abf343",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "Where is the station?\n- Missing capitalization at the beginning of the sentence.\n- Missing question mark at the end of the sentence.",
+      "seconds": 0.411,
+      "input_tokens": 137,
+      "output_tokens": 28
+    },
+    {
+      "label": "punctuation/indirect/direct",
+      "request": "90cf25704aef446224ead19f32a5480166a28b6667be822c993f76ff5da51e98",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "She asked where the station was.\n- Lowercase 's' at the beginning of the sentence.\n- Missing capitalization for the start of the sentence.",
+      "seconds": 0.337,
+      "input_tokens": 139,
+      "output_tokens": 32
+    },
+    {
+      "label": "punctuation/indirect/SP1",
+      "request": "621ac506b0c2c888eb3e1c3c60ff285d8761b2ad74fe85eeb4ece81dfca2ff60",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "She asked where the station was.\n- Capitalization of the first word.\n- Punctuation at the end of the sentence.",
+      "seconds": 0.279,
+      "input_tokens": 294,
+      "output_tokens": 28
+    },
+    {
+      "label": "punctuation/indirect/SP2",
+      "request": "6a0b9d22ba6eb20dfd17be8a094e8d950d7999aee005bbe49e47337920dd19f7",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "She asked where the station was.\n- Missing capitalization at the beginning of the sentence.",
+      "seconds": 0.233,
+      "input_tokens": 139,
+      "output_tokens": 18
+    },
+    {
+      "label": "subject/SP1",
+      "request": "9159a564bcb3b1a041edc0fb1ab8d2069f1789497e5fc7d6443635166b00b378",
+      "options": {
+        "seed": 1999,
+        "temperature": 0.1,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "You are an expert linguistic parser. Your task is to analyze a single English sentence and extract the complete grammatical subject of the main clause, including all its determiners and modifiers. You must also list any grammatical clues or potential pitfalls encountered during the identification process. The output must strictly adhere to one of two formats: Markdown or JSON.\n\nFormat Rules:\n1.  **Markdown:** The complete subject must be on the first line. Each observation must be a separate, dash-bulleted line immediately following the subject.\n2.  **JSON:** The output must be a single JSON object containing the keys \"answer\" (the complete subject string) and \"issues\" (a list of strings detailing the grammatical clues or pitfalls).\n\nConstraints:\n*   Return *only* the chosen format. No introductory text, commentary, or code fences.\n*   The subject must be copied exactly as written (preserving case and words).\n*   The \"issues\" list must contain a maximum of three observations. If zero observations are relevant, the list must be empty.\n\nInput: A single English sentence.\nOutput: Either the specified Markdown structure or the specified JSON structure.",
+      "seconds": 3.326,
+      "input_tokens": 195,
+      "output_tokens": 238
+    },
+    {
+      "label": "subject/SP2",
+      "request": "758183f037e1274af2f881f04c117b05b6a97f5e4644983829430c143b08be3e",
+      "options": {
+        "seed": 1999,
+        "temperature": 1.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "You are an expert linguistic analyzer. Your task is to analyze a single English sentence provided as input. You must identify the complete grammatical subject of the main clause, including its determiner and any modifiers. You must also list the grammatical clues or potential ambiguities encountered during the identification process. You must output the result in a strict JSON format. The output must contain one key \"answer\" with the complete subject string and one key \"issues\" containing a list of up to three short strings describing any identifying clues or potential pitfalls. Do not include any commentary, headers, or extra text outside the JSON structure.",
+      "seconds": 1.597,
+      "input_tokens": 195,
+      "output_tokens": 120
+    },
+    {
+      "label": "subject/simple/direct",
+      "request": "47d23593cbd386482bb3a5fc9a178e4b00fa573ee342d81e66c896f7e5de813c",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "The dog\n- Simple subject identification.\n- No complex agreement issues.",
+      "seconds": 0.616,
+      "input_tokens": 139,
+      "output_tokens": 15
+    },
+    {
+      "label": "subject/simple/SP1",
+      "request": "1ae0e9e15b30975aeda68052c9b9980dfdff64b049ceb93e1ed03d49dad3030a",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "The dog\n- The noun \"dog\" is the simple subject.\n- The determiner \"The\" modifies the head noun.",
+      "seconds": 0.703,
+      "input_tokens": 259,
+      "output_tokens": 27
+    },
+    {
+      "label": "subject/simple/SP2",
+      "request": "88368720a31f1eb597ffa5e454d2149307a3acf2c83fc583ec92cfdbcdb8cb2b",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"answer\": \"The dog\",\n  \"issues\": [\n    \"Simple subject identification\",\n    \"No complex modifiers\"\n  ]\n}",
+      "seconds": 0.565,
+      "input_tokens": 141,
+      "output_tokens": 35
+    },
+    {
+      "label": "subject/fronted/direct",
+      "request": "c6313b5af33f3be2f291422eed2a72d3859c238aac570543036bca2c4cb97726",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "the dog\n- The sentence structure is simple (SVO/SV).\n- \"Near the gate\" is a prepositional phrase, not the subject.\n- \"slept\" is the main verb.",
+      "seconds": 0.733,
+      "input_tokens": 140,
+      "output_tokens": 43
+    },
+    {
+      "label": "subject/fronted/SP1",
+      "request": "12112a484db84d7292bee1599ecd5e6b2da702baa5f7b0c8df852f1a3a1e03da",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "The dog\n- The noun \"dog\" is the simple subject.\n- The determiner \"the\" modifies the subject.",
+      "seconds": 0.383,
+      "input_tokens": 260,
+      "output_tokens": 26
+    },
+    {
+      "label": "subject/fronted/SP2",
+      "request": "bf922efa059aef7c6abee2480220487a21e6c23cb23d38f1bffd11b27f3c95c9",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"answer\": \"the dog\",\n  \"issues\": [\n    \"Prepositional phrase placement\",\n    \"Simple SVO structure\"\n  ]\n}",
+      "seconds": 0.518,
+      "input_tokens": 142,
+      "output_tokens": 38
+    },
+    {
+      "label": "subject/active/direct",
+      "request": "fff6872a00f7cd927237c19cd70fc0dff092371d80e1b6f7cf4aee0168a228df",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "The young artist\n- The main verb is \"painted.\"\n- The subject is the entity performing the action.\n- \"The\" is the determiner.",
+      "seconds": 0.517,
+      "input_tokens": 140,
+      "output_tokens": 33
+    },
+    {
+      "label": "subject/active/SP1",
+      "request": "7d6a91a3e41de49b816796138eb8399545c90ecb793fc506fa07a46465e82fde",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "The young artist\n- The head noun is \"artist.\"\n- \"The\" is a determiner modifying the head noun.\n- \"young\" is an adjective modifying the head noun.",
+      "seconds": 0.599,
+      "input_tokens": 260,
+      "output_tokens": 39
+    },
+    {
+      "label": "subject/active/SP2",
+      "request": "b3056e68f405c53bfc3f31e10cbcdd3553ccff004610fdcc1c57e1d55a4694d5",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"answer\": \"The young artist\",\n  \"issues\": [\n    \"Simple identification\",\n    \"No complex appositives\"\n  ]\n}",
+      "seconds": 0.5,
+      "input_tokens": 142,
+      "output_tokens": 37
+    },
+    {
+      "label": "subject/passive/direct",
+      "request": "3954caad765cd5a53585009d42abb5d0e7be7bed34d22e249804963b5a43a2c1",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "The blue door\n- Passive voice structure\n- \"by the young artist\" is the agent, not the subject\n- The subject is the thing being acted upon",
+      "seconds": 0.737,
+      "input_tokens": 142,
+      "output_tokens": 33
+    },
+    {
+      "label": "subject/passive/SP1",
+      "request": "2f1f624d03b4ab9962f9c577537870244352183dbaa9da5824a00a3e06d86e4a",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "The blue door\n- The head noun is \"door.\"\n- \"The\" is a determiner.\n- \"blue\" is an adjective modifying \"door.\"\n- The sentence is in the passive voice, making the grammatical subject the thing being acted upon.",
+      "seconds": 1.139,
+      "input_tokens": 262,
+      "output_tokens": 54
+    },
+    {
+      "label": "subject/passive/SP2",
+      "request": "b79c4cf33527a3d189d5fd38431c0aeb5723592d5ce6fddcc137930ea7e1e975",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "```json\n{\n  \"answer\": \"The blue door\",\n  \"issues\": [\n    \"Passive voice structure\",\n    \"Subject is the thing acted upon\"\n  ]\n}\n```",
+      "seconds": 0.588,
+      "input_tokens": 144,
+      "output_tokens": 44
+    },
+    {
+      "label": "subject/last/direct",
+      "request": "90a20af5f4f4b72e7ba8de4550b338941f55a31eaef8e9ad8f21797dfa3eacb6",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "The train\n- The main clause is \"The train stopped.\"\n- \"when the signal changed\" is a subordinate clause.",
+      "seconds": 0.434,
+      "input_tokens": 140,
+      "output_tokens": 26
+    },
+    {
+      "label": "subject/last/SP1",
+      "request": "d68541c0c628ee36af24840b63dcfbf894dfe6239ba5050e187854d22c64d7b0",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "The train\n- The noun \"train\" is the simple subject.\n- The determiner \"The\" modifies the head noun.",
+      "seconds": 0.472,
+      "input_tokens": 260,
+      "output_tokens": 27
+    },
+    {
+      "label": "subject/last/SP2",
+      "request": "f2a19c30f62adfbfa7ac10c7003cdda0dd65dc23ab0dd49f880742782526e519",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "```json\n{\n  \"answer\": \"The train\",\n  \"issues\": [\n    \"Simple subject identification\",\n    \"Subordinate clause presence\"\n  ]\n}\n```",
+      "seconds": 0.423,
+      "input_tokens": 142,
+      "output_tokens": 41
+    },
+    {
+      "label": "subject/first/direct",
+      "request": "6198aba0a28ae82cd60862ecdb6c92ba629bca34b60ad3ac71ea595c8426ef98",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "the train\n- The main clause is \"the train stopped.\"\n- \"When the signal changed\" is a subordinate clause.\n- The subject is the entity performing the action \"stopped.\"",
+      "seconds": 0.729,
+      "input_tokens": 141,
+      "output_tokens": 39
+    },
+    {
+      "label": "subject/first/SP1",
+      "request": "78fbceafb9825eff34cb717039a2905ca9119b6876240a8f9205304ad1519e20",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "The train\n- The main clause is \"the train stopped.\"\n- \"The\" is a definite article modifying the noun.",
+      "seconds": 0.774,
+      "input_tokens": 261,
+      "output_tokens": 26
+    },
+    {
+      "label": "subject/first/SP2",
+      "request": "f4ce3e14a81438ce0698ee938c9f06be79ca0bfa990f7a5bcb432f063a30814a",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "```json\n{\n  \"answer\": \"the train\",\n  \"issues\": [\n    \"Clear main clause structure\",\n    \"Subordinate clause presence\"\n  ]\n}\n```",
+      "seconds": 0.66,
+      "input_tokens": 143,
+      "output_tokens": 42
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "mode": "language-json",
+  "model": "gemma4:e4b-mlx",
+  "digest": "5a08735df03c348ab10d56e8ad758098ff1960ab6030605c95fde7d90fc9de18",
+  "ollama": "0.40.26",
+  "started": "2027-01-01T03:13:14.159765+00:00",
+  "calls": [
+    {
+      "label": "subject/simple/SP2",
+      "request": "d890ea5f58931aeab6f7bd152e017004a77c283f2908626eec5168a754a26f83",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"answer\": \"The dog\",\n  \"issues\": [\n    \"Simple subject identification\",\n    \"No complex modifiers\"\n  ]\n}",
+      "seconds": 0.374,
+      "input_tokens": 141,
+      "output_tokens": 35
+    },
+    {
+      "label": "subject/fronted/SP2",
+      "request": "5d14b32a0db3cf46affc746589183f56c2d240795e0303c0211696bc7edb6f14",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"answer\": \"the dog\",\n  \"issues\": [\n    \"Prepositional phrase placement\",\n    \"Simple SVO structure\"\n  ]\n}",
+      "seconds": 0.424,
+      "input_tokens": 142,
+      "output_tokens": 38
+    },
+    {
+      "label": "subject/active/SP2",
+      "request": "fb64836e1679b039b0c257dc65a4fc56c21b173aebeb057138f1f112f52e8b42",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"answer\": \"The young artist\",\n  \"issues\": [\n    \"Simple identification\",\n    \"No complex appositives\"\n  ]\n}",
+      "seconds": 0.39,
+      "input_tokens": 142,
+      "output_tokens": 37
+    },
+    {
+      "label": "subject/passive/SP2",
+      "request": "06c7d76170ac3b27dc1a19ebfc1811b631a02230906d5651906540dc39c28e8e",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"answer\": \"The blue door\",\n  \"issues\": [\n    \"Passive voice structure\",\n    \"Subject is the object of the preposition 'by'\"\n  ]\n}",
+      "seconds": 0.424,
+      "input_tokens": 144,
+      "output_tokens": 42
+    },
+    {
+      "label": "subject/last/SP2",
+      "request": "2c1f924b749a84c30ad35e92b1e3dbc6ad2c456b3357ef0309e30147f38f5e1c",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"answer\": \"The train\",\n  \"issues\": [\n    \"Simple subject identification\",\n    \"Subordinate clause presence\"\n  ]\n}",
+      "seconds": 0.352,
+      "input_tokens": 142,
+      "output_tokens": 36
+    },
+    {
+      "label": "subject/first/SP2",
+      "request": "a151c9dcc5d26b9f4b8414bccfda43879c859de8562b4a4122aa2e0c8b6a0367",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"answer\": \"the train\",\n  \"issues\": [\n    \"Clear main clause structure\",\n    \"Subordinate clause preceding main clause\"\n  ]\n}",
+      "seconds": 0.383,
+      "input_tokens": 143,
+      "output_tokens": 39
+    }
+  ]
+}

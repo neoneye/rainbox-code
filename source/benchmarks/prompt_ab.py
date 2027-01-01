@@ -66,12 +66,12 @@ def heights(text):
     return row
 
 
-def ratings(text, order):
+def ratings(text, order, axes=AXES):
     obj = json.loads(text)
     if type(obj) is not dict or set(obj) != {"A", "B"}:
         raise ValueError("Expected two ratings")
     for scores in obj.values():
-        if (type(scores) is not dict or set(scores) != set(AXES)
+        if (type(scores) is not dict or set(scores) != set(axes)
                 or not all(type(x) is int and 1 <= x <= 5 for x in scores.values())):
             raise ValueError("Invalid judge output")
     return {name: obj[key] for name, key in zip(order, "AB")}
@@ -194,7 +194,7 @@ def fingerprint(body):
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
 
-def run(path, mode="pilot"):
+def run(path, mode="pilot", *, runner=experiment, max_calls=10):
     model = next((m for m in ollama("tags")["models"] if m["name"] == MODEL), None)
     if not model or model.get("remote_host") or model.get("remote_model"):
         raise ValueError(f"{MODEL} must be installed locally")
@@ -203,8 +203,12 @@ def run(path, mode="pilot"):
                 started=datetime.now(timezone.utc).isoformat(), calls=[])
     with path.open("x", encoding="utf-8") as file:
         def call(label, body):
-            if len(tape["calls"]) >= 10:
-                raise RuntimeError("Pilot limited to ten calls")
+            count = len(tape["calls"])
+            if count >= max_calls:
+                raise RuntimeError(f"Experiment limited to {max_calls} calls")
+            if count and count % 10 == 0:
+                print("Cooling down for 60 seconds", flush=True, file=sys.stderr)
+                time.sleep(60)
             print(label, flush=True, file=sys.stderr)
             start = time.monotonic()
             data = ollama("chat", body)
@@ -219,14 +223,14 @@ def run(path, mode="pilot"):
             return text
 
         try:
-            result = experiment(call, mode)
+            result = runner(call, mode)
         finally:
             json.dump(tape, file, indent=2, ensure_ascii=False)
             file.write("\n")
     return result
 
 
-def replay(path, *, require_mode=None):
+def replay(path, *, require_mode=None, runner=experiment):
     tape = json.loads(path.read_text(encoding="utf-8"))
     if tape["model"] != MODEL:
         raise ValueError("Recording uses a different model")
@@ -242,7 +246,7 @@ def replay(path, *, require_mode=None):
             raise ValueError(f"Truncated {label}")
         return row["response"]
 
-    result = experiment(call, tape["mode"])
+    result = runner(call, tape["mode"])
     if next(rows, None) is not None:
         raise ValueError("Unexpected extra calls")
     return result

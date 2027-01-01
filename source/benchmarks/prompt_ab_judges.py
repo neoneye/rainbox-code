@@ -20,11 +20,11 @@ ITEMS = {
 }
 
 
-def questions():
+def questions(items=ITEMS):
     return [
         Question(f"{side}_{axis}", "choice",
                  f"Rate agreement for candidate {side} alone. {statement}", options=SCALE)
-        for side in "AB" for axis, statement in ITEMS.items()
+        for side in "AB" for axis, statement in items.items()
     ] + [Question("prefer", "choice", "Which candidate better satisfies the task overall?",
                   options={"A": "A is better", "B": "B is better", "tie": "Equally good"})]
 
@@ -44,10 +44,10 @@ def trials():
                     yield (name, model, keyed, left, right), state
 
 
-def collect(path):
-    ballot = questions()
+def collect(path, *, cases=trials, items=ITEMS):
+    ballot = questions(items)
     with path.open("x", encoding="utf-8") as file:
-        for index, (trial, state) in enumerate(trials()):
+        for index, (trial, state) in enumerate(cases()):
             if index and index % 8 == 0:
                 time.sleep(60)
             model = trial[1]
@@ -63,12 +63,12 @@ def collect(path):
             print(trial, meta["elapsed_ms"], flush=True)
 
 
-def summarize(path):
+def summarize(path, *, cases=trials, items=ITEMS):
     """Report top choices for diagnosis and abstain separately at the normal Choice band."""
     rows = (json.loads(line) for line in path.read_text().splitlines())
-    ballot = questions()
+    ballot = questions(items)
     results = {}
-    for (trial, state), row in zip(trials(), rows, strict=True):
+    for (trial, state), row in zip(cases(), rows, strict=True):
         if (row["trial"] != list(trial)
                 or row["request"] != ab.fingerprint([state, list(map(asdict, ballot))])):
             raise ValueError(f"Changed trial {trial}")
@@ -81,7 +81,7 @@ def summarize(path):
                     or not all(0 <= p <= 1 for p in values.values())):
                 raise ValueError(f"Bad probabilities for {q.name}")
             labels[q.name] = max(values, key=values.get)
-        ratings = {candidate: {axis: int(labels[f"{side}_{axis}"]) for axis in ab.AXES}
+        ratings = {candidate: {axis: int(labels[f"{side}_{axis}"]) for axis in items}
                    for side, candidate in zip("AB", (left, right))}
         choice = labels["prefer"]
         vote = {"A": left, "B": right, "tie": "tie"}[choice]
