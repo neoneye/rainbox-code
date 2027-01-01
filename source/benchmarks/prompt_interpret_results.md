@@ -242,6 +242,69 @@ venv/bin/python -m benchmarks.prompt_diverge --tweak --run /tmp/tweak.json
 venv/bin/python -m benchmarks.prompt_interpret --tweak --run /tmp/tweak-selection.json
 ```
 
+## Experiment 8 · Can a hybrid outperform both parents?
+
+The [hybrid writer](prompt_hybrid.py) gets two system prompts for the
+same task. It looks for a useful instruction from each, then combines
+them so that one compensates for a weakness of the other. It returns
+`reasoning`, `new_system_prompt` and `confidence`. Confidence predicts
+how the hybrid will perform relative to the stronger parent.
+
+We chose SP1 for its attention to evidence and the diagnostic chain's
+SP4 for its relationship analogy. SP1 survived the selection rounds.
+SP4 beat SP1 and SP3 on simulated conversations but strained the analogy
+on technical prose. Could a hybrid use that perspective selectively?
+
+The writer saw only the two prompts and the task. We ran all three
+prompts on the same [two passages](fixtures/diverge_passages.json)
+from experiments 6 and 7. We compared the hybrid separately with each
+parent, showing the anonymous answers in both orders. To pass, a distinct
+hybrid under 150 words must win every comparison in both orders and its
+answers must pass the quote and length checks. The judge never sees
+the writer's prediction.
+
+### Result
+
+Gemma predicted **5/5** for its 85-word hybrid. The table shows the
+hybrid's score first in both columns, out of 30.
+
+| Passage | Opponent | Hybrid shown first | Hybrid shown second | Verdict |
+| --- | --- | ---: | ---: | --- |
+| Restart | SP1 | 18 / 22 | 18 / 18 | Inconclusive |
+| Restart | SP4 | 19 / 24 | 18 / 22 | SP4 |
+| Conversation replay | SP1 | 18 / 24 | 18 / 22 | SP1 |
+| Conversation replay | SP4 | 18 / 23 | 12 / 18 | SP4 |
+
+**Reject this candidate.** It inherited SP4's instruction to read every
+passage as a human relationship. On conversation replay it interpreted
+“erase the cost of the misunderstanding” as a desire to repair relational
+damage. The passage warns that replaying a fixed conversation can hide
+the cost of a mistake. The quote was exact, yet the reading missed what
+the warning was about.
+
+The writer saw no evidence of when the analogy had failed. A useful next
+test would give it a success and a failure for each parent, reserving new
+passages for evaluation. This run used 15 local Gemma 4 E4B calls and
+20.8 seconds of request time plus a 60-second cooldown. The same model
+wrote, answered and judged. One hybrid on two passages gives little
+evidence about how other combinations would perform.
+
+From `source/`, replay the [recorded trial](fixtures/hybrid.json) offline.
+
+```bash
+venv/bin/python -m benchmarks.prompt_hybrid --replay benchmarks/fixtures/hybrid.json
+```
+
+For a new paired trial, use `--run` with an unused path. To generate a
+single proposal for your own task, supply two plain-text prompt files
+with the same requirements. This skips the interpretation benchmark.
+Replay with the same files in the same order.
+
+```bash
+venv/bin/python -m benchmarks.prompt_hybrid --run /tmp/hybrid.json --parents first.txt second.txt
+venv/bin/python -m benchmarks.prompt_hybrid --replay /tmp/hybrid.json --parents first.txt second.txt
+```
+
 ## Run and inspect experiments 3–5
 
 The [runner](prompt_interpret.py) uses local `gemma4:e4b-mlx` in fresh
