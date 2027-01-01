@@ -155,7 +155,12 @@ function diagram(focus){
         (elite?"#19364c":pair?"#c9e8dd":"#f2e9dc")+'"/>'+
         label(x,y+17,"#"+id,color,14)+label(x,y+34,title,color,11)+label(x,y+50,(blind?score(id,r.passage):r.scores[id]??"—")+"/30",color)+'</a>';
     });
-    cards+='<rect x="410" y="'+(y+66)+'" width="300" height="22" rx="8" fill="white"/>'+label(560,y+81,"G"+r.generation+" · "+(blind?names[r.passage]:r.batch.map(p=>names[p]).join(" / ")),"#006454",12);
+    const caption="G"+r.generation+" · "+(blind?names[r.passage]:r.batch.map(p=>names[p]).join(" / "));
+    if(!blind&&rounds.length<=2){
+      cards+=label(135,r.generation===1?y-26:y+81,caption,"#006454",12);
+    }else{
+      cards+=label(560,y+81,caption,"#006454",12);
+    }
     previous=next;
   }
   return '<div class="scroll map"><svg viewBox="0 0 1120 '+(30+155*rounds.length)+'" aria-label="Prompt generations">'+lines+cards+'</svg></div>';
@@ -177,8 +182,8 @@ function threeOverview(focus){
   const count=rows.length, capped=result.stop==="calls"?"call":"node";
   const heading=r=>r.batch.map(p=>names[p]);
   const grade=(r,i)=>r.scores[i]??"—";
-  const scores=(r,ids)=>table(["Prompt","Edit","Source",...heading(r),"Weighted /30"],ids.map(i=>[
-    link(i),nodes[i].move,links(nodes[i].parents)||"—",...r.batch.map(p=>nodes[i].tests[p]?.total??"—"),
+  const scores=(r,ids,compact=false)=>table(["Prompt",...(compact?[]:["Edit","Source"]),...heading(r),"Weighted /30"],ids.map(i=>[
+    link(i),...(compact?[]:[nodes[i].move,links(nodes[i].parents)||"—"]),...r.batch.map(p=>nodes[i].tests[p]?.total??"—"),
     "<b>"+grade(r,i)+"</b>"]));
   const selected=rounds.findLast(r=>r.elite.length===4)??rounds[0];
   const vague=nodes.filter(n=>n.move==="generalize").map(n=>{
@@ -186,7 +191,7 @@ function threeOverview(focus){
     const change=r.scores[n.id]-r.scores[p];
     return '<div class="box"><small>GENERATION '+r.generation+'</small><p>'+link(p)+" · "+grade(r,p)+
       " → "+link(n.id)+" · "+grade(r,n.id)+" &nbsp; <b>"+(isNaN(change)?"Incomplete":(change>0?"+":"")+change)+
-      "</b></p>"+fold("Parent prompt",block(nodes[p].prompt))+block(n.prompt)+scores(r,[p,n.id])+"</div>";
+      "</b></p>"+fold("Parent prompt",block(nodes[p].prompt))+block(n.prompt)+scores(r,[p,n.id],true)+"</div>";
   });
   let html='<div class="kicker">'+esc(model.model)+" · "+esc(model.started.slice(0,10))+' UTC</div>'+
     '<h1>Can a vaguer prompt help?</h1><p class="lead">'+esc(nodes[0].prompt)+'</p>'+
