@@ -65,12 +65,13 @@ def structured(call, label, body, schema):
 class Worker:
     """Keep the text unconstrained. Learn the output budget from completed calls."""
 
-    def __init__(self, call):
+    def __init__(self, call, *, start_long=False):
+        self.start_long = start_long
         self.call = call
         self.overflows = 0
 
     def __call__(self, label, prompt, passage):
-        sizes = (1024, 2048, 3072) if self.overflows < 2 else (2048, 3072)
+        sizes = (1024, 2048, 3072) if not self.start_long and self.overflows < 2 else (2048, 3072)
         for limit in sizes:
             body = ab.request(prompt, passage, 0.0, 1999)
             body["options"]["num_predict"] = limit

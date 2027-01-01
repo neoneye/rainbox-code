@@ -6,6 +6,7 @@ from statistics import median
 from pathlib import Path
 
 from benchmarks import prompt_generations as gen
+from benchmarks import prompt_three as three
 
 
 def diversity(result):
@@ -16,7 +17,19 @@ def diversity(result):
 
 def render(result, rows, model):
     template = Path(__file__).with_name("prompt_generations.html").read_text(encoding="utf-8")
-    bundle = dict(result=result, rows=rows, model=model, moves=gen.OPERATORS, spread=diversity(result))
+    if "limits" in result:
+        rounds = []
+        nodes = result["nodes"]
+        for r in result["rounds"]:
+            scores = {i: three.fitness(nodes[i], r["batch"]) for i in r["evaluated"]}
+            children = [n["id"] for n in nodes if n["generation"] == r["generation"]]
+            ranking = sorted(scores, key=lambda i: three.rank(nodes[i], r["batch"]), reverse=True)
+            ranking.extend(i for i in r["parents"] + children if i not in scores)
+            rounds.append(dict(r, ranking=ranking, scores=scores))
+        result = dict(result, rounds=rounds)
+    bundle = dict(result=result, rows=rows, model=model,
+                  moves=dict(gen.OPERATORS, generalize=three.GENERALIZE),
+                  spread=diversity(result) if "blind" in result else [])
     data = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return template.replace("/*BUNDLE*/", data)
 
@@ -24,8 +37,10 @@ def render(result, rows, model):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    folder = parser.parse_args().directory
-    result = gen.tree.run(folder, runner=gen.search)
+    parser.add_argument("--three", action="store_true", help="Replay a bounded three-passage search")
+    args = parser.parse_args()
+    folder = args.directory
+    result = gen.tree.run(folder, runner=three.search if args.three else gen.search)
     rows = [json.loads(s) for s in (folder / "calls.jsonl").read_text().splitlines()]
     meta = json.loads((folder / "model.json").read_text())
     (folder / "report.html").write_text(render(result, rows, meta), encoding="utf-8")
