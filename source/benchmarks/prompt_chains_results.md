@@ -304,3 +304,46 @@ It cannot establish diversity of reasoning or answer quality.
 The explicit prompt presupposed recurring symbols. The more ambitious
 prompt invited speculation about an unstated detail. Both could encourage
 unsupported interpretations. No worker or judge was called in the preview.
+
+## 2027-01-01 UTC · Five starts at 150 and 300 calls
+
+Fresh search at `490b3dcc` with `--chains --kpi-action-from 6 --regression-from 6`.
+The five generator requests matched the preview. Four generated prompts
+differed despite the same settings and seeds. The two checkpoints share
+a byte-identical 150-call prefix. Neither reserved passage was used.
+
+**Call 150.** The first block used 144 Gemma and six D3 requests, including
+one truncated Gemma attempt. D3 broke the first-generation tie at 24.25
+in favor of open-ended #1 over next-level #5. Five Whys #4 scored 23.75,
+opinionated #3 scored 23.50 and explicit #2 was eliminated at 16.
+Generation two was still open. Repair #7 and hybrid #12 led at 24.50.
+Hybrid #10 assumed technical input and asked for text it already had.
+Its passage scores of 6, 27 and 23 yielded 15.50 with the weakest doubled.
+
+**Call 300.** Another 150 Gemma requests brought the graph to 24 candidates
+plus the unscored goal. Deduplication #15 combined #4 and #3 to win the
+second generation. It dropped to 22.50 on the next three passages.
+
+| Candidate | Origin | Generation 2 | Generation 3 so far |
+| --- | --- | ---: | ---: |
+| #23 | Hybrid of #15 and #12 | — | 24.75 |
+| #18 | Weaken #15 | — | 24.25 |
+| #1 | Open-ended | 23.75 | 24.00 |
+| #12 | Hybrid of #1 and #3 | 24.50 | 24.00 |
+| #7 | Repair #6 | 24.50 | 23.50 |
+| #15 | Deduplicate #4 and #3 | 24.75 | 22.50 |
+
+Each generation uses a different batch. #23 scored 23, 27 and 26 against
+#12's 23, 27 and 23. Its only gain came on a passage for which its writer
+had seen #12's answer. #1 scored 24.25, 23.75 and 24.00 over three batches.
+The budget ended after #24's third answer, before its grade. Generation
+three is incomplete.
+
+**Follow-ups and criticism.** Two of four immediate descendants beat
+their starting parent, one tied and one lost. All 19 mutations received
+a selected action and a criticism. The critic objected to #15 forcing
+one conclusion. #18 dropped that constraint and gained 1.75 points.
+The critic then objected to its removal. Repair #19 restored it and lost
+0.50 points against #18 on the same passages. The critic can argue either
+side of a choice. These results cannot isolate its effect from the other
+edits or establish that a higher score transfers to unseen passages.
