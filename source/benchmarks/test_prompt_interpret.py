@@ -1,0 +1,167 @@
+"""Offline checks for the interpretation, revision and selection experiments."""
+import json
+import unittest
+from unittest.mock import patch
+
+from benchmarks import prompt_interpret as study
+from benchmarks import prompt_interpret_judges as other
+
+
+def simulate(prefer, invalid=()):
+    """Synthetic worker embeds its prompt ID so the test judge can rank it."""
+    requests = {}
+
+    def call(label, body):
+        assert label not in requests
+        requests[label] = body
+        user = body["messages"][1]["content"]
+        _, role, name = label.split("/", 2)
+        if role == "write":
+            return f"Prompt {name}"
+        if role == "revise":
+            review = dict.fromkeys(study.REVISION["properties"], "Test.")
+            review["prompt"] = f"Prompt {name}"
+            return json.dumps(review)
+        if role == "worker":
+            quote = " ".join(user.split()[:3])
+            if name in invalid:
+                quote = "untraceable excerpt"
+            return json.dumps(dict(quote=quote, reading=name, alternative="An alternative."))
+        pair = json.loads(user)
+        scores = prefer(pair["A"]["reading"], pair["B"]["reading"])
+        return json.dumps({side: dict.fromkeys(study.RUBRIC, score)
+                           for side, score in zip("AB", scores)})
+
+    return study.experiment(call, study.MODE), requests
+
+
+def newer(a, b):
+    return (5, 2) if a > b else (2, 5)
+
+
+class InterpretationTests(unittest.TestCase):
+    def test_promoted_chain_and_holdout(self):
+        result, calls = simulate(newer)
+        self.assertEqual(len(calls), 42)
+        self.assertEqual(result["initial"]["start"], "warm")
+        self.assertEqual(result["survivor"], "SP5")
+        self.assertEqual(set(result["holdout"]["checks"]), {"brief", "SP1"})
+        passages = [calls[f"{i}/worker/{'SP1' if i else 'warm'}"]["messages"][1]["content"]
+                    for i in range(6)]
+        self.assertEqual(len(set(passages)), 6)
+        for i, row in enumerate(result["rounds"], 1):
+            self.assertEqual(row["parent"], f"SP{i}")
+            self.assertEqual(set(row["checks"]), {"SP1", f"SP{i}"})
+            revision = calls[f"{i}/revise/SP{i+1}"]
+            payload = json.loads(revision["messages"][1]["content"])
+            self.assertEqual(payload["prompt"], result["prompts"][row["parent"]])
+            self.assertEqual(payload["passage"], passages[i-1])
+            previous = result["rounds"][i-2]["answers"][row["parent"]] if i > 1 else (
+                result["initial"]["answers"]["warm"])
+            self.assertEqual(payload["answer"], previous)
+            for hidden in passages[i:]:
+                self.assertNotIn(hidden, revision["messages"][1]["content"])
+        for label, body in calls.items():
+            if not label.startswith("5/"):
+                self.assertNotIn(passages[5], body["messages"][1]["content"])
+
+    def test_order_bias_keeps_original(self):
+        result, calls = simulate(lambda a, b: (5, 1))
+        self.assertEqual(len(calls), 30)
+        self.assertEqual(result["initial"]["vote"]["winner"], "inconclusive")
+        self.assertEqual(result["survivor"], "SP1")
+        self.assertTrue(all(r["parent"] == "SP1" for r in result["rounds"]))
+        self.assertEqual(set(result["prompts"]), {"cold", "warm", "brief", "SP1", "SP2",
+                                                  "SP3", "SP4", "SP5"})
+
+    def test_invalid_claim_never_promoted(self):
+        result, calls = simulate(newer, invalid={"SP2"})
+        first, second = result["rounds"][:2]
+        check = first["checks"]["SP1"]
+        self.assertEqual(check["winner"], "SP2")
+        self.assertEqual(check["violations"]["SP2"], ["quote absent"])
+        self.assertEqual(second["parent"], "SP1")
+        revision = json.loads(calls["2/revise/SP3"]["messages"][1]["content"])
+        self.assertEqual(revision["answer"], first["answers"]["SP1"])
+
+    def test_winning_over_parent_alone_is_insufficient(self):
+        def prefer(a, b):
+            if {a, b} == {"SP1", "SP3"}:
+                return 3, 3
+            return newer(a, b)
+
+        result, _ = simulate(prefer)
+        row = result["rounds"][1]
+        self.assertEqual(row["checks"]["SP2"]["winner"], "SP3")
+        self.assertEqual(row["selected"], "SP2")
+
+    def test_limits_and_types(self):
+        answer = dict(quote="two words", reading="word " * 117, alternative="Other")
+        self.assertEqual(study.violations("two words", answer), ["answer length"])
+        with self.assertRaises(ValueError):
+            study.decode('{"quote":false}', study.ANALYSIS)
+        with self.assertRaises(ValueError):
+            study.decode('{"quote":"a b","reading":"x","alternative":" "}', study.ANALYSIS)
+
+    def test_blind_swap(self):
+        _, calls = simulate(newer)
+        for label, body in calls.items():
+            if "/A=" not in label:
+                continue
+            pair = json.loads(body["messages"][1]["content"])
+            self.assertEqual(set(pair), {"passage", "A", "B"})
+            for side in "AB":
+                self.assertEqual(set(pair[side]), {"reading", "quote", "alternative"})
+            prefix = label.split("/A=")[0]
+            reverse = calls[f"{prefix}/A={pair['B']['reading']}"]
+            self.assertEqual(json.loads(reverse["messages"][1]["content"]),
+                             dict(pair, A=pair["B"], B=pair["A"]))
+
+    def test_frozen_chain(self):
+        with patch.object(study.ab, "ollama", side_effect=AssertionError("unexpected network")):
+            pilot = study.replay(study.FIXTURES / "interpret_pilot.json")
+            chain = study.ab.replay(study.FIXTURES / "interpret_chain.json",
+                                    require_mode=study.CHAIN, runner=study.experiment)
+        self.assertEqual(pilot["survivor"], "SP1")
+        self.assertIsNone(chain["survivor"])
+        self.assertEqual(chain["finalist"], "SP5")
+        self.assertEqual(chain["initial"], pilot["initial"])
+        self.assertEqual(chain["rounds"][0]["revision"], pilot["rounds"][0]["revision"])
+        for i, row in enumerate(chain["rounds"], 1):
+            self.assertEqual(row["parent"], f"SP{i}")
+            self.assertEqual(row["answers"]["SP1"], pilot["rounds"][i-1]["answers"]["SP1"])
+        self.assertNotEqual(pilot["prompts"]["SP3"], chain["prompts"]["SP3"])
+
+    def test_cache_uses_request_and_label(self):
+        path = study.FIXTURES / "interpret_pilot.json"
+        lookup = study.with_frozen_calls(lambda *_: "fresh", path)
+        body = study.ab.request(study.WRITE, study.TASK, 0.1, 1999)
+        self.assertNotEqual(lookup("0/write/cold", body), "fresh")
+        self.assertEqual(lookup("another-label", body), "fresh")
+        body["options"]["seed"] += 1
+        self.assertEqual(lookup("0/write/cold", body), "fresh")
+
+    def test_independent_judges(self):
+        with patch.object(other.judges, "ask_model", side_effect=AssertionError("unexpected network")):
+            votes = other.replay(study.FIXTURES / "interpret_decisions.jsonl")
+        self.assertEqual(len(votes), 4)
+        for (case, model, keyed), result in votes.items():
+            self.assertFalse(keyed)
+            self.assertIn(case, ("revision", "holdout"))
+            self.assertIn(model, other.judges.MODELS)
+            self.assertEqual(len(result["grades"]), 2)
+
+    def test_followup_and_inspection_page(self):
+        from benchmarks import prompt_interpret_followup as followup
+        from benchmarks import prompt_interpret_view as view
+
+        with patch.object(study.ab, "ollama", side_effect=AssertionError("unexpected network")), \
+                patch.object(other.judges, "ask_model", side_effect=AssertionError("unexpected network")):
+            probe = followup.replay(study.FIXTURES / "interpret_followup.json")
+            html = view.render()
+        self.assertEqual(probe["name"], "SP4")
+        self.assertEqual(set(probe["answers"]), {"SP1", "SP4"})
+        self.assertEqual(html.count("<section "), 6)
+        self.assertNotIn("<script", html)
+        self.assertIn("Exploratory follow-up", html)
+        self.assertIn("Diagnostic chain", html)

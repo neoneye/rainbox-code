@@ -1,0 +1,196 @@
+# Can Gemma improve a psychological reading of project prose?
+
+**2027-01-01 · Experiments 3–5.** The revision writer identified a real
+weakness, yet none of its four proposals won promotion. Two lost in both
+orders and two had mixed results. Keep SP1 as the experimental baseline.
+The final comparison did not establish that SP1 beats the raw task brief.
+
+The [six passages](fixtures/interpret_passages.json) are two or three
+paragraphs each, copied from project documentation with whitespace
+normalized. They include RainBox design proposals and “Why PlanExe exists”
+from the PlanExe README. The source revision and filename accompany each
+passage. No chat, diary, personal records or live assistant state were used.
+
+We asked for a possible tension or motivation suggested by the **text**,
+one exact quote of 2–12 words and a competing reading. These are hypotheses
+about how to read design prose. They are weak evidence about real people.
+A quote can be genuine while the inference drawn from it is wrong.
+
+## 3 · Two prompts from scratch
+
+Gemma wrote two prompts from the same brief at temperatures 0.1 and 1.0.
+The first passage describes why remembering facts across chat rooms
+can still leave an assistant unable to pick up interrupted work.
+
+| Candidate | Selected passage fragment | What the worker inferred |
+| --- | --- | --- |
+| 0.1 | “each room is a silo.” | The narrator fears isolation and a loss of continuity. |
+| 1.0 | “what keeps failing, what was settled.” | Incomplete context frustrates the pursuit of comprehensive knowledge. |
+
+The judge scored the first answer 21 to 20, then tied them 23 to 23 in
+reverse order. The lower temperature was the predetermined fallback for
+two valid responses with no winner. That prompt became SP1.
+
+**Review.** Both readings move quickly from a limitation of the software
+to an emotion. A more specific question is why someone who already has
+cross-room facts still needs a history of disputed decisions. The passage
+distinguishes remembering a conclusion from understanding what remains
+unsettled. Neither reading made much use of that distinction.
+
+## 4 · Improve SP1 from an example
+
+The improver saw SP1, the first passage and the corresponding SP1 response.
+It predicted that tying the interpretation to the structure of the prose
+would reduce generic emotional readings. It also predicted a possible
+regression toward academic commentary. It wrote SP2 before seeing PlanExe.
+
+On the PlanExe passage, **SP1** took “instead of a blank page.” as a clue
+about overcoming inertia. It offered widening access to expertise as a
+different motivation. **SP2** took “a structured first-pass plan” as a clue
+about balancing complexity and accessibility. It described an incomplete
+starting point, then offered the idea that the tool is only a preliminary
+aid as the alternative.
+
+The revision reduced emotional speculation on this example. Its two
+readings largely repeated one another. The judge preferred SP1 by one
+point in both orders. That is a narrow result on a single passage.
+
+## 5 · Four attempts to improve the surviving prompt
+
+Each round uses the previous passage and the surviving prompt's own output
+as its example. It then tests the challenger on a different passage. No
+judge ratings, rival responses or future passages go to the improver.
+All revisions must beat both their parent and SP1 in both presentation
+orders. When the parent is SP1 we run only one comparison. A challenger
+also needs a prompt under 150 words, an answer under 120 words and a
+verbatim excerpt of the required length.
+
+Each pair below shows **SP1 / challenger** in that order even when the
+judge saw the challenger first. Each side can score 30 points.
+
+| Revision | New test passage | Proposed change | SP1 shown first | Challenger shown first | Outcome |
+| --- | --- | --- | ---: | ---: | --- |
+| SP2 | Why PlanExe exists | Tie significance to structure | 22 / 21 | 23 / 22 | SP1 |
+| SP3 | Storage of second opinions | Look for latent human dynamics | 21 / 24 | 19 / 19 | Inconclusive |
+| SP4 | Simulated conversations | Adopt a systems metaphor | 22 / 18 | 18 / 18 | Inconclusive |
+| SP5 | Chat compaction | Emphasize professional pressures | 24 / 18 | 26 / 21 | SP1 |
+
+Because no proposal passed, all four are children of SP1. Treating them
+as a sequence of inherited improvements would misrepresent the run.
+SP4 illustrates another problem. It quoted “diverge. The first experiment”
+across a sentence boundary. That passes a substring check but offers little
+support for the actual interpretation.
+
+The final unseen passage explains how an earlier lookup can change the
+path of a later search. SP1 edged the direct brief 24 to 23, then tied
+23 to 23. Its claim about a system driven by fear goes beyond the text.
+The brief's quote was verbatim but exceeded twelve words. The score and
+the mechanical check are separate observations.
+
+## What happens if every revision is inherited?
+
+We ran a separate diagnostic chain after seeing the failed first
+revision. It always gives the next improver the most recent attempt,
+including a losing one. The two runs share SP1 and SP2. **SP3 through
+SP5 refer to different prompts in the two runs.** Each new analysis
+uses the next passage. Only identical calls from the first recording
+are reused, matching the label and entire request hash.
+
+| Prompt in chain | Words | What the improver changed | Against parent | Against SP1 |
+| --- | ---: | --- | --- | --- |
+| SP1 | 94 | Initial fallback | — | — |
+| SP2 | 76 | Explain the structure | Lost | Lost |
+| SP3 | 77 | Look at word choice | Mixed | Mixed |
+| SP4 | 85 | Read the system as a relationship | Won | Won |
+| SP5 | 91 | Return to design constraints | Lost | Lost |
+
+**The chain produced one local win beyond a rejected step.** On the
+simulated-human passage, SP4 identified a tradeoff between avoiding
+needless corrections and still seeking help when uncertain. That is the
+specific design choice in the opening question. SP1 emphasized determinism
+versus complexity. SP4 won 22–18 and 22–19 against SP1, and 24–18 and
+22–17 against SP3. Its alternative about a “temporal lag in relational
+understanding” is much less convincing. The win does not validate every
+part of the analysis.
+
+The next improver flagged overuse of metaphor. SP5 shifted back to
+constraints and efficiency. It lost to both SP4 and SP1 on compaction.
+On the final passage, SP5 used a 14-word quote and did not win consistently
+against either the raw brief or SP1. The five prompts varied from 76 to
+94 words. There was no steady growth in length or quality.
+
+## Did the interesting result transfer?
+
+We tested the chain's SP4 on the final passage after seeing the pilot
+results. This [exploratory check](fixtures/interpret_followup.json)
+reused the SP1 answer and added one fresh SP4 answer plus two grades.
+SP4 won 22–21 in one order and tied 18–18 in the other. It also quoted
+14 words. Its alternative referred to “hidden emotional truth” where
+the passage discusses a logging blind spot. The relationship metaphor
+that helped on conversations encouraged a strained reading here.
+
+The first place to investigate is the revision that explicitly told
+the worker to interpret technical prose as human relationships. SP4's
+reviewer even predicted that it might invent motivations. That warning
+was stored but had no effect on selection. A useful next experiment
+would test each candidate on both a social and a technical passage before
+promotion, asking an independent reader to flag unsupported inferences.
+
+## Independent checks
+
+We [regraded](prompt_interpret_judges.py) two fixed pairs with local
+D1 3B and D3 4B after selection. These checks did not change the lineage.
+The [recording](fixtures/interpret_decisions.jsonl) preserves all six
+ratings per side plus a separate direct vote.
+
+| Comparison | D1 direct votes | D3 direct votes |
+| --- | --- | --- |
+| PlanExe revision | SP2 then SP1 | SP1 both times |
+| Final passage | Direct brief both times | Direct brief both times |
+
+All eight top probabilities were below RainBox's 0.8 threshold. D1 and
+D3 therefore abstained on both comparisons. Even agreement on the final
+passage is weak evidence. Neither model evaluated the SP4 follow-up.
+
+**Cost.** The [selection run](fixtures/interpret_pilot.json) took 30 calls,
+the [diagnostic chain](fixtures/interpret_chain.json) added 26, the SP4
+follow-up added three, and System One added eight. These 67 requests
+include 59 generative calls. Accepted candidates can change future
+comparisons, so the selection runner permits up to 42 calls per run.
+
+## Run and inspect
+
+The [runner](prompt_interpret.py) uses local `gemma4:e4b-mlx` in fresh
+contexts with structured answers and no tools. The writer seed was 1999.
+Workers and judges used temperature 0 with seeds 2000 and 2001. Revisions
+used 0.4 with seeds 2000–2003. The improver recorded a weakness, cause,
+proposed change, prediction, risk and complete replacement. It saw the
+task, its parent's prompt, one passage and the parent's answer. Every
+call's response, sampling options, token counts, time and request hash
+are in the recordings.
+
+The judge saw only the passage and anonymous readings, in both orders.
+Its six equally weighted 1–5 items were insight, grounding, depth, nuance,
+calibration and specificity. Equal totals twice mean a tie. Mixed results
+are inconclusive. The scores are exploratory. One passage per round and a
+model grading its own writing do not establish a general improvement.
+A quote match verifies copying, not whether the interpretation follows.
+
+From `source/`, run these commands offline. The HTML view opens locally
+and shows the passage, prompt, prediction, each answer and both scorecards.
+
+```bash
+venv/bin/python -m unittest benchmarks.test_prompt_interpret -v
+venv/bin/python -m benchmarks.prompt_interpret_view /tmp/interpret.html
+venv/bin/python -m benchmarks.prompt_interpret --replay benchmarks/fixtures/interpret_pilot.json
+venv/bin/python -m benchmarks.prompt_interpret --chain --replay benchmarks/fixtures/interpret_chain.json
+venv/bin/python -m benchmarks.prompt_interpret_followup --replay benchmarks/fixtures/interpret_followup.json
+venv/bin/python -m benchmarks.prompt_interpret_judges --replay benchmarks/fixtures/interpret_decisions.jsonl
+```
+
+For fresh inference replace `--replay` with `--run` and provide an unused
+path. The chain and independent judges start from the checked-in pilot.
+The follow-up uses the checked-in chain. New recordings never overwrite
+these inputs. Follow [local model limits](../../AGENTS.md#local-models)
+and leave 60 seconds between batches of ten generative calls. Nothing
+changes the assistant's settings or installed prompts.

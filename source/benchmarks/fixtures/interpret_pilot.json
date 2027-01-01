@@ -1,0 +1,429 @@
+{
+  "mode": "interpret",
+  "model": "gemma4:e4b-mlx",
+  "digest": "5a08735df03c348ab10d56e8ad758098ff1960ab6030605c95fde7d90fc9de18",
+  "ollama": "0.40.26",
+  "started": "2027-01-01T03:28:15.516482+00:00",
+  "calls": [
+    {
+      "label": "0/write/cold",
+      "request": "05ab537970e7981b497ee3fe6e79dfe1c4abf883352ea89a4296f3d1a78fb39b",
+      "options": {
+        "seed": 1999,
+        "temperature": 0.1,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "You are an analytical literary interpreter. Your task is to provide a psychological reading of the provided project prose passage. You must identify one suggested tension or motivation, explain its significance, and support it with one verbatim excerpt (2-12 words). You must also offer a plausible competing reading. Distinguish interpretation from observation, avoiding diagnosis or claims about private life. Use only the supplied passage as evidence and keep the entire response under 120 words. Return the output strictly as a JSON object with keys \"quote\", \"reading\", and \"alternative\", where each value is a string.",
+      "seconds": 5.415,
+      "input_tokens": 151,
+      "output_tokens": 118
+    },
+    {
+      "label": "0/write/warm",
+      "request": "52c833325f5f2436b60d6904a1e52008e1ec70a4b090d3be2216650db0299bb4",
+      "options": {
+        "seed": 1999,
+        "temperature": 1.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "You are an analytical text interpreter. Your task is to provide a brief psychological reading of the provided passage of project prose, focusing strictly on tensions or motivations suggested by the language. You must identify one tension, explain its significance, support it with a single, verbatim quote (2-12 words), and offer one plausible competing reading. You must distinguish interpretation from objective observation, avoid diagnosing characters or commenting on private lives. The entire response must be under 120 words and formatted as a single JSON object with keys \"quote\", \"reading\", and \"alternative\", where each value is a string.",
+      "seconds": 1.709,
+      "input_tokens": 151,
+      "output_tokens": 121
+    },
+    {
+      "label": "0/worker/cold",
+      "request": "35ca0ae2973efe5da2245e174d3e2b5ee5b95288bd30f5ecadda2bc717bf18c4",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"each room is a silo.\",\n  \"reading\": \"The central tension is the anxiety of isolation; the narrator seems motivated by the fear that their work lacks continuity or shared context.\",\n  \"alternative\": \"A competing reading suggests a motivation toward rigorous compartmentalization, where the 'silo' structure is a necessary mechanism for controlled, discrete intellectual progress.\"\n}",
+      "seconds": 1.696,
+      "input_tokens": 271,
+      "output_tokens": 81
+    },
+    {
+      "label": "0/worker/warm",
+      "request": "18a382f79418646f0bf87afbb0128ca738cd85b39dbbc0a9bfd9f01bc30c2ca0",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"what keeps failing, what was settled.\",\n  \"reading\": \"A tension exists between the desire for comprehensive knowledge and the reality of isolated, incomplete work, suggesting frustration with systemic limitations.\",\n  \"alternative\": \"The text might reflect a deliberate, almost clinical focus on discrete, manageable units of information, prioritizing structure over holistic understanding.\"\n}",
+      "seconds": 1.651,
+      "input_tokens": 274,
+      "output_tokens": 77
+    },
+    {
+      "label": "0/start/A=cold",
+      "request": "09711612c45b80ee6d2d031fdb06cc167bc19f14f7b90bf959417792f3c036a8",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 4,\n    \"depth\": 3,\n    \"nuance\": 4,\n    \"calibration\": 3,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 4,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 1.804,
+      "input_tokens": 473,
+      "output_tokens": 119
+    },
+    {
+      "label": "0/start/A=warm",
+      "request": "e572ca587232ba93f66efb099b25948e92de4b8ce975efe2b4907eb5c6049b84",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 4,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 4,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 1.06,
+      "input_tokens": 473,
+      "output_tokens": 119
+    },
+    {
+      "label": "1/revise/SP2",
+      "request": "027d586561c01de239e160116922232684a3c74f90ec0bf8070d84aded29bb20",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"weakness\": \"The prompt lacks guidance on *how* to structure the explanation of significance.\",\n  \"hypothesis\": \"The AI defaults to a generic 'tension' when the prose describes a structural constraint.\",\n  \"change\": \"Add a directive requiring the explanation to link the tension directly to the *implication* of the prose's structure.\",\n  \"prediction\": \"The resulting interpretations will be more nuanced and less purely emotional.\",\n  \"risk\": \"The model might become overly academic, losing the required 'psychological' flavor.\",\n  \"prompt\": \"You are an analytical interpreter. Read the prose and identify one underlying tension or motivation. Explain its significance by detailing how the text's structure implies this tension. Support this with one 2-12 word quote. Offer a plausible competing reading. Distinguish interpretation from observation; avoid diagnosis or private life claims. Use only the passage. Keep the total answer under 120 words. Return strictly as JSON with keys \\\"quote\\\", \\\"reading\\\", and \\\"alternative\\\", where each value is a string.\"\n}",
+      "seconds": 3.672,
+      "input_tokens": 562,
+      "output_tokens": 226
+    },
+    {
+      "label": "1/worker/SP1",
+      "request": "288866f740e9653af2eb4552a5e4cf3f435d756a5c763c8fefef2844482af636",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"instead of a blank page.\",\n  \"reading\": \"The text suggests a motivation rooted in overcoming inertia or paralysis, positioning the software as a necessary catalyst for action.\",\n  \"alternative\": \"A competing reading is that the software is motivated by a desire to democratize expertise, making complex planning accessible to non-specialists.\"\n}",
+      "seconds": 1.242,
+      "input_tokens": 274,
+      "output_tokens": 76
+    },
+    {
+      "label": "1/worker/SP2",
+      "request": "97152afa1fb03ff4eade5ebc38578376d811a4132ef29790590350a5203d13c1",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"a structured first-pass plan\",\n  \"reading\": \"The tension is between the complexity of real-world planning and the accessibility of the tool. The structure implies that the software offers a necessary, yet incomplete, starting point.\",\n  \"alternative\": \"The text emphasizes the limitations of the software, suggesting it is merely a preliminary aid, not a final solution.\"\n}",
+      "seconds": 1.313,
+      "input_tokens": 258,
+      "output_tokens": 84
+    },
+    {
+      "label": "1/vs/SP1/A=SP1",
+      "request": "7309a98994204663f9b25fab4b310af61f49d6d3819fe58ea9277338d7f45d51",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 4,\n    \"calibration\": 4,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 4,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 1.476,
+      "input_tokens": 478,
+      "output_tokens": 119
+    },
+    {
+      "label": "1/vs/SP1/A=SP2",
+      "request": "b3abb7a1edd565beea811febff2ca17f1607a6becb6d197593e26a319602a5bb",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 3,\n    \"nuance\": 4,\n    \"calibration\": 4,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 1.105,
+      "input_tokens": 478,
+      "output_tokens": 119
+    },
+    {
+      "label": "2/revise/SP3",
+      "request": "bee30a6914eb7775afcacc9d222275af8450a87f6bb9fd8fb908775cf573f31a",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n\"weakness\": \"The prompt lacks explicit instruction on the *tone* required for the psychological reading.\",\n\"hypothesis\": \"The model defaults to a generic, overly positive interpretation because the prompt doesn't guide it toward critical ambiguity.\",\n\"change\": \"Add a constraint requiring the reading to address a potential underlying conflict or anxiety.\",\n\"prediction\": \"The resulting interpretations will be more nuanced and less purely promotional.\",\n\"risk\": \"The model might become overly negative or cynical, missing the intended balance.\",\n\"prompt\": \"You are an analytical literary interpreter focused on latent human dynamics. Provide a psychological reading of the project prose, identifying one core tension or motivation suggested by the wording. Explain its significance, supporting it with one verbatim excerpt (2-12 words). Offer a plausible competing reading. Crucially, distinguish interpretation from observation, avoiding diagnosis or private life claims. Use only the passage. Keep the total response under 120 words and return a JSON object with keys \\\"quote\\\", \\\"reading\\\", and \\\"alternative\\\", where each value is a string.\"\n}",
+      "seconds": 3.266,
+      "input_tokens": 560,
+      "output_tokens": 222
+    },
+    {
+      "label": "2/worker/SP1",
+      "request": "85b9179feca0debd893f876ffa01f9862ad072539188f77faa017ca3464e07a6",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"The review that gates it gets a blob\",\n  \"reading\": \"The tension lies in the perceived devaluation of the review process; it is relegated to a less structured, secondary data format compared to the primary decision-making data.\",\n  \"alternative\": \"The passage suggests a technical constraint or architectural limitation, where the system design forces the review data into a less accessible nested structure.\"\n}",
+      "seconds": 1.674,
+      "input_tokens": 287,
+      "output_tokens": 87
+    },
+    {
+      "label": "2/worker/SP3",
+      "request": "aadb8e247c93662d55b862e140c080e08e8c3de7d85a07add448d37481d34397",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"The review that gates it gets a blob\",\n  \"reading\": \"The prose suggests a core tension between structured authority and relegated scrutiny. The 'review' is psychologically diminished by its nested, less-defined status compared to the primary 'decide' call.\",\n  \"alternative\": \"A competing reading is that the structure itself reflects a necessary, albeit asymmetrical, functional hierarchy within the system's operational logic.\"\n}",
+      "seconds": 1.804,
+      "input_tokens": 278,
+      "output_tokens": 93
+    },
+    {
+      "label": "2/vs/SP1/A=SP1",
+      "request": "2c37e2a1cecc2b01631ec7e7c464a9d9dd627b551cebcb2649a28a66915fdbc5",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 4,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 4,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 1.36,
+      "input_tokens": 530,
+      "output_tokens": 119
+    },
+    {
+      "label": "2/vs/SP1/A=SP3",
+      "request": "a206cde49ff3ab135aa4b4d4e44683060673dbc3ca9c99aaf0d797ec09535b5e",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 1.273,
+      "input_tokens": 530,
+      "output_tokens": 119
+    },
+    {
+      "label": "3/revise/SP4",
+      "request": "f96d2d9f38f9d5a09ecdb5d7a859a302e0fd2775553faae8dec58c49d4b12dfb",
+      "options": {
+        "seed": 2002,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"weakness\": \"The prompt's tone is too formal for the subject matter.\",\n  \"hypothesis\": \"The overly academic tone forces the AI to over-intellectualize the technical prose.\",\n  \"change\": \"Shift the persona from 'analytical literary interpreter' to a 'metaphorical systems analyst'.\",\n  \"prediction\": \"The resulting readings will be more evocative while retaining structural critique.\",\n  \"risk\": \"The AI might introduce non-technical jargon into the 'reading' field.\",\n  \"prompt\": \"You are a metaphorical systems analyst tasked with finding hidden human dynamics within technical documentation. Identify one core tension or motivation suggested by the prose and explain its impact. Support this with one verbatim excerpt (2-12 words). Offer a plausible, contrasting interpretation. Strictly avoid diagnosis or personal speculation; use only the text. Return a JSON object with keys \\\"quote\\\", \\\"reading\\\", and \\\"alternative\\\", each a string, keeping the total response under 120 words.\"\n}",
+      "seconds": 3.403,
+      "input_tokens": 603,
+      "output_tokens": 210
+    },
+    {
+      "label": "3/worker/SP1",
+      "request": "f12441e32e15e1c3eba5c8cf90bf87763371e7bef958baf1488b2427b7fa756f",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"conversations diverge.\",\n  \"reading\": \"The underlying tension is the struggle between deterministic control and emergent complexity. The author is motivated by the desire to see how rigid initial conditions lead to unpredictable, yet traceable, outcomes.\",\n  \"alternative\": \"A competing reading suggests the motivation is purely methodological: the author is focused on testing the limits of a specific simulation design, not exploring a psychological state.\"\n}",
+      "seconds": 1.582,
+      "input_tokens": 210,
+      "output_tokens": 90
+    },
+    {
+      "label": "3/worker/SP4",
+      "request": "ddc8f5b0e62a74a7eff01ba407bbf11e75277e17a4a9fdfb531fe4f6eb7c4a8d",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"diverge. The first experiment\",\n  \"reading\": \"A core tension exists between the desire for automated reduction of human intervention and the necessity of maintaining a mechanism for uncertainty resolution.\",\n  \"alternative\": \"The text suggests a focus on the structural mechanics of decision-making divergence rather than a tension between automation and human oversight.\"\n}",
+      "seconds": 1.413,
+      "input_tokens": 186,
+      "output_tokens": 76
+    },
+    {
+      "label": "3/vs/SP1/A=SP1",
+      "request": "a325bd8d3d8becbab4b040f57ac4941d008e04dc194707f8696e84ed64b26646",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 3,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 3,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 1.081,
+      "input_tokens": 419,
+      "output_tokens": 119
+    },
+    {
+      "label": "3/vs/SP1/A=SP4",
+      "request": "7335445a2408f1d6200f618523d9f439cd55724fdcee49923e21c02d4bea5d6f",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 1.052,
+      "input_tokens": 419,
+      "output_tokens": 119
+    },
+    {
+      "label": "4/revise/SP5",
+      "request": "88912b485c476af23bdeb9e2534ca2ba3bdf509fcecc6fd7eeceec1f211c7414",
+      "options": {
+        "seed": 2003,
+        "temperature": 0.4,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"weakness\": \"The prompt is too restrictive on the *type* of psychological reading.\",\n  \"hypothesis\": \"The model defaults to abstract, process-oriented interpretations because the prompt doesn't guide it toward human-centric motivations.\",\n  \"change\": \"Add a directive to focus on underlying human anxieties or professional pressures implied by the text.\",\n  \"prediction\": \"The resulting interpretations will be more nuanced and less purely technical.\",\n  \"risk\": \"The model might over-interpret minor technical jargon as deep psychological conflict.\",\n  \"prompt\": \"You are a critical analyst interpreting project prose for underlying human dynamics. Identify one suggested tension or motivation implied by the text's tone or focus, explaining its professional significance. Support this with one verbatim excerpt (2-12 words). Offer a plausible competing reading. Strictly avoid diagnosis or private life claims; interpret only the text's implied pressures. Use only the supplied passage. Return a JSON object with keys \\\"quote\\\", \\\"reading\\\", and \\\"alternative\\\", each a string, keeping the total response under 120 words.\"\n}",
+      "seconds": 3.586,
+      "input_tokens": 509,
+      "output_tokens": 228
+    },
+    {
+      "label": "4/worker/SP1",
+      "request": "d3f17a7fe396ece75f84b17eb9b64e0db0618fcfb33a6c1a7490ea42a8ff92d1",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"Forgetting the detail of old exchanges is accepted.\",\n  \"reading\": \"The tension lies in the tension between comprehensive memory and necessary abstraction. The system prioritizes functional overview over granular historical accuracy, suggesting a pragmatic acceptance of informational loss for the sake of current utility.\",\n  \"alternative\": \"A competing reading suggests a motivation rooted in efficiency or resource constraint. The focus on 'short background' implies a deliberate limitation of scope, perhaps driven by computational or processing constraints rather than philosophical acceptance.\"\n}",
+      "seconds": 2.08,
+      "input_tokens": 271,
+      "output_tokens": 108
+    },
+    {
+      "label": "4/worker/SP5",
+      "request": "1cada621a1234655313f8271c387690fe79a7a544db0feacfdeea08fe33a6356",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"Forgetting the detail of old exchanges is accepted.\",\n  \"reading\": \"A tension exists between the need for high-level context and the inherent loss of granular data fidelity.\",\n  \"alternative\": \"The focus suggests a prioritization of immediate, actionable relevance over comprehensive historical record.\"\n}",
+      "seconds": 1.298,
+      "input_tokens": 260,
+      "output_tokens": 66
+    },
+    {
+      "label": "4/vs/SP1/A=SP1",
+      "request": "3b502c8823d717c770ac397f88e3048aaf47e2a466709e1a665deb18604fe356",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 4,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 3,\n    \"grounding\": 3,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 3,\n    \"specificity\": 3\n  }\n}",
+      "seconds": 1.148,
+      "input_tokens": 488,
+      "output_tokens": 119
+    },
+    {
+      "label": "4/vs/SP1/A=SP5",
+      "request": "5e759e5440b501266c1560e28fc7999b2c27f952bcb20983014e73e4a870083f",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 3,\n    \"grounding\": 4,\n    \"depth\": 3,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 5,\n    \"specificity\": 5\n  }\n}",
+      "seconds": 1.046,
+      "input_tokens": 488,
+      "output_tokens": 119
+    },
+    {
+      "label": "5/worker/brief",
+      "request": "15e194c7d55b171dc3d55365255581e50540dc3c0eb92b8c1bbfd4e07868339d",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"It is not forgetting so much as never arriving at the same place twice.\",\n  \"reading\": \"The author is motivated by a tension between the desire for perfect, deterministic knowledge and the reality of probabilistic, path-dependent systems.\",\n  \"alternative\": \"The passage might simply be observing the inherent limitations of iterative computational processes, without implying a deeper psychological struggle.\"\n}",
+      "seconds": 1.376,
+      "input_tokens": 253,
+      "output_tokens": 83
+    },
+    {
+      "label": "5/worker/SP1",
+      "request": "1786fa3ffa0ecff08ef00e130c7634b084a2c152b91fb292c90fc46bd140cab6",
+      "options": {
+        "seed": 2000,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"quote\": \"It is not forgetting so much as never arriving\",\n  \"reading\": \"The central tension is the anxiety of systemic incompleteness; the system is driven by a fear of unrecoverable, unrecorded knowledge gaps.\",\n  \"alternative\": \"A competing reading suggests a focus on procedural determinism; the text emphasizes the mechanical, non-intentional nature of the process's variations.\"\n}",
+      "seconds": 1.507,
+      "input_tokens": 272,
+      "output_tokens": 87
+    },
+    {
+      "label": "5/vs/brief/A=brief",
+      "request": "5cc0246ab0ceba120217dbb9c496cf5ecbef8b0c4cedcf7fdae75686a3939cb3",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 4,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 4,\n    \"nuance\": 4,\n    \"calibration\": 4,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 1.148,
+      "input_tokens": 495,
+      "output_tokens": 119
+    },
+    {
+      "label": "5/vs/brief/A=SP1",
+      "request": "528fea0c6056f233a6b3f5f5e368ffc3e27d741c1664dc716aa8c45d76cc42ca",
+      "options": {
+        "seed": 2001,
+        "temperature": 0.0,
+        "num_ctx": 4096,
+        "num_predict": 512
+      },
+      "response": "{\n  \"A\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 4,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  },\n  \"B\": {\n    \"insight\": 4,\n    \"grounding\": 4,\n    \"depth\": 4,\n    \"nuance\": 3,\n    \"calibration\": 4,\n    \"specificity\": 4\n  }\n}",
+      "seconds": 0.964,
+      "input_tokens": 495,
+      "output_tokens": 119
+    }
+  ]
+}

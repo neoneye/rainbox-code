@@ -1,6 +1,13 @@
 # Can a local model write a better prompt and discover a missing step?
 
-**2027-01-01 · Research proposal with a first local writing and grading pilot.**
+**2027-01-01 · Writing, grading and revision tested on bounded tasks.**
+
+[Experiments 3–5](../../benchmarks/prompt_interpret_results.md) tested
+psychological readings of RainBox and PlanExe prose. None of four revisions
+qualified to replace the first prompt. A separate chain that inherited
+each revision anyway found one intermediate win. It did not repeat
+consistently on the last passage. Keep the two histories separate.
+Conversation repair and discovery of a missing node remain open.
 
 The [Gemma 4 E4B pilot](../../benchmarks/prompt_ab_results.md) starts with
 a smaller numeric task before attempting conversations. The generated

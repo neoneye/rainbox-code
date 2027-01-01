@@ -1,0 +1,26 @@
+[
+  {
+    "source": "RainBox@dfa02f63/2026-11-09-cross-room-continuity.md",
+    "text": "This series started in a room where the assistant was asked about its own amnesia. Its answer located the cause correctly: each room is a silo. A new room starts with nothing. A topic worked on yesterday in another room, even one left contested, is invisible.\n\nMemory claims cross rooms when they are `global`, but only what was explicitly remembered, and only as facts. The *shape* of the operator's work does not cross at all: what they were in the middle of, what keeps failing, what was settled.\n\nThe room digest gives each room its topics and statuses. This proposal decides when those may be seen from another room, and how they are connected."
+  },
+  {
+    "source": "PlanExe@d0bd83c2/README.md",
+    "text": "Good ideas are not limited to people and organizations that can afford a large consulting engagement. Turning an ambitious idea into a coherent project, however, normally requires substantial time, specialist knowledge, stakeholder interviews, and repeated synthesis.\n\nPlanExe is open-source software for people and AI agents that need to plan complex projects. Describe a project in plain language and PlanExe creates a structured first-pass plan: the assumptions to challenge, decisions to make, work to coordinate, risks to investigate, and questions that must be answered before execution.\n\nThe result is not a substitute for stakeholder participation or professional sign-off. It is a way to begin with a broad, inspectable planning baseline instead of a blank page."
+  },
+  {
+    "source": "RainBox@dfa02f63/2026-07-28-second-opinion-review-records.md",
+    "text": "The review payload lives in `observation.data[\"second_opinion\"]` — a JSON blob nested inside the `observation` JSONB column of the `assistant_step` row.\n\nThe core asymmetry: **the decide call that proposes a program gets first-class columns** on `assistant_step` — `system_prompt`, `user_prompt`, `reasoning`, `model_response`, `input_tokens`, `output_tokens`, `duration_ms`, `requested_at`, plus three indexes. **The review that gates it gets a blob inside another column's payload.** They are the same kind of event — one structured LLM call with a prompt, a reasoning channel, and a parsed result — stored at two very different tiers."
+  },
+  {
+    "source": "RainBox@dfa02f63/2027-01-01-simulated-human.md",
+    "text": "Can a change to RainBox reduce how often the operator has to correct it, while still asking for help when the evidence is genuinely ambiguous?\n\nStart with a small deterministic Python simulator. Give it a goal and rules for responding to what it sees. Give each assistant the same starting situation. Let their conversations diverge. The first experiment is about understanding a choice made one to three messages ago."
+  },
+  {
+    "source": "RainBox@dfa02f63/2026-11-21-chat-compaction.md",
+    "text": "An assistant turn reads the room's last 30 messages (`AssistantAgent.MAX_RECENT_MESSAGES`). Everything older is out of its view. This proposal puts a short **background** in front of those messages: what the room keeps coming back to, and what happened in the stretch just before the window. It is for the big picture. Forgetting the detail of old exchanges is accepted.\n\n**It adds no model call and no schema.** The summaries are written after each turn by the housekeeping role. What is missing is the last step: choosing which of them a turn gets, writing them as text a small model reads easily, and holding that to a size."
+  },
+  {
+    "source": "RainBox@dfa02f63/2026-10-17-conversation-working-set.md",
+    "text": "The failure that matters most is **path dependence**. Five messages ago a diary lookup surfaced a fact that still matters. This turn starts without it. A ReAct loop's next action is a function of the evidence in front of it, so the loop takes a different path — a different query, a different capability, or none — and the fact does not come back. The same question, asked twice in one conversation, gets answers that differ by what the loop happened to search for. It is not forgetting so much as never arriving at the same place twice.\n\nAnd it is invisible. The waterfall shows every call that happened; \"should have known, and did not\" leaves no row."
+  }
+]
