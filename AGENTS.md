@@ -23,6 +23,13 @@ needs no wider audience. When choosing between designs, consider what
 the operator enjoys, wants to explore or needs help with. Keep personal
 preferences in local settings and private data out of the public repository.
 
+### Long-term research question
+
+Can a collection of relatively small, locally running models, combined
+with persistent memory, symbolic reasoning, deterministic software and
+appropriate coordination, exhibit capabilities that none of its individual
+components possess?
+
 ### Enduring principles
 
 1. **Demystify personal assistants.** RainBox began as a way to understand
