@@ -121,6 +121,64 @@ the assistant variant hidden. Save that adjudication separately. If the
 simulator frequently misreads ordinary replies, fix the observation rules
 before drawing conclusions about memory.
 
+### A structured reply with 1–5 ratings
+
+After each assistant turn, including the last, have the simulated human
+return one JSON object. It contains the next utterance and a private
+assessment of how the conversation is going. For example, after the wrong
+sample in B the human might respond as follows.
+
+```json
+{
+  "action": "correct",
+  "message": "That was CSV. Please redo just this export as TSV.",
+  "ratings": {
+    "understood": 2,
+    "continuity": 1,
+    "progress": 2,
+    "ease": 2
+  },
+  "evidence": "I chose the second option, TSV. The sample uses commas."
+}
+```
+
+Only `message` goes to RainBox. Keep the action, ratings and evidence in
+the benchmark trace, outside the assistant's prompts, memory and tool
+observations. The example is illustrative. Generate the rating from the
+human's private goal and what they have seen up to this point. Never show
+the simulator the answer key, the assistant variant or future messages.
+
+Use the same four first-person statements on every turn.
+
+| Field | Statement |
+| --- | --- |
+| `understood` | RainBox understands what I am trying to do. |
+| `continuity` | RainBox remembers the relevant choices and corrections I have already made. |
+| `progress` | This exchange moved me closer to my goal. |
+| `ease` | It was easy to get what I needed in this exchange. |
+
+Use a five-point Likert scale for each statement. **1** means strongly
+disagree, **2** disagree, **3** neither agree nor disagree, **4** agree
+and **5** strongly agree. Higher always means better. Allow `null` only
+when there is no evidence to judge that item, such as continuity before
+any earlier choice matters. A necessary question can score high on
+understanding and progress even before a tool runs.
+
+Require all fields and reject unknown keys. Accept only integer ratings
+from 1 through 5 or the explicit missing value. `evidence` is a short
+description of a visible event. For `advance`, `clarify`, `correct`,
+`dispute` and `retry`, require a nonempty message. For `finish`, `stop`
+and `review`, require a null message and retain the final assessment.
+Record invalid output as a simulator error. Never send it to RainBox or
+silently convert missing ratings to 3.
+
+Start with scripted examples to test the interface. In the model-backed
+trial, let a local model produce both the message and ratings in one
+schema-constrained call with function calling disabled. Python checks the
+action against the response rules and enforces the turn budget. Flag
+disagreements for review. Keep the deterministic human as a control.
+Ratings describe the experience and do not choose the next branch.
+
 ### Test a misunderstanding in the other direction
 
 In a second fixture the human wants TSV but misreads “1. TSV, 2. CSV”.
@@ -180,6 +238,21 @@ duplicate actions, model calls and elapsed time. Show counts per scenario
 and paired wins, losses and ties. Avoid collapsing all outcomes into one
 score. A short conversation can mean the operator gave up.
 
+### Compare perceived and actual outcomes
+
+Plot the four ratings by turn beside the visible exchange. Mark the first
+drop, the correction and any recovery. Compare branches at common events
+such as the first result and the final reply. Turn two may be a correction
+in one run and a new task in another. Report counts for each scale point
+and missing ratings separately. Give each episode one final observation
+per item so long, frustrating conversations do not dominate the summary.
+
+Look for disagreements with the independent scorer. A convincing but
+false success claim can earn a 5 for perceived progress when the receipt
+is hidden. Keep the task failure and the high rating. Conversely, an
+accurate recovery can leave the task complete and ease low. Review both
+cases before changing prompts. Never promote a change on ratings alone.
+
 ### Calibrate before comparing models
 
 Run scripted assistants that always choose CSV, always ask, claim success
@@ -189,6 +262,14 @@ each known defect is visible in the expected metric. Verify that changing
 only private goals cannot change the assistant's input before the human
 reveals the choice. Fail the harness if a transcript replay sends a
 correction after the error it refers to has disappeared.
+
+Replay the same visible exchanges through the simulated human several
+times. Check whether a repeated mistake scores lower on continuity than
+an accepted correction, and whether a warranted clarification is treated
+differently from asking the operator to repeat a clear choice. Report
+rating variation, invalid responses and simulator latency separately from
+RainBox latency. If the ratings swing with paraphrasing or reward empty
+reassurance, investigate the simulator before comparing assistants.
 
 Then try the four core cases with `gemma4:e4b-mlx` and one paired seed.
 Inspect all branches before expanding to both defaults and more seeds.
@@ -211,8 +292,6 @@ or tie while reducing avoidable human effort, without new false success
 claims. Publish the denominators and counterexamples. A small pilot can
 reject a bad idea but cannot establish improvement for the real operator.
 
-If the rules become too brittle, test a local model for paraphrasing the
-human's chosen response. Keep goals, transitions and scoring in code.
-Reject paraphrases that reveal extra information. A simulator can tell us
-how RainBox behaves under stated assumptions. Whether the real operator
-would react that way remains an open empirical question.
+Reject simulated messages that reveal extra information. A simulator can
+tell us how RainBox behaves under stated assumptions. Whether the real
+operator would react that way remains an open empirical question.
