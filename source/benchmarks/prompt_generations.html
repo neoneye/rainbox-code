@@ -86,7 +86,13 @@ function nodeView(id){
     if(n.exposure){
       html+=table(["Stage","Input and output pairs","Ratings"],Object.entries(n.exposure).map(([role,e])=>[
         role,e.texts.map((p,j)=>link(e.sources[j%e.sources.length])+" · "+names[p]).join(", "),e.scores?"Yes":"No"]));
-      html+="<p>The writer also received the feedback from every listed review stage.</p>";
+      if(n.kpi_actions){
+        const {actions,selected}=n.kpi_actions;
+        html+="<h3>Actions from the KPI review</h3>";
+        html+=selected?"<p>The writer received only the highlighted action from this review.</p><ol>"+
+          actions.map(a=>"<li>"+(a===selected?'<strong class="good">'+esc(a)+'</strong>':esc(a))+"</li>").join("")+"</ol>":
+          "<p>No usable action. The writer received no KPI hint.</p>";
+      }else html+="<p>The writer also received the feedback from every listed review stage.</p>";
     }
     if(n.rejected)html+="<p>Rejected proposals · "+n.rejected+"</p>";
     for(const row of rows.filter(r=>r.label.startsWith(prefix)&&!r.label.startsWith(prefix+"p"))){

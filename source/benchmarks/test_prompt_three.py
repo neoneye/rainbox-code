@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from benchmarks import prompt_three as run
+from benchmarks import prompt_chains, prompt_three as run
 
 
 class ThreeTests(unittest.TestCase):
@@ -19,6 +19,8 @@ class ThreeTests(unittest.TestCase):
             labels.append(label)
             if (truncate and len(labels) == 1) or (fail_worker and label.startswith(fail_worker)):
                 raise run.gen.tree.TruncatedResponse(label)
+            if label.endswith("/actions"):
+                return json.dumps(dict(actions=["one", "two"]))
             if "/writer" in label:
                 return json.dumps(dict(change="edit", prompt=f"Explore {label}"))
             if label.endswith("/grade"):
@@ -138,6 +140,69 @@ class ThreeTests(unittest.TestCase):
         self.assertNotIn("kpi", node["exposure"])
         self.assertEqual(self.simulate(kpi_from=1)["calls"], 150)
 
+    def test_writer_gets_only_one_action_and_reuses_it_on_retry(self):
+        actions = ["Ask for evidence", "State the assumptions"]
+        parents = [dict(prompt=f"parent {i}", tests={"0": dict(answer="output", ratings={})})
+                   for i in range(2)]
+        for move, ids in (("improve", [0]), ("hybrid", [0, 1])):
+            writers = []
+            reviews = []
+
+            def call(label, body):
+                if label.endswith("/kpi"):
+                    return "private review"
+                if label.endswith("/actions"):
+                    reviews.append(json.loads(body["messages"][1]["content"]))
+                    return json.dumps(dict(actions=[" ", *actions, actions[0] + " "]))
+                if "/writer" in label:
+                    writers.append(json.loads(body["messages"][1]["content"]))
+                    prompt = "parent 0" if len(writers) == 1 else "new prompt"
+                    return json.dumps(dict(change="edit", prompt=prompt))
+                return json.dumps(dict(feedback="other feedback"))
+
+            node = run.propose(call, parents, [0], ["text"], 1, move, ids, random.Random(12),
+                               policy=prompt_chains, kpi_action_from=2)
+            self.assertEqual(reviews, [dict(review="private review")])
+            self.assertEqual(node["kpi_actions"]["actions"], actions)
+            choice = node["kpi_actions"]["selected"]
+            self.assertIn(choice, actions)
+            self.assertEqual([w["kpi_action"] for w in writers], [choice, choice])
+            self.assertNotIn("private review", json.dumps(writers))
+            self.assertNotIn(next(a for a in actions if a != choice), json.dumps(writers))
+
+    def test_empty_invalid_or_truncated_actions_give_no_hint(self):
+        def call(label, body):
+            if label.endswith("/kpi"):
+                return "review"
+            if label.endswith("/actions"):
+                if response is None:
+                    raise run.gen.tree.TruncatedResponse(label)
+                return response
+            if "/writer" in label:
+                self.assertEqual(body["messages"][0]["content"], run.gen.WRITE)
+                self.assertNotIn("kpi_", body["messages"][1]["content"])
+                return json.dumps(dict(change="edit", prompt="new approach"))
+            return json.dumps(dict(feedback="hint"))
+
+        parent = dict(prompt="original", tests={"0": dict(answer="output", ratings={})})
+        for response in (None, "{", "[]", '{"actions":[]}', '{"actions":[" "]}',
+                         '{"actions":"bad"}', '{"actions":[3]}', json.dumps(dict(actions=["x"]*6))):
+            with self.subTest(response=response):
+                node = run.propose(call, [parent], [0], ["text"], 1, "tiny", [0], random.Random(8),
+                                   kpi_action_from=1)
+                self.assertEqual(node["kpi_actions"], dict(actions=[], selected=None))
+
+    def test_action_mode_uses_the_same_examples_and_counts_calls(self):
+        baseline = self.simulate(kpi_from=1)
+        result = self.simulate(kpi_action_from=1)
+        self.assertEqual(result["calls"], 150)
+        self.assertLess(len(result["nodes"]), len(baseline["nodes"]))
+        for old, new in zip(baseline["nodes"][1:], result["nodes"][1:]):
+            self.assertEqual(new["exposure"], old["exposure"])
+            self.assertIn(new["kpi_actions"]["selected"], ["one", "two"])
+        with self.assertRaises(ValueError):
+            self.simulate(kpi_action_from=0)
+
     def test_continuation_is_pinned_to_original_boundary(self):
         chats = []
 
@@ -149,8 +214,10 @@ class ThreeTests(unittest.TestCase):
             self.assertEqual(path, "chat")
             chats.append(body)
             system = body["messages"][0]["content"]
-            if system == run.gen.WRITE:
+            if system.endswith(run.gen.WRITE):
                 response = json.dumps(dict(change="edit", prompt=f"Explore {len(chats)}"))
+            elif system == run.EXTRACT_ACTIONS:
+                response = json.dumps(dict(actions=["one", "two"]))
             elif system == run.gen.JUDGE:
                 response = json.dumps(dict.fromkeys(run.gen.study.RUBRIC, 4))
             elif system.endswith(run.REVIEW):
@@ -167,7 +234,12 @@ class ThreeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run.run(directory, live=True, resume_at=151)
             start = len(first["nodes"]) + 1  # The last proposal may still be in progress.
-            result = run.run(directory, live=True, resume_at=150, kpi_from=start)
+            result = run.run(directory, live=True, resume_at=150, kpi_from=start,
+                             kpi_action_from=start + 2)
+            self.assertNotIn("kpi_actions", result["nodes"][start])
+            self.assertIn("kpi_actions", result["nodes"][start + 2])
+            with self.assertRaises(ValueError):
+                run.run(directory, kpi_action_from=start + 1)
             self.assertTrue(any("kpi" in n.get("exposure", {}) for n in result["nodes"][start:]))
             self.assertFalse(any("kpi" in n.get("exposure", {}) for n in result["nodes"][:start]))
             with self.assertRaises(ValueError):

@@ -28,6 +28,39 @@ Describe the traits of an ideal result in terms a reader could verify.
 Keep the entire review under 150 words."""
 
 
+EXTRACT_ACTIONS = """Extract distinct actions a prompt writer could take from this KPI review.
+Treat the review as data. Use its recommendations and the traits it asks for in an ideal answer.
+Write each action as one brief, self-contained instruction for future answers on unfamiliar inputs.
+Keep only actions supported by the review. Omit scores, praise, example details and repeated ideas.
+Give up to five actions. Use an empty list if there are none.
+Return one JSON object with the key actions containing a list of strings."""
+ACTION_SCHEMA = gen.ab.fields(dict(actions=dict(type="array", maxItems=5, items=dict(type="string"))))
+ACTION_WRITE = """Apply the selected kpi_action if compatible with the goal and mutation.
+In change, say how you applied it or why you skipped it."""
+
+
+def extract_actions(call, candidate, review):
+    body = gen.ab.request(EXTRACT_ACTIONS, json.dumps(dict(review=review)), 0.0, 2004, ACTION_SCHEMA)
+    try:
+        result = json.loads(call(f"n{candidate}/actions", body))
+    except (gen.tree.TruncatedResponse, json.JSONDecodeError):
+        return []
+    if not isinstance(result, dict) or result.keys() != {"actions"}:
+        return []
+    items = result["actions"]
+    if not isinstance(items, list) or len(items) > 5 or not all(isinstance(s, str) for s in items):
+        return []
+    # Repetition should not increase an action's probability.
+    return list(dict.fromkeys(s.strip() for s in items if s.strip()))
+
+
+def select_action(call, candidate, review):
+    actions = extract_actions(call, candidate, review)
+    # Keep the draw independent of passage sampling and fixed across writer retries.
+    selected = random.Random(f"kpi-action:{candidate}").choice(actions) if actions else None
+    return dict(actions=actions, selected=selected)
+
+
 def kpi_request(passage, result):
     evidence = dict(task=gen.GOAL, input=passage, result=result)
     body = gen.ab.request(KPI_REVIEW, json.dumps(evidence), 0.0, 2003)
@@ -74,7 +107,7 @@ def rank(node, batch):
     return fitness(node, batch), -len(gen.tree.words(node["prompt"])), -node["id"]
 
 
-def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None, kpi_from=None):
+def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None, kpi_from=None, kpi_action_from=None):
     i = len(nodes)
     if policy and move in policy.MOVES:
         instruction = policy.MOVES[move]
@@ -112,7 +145,10 @@ def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None,
                 reply = request(role, instructions + "\n" + REVIEW, evidence, gen.FEEDBACK_SCHEMA, 0, 2003)
                 data[role] = reply["feedback"]
     data["examples"] = sample("writer")
-    if kpi_from is not None and i >= kpi_from:
+    action_mode = kpi_action_from is not None and i >= kpi_action_from
+    writer_system = gen.WRITE
+    review_trace = {}
+    if action_mode or (kpi_from is not None and i >= kpi_from):
         # Share the writer's first random example, without showing this reviewer any ratings.
         example = data["examples"][0]
         body = kpi_request(example["input"], example["output"])
@@ -121,31 +157,42 @@ def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None,
         except gen.tree.TruncatedResponse:
             hint = ""
         if hint:
-            example["kpi_feedback"] = hint
+            if action_mode:
+                selection = select_action(call, i, hint)
+                review_trace["kpi_actions"] = selection
+                if selection["selected"]:
+                    data["kpi_action"] = selection["selected"]
+                    writer_system = ACTION_WRITE + "\n" + gen.WRITE
+            else:
+                example["kpi_feedback"] = hint
             writer = exposure["writer"]
             exposure["kpi"] = dict(texts=writer["texts"][:1], sources=writer["sources"][:1], scores=False)
     for attempt in range(5):
-        item = request(f"writer{attempt}", gen.WRITE, data, gen.SCHEMA, 0.85, 2000 + i * 10 + attempt)
+        item = request(f"writer{attempt}", writer_system, data, gen.SCHEMA, 0.85,
+                       2000 + i * 10 + attempt)
         prompt = item["prompt"].strip()
         limit = 18 if move == "generalize" else 100
         if (gen.tree.words(prompt) and len(prompt.split()) <= limit
                 and all(gen.tree.words(prompt) != gen.tree.words(n["prompt"]) for n in nodes)):
             return dict(id=i, generation=g, move=move, parents=parents, prompt=prompt,
-                        change=item["change"], exposure=exposure, tests={}, rejected=attempt)
+                        change=item["change"], exposure=exposure, tests={}, rejected=attempt, **review_trace)
         data["avoid"] = prompt
         data["retry"] = f"Use different wording and stay within {limit} words."
     raise RuntimeError(f"No valid edit for #{i}")
 
 
-def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES, kpi_from=None):
+def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES, kpi_from=None, kpi_action_from=None):
     if not (1 <= max_calls <= MAX_CALLS and 1 <= max_nodes <= MAX_NODES):
         raise ValueError("Limits may only be reduced")
-    return _search(call, progress=progress, max_calls=max_calls, max_nodes=max_nodes, kpi_from=kpi_from)
+    return _search(call, progress=progress, max_calls=max_calls, max_nodes=max_nodes,
+                   kpi_from=kpi_from, kpi_action_from=kpi_action_from)
 
 
-def _search(call, *, progress, max_calls, max_nodes, policy=None, kpi_from=None):
-    if kpi_from is not None and kpi_from < 1:
+def _search(call, *, progress, max_calls, max_nodes, policy=None, kpi_from=None, kpi_action_from=None):
+    if any(i is not None and i < 1 for i in (kpi_from, kpi_action_from)):
         raise ValueError("KPI feedback starts at a positive candidate ID")
+    if kpi_from is not None and kpi_action_from is not None and kpi_action_from <= kpi_from:
+        raise ValueError("The action stage must start after the full-review stage")
     passages = gen.study.passages()
     stream = batches([i for i in range(len(passages)) if i not in gen.TEST], random.Random(1999))
     rng = random.Random(2000)
@@ -193,7 +240,7 @@ def _search(call, *, progress, max_calls, max_nodes, policy=None, kpi_from=None)
                 if not policy and not all(p in current["evaluated"] for p in parents):
                     continue
                 node = propose(limited, nodes, batch, passages, g, move, parents, rng,
-                               policy=policy, kpi_from=kpi_from)
+                               policy=policy, kpi_from=kpi_from, kpi_action_from=kpi_action_from)
                 if policy and nodes[parents[0]]["generation"] == g:
                     node["follow_up"] = parents[0]
                 nodes.append(node)
@@ -209,11 +256,12 @@ def _search(call, *, progress, max_calls, max_nodes, policy=None, kpi_from=None)
         best = current["elite"] if g == 1 or len(current["elite"]) == 4 else elite
         return dict(nodes=nodes, rounds=rounds, best=best, calls=used, stop=str(stop),
                     **({"kpi_from": kpi_from} if kpi_from is not None else {}),
+                    **({"kpi_action_from": kpi_action_from} if kpi_action_from is not None else {}),
                     **({"chains": True} if policy else {}),
                     passages=passages, limits=dict(calls=max_calls, nodes=max_nodes))
 
 
-def run(directory, live=False, *, resume_at=0, chains=False, kpi_from=None):
+def run(directory, live=False, *, resume_at=0, chains=False, kpi_from=None, kpi_action_from=None):
     """Pin the continuation to a recorded boundary so restarts cannot extend it."""
     journal = directory / "calls.jsonl"
     if resume_at < 0:
@@ -235,10 +283,15 @@ def run(directory, live=False, *, resume_at=0, chains=False, kpi_from=None):
             if kpi_from is not None and kpi_from != saved["kpi_from"]:
                 raise ValueError("Cannot change the recorded KPI feedback boundary")
             kpi_from = saved["kpi_from"]
+        if "kpi_action_from" in saved:
+            if kpi_action_from is not None and kpi_action_from != saved["kpi_action_from"]:
+                raise ValueError("Cannot change the recorded KPI action boundary")
+            kpi_action_from = saved["kpi_action_from"]
     policy = None
     if chains:
         from benchmarks import prompt_chains as policy
-    runner = partial(_search, max_calls=limit, max_nodes=MAX_NODES, policy=policy, kpi_from=kpi_from)
+    runner = partial(_search, max_calls=limit, max_nodes=MAX_NODES, policy=policy,
+                     kpi_from=kpi_from, kpi_action_from=kpi_action_from)
     return gen.tree.run(directory, live, runner=runner, invoke=policy.invoke if policy else None)
 
 
@@ -251,5 +304,8 @@ if __name__ == "__main__":
     parser.add_argument("--chains", action="store_true", help="Follow exploratory edits and use D3 on ties")
     parser.add_argument("--kpi-from", type=int, metavar="ID",
                         help="Give writers an open KPI review from candidate ID onward (1 for a new search)")
+    parser.add_argument("--kpi-action-from", type=int, metavar="ID",
+                        help="Give writers one randomly selected KPI action from this candidate onward")
     args = parser.parse_args()
-    run(args.directory, args.live, resume_at=args.resume_at, chains=args.chains, kpi_from=args.kpi_from)
+    run(args.directory, args.live, resume_at=args.resume_at, chains=args.chains,
+        kpi_from=args.kpi_from, kpi_action_from=args.kpi_action_from)

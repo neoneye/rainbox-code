@@ -205,3 +205,31 @@ The separate check used 64 local calls. Ten reviews took 63.88 seconds
 in total. Ten writers produced valid prompts. We reused 18 recorded
 answers and grades and generated the two missing controls alongside
 the 20 hinted answers. The 450-call search remained paused.
+
+## 2027-01-01 · Give the writer one action
+
+The previous check suggested that a long review can obscure an actionable
+suggestion. The optional `--kpi-action-from ID` mode sends the KPI review
+to an extractor. It returns up to five actions from the recommendations
+and ideal traits. Code trims blanks, removes exact duplicates and draws
+one action uniformly with a separate random generator seeded by candidate
+ID. The choice stays fixed across retries and leaves passage sampling
+unchanged. Only the selected action reaches the writer from this review.
+The writer is asked to explain how it applied the action or why it skipped
+it. Invalid, empty or truncated extractions leave the writer without a KPI
+hint. The journal keeps each call and the report highlights the selection.
+
+Use ID 1 for a fresh experiment or 44 to start at the next candidate
+after the 450-call checkpoint. The flag works on its own. If a recording
+already has a full-review stage, the action stage must start later.
+Each complete review and extraction costs two calls before writing.
+The call ceiling still applies.
+
+**Integration check.** Reused the saved reviews and writer inputs for
+#1, #16, #19, #35 and #38. Five Gemma extractions returned 3, 4, 5, 5
+and 5 actions respectively in 11.78 seconds total. Five writers produced
+valid prompts on the first attempt. #38 turned a request for structure
+into three named sections. #16 already used the suggested approach.
+Some actions were vague and #1 copied an example from its action.
+These ten calls tested delivery and wording. Downstream answer quality
+remains unmeasured.
