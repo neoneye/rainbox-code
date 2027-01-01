@@ -206,7 +206,11 @@ def search(call, *, budget=100, progress=print):
                 best=[n["id"] for n in best], budget=budget, passages=[train, validation, *holdout])
 
 
-def run(directory, live=False):
+class TruncatedResponse(ValueError):
+    pass
+
+
+def run(directory, live=False, *, runner=search):
     """Replay the recorded prefix exactly before issuing any new requests."""
     journal = directory / "calls.jsonl"
     rows = [json.loads(s) for s in journal.read_text().splitlines()] if journal.exists() else []
@@ -219,7 +223,7 @@ def run(directory, live=False):
         if meta.exists():
             if json.loads(meta.read_text())["digest"] != model["digest"]:
                 raise ValueError("Model changed since recording")
-            if rows:
+            if len(rows) % 10:
                 time.sleep(60)
         else:
             meta.write_text(json.dumps(dict(model=ab.MODEL, digest=model["digest"],
@@ -248,10 +252,10 @@ def run(directory, live=False):
             raise ValueError(f"Request changed at {label}")
         cursor += 1
         if row["reason"] == "length":
-            raise ValueError(f"Truncated {label}")
+            raise TruncatedResponse(f"Truncated {label}")
         return row["response"]
 
-    result = search(call, progress=lambda s: print(s, flush=True) if live else None)
+    result = runner(call, progress=lambda s: print(s, flush=True) if live else None)
     if cursor != len(rows):
         raise ValueError("Unconsumed records")
     if live:

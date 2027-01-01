@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RainBox · Eight generations</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto 80px;padding:0 20px;max-width:1220px;font:16px/1.55 system-ui;color:#162f43;background:#f8f8f3}
+nav,.tabs{display:flex;gap:8px;align-items:center;overflow:auto;white-space:nowrap}
+nav{position:sticky;z-index:2;top:0;padding:10px 12px;background:#19364c;border-radius:0 0 14px 14px}
+a,summary,button{color:#006454;font-weight:650;cursor:pointer;text-underline-offset:3px}
+nav a,.tabs a{padding:7px 12px;border-radius:7px;text-decoration:none}
+nav a{color:white}nav a:hover,nav a.active{background:#38607e}
+.tabs a{background:#e2eeeb}.tabs a.active{background:#006454;color:white}
+h1,h2{font:600 clamp(32px,5vw,56px)/1.08 Georgia,serif;letter-spacing:-.03em;margin:28px 0 16px}
+h2{font-size:32px}h3{margin:14px 0}small,.kicker{color:#006454;letter-spacing:.07em;font-size:13px;font-weight:680}
+.kicker{margin-top:32px;text-transform:uppercase}p{max-width:86ch}
+.lead{font:21px/1.45 Georgia,serif;border-left:4px solid #0b7868;background:#e1eeea;padding:16px 21px}
+.box{border:1px solid #cddbd9;background:white;border-radius:12px;padding:18px;margin:18px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(465px,100%),1fr));gap:16px}
+.grid>div{min-width:0}
+.scroll{overflow:auto}table{width:100%;font-size:14px;border-spacing:0;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:10px;white-space:nowrap;border-bottom:1px solid #d6dfdd}
+th{background:#e2ece9}tr:hover{background:#edf4ef}
+pre{font:14px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;
+border-radius:8px;background:#eff3f2;max-height:28rem;overflow:auto}
+details{border-top:1px solid #d3dddb;padding:10px 0}
+details[open]>summary{margin-bottom:14px}
+.map{background:white;border-radius:14px;margin:12px 0}
+.map svg{width:100%;min-width:1010px;display:block;font:12px system-ui}
+.map a:hover rect,.map a:focus rect{stroke:#d57520;stroke-width:3}
+summary,.map a{scroll-margin:80px}
+.good{color:#00725c}.warn{color:#9e4517}
+</style></head>
+<body><nav></nav><main></main>
+<script type="application/json" id="data">/*BUNDLE*/</script>
+<script>
+"use strict";
+const {result,rows,model,moves,spread}=JSON.parse(document.getElementById("data").textContent);
+const {nodes,best,rounds,passages,blind}=result;
+const axes=Object.keys(nodes[0].tests[0].ratings);
+const values=r=>axes.map(k=>r[k]);
+const names=["Rooms","PlanExe","Review","Simulator","Compaction","Evidence","Developer","Dreams"];
+const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+const block=s=>"<pre>"+esc(s)+"</pre>";
+const fold=(title,body)=>"<details><summary>"+title+"</summary>"+body+"</details>";
+const link=i=>'<a href="#n'+i+'">#'+i+'</a>';
+const links=ids=>ids.map(link).join(" · ");
+const total=r=>Object.values(r).reduce((a,b)=>a+b,0);
+function table(header,records){
+  return '<div class="scroll"><table><thead><tr>'+header.map(h=>'<th>'+h+'</th>').join("")+
+    '</tr></thead><tbody>'+records.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+}
+function trace(row){
+  const [system,input]=row.body.messages;
+  return fold(esc(row.label)+" · "+row.seconds+"s · "+row.reason,
+    "<b>System prompt</b>"+block(system.content)+"<b>Input</b>"+block(input.content)+
+    "<b>Output</b>"+block(row.response)+fold("Complete call",block(JSON.stringify(row,null,2))));
+}
+const calls=prefix=>rows.filter(r=>r.label.startsWith(prefix)).map(trace).join("");
+const score=(id,p)=>nodes[id].tests[p].total;
+const scorecard=(ratings)=>table(Object.keys(ratings),[Object.values(ratings)]);
+function ancestors(id,set=new Set()){
+  if(set.has(id))return set;
+  set.add(id);
+  const n=nodes[id];
+  if(n.move!=="invent")for(const p of n.parents)ancestors(p,set);
+  return set;
+}
+function pedigree(n){
+  if(!n.parents.length)return n.id===0?"Initial goal":"From scratch";
+  return (n.move==="invent"?"Approaches to avoid · ":"Parents · ")+links(n.parents);
+}
+function nodeView(id){
+  const n=nodes[id], prefix="n"+id+"/";
+  let html='<div class="box"><small>GENERATION '+n.generation+'</small><h3>'+link(id)+' · '+n.move+'</h3>'+pedigree(n);
+  if(id){
+    html+="<p>"+esc(moves[n.move])+"</p>";
+    if(n.rejected)html+="<p>Rejected proposals · "+n.rejected+"</p>";
+    for(const row of rows.filter(r=>r.label.startsWith(prefix)&&!r.label.startsWith(prefix+"p"))){
+      html+="<b>"+esc(row.label.slice(prefix.length))+" output</b>"+block(row.response)+trace(row);
+    }
+  }
+  html+="<h3>Worker system prompt</h3>"+block(n.prompt);
+  for(const [p,t] of Object.entries(n.tests)){
+    html+="<h3>"+names[p]+" · "+t.total+"/30</h3>"+fold("Input",block(passages[p]))+
+       "<b>Worker output</b>"+block(t.answer)+scorecard(t.ratings)+
+       fold("Worker and grader exchanges",calls(prefix+"p"+p+"/"));
+  }
+  return html+"</div>";
+}
+function verdict(id,p){
+  if(!id)return "Reference";
+  const win=blind[p].matches[id].winner;
+  if(win===String(id))return '<b class="good">Win</b>';
+  if(win==="0")return '<b class="warn">Loss</b>';
+  return win;
+}
+function comparison(id,p){
+  const trial=blind[p];
+  let html='<div class="box"><h3>'+names[p]+" · "+verdict(id,p)+"</h3>"+block(passages[p]);
+  if(!id)return html+block(trial.answers[0])+"</div>";
+  html+='<div class="grid"><div><b>Original</b>'+block(trial.answers[0])+
+    '</div><div><b>Finalist #'+id+'</b>'+block(trial.answers[id])+'</div></div>';
+  const grades=trial.matches[id].grades;
+  const ratings=grades.flatMap((pair,index)=>(index?[id,0]:[0,id]).map((i,j)=>
+    [index+1,j?"B":"A","#"+i,...values(pair[i]),total(pair[i])]));
+  html+=table(["Order","Slot","Prompt",...axes,"Sum"],ratings);
+  const pre="blind/p"+p+"/n";
+  const exchanges=rows.filter(r=>[0,id].some(i=>r.label===pre+i||r.label.startsWith(pre+i+"/")));
+  return html+fold("Both workers and both blind grades",exchanges.map(trace).join(""))+"</div>";
+}
+function diagram(focus){
+  const keep=focus==null?null:ancestors(focus);
+  let lines="", cards="", previous=new Map([[0,560]]);
+  const label=(x,y,text,color="#17354a",size=12)=>
+    '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+color+'" font-size="'+size+'">'+text+'</text>';
+  cards+='<a href="#n0">'+label(560,23,"#0 · Original", "#006454",14)+'</a>';
+  for(const r of rounds){
+    const y=85+(r.generation-1)*155, items=r.ranking.slice();
+    const sources=i=>nodes[i].generation<r.generation?[i]:nodes[i].move==="invent"?[]:nodes[i].parents;
+    function center(i){
+      const ps=sources(i);
+      return ps.length?ps.reduce((s,j)=>s+previous.get(j),0)/ps.length:1200;
+    }
+    items.sort((a,b)=>center(a)-center(b)||a-b);
+    const next=new Map();
+    items.forEach((id,j)=>{
+      const x=560+(j-(items.length-1)/2)*68, n=nodes[id];
+      const elite=r.elite.includes(id), carried=n.generation<r.generation;
+      const visible=!keep||keep.has(id), pair=n.parents.length===2;
+      if(elite)next.set(id,x);
+      for(const src of sources(id)){
+        const ox=previous.get(src), oy=y-(r.generation===1?56:95);
+        const color=carried?"#697787":pair?"#007d68":"#a76628";
+        const line='<path d="M'+ox+" "+oy+" C"+ox+" "+(oy+36)+" "+x+" "+(y-36)+" "+x+" "+y+
+          '" fill="none" stroke="'+color+'" stroke-width="'+(visible?1.8:1)+'" opacity="'+(visible ? 0.8 : 0.08)+
+          '" '+(carried?'stroke-dasharray="4 4"':'')+'/>';
+        lines=visible?lines+line:line+lines;
+      }
+      const color=elite?"#fff":"#19364c";
+      const title=carried?"kept":n.move==="deduplicate"?"dedup":n.move;
+      cards+='<a href="#n'+id+'" opacity="'+(visible?1:.32)+'"><title>#'+id+" "+n.move+" · "+esc(n.prompt)+
+        '</title><rect x="'+(x-31)+'" y="'+y+'" width="62" height="60" rx="8" fill="'+
+        (elite?"#19364c":pair?"#c9e8dd":"#f2e9dc")+'"/>'+
+        label(x,y+17,"#"+id,color,14)+label(x,y+34,title,color,11)+label(x,y+50,score(id,r.passage)+"/30",color)+'</a>';
+    });
+    cards+='<rect x="484" y="'+(y+66)+'" width="152" height="22" rx="8" fill="white"/>'+label(560,y+81,"G"+r.generation+" · "+names[r.passage],"#006454",12);
+    previous=next;
+  }
+  return '<div class="scroll map"><svg viewBox="0 0 1120 1270" aria-label="Eight generations of prompts">'+lines+cards+'</svg></div>';
+}
+const tab=(hash,text,active)=>'<a href="#'+hash+'" class="'+(active?"active":"")+'">'+text+'</a>';
+function population(){
+  const data=rounds.map((r,j)=>{
+    const crosses=nodes.filter(n=>n.generation===r.generation&&n.parents.length===2);
+    const delta=crosses.map(n=>score(n.id,r.passage)-Math.max(...n.parents.map(i=>score(i,r.passage))));
+    const promoted=crosses.filter(n=>r.elite.includes(n.id)).map(n=>n.id);
+    return [r.generation,names[r.passage],links(r.elite),Math.round(100*spread[j])+"%",
+      links(promoted)||"—",...([1,0,-1].map(k=>crosses.length?delta.filter(d=>Math.sign(d)===k).length:"—"))];
+  });
+  return "<h2>Did crossing two prompts help?</h2>"+table(
+    ["Round","Text","Selected in rank order","Wording gap","New crosses kept","Better","Equal","Worse"],data)+
+    "<p>Each cross is compared with its higher-scoring parent on the same passage. The wording gap is the median word-sequence distance across the six survivor pairs. Zero means identical wording. This cannot measure differences in meaning.</p>";
+}
+function overview(focus){
+  const last=rounds.at(-1), ids=best.includes(0)?best:[...best,0];
+  const finalRows=ids.map(i=>[link(i),nodes[i].move,pedigree(nodes[i]),score(i,last.passage),
+                                ...Object.keys(blind).map(p=>verdict(i,p))]);
+  let html='<div class="kicker">'+esc(model.model)+" · "+esc(model.started.slice(0,10))+' UTC</div>'+
+    '<h1>Eight generations of prompts</h1><p class="lead">'+esc(nodes[0].prompt)+'</p>'+
+    '<p>'+nodes.length+' prompts · '+nodes.filter(n=>n.parents.length===2).length+' two-parent crosses · '+
+    rows.length+' local calls · '+rows.filter(r=>r.reason==="length").length+' truncated attempts</p>'+
+    table(["Candidate","Origin","Predecessors","Final round /30","Developer","Dreams"],finalRows)+
+    '<p>The blind judge sees each pair in both orders. A win requires two positive margins. A split or one tied order is inconclusive. The same model writes, answers and grades.</p>'+
+    '<h2>Which branches combined?</h2><p>Navy cards advance. Green lines join two parents, orange lines show single edits, and dashed lines carry a survivor forward. Fresh starts and inventions have no inherited method. Select any prompt to inspect its exact calls.</p>'+
+    '<div class="tabs">'+tab("overview","All prompts",focus==null)+best.map(i=>tab("path"+i,"Path to #"+i,i===focus)).join("")+'</div>'+
+    diagram(focus)+population();
+  html+='<h2>Selection by generation</h2><p>The first round starts from the original goal. Later rounds keep four parents, cross every pair, edit each parent once and add one invention and one fresh start. The invention sees the four parents as methods to avoid.</p>'+
+    '<p>All candidates in a round use the same text. Surviving answers are reused on repeat passages and rescored on a new passage. Ties favor the strongest minimum rating, then grounding, calibration, fewer words and earlier ID. The original remains a reference after elimination.</p>';
+  for(const r of rounds){
+    const data=r.ranking.map((i,k)=>[k+1,link(i),nodes[i].move,pedigree(nodes[i]),score(i,r.passage),
+      ...values(nodes[i].tests[r.passage].ratings)]);
+
+    html+=fold("Generation "+r.generation+" · "+names[r.passage]+" · "+r.elite.map(i=>"#"+i).join(" / "),
+             block(passages[r.passage])+r.elite.map(i=>link(i)+block(nodes[i].prompt)).join("")+table(["Rank","ID","Origin","Sources","Total",...axes],data));
+  }
+  return html+fold("Model and run metadata",block(JSON.stringify(model,null,2)));
+}
+function walk(id){
+  const n=nodes[id];
+  const lineage=Array.from(ancestors(id)).sort((a,b)=>a-b);
+  let html='<p class="kicker">Finalist · '+n.move+'</p><h1>Prompt #'+id+'</h1>'+block(n.prompt)+pedigree(n)+
+    '<p>Choose either parent to examine its own history. Each step below contains the mutations, intermediate outputs, worker answers and grades for that step.</p>'+
+    fold("Selection grader",block(rows.find(r=>r.label.endsWith("/grade")).body.messages[0].content))+
+    '<h2>Inheritance from '+lineage.length+' nodes</h2>';
+  for(const i of lineage){
+    const a=nodes[i];
+    html+=fold("G"+a.generation+" · #"+i+" "+a.move+" · "+esc(a.prompt.slice(0,75)),nodeView(i));
+  }
+  html+='<h2>Blind tests against #0</h2>'+fold("Blind grader",block(rows.find(r=>r.label.includes("/A=")).body.messages[0].content));
+  return html+Object.keys(blind).map(p=>comparison(id,p)).join("");
+}
+function show(){
+  const hash=location.hash.slice(1), match=/^(walk|n|path)(\d+)$/.exec(hash);
+  const id=match?Number(match[2]):null;
+  document.querySelector("nav").innerHTML=tab("overview","RainBox / Graph",!hash||hash==="overview")+
+    best.map(i=>tab("walk"+i,"Walk #"+i,hash==="walk"+i)).join("")+tab("calls","All calls",hash==="calls");
+  let html;
+  if(hash==="calls")html="<h2>Calls in execution order</h2>"+rows.map(trace).join("");
+  else if(nodes[id]&&match[1]==="n")html=nodeView(id);
+  else if(best.includes(id)&&match[1]==="walk")html=walk(id);
+  else html=overview(best.includes(id)?id:null);
+  document.querySelector("main").innerHTML=html;
+  window.scrollTo(0,hash.startsWith("path")?document.querySelector(".tabs").offsetTop-66:0);
+}
+window.addEventListener("hashchange",show);
+show();
+</script></body></html>
