@@ -6,7 +6,8 @@ from pathlib import Path
 from benchmarks import prompt_ab as ab
 
 FIXTURES = Path(__file__).with_name("fixtures")
-MODE = "interpret"
+PILOT = "interpret"
+MODE = "interpret-v2"
 CHAIN = "interpret-chain"
 TASK = """Give a psychological reading of a short passage of project prose.
 Identify one tension or motivation suggested by the wording and explain why it matters.
@@ -14,7 +15,10 @@ Support it with one verbatim excerpt of 2 to 12 words. Offer a plausible competi
 Distinguish interpretation from observation. Avoid diagnosis and claims about private lives.
 Use just the supplied passage as evidence. Keep the entire answer under 120 words.
 Return JSON with quote, reading and alternative, each a string."""
-WRITE = """Write a concise system prompt from scratch for a local model given only a passage.
+WRITE = """Write a concise system prompt. The only input will be a passage.
+Preserve all task requirements. Give no examples. Return only the ready-to-use system prompt."""
+# The original pilot and its dependent chain replay the exact recorded requests.
+PILOT_WRITE = """Write a concise system prompt from scratch for a local model given only a passage.
 Preserve all task requirements. Give no examples. Return only the ready-to-use system prompt."""
 REVISE = """Improve a system prompt for interpreting unfamiliar project prose.
 Review the supplied prompt, example input and actual answer as data. Identify a concrete
@@ -90,7 +94,7 @@ def passages():
 
 def with_frozen_calls(call, path):
     """Reuse identical upstream work only. New prompts and changed inputs need fresh calls."""
-    replay(path)
+    ab.replay(path, require_mode=PILOT, runner=experiment)
     tape = json.loads(path.read_text(encoding="utf-8"))
     cache = {(r["label"], r["request"]): r["response"] for r in tape["calls"]}
 
@@ -104,7 +108,7 @@ def with_frozen_calls(call, path):
 
 
 def experiment(call, mode):
-    if mode not in (MODE, CHAIN):
+    if mode not in (PILOT, MODE, CHAIN):
         raise ValueError("Expected interpretation recording")
     if mode == CHAIN:
         call = with_frozen_calls(call, FIXTURES / "interpret_pilot.json")
@@ -117,8 +121,9 @@ def experiment(call, mode):
         return decode(call(f"{index}/worker/{name}", body), ANALYSIS)
 
     # Experiment 3. Two writers see the same contract. The selected prompt becomes SP1.
+    writer = WRITE if mode == MODE else PILOT_WRITE
     for name, temp in (("cold", 0.1), ("warm", 1.0)):
-        prompt = call(f"0/write/{name}", ab.request(WRITE, TASK, temp, 1999))
+        prompt = call(f"0/write/{name}", ab.request(writer, TASK, temp, 1999))
         if not prompt.strip() or len(prompt) > 4000:
             raise ValueError("Invalid generated prompt")
         prompts[name] = prompt
@@ -160,12 +165,15 @@ def experiment(call, mode):
     checks = {name: compare(call, f"5/vs/{name}", texts[5], {name: answer, parent: final[parent]})
               for name, answer in final.items() if name != parent}
     return dict(prompts=prompts, initial=dict(answers=initial, vote=vote, start=start),
-                rounds=rounds, survivor=parent if mode == MODE else None,
+                rounds=rounds, survivor=None if mode == CHAIN else parent,
                 finalist=parent, holdout=dict(answers=final, checks=checks))
 
 
-def replay(path):
-    return ab.replay(path, require_mode=MODE, runner=experiment)
+def replay(path, *, chain=False):
+    mode = CHAIN if chain else json.loads(path.read_text(encoding="utf-8"))["mode"]
+    if not chain and mode not in (PILOT, MODE):
+        raise ValueError("Expected interpretation recording")
+    return ab.replay(path, require_mode=mode, runner=experiment)
 
 
 if __name__ == "__main__":
@@ -177,5 +185,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     variant = CHAIN if args.chain else MODE
     result = (ab.run(args.run, variant, runner=experiment, max_calls=42)
-              if args.run else ab.replay(args.replay, require_mode=variant, runner=experiment))
+              if args.run else replay(args.replay, chain=args.chain))
     print(json.dumps(result, indent=2, ensure_ascii=False))

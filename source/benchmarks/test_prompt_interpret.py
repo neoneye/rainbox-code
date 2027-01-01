@@ -43,6 +43,8 @@ class InterpretationTests(unittest.TestCase):
     def test_promoted_chain_and_holdout(self):
         result, calls = simulate(newer)
         self.assertEqual(len(calls), 42)
+        for label in ("0/write/cold", "0/write/warm"):
+            self.assertEqual(calls[label]["messages"][0]["content"], study.WRITE)
         self.assertEqual(result["initial"]["start"], "warm")
         self.assertEqual(result["survivor"], "SP5")
         self.assertEqual(set(result["holdout"]["checks"]), {"brief", "SP1"})
@@ -136,6 +138,8 @@ class InterpretationTests(unittest.TestCase):
         path = study.FIXTURES / "interpret_pilot.json"
         lookup = study.with_frozen_calls(lambda *_: "fresh", path)
         body = study.ab.request(study.WRITE, study.TASK, 0.1, 1999)
+        self.assertEqual(lookup("0/write/cold", body), "fresh")
+        body = study.ab.request(study.PILOT_WRITE, study.TASK, 0.1, 1999)
         self.assertNotEqual(lookup("0/write/cold", body), "fresh")
         self.assertEqual(lookup("another-label", body), "fresh")
         body["options"]["seed"] += 1
