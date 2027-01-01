@@ -58,15 +58,19 @@ def rank(node, batch):
     return fitness(node, batch), -len(gen.tree.words(node["prompt"])), -node["id"]
 
 
-def propose(call, nodes, batch, passages, g, move, parents, rng):
+def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None):
     i = len(nodes)
-    instruction = GENERALIZE if move == "generalize" else gen.OPERATORS[move]
+    if policy and move in policy.MOVES:
+        instruction = policy.MOVES[move]
+    else:
+        instruction = GENERALIZE if move == "generalize" else gen.OPERATORS[move]
     data = dict(goal=gen.GOAL, mutation=instruction,
                 prompts=[nodes[p]["prompt"] for p in parents])
     exposure = {}
 
     def sample(role):
-        texts = rng.sample(batch, rng.choice((1, 2)))
+        available = [t for t in batch if all(str(t) in nodes[p]["tests"] for p in parents)]
+        texts = rng.sample(available, min(len(available), rng.choice((1, 2))))
         sources = rng.sample(parents, len(parents))
         include_scores = role == "diagnose" or rng.random() < 0.5
         examples = []
@@ -87,7 +91,7 @@ def propose(call, nodes, batch, passages, g, move, parents, rng):
 
     if len(parents) == 1:
         for role, instructions in gen.FEEDBACK.items():
-            if rng.random() < 0.5:
+            if (move == "improve" and role in ("diagnose", "critic")) or rng.random() < 0.5:
                 evidence = dict(prompt=data["prompts"][0], examples=sample(role), rubric=gen.study.RUBRIC)
                 reply = request(role, instructions + "\n" + REVIEW, evidence, gen.FEEDBACK_SCHEMA, 0, 2003)
                 data[role] = reply["feedback"]
@@ -111,7 +115,7 @@ def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES):
     return _search(call, progress=progress, max_calls=max_calls, max_nodes=max_nodes)
 
 
-def _search(call, *, progress, max_calls, max_nodes):
+def _search(call, *, progress, max_calls, max_nodes, policy=None):
     passages = gen.study.passages()
     stream = batches([i for i in range(len(passages)) if i not in gen.TEST], random.Random(1999))
     rng = random.Random(2000)
@@ -153,26 +157,31 @@ def _search(call, *, progress, max_calls, max_nodes):
                 measure(n)
             if not current["evaluated"]:
                 raise gen.IncompleteAnswer("No fully evaluated parents")
-            for move, parents in schedule(g, elite):
-                if not all(p in current["evaluated"] for p in parents):
+            eligible = current["evaluated"].copy()
+            moves = policy.schedule(g, eligible, nodes) if policy else schedule(g, elite)
+            for move, parents in moves:
+                if not policy and not all(p in current["evaluated"] for p in parents):
                     continue
-                node = propose(limited, nodes, batch, passages, g, move, parents, rng)
+                node = propose(limited, nodes, batch, passages, g, move, parents, rng, policy=policy)
+                if policy and nodes[parents[0]]["generation"] == g:
+                    node["follow_up"] = parents[0]
                 nodes.append(node)
                 measure(node["id"])
-            elite = select()
+            elite = policy.resolve(limited, nodes, current, passages, progress) if policy else select()
             current.update(complete=True, elite=elite)
             progress(f"Selected {elite}")
             if used == max_calls:
                 raise LimitReached("calls")
     except LimitReached as stop:
         if not current["complete"]:
-            current["elite"] = select()
+            current["elite"] = current["ranking"][:4] if "ranking" in current else select()
         best = current["elite"] if g == 1 or len(current["elite"]) == 4 else elite
         return dict(nodes=nodes, rounds=rounds, best=best, calls=used, stop=str(stop),
+                    **({"chains": True} if policy else {}),
                     passages=passages, limits=dict(calls=max_calls, nodes=max_nodes))
 
 
-def run(directory, live=False, *, resume_at=0):
+def run(directory, live=False, *, resume_at=0, chains=False):
     """Pin the continuation to a recorded boundary so restarts cannot extend it."""
     journal = directory / "calls.jsonl"
     if resume_at < 0:
@@ -183,10 +192,18 @@ def run(directory, live=False, *, resume_at=0):
         if not resume_at <= recorded <= resume_at + MAX_CALLS:
             raise ValueError("Journal does not cover the requested continuation")
     limit = resume_at + MAX_CALLS
-    if not live and not resume_at and (directory / "result.json").exists():
-        limit = json.loads((directory / "result.json").read_text())["limits"]["calls"]
-    runner = partial(_search, max_calls=limit, max_nodes=MAX_NODES)
-    return gen.tree.run(directory, live, runner=runner)
+    if (directory / "result.json").exists():
+        saved = json.loads((directory / "result.json").read_text())
+        if not live and not resume_at:
+            limit = saved["limits"]["calls"]
+        if live and chains != saved.get("chains", False):
+            raise ValueError("Choose the same search mode as the recording")
+        chains = saved.get("chains", False)
+    policy = None
+    if chains:
+        from benchmarks import prompt_chains as policy
+    runner = partial(_search, max_calls=limit, max_nodes=MAX_NODES, policy=policy)
+    return gen.tree.run(directory, live, runner=runner, invoke=policy.invoke if policy else None)
 
 
 if __name__ == "__main__":
@@ -195,5 +212,6 @@ if __name__ == "__main__":
     parser.add_argument("--live", action="store_true", help="Run locally. Default is offline replay.")
     parser.add_argument("--resume-at", type=int, default=0,
                         help="Allow up to 150 calls beyond this recorded call count")
+    parser.add_argument("--chains", action="store_true", help="Follow exploratory edits and use D3 on ties")
     args = parser.parse_args()
-    run(args.directory, args.live, resume_at=args.resume_at)
+    run(args.directory, args.live, resume_at=args.resume_at, chains=args.chains)

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from benchmarks import prompt_generations as gen
 from benchmarks import prompt_three as three
+from benchmarks.prompt_chains import MOVES
 
 
 def diversity(result):
@@ -23,12 +24,13 @@ def render(result, rows, model):
         for r in result["rounds"]:
             scores = {i: three.fitness(nodes[i], r["batch"]) for i in r["evaluated"]}
             children = [n["id"] for n in nodes if n["generation"] == r["generation"]]
-            ranking = sorted(scores, key=lambda i: three.rank(nodes[i], r["batch"]), reverse=True)
+            ranking = list(r["ranking"]) if "ranking" in r else sorted(
+                scores, key=lambda i: three.rank(nodes[i], r["batch"]), reverse=True)
             ranking.extend(i for i in r["parents"] + children if i not in scores)
             rounds.append(dict(r, ranking=ranking, scores=scores))
         result = dict(result, rounds=rounds)
     bundle = dict(result=result, rows=rows, model=model,
-                  moves=dict(gen.OPERATORS, generalize=three.GENERALIZE),
+                  moves=dict(gen.OPERATORS, generalize=three.GENERALIZE, **MOVES),
                   spread=diversity(result) if "blind" in result else [])
     data = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return template.replace("/*BUNDLE*/", data)

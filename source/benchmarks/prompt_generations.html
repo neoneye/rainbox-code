@@ -54,6 +54,11 @@ function table(header,records){
     '</tr></thead><tbody>'+records.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
 }
 function trace(row){
+  if(row.body.state)return fold(esc(row.label)+" · "+row.seconds+"s · "+row.reason,
+    "<b>D3 questions</b>"+block(JSON.stringify(row.body.questions,null,2))+
+    "<b>Passage and answers</b>"+block(JSON.stringify(row.body.state,null,2))+
+    "<b>Probabilities</b>"+block(JSON.stringify(JSON.parse(row.response),null,2))+
+    fold("Complete call",block(JSON.stringify(row,null,2))));
   const [system,input]=row.body.messages;
   return fold(esc(row.label)+" · "+row.seconds+"s · "+row.reason,
     "<b>System prompt</b>"+block(system.content)+"<b>Input</b>"+block(input.content)+
@@ -122,28 +127,33 @@ function comparison(id,p){
 }
 function diagram(focus){
   const keep=focus==null?null:ancestors(focus);
-  let lines="", cards="", previous=new Map([[0,560]]);
+  const stride=result.chains?242:155;
+  let lines="", cards="", previous=new Map([[0,{x:560,y:29}]]);
   const label=(x,y,text,color="#17354a",size=12)=>
     '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+color+'" font-size="'+size+'">'+text+'</text>';
   cards+='<a href="#n0">'+label(560,23,"#0 · Original", "#006454",14)+'</a>';
   for(const r of rounds){
-    const y=85+(r.generation-1)*155, items=r.ranking.slice();
+    const top=85+(r.generation-1)*stride, items=r.ranking.slice();
+    const follow=i=>nodes[i].generation===r.generation&&nodes[i].follow_up!=null;
     const sources=i=>nodes[i].generation<r.generation?[i]:blind&&nodes[i].move==="invent"?[]:nodes[i].parents;
     function center(i){
-      const ps=sources(i);
-      return ps.length?ps.reduce((s,j)=>s+previous.get(j),0)/ps.length:1200;
+      const ps=sources(follow(i)?nodes[i].follow_up:i);
+      return ps.length?ps.reduce((s,j)=>s+previous.get(j).x,0)/ps.length:1200;
     }
     items.sort((a,b)=>center(a)-center(b)||a-b);
-    const next=new Map();
+    const next=new Map(), positions=new Map();
     items.forEach((id,j)=>{
       const x=560+(j-(items.length-1)/2)*68, n=nodes[id];
       const elite=r.elite.includes(id), carried=n.generation<r.generation;
       const visible=!keep||keep.has(id), pair=n.parents.length===2;
-      if(elite)next.set(id,x);
+      const y=top+(follow(id)?87:0);
+      positions.set(id,{x,y:y+60});
+      if(elite)next.set(id,positions.get(id));
       for(const src of sources(id)){
-        const ox=previous.get(src), oy=y-(r.generation===1?56:95);
-        const color=carried?"#697787":pair?"#007d68":"#a76628";
-        const line='<path d="M'+ox+" "+oy+" C"+ox+" "+(oy+36)+" "+x+" "+(y-36)+" "+x+" "+y+
+        const {x:ox,y:oy}=nodes[src].generation===r.generation?positions.get(src):previous.get(src);
+        const color=follow(id)&&src===n.follow_up?"#8547a5":carried?"#697787":pair?"#007d68":"#a76628";
+        const bend=result.chains&&r.generation>1&&nodes[src].generation<r.generation?top-95:oy;
+        const line='<path d="M'+ox+" "+oy+" V"+bend+" C"+ox+" "+(bend+36)+" "+x+" "+(y-36)+" "+x+" "+y+
           '" fill="none" stroke="'+color+'" stroke-width="'+(visible?1.8:1)+'" opacity="'+(visible ? 0.8 : 0.08)+
           '" '+(carried?'stroke-dasharray="4 4"':'')+'/>';
         lines=visible?lines+line:line+lines;
@@ -155,6 +165,7 @@ function diagram(focus){
         (elite?"#19364c":pair?"#c9e8dd":"#f2e9dc")+'"/>'+
         label(x,y+17,"#"+id,color,14)+label(x,y+34,title,color,11)+label(x,y+50,(blind?score(id,r.passage):r.scores[id]??"—")+"/30",color)+'</a>';
     });
+    const y=top;
     if(blind){
       cards+=label(560,y+81,"G"+r.generation+" · "+names[r.passage],"#006454",12);
     }else{
@@ -163,7 +174,7 @@ function diagram(focus){
     }
     previous=next;
   }
-  return '<div class="scroll map"><svg viewBox="0 0 1120 '+(30+155*rounds.length)+'" aria-label="Prompt generations">'+lines+cards+'</svg></div>';
+  return '<div class="scroll map"><svg viewBox="0 0 1120 '+(30+stride*rounds.length)+'" aria-label="Prompt generations">'+lines+cards+'</svg></div>';
 }
 const tab=(hash,text,active)=>'<a href="#'+hash+'" class="'+(active?"active":"")+'">'+text+'</a>';
 function population(){
@@ -177,6 +188,31 @@ function population(){
   return "<h2>Did crossing two prompts help?</h2>"+table(
     ["Round","Text","Selected in rank order","Wording gap","New crosses kept","Better","Equal","Worse"],data)+
     "<p>Each cross is compared with its higher-scoring parent on the same passage. The wording gap is the median word-sequence distance across the six survivor pairs. Zero means identical wording. This cannot measure differences in meaning.</p>";
+}
+function chains(){
+  const stages=[],ties=[];
+  for(const r of rounds){
+    const show=i=>link(i)+" · "+(r.scores[i]??"pending");
+    for(const n of nodes.filter(n=>n.generation===r.generation&&["wild","generalize"].includes(n.move))){
+      const p=n.parents[0], child=nodes.find(c=>c.follow_up===n.id);
+      const delta=child?r.scores[child.id]-r.scores[p]:null;
+      stages.push([r.generation,show(p),n.move+" "+show(n.id),
+        child?child.move+" "+show(child.id):"pending",
+        Number.isFinite(delta)?(delta>0?"+":"")+delta:"—"]);
+    }
+    for(const t of r.tiebreaks||[]){
+      const results=t.elo?t.ids.map(i=>link(i)+" · "+t.elo[i].toFixed(2)).join(" / "):"pending";
+      ties.push([r.generation,links(t.ids),t.score,results,
+        fold("Game scores",block(JSON.stringify(t.games,null,2)))]);
+    }
+  }
+  const decisions=rows.filter(v=>v.label.startsWith("d3/"));
+  return "<h2>Did the follow-up help?</h2><p>Each row tracks a parent and two edits on the same passages. The last column compares the child with the original parent.</p>"+
+    table(["Generation","Parent","Exploration","Follow-up","Change"],stages)+
+    "<h2>Deciding ties</h2><p>"+(rows.length-decisions.length)+" Gemma calls · "+decisions.length+
+    " D3 calls. Only ties for the lead or across the fourth-place cutoff trigger D3 after a generation finishes. Both answer orders count equally. Elo starts at 1500 for each tied group. A score of 0.5 means equal support. A null score means too few usable votes.</p>"+
+    (ties.length?table(["Generation","Candidates","Score","Elo","Breakdown"],ties):"")+
+    (decisions.length?fold("Inspect D3 comparisons",decisions.map(trace).join("")):"");
 }
 function threeOverview(focus){
   const count=rows.length, capped=result.stop==="calls"?"call":"node";
@@ -200,14 +236,15 @@ function threeOverview(focus){
       "</b></p>"+fold("Parent prompt",block(nodes[p].prompt))+block(n.prompt)+scores(r,[p,n.id],true)+"</div>";
   });
   let html='<div class="kicker">'+esc(model.model)+" · "+esc(model.started.slice(0,10))+' UTC</div>'+
-    '<h1>Can a vaguer prompt help?</h1><p class="lead">'+esc(nodes[0].prompt)+'</p>'+
+    '<h1>'+(result.chains?"Do exploratory edits pay off?":"Can a vaguer prompt help?")+'</h1><p class="lead">'+esc(nodes[0].prompt)+'</p>'+
     '<p>Stopped at the '+capped+' limit · '+count+' / '+result.limits.calls+' calls · '+nodes.length+
     ' / '+result.limits.nodes+' prompts · '+rows.filter(r=>r.reason==="length").length+' truncated attempts</p>'+
     '<h2>Generation '+selected.generation+(selected.complete?' selection':' provisional ranking')+'</h2>'+
     scores(selected,selected.elite)+
-    '<p>All three answers must be graded. Each contributes a quarter of the score and the weakest contributes one extra quarter. Ties favor shorter prompts, then earlier IDs. Gemma wrote, answered and graded. No blind test was run.</p>'+
+    '<p>All three answers must be graded. Each contributes a quarter of the score and the weakest contributes one extra quarter. '+(result.chains?"Purple links show follow-up edits. Unresolved ties favor shorter prompts.":"Ties favor shorter prompts, then earlier IDs.")+' Gemma wrote, answered and graded. No blind test was run.</p>'+
+    (result.chains?chains():"")+
     '<h2>Which prompts held up?</h2><p>Each column uses a different batch of three passages. Green marks the top four. A dash means the prompt had no complete score for that batch.</p>'+history+
-    '<h2>Making the prompt vaguer</h2><div class="grid">'+vague.join("")+'</div>'+
+    (result.chains?"":'<h2>Making the prompt vaguer</h2><div class="grid">'+vague.join("")+'</div>')+
     '<h2>Which branches combined?</h2><p>Navy cards mark the top four. Green lines join two parents, orange lines show single edits and dashed lines carry prompts forward. Choose any card to see what the writer saw.</p>'+
     '<div class="tabs">'+tab("overview","All prompts",focus==null)+best.map(i=>tab("path"+i,"Path to #"+i,i===focus)).join("")+'</div>'+
     diagram(focus);

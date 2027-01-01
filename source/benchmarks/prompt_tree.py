@@ -210,7 +210,7 @@ class TruncatedResponse(ValueError):
     pass
 
 
-def run(directory, live=False, *, runner=search):
+def run(directory, live=False, *, runner=search, invoke=None):
     """Replay the recorded prefix exactly before issuing any new requests."""
     journal = directory / "calls.jsonl"
     rows = [json.loads(s) for s in journal.read_text().splitlines()] if journal.exists() else []
@@ -240,7 +240,7 @@ def run(directory, live=False, *, runner=search):
                 print(f"{cursor} calls, cooling down", flush=True)
                 time.sleep(60)
             start = time.monotonic()
-            data = ab.ollama("chat", body)
+            data = invoke(body) if invoke else ab.ollama("chat", body)
             record = dict(label=label, body=body, response=data["message"]["content"],
                           seconds=round(time.monotonic() - start, 3), reason=data.get("done_reason"),
                           input_tokens=data.get("prompt_eval_count"), output_tokens=data.get("eval_count"))
