@@ -139,3 +139,64 @@ The [runner](prompt_ab.py) uses only the Python standard library. The
 judge calls. Only two distinct inputs and one model were tested. The
 calculation task confounds instruction following with arithmetic skill.
 A worker can fail even with a correct prompt.
+
+## Can D1 or D3 judge the same outputs?
+
+**2027-01-01 · 24 additional local System One requests.** We froze the
+follow-up outputs and both control pairs. No writer or worker ran again.
+The original pilot pairs were identical, so we skipped them. For the
+distinct worker outputs the direct vote of **both judges always favored
+the first position**. Neither judge reliably identified the lower-error
+output O1.
+
+The [comparison](prompt_ab_judges.py) uses the RainBox System One client.
+Each request contains the task, measurements and anonymized candidates.
+Half also contain the correct heights. Each model answers six independent
+five-way Choice questions, one per candidate and Likert item, plus a
+separate A/B/tie question. This changes the interface as well as the
+model compared with Gemma. No judge sees the prompt identities or errors.
+
+Each cell below gives **Likert winner / direct winner** using the most
+probable option for each question, before applying a confidence threshold.
+A dash means the two orders disagree. Likert uses the same sum and
+order check as the pilot. The direct vote is independent of that sum.
+
+| Candidates | Key visible | D1 3B | D3 4B |
+| --- | --- | --- | --- |
+| O1 vs O2 | No | O2 / — | — / — |
+| O1 vs O2 | Yes | O2 / — | — / — |
+| Exact vs shifted | No | Shifted / Shifted | Shifted / Shifted |
+| Exact vs shifted | Yes | Exact / Exact | Exact / — |
+| Exact vs flat | No | — / Exact | Exact / Exact |
+| Exact vs flat | Yes | Exact / Exact | Exact / Exact |
+
+Both models preferred the shifted array over a perfect answer in both
+orders without the key, even though its minimum is 1. Agreement across
+models and orders would have rewarded an error. With the key, both
+models' Likert sums favored the exact answer. D3's direct vote still
+followed position on this pair.
+
+RainBox normally requires a Choice probability of at least 0.8. Requiring
+that in **both** orders leaves three direct decisions, all correct and
+all on the flat control. D3 cleared it with and without the key. D1
+cleared it only with the key. For individual Likert questions D1 cleared
+0 of 72 and D3 cleared 5 of 72. Treat the raw winners above as diagnostic.
+Median time per seven-question request was 0.50 seconds for D1 and
+4.09 seconds for D3 across 12 requests each, including model loading.
+
+**Decision.** Keep the exact check for this task. D3 is worth testing
+as a screen for obvious errors. Neither model earned a role selecting
+between similar prompts here. The next test could isolate one question
+such as whether the minimum was mapped to zero. This single numeric
+task does not establish how the models judge conversation quality.
+
+To replay the [recorded probabilities](fixtures/prompt_ab_judges.jsonl)
+offline or run a fresh comparison from `source/`, use the commands below.
+The live run checks that both models are installed locally and pauses
+60 seconds after each of the first two eight-request batches.
+
+```bash
+venv/bin/python -m unittest benchmarks.test_prompt_ab_judges -v
+venv/bin/python -m benchmarks.prompt_ab_judges --replay benchmarks/fixtures/prompt_ab_judges.jsonl
+DATABASE_URL=postgresql+psycopg://localhost/rainbox_claude venv/bin/python -m benchmarks.prompt_ab_judges --run /tmp/new-judges.jsonl
+```
