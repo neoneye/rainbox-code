@@ -151,6 +151,9 @@ proposes testing Prolog-style facts, Python-style edits and rule-based replay se
 The [simulated human proposal](proposals/2027-01-01-simulated-human.md)
 describes how to compare conversations when the operator's next reply
 depends on what the assistant does.
+The [local prompt writing and node discovery proposal](proposals/2027-01-01-local-prompt-writing-and-node-discovery.md)
+asks whether a local model can improve a downstream prompt, judge the
+result or identify a missing step.
 
 - `proposals/` — dated design proposals and reviews; start with
   [2026-06-25-security-review-mitigations.md](proposals/2026-06-25-security-review-mitigations.md)
