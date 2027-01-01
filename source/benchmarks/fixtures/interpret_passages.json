@@ -38,5 +38,21 @@
   {
     "source": "Diary / Designing an algorithm for making friends",
     "text": "Weekly meetup for humans, where human can interact with other humans. One human get randomly paired up with another humans, so they have 5 minutes to talk with each other. Every 5 minutes the humans gets paired up with other humans.\n\nThe first 45 minutes you talk with random strangers. The remaining 1-3 hours, depending on how long you hang around, you can talk with those that you found most interesting."
+  },
+  {
+    "source": "Diary / The truck that wasn't there",
+    "text": "earth quake. It felt like a huge truck driving by. Or the washing machine.\n\nI hurried out to the street to see what kind of truck that had caused these movements. But no truck.\n\nI didn’t see any other people that rushed to the street."
+  },
+  {
+    "source": "Diary / The joy of doing something terribly",
+    "text": "The player doesn't start from scratch, they start with a really crappy foundation so it can only go wrong.\n\nI'm not interested in placing the bricks correctly. I'm intested in the failure scenarios, where it's near impossible to stack the bricks.\n\nwow the brick laying simulator is fun."
+  },
+  {
+    "source": "Diary / Getting closer to something frightening",
+    "text": "I want you to create a new dir with a standalone html page, that is a 3d simulator for these insects that kind of scares me, with lots of parameters.\n\nThe goal is to keep it grounded in reality, but also show close up what these animals look like. Potential use can be in a computer game where the scare effect is important."
+  },
+  {
+    "source": "Diary / The boring diagonal",
+    "text": "that outputs a heat map with dimension NxN cells, where N is the constants. Where a boring diagonal: PI containing PI, E containing E. It’s more interesting with E containing PI.And PI containing E.\n\nBlue highlight those cells where there is an offset for which the spacing between the digits is the most compact. Orange for those that are the most far apart."
   }
 ]
