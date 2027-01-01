@@ -36,7 +36,8 @@ components possess?
 | --- | --- |
 | ARCathon 2023 | Genetic algorithms for ARC-AGI-1. Placed 3rd with 6 puzzles solved. |
 | ARCathon 2024 | Genetic algorithms for ARC-AGI-1. Placed 4th with 8 puzzles solved. |
-| PlanExe | Long-term planning through task decomposition, scaffolding and root cause analysis. |
+| PlanExe v1 (January 2025) | Before the `SKILL.md` convention, the author experimented with Luigi and custom code to coordinate LLM calls. |
+| PlanExe2 | A lightweight Python DAG runner replaced Luigi. Skills declare inputs and outputs and define the model tasks. |
 | Agent Memory Atlas | Comparing how memory systems store, retrieve and correct information. |
 | RainBox | Exploring how local models, memory and deterministic software work together. |
 
@@ -47,6 +48,21 @@ uncertain. One early idea may have been to apply this approach to ARC-AGI
 puzzles. The author never used PlanExe for those puzzles. In RainBox,
 investigate whether similar techniques can help local models handle
 complex tasks and revise downstream decisions when earlier facts change.
+
+**Reconcile facts before other steps rely on them.** In a PlanExe2
+datacenter run, later stages repeated a milestone from the project plan
+(Month 12) even after the canonical facts placed it at Month 24. Moving
+the `canonical_facts` skill ahead of `project_plan` let the plan start
+from reconciled values. The skill drafts and checks the facts, recording
+each value's basis and whether it is a user constraint, a decision, a
+proposed threshold or an estimate.
+
+**Test where the model sees the evidence.** In that experiment, some
+models overlooked facts at the end of a long system prompt. PlanExe2 now
+places them near the end of the user message for skills that request them.
+In RainBox, replay a missed correction with the same evidence in different
+positions. Keep its format and authority fixed. Check whether both the
+first proposed action and the reply reflect the correction.
 
 ### Enduring principles
 
