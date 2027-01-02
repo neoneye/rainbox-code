@@ -11,17 +11,23 @@ from tools.python_sandbox import sandbox
 
 SPEC_SET = "python_substitution"
 _checklist = {case.name: case for case in CHECKLIST_CASES}
+_document = {
+    test.name: Case(test.name, "medium" if test.name == "append_task" else "easy",
+                    test.instructions, test.expected, source=test.document)
+    for test in EDIT_DOCUMENT_TESTS
+}
 CASES = (
     replace(_checklist["prefix"], name="prepend_text"),
     Case("prepend_newline", "easy", "Insert one blank line at the beginning of the file.",
          "\n" + COMMENT_FOLLOWED_BY_EMPTY_LINES, source=COMMENT_FOLLOWED_BY_EMPTY_LINES),
+    _document["append_text"],
+    _document["append_newline"],
     _checklist["replace_one"],
     _checklist["replace_two"],
     _checklist["replace_three"],
-) + tuple(
-    Case(test.name, "medium" if test.name == "append_task" else "easy",
-         test.instructions, test.expected, source=test.document)
-    for test in EDIT_DOCUMENT_TESTS
+    _document["append_task"],
+    _document["remove_task"],
+    _document["check_task"],
 )
 
 SYSTEM = r"""Return only a short Python program that edits checklist.txt using these built-in helpers.

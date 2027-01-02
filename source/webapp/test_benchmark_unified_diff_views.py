@@ -400,8 +400,11 @@ def test_python_substitution_has_its_own_page_and_the_same_targets(tree, monkeyp
     assert client.get(views.API + "/history").json != {"name": task.SPEC_SET}
 
 
-@pytest.mark.parametrize("bi", [1, 6])
-def test_python_score_counts_edits_and_tracks_sandbox_time_separately(tree, monkeypatch, bi):
+@pytest.mark.parametrize("name,program", [
+    ("prepend_newline", 'insert(1, "")'),
+    ("append_text", 'append("bottom")'),
+])
+def test_python_score_counts_edits_and_tracks_sandbox_time_separately(tree, monkeypatch, name, program):
     from benchmarks import python_substitution as task
 
     uid = tree[1][1][1].uuid
@@ -409,8 +412,7 @@ def test_python_score_counts_edits_and_tracks_sandbox_time_separately(tree, monk
     monkeypatch.setattr(views, "python_runner", runner)
     monkeypatch.setattr(db, "resolved_model_kwargs", lambda _: ("lm_studio", "same", HIGH))
     events, requests = [], []
-    case = task.CASES[bi]
-    program = 'insert(1, "")' if bi == 1 else 'append("bottom")'
+    bi, case = next((i, c) for i, c in enumerate(task.CASES) if c.name == name)
     replies = iter(["pass", program, "invalid"])
 
     def stream_chat(messages):

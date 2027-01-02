@@ -31,27 +31,30 @@ def test_prompt_numbers_every_line_and_exposes_only_the_edit_request():
 
 
 def test_same_documents_and_exact_edits_as_the_original_suites():
-    assert [c.name for c in CASES[:5]] == [
-        "prepend_text", "prepend_newline", "replace_one", "replace_two", "replace_three"]
+    assert [c.name for c in CASES] == [
+        "prepend_text", "prepend_newline", "append_text", "append_newline",
+        "replace_one", "replace_two", "replace_three", "append_task", "remove_task", "check_task"]
     assert CASES[0].source == CHECKLIST_CASES[0].source
     assert CASES[0].expected == CHECKLIST_CASES[0].expected
-    assert CASES[1].source == CASES[5].source
+    assert CASES[1].source == CASES[3].source
     assert CASES[1].expected == "\ncomment\n\n\n\n"
-    assert CASES[2:5] == CHECKLIST_CASES[2:]
-    assert [(c.name, c.source, c.instruction, c.expected) for c in CASES[5:]] == [
-        (t.name, t.document, t.instructions, t.expected) for t in EDIT_DOCUMENT_TESTS]
-    assert task.numbered(CASES[5]) == "1:comment\n2:\n3:\n4:\n"
+    assert CASES[4:7] == CHECKLIST_CASES[2:]
+    by_name = {c.name: c for c in CASES}
+    for t in EDIT_DOCUMENT_TESTS:
+        case = by_name[t.name]
+        assert (case.source, case.instruction, case.expected) == (t.document, t.instructions, t.expected)
+    assert task.numbered(CASES[3]) == "1:comment\n2:\n3:\n4:\n"
 
 
 @requires_sandbox
 @pytest.mark.parametrize("case,program", [
     (CASES[0], 'insert(1, "Morning shift")'),
     (CASES[1], '```python\ninsert(1, "")\n```'),
-    (CASES[2], 'replace_line(12, "DONE Label the boxes")'),
-    (CASES[3], 'line(4).replace("TODO", "DONE")\nline(20).replace("TODO", "DONE")'),
-    (CASES[4], 'for n in [4, 12, 20]:\n    line(n).replace("TODO", "DONE")'),
-    (CASES[5], r'append("\n")'),
-    (CASES[6], 'append("bottom")'),
+    (CASES[2], 'append("bottom")'),
+    (CASES[3], r'append("\n")'),
+    (CASES[4], 'replace_line(12, "DONE Label the boxes")'),
+    (CASES[5], 'line(4).replace("TODO", "DONE")\nline(20).replace("TODO", "DONE")'),
+    (CASES[6], 'for n in [4, 12, 20]:\n    line(n).replace("TODO", "DONE")'),
     (CASES[7], 'insert(7, "- [ ] move furniture")'),
     (CASES[8], 'delete_line(4)'),
     (CASES[9], 'line(4).replace("[ ]", "[x]")'),
@@ -80,7 +83,7 @@ append("last")
 
 @requires_sandbox
 def test_insert_shifts_lines_and_accepts_the_position_after_the_last_line():
-    result = task.score(CASES[6], r'''
+    result = task.score(CASES[2], r'''
 insert(2, "one\n  two")
 replace_line(4, "three")
 insert(7, "last")
@@ -144,8 +147,8 @@ def test_worker_cancel_restores_signal_handler(monkeypatch):
 @pytest.mark.parametrize("case,program", [
     (CASES[1], 'append("")'),
     (CASES[1], 'replace_line(1, "")'),
-    (CASES[5], "pass"),
-    (CASES[6], 'replace_line(4, "bottom")'),
+    (CASES[3], "pass"),
+    (CASES[2], 'replace_line(4, "bottom")'),
     (CASES[7], 'append("- [ ] move furniture")'),
     (CASES[7], 'replace_line(7, "- [ ] move furniture")'),
 ])
