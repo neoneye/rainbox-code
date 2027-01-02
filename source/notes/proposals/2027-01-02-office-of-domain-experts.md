@@ -1,7 +1,7 @@
 # An office building of domain experts
 
-**2027-01-02 · Research proposal.** The benchmark and room builder are
-proposed. No experiment below has run. No live settings change.
+**2027-01-02 · Research proposal.** The office experiments have not run.
+No live settings change.
 
 Imagine visiting an office building. Each room houses one to three domain
 experts. The receptionist can send you to a room, borrow a specialist for
@@ -32,9 +32,10 @@ suggests recalling a detail before looking again. The designer suggests
 a second viewing. The conservator checks the proposed materials. The
 receptionist combines the reports.
 
-We can test the route separately from the advice. Replay the case with a
-known useful room added. If that repairs the answer, investigate why the
-receptionist overlooked it. If the expert still fails, inspect the brief.
+Test the route separately from the advice. Run the original route again
+alongside a version with a known useful room added. If only the latter
+consistently repairs the answer, investigate why the receptionist missed
+that room. If the expert still fails, inspect the brief.
 
 ### B · Borrow the experts for a meeting
 
@@ -116,20 +117,22 @@ Ask for one JSON object with the same fields in every decision.
 - `next` gives the default for the next export (`CSV` or `TSV`).
 - `scope` gives the duration after any correction (`once` or `standing`).
 - `sources` gives one message ID for each of four roles. The `offer`
-  lists the options, `choice` selects by number, `scope` settles the
-  duration and `default` establishes the default for the next export.
+  lists the options, `scope` settles the duration and `default` establishes
+  the default for the next export. Tell every decision maker explicitly
+  that `choice` cites the message **attempting** to select an option,
+  even when `now` is `ask`.
 
 ### Make three predictions in nine calls
 
-| Run | Independent reviews | Final decision | Calls |
+| Group | Independent reviews | Final decision | Calls |
 | --- | --- | --- | ---: |
 | Direct | None | Messages alone | 1 |
 | Generalists | Three reviews of the whole decision | Messages and three notes | 4 |
 | Specialists | One review each of reference, scope and evidence | Messages and three notes | 4 |
 
-Direct tells us whether the task needs help at all. The other two runs
-give the same model equal opportunities to reconsider. Change only the
-review assignments between them.
+Direct gives a one-call baseline. Match the two review groups on model,
+call count and token limits. Change only the review assignments between
+them. Measure what they actually spend.
 
 | Assignment | Question for the reviewer |
 | --- | --- |
@@ -146,14 +149,35 @@ Keep examples out of prompts. Reviewers cannot see one another's notes.
 Give the final call the original messages and the notes in slot order
 without author names. For Direct, pass an empty list. Use the same final
 prompt throughout. Treat notes as suggestions and cite original messages.
-Keep case numbers, run names, other predictions and grades out of prompts.
+Keep case numbers, group names, other predictions and grades out of prompts.
 Never execute an export, update state or read a real conversation.
 
 Use [`prompt_ab.request` and `fields`](../../benchmarks/prompt_lab/prompt_ab.py)
 with local `gemma4:e4b-mlx`, structured output, no tools, temperature 0.3
-and a 4,096-token context. Pair seeds 1999, 2000 and 2001 by review slot
-across both groups. Use seed 2002 for every final call. Set `num_predict`
-to 128 per review and 192 per decision. These are starting limits.
+and a 4,096-token context. Request seeds 1999, 2000 and 2001 by review
+slot in both groups and 2002 for each final call. Start with `num_predict`
+of 128 per review and 192 per decision.
+
+### What can we reproduce?
+
+[Prompt lab](../../benchmarks/prompt_lab/prompt_interpret_results.md#did-the-edit-help)
+sent Gemma the same insertion request twice. The request hash and seed
+2002 matched. The first edit used “critical” and the second used “deep”.
+**A seed records a requested setting.** Matching seeds guarantee neither
+identical responses nor independent samples.
+
+Differences in the order of numerical operations can change rounding.
+An update to Ollama or to Apple's Metal framework could change the
+calculation. The two responses alone cannot tell us why they differed.
+
+- **Offline replay** feeds saved responses and failures to the same
+  scorer. The same journal and scoring rules must give the same grades
+  and recorded costs, even on a machine without the model.
+- **Fresh inference** sends a new request and records a new observation,
+  even when every input matches. A fresh visit regenerates its notes.
+  If a note changes, the final call has different input. To measure
+  variation in that call alone, resend its complete saved request,
+  including the original notes.
 
 ### Freeze five cases before inference
 
@@ -181,7 +205,7 @@ produce the right two formats. Scoring scope separately catches it.
   string and a nonempty list of distinct source IDs.
 - **Incomplete** covers invalid output, truncation, timeout or interruption.
   Skip dependent calls and retain the error. Count the case as a miss for
-  that run. Never substitute `ask` or retry a scored call.
+  that group. Never substitute `ask` or retry a scored call.
 - **Decision correct** requires `now`, `next` and `scope` together.
   **Exact** also requires all four sources. A wrong but visible ID is a
   citation error. Report all seven checks so a better citation cannot
@@ -215,6 +239,11 @@ database, running RainBox instance, web page or agent processes.
    Resume after nine calls and verify one more call before cooling.
    Replay with networking disabled. Reject changed requests, missing
    results for completed steps and unexpected records.
+5. **Test variation** with a fake model that returns different decisions
+   for two identical requests. Both fresh attempts must reach the fake.
+   Replay must recover both decisions in order with zero calls. Key
+   recordings by run and attempt ID. A request hash checks the input
+   and must never collapse two observations.
 
 After implementation, run these checks from `source/` in the
 [sandbox](../../../AGENTS.md#safety-rules).
@@ -225,20 +254,31 @@ venv/bin/python -m pytest -q benchmarks/test_office.py
 run=$(mktemp -d)
 venv/bin/python -m benchmarks.office_probes --live "$run"
 venv/bin/python -m benchmarks.office_probes --replay "$run"
-# After inspecting the first replay, extend the same run.
+# Continue only after checking that no case 4 output was truncated.
 venv/bin/python -m benchmarks.office_probes --live "$run" --all
 venv/bin/python -m benchmarks.office_probes --replay "$run"
 ```
 
-Only `--live` may contact Ollama on loopback. Verify the installed model
-is local. Reuse the recorded prefix when extending a run. Start a new
-run if the model digest, fixtures, prompts or inference options change.
+**Inspect case 4 before `--all`.** Save the raw baseline before editing
+any prompt. Compare each output token count with its limit. Separate
+`done_reason=length` from malformed JSON, timeouts and valid but wrong
+decisions. If a call hit the length limit, keep the miss and stop this
+run. In a separate nine-call check, double only the affected limits
+for all groups. Keep the prompts fixed. Report both attempts separately.
+One successful repeat cannot establish that the higher limit helped.
+
+Only `--live` may contact Ollama on loopback. Verify the model is local.
+Extending a run reuses its recorded prefix. For a fresh repeat, use
+a new directory. Refuse to append live calls if the model digest,
+runtime, hardware, fixtures, prompts or inference options have changed.
+Record unavailable details as unknown. After an Ollama or OS update,
+run the unchanged baseline again before testing a design change.
 
 | Private file | Contents |
 | --- | --- |
-| `model.json` | Model and digest, Ollama version, code revision, fixture and prompt fingerprints, run limits |
-| `calls.jsonl` | Start record with case, run, step, parent call IDs and exact request. Finish record with raw response or error, stop reason, seconds and input/output tokens |
-| `result.json` | One row per case and run, linked call IDs, prediction, expected answer, field checks, status and cost totals |
+| `model.json` | Run ID, model and digest, Ollama version, inference backend and version if known, OS build, chip, code revision, fixture and prompt fingerprints, run limits |
+| `calls.jsonl` | Start record with attempt ID, case, group, step, parent IDs and exact request. Finish record with the same ID, raw response or error, stop reason, seconds and input/output tokens |
+| `result.json` | One row per case and group, linked attempt IDs, prediction, expected answer, field checks, status and cost totals |
 
 Write the start record before dispatch. Ctrl-C must stop during a call
 or cooling break. Charge unfinished attempts and mark them incomplete
@@ -252,27 +292,49 @@ leave Activity untouched.
 
 The proof of concept is complete when the scripted checks pass and
 offline replay reproduces the full comparison, even if Direct wins.
-Show each case side by side. Count unnecessary questions, missed
-ambiguity, wrong future defaults and incomplete runs. Report calls,
-tokens and elapsed time with cooling time separate.
+Show the five cases side by side. Report both kinds of accuracy,
+unnecessary questions, missed ambiguity, wrong future defaults and
+incomplete visits by cause. Report calls, tokens and elapsed time with
+cooling time separate.
 
-- If Direct solves all five, try an intervening exchange or a less
-  explicit correction. These cases cannot show a gain.
-- If the generalists match the specialists, extra attempts could explain
-  the improvement. Keep the simpler approach for this task.
-- Try the specialists on fresh cases only if they repair more decisions
-  than they break against **each** control, introduce no new wrong
-  defaults and ask on case 5. Count a repair when a control misses a
-  decision and the specialists get it right. A regression is the reverse.
-- To diagnose a failure, find the earliest wrong note. Replace only
-  that note with a grounded one and replay the final call. If all notes
-  were right, inspect what reached the final call. Budget at most one
-  extra call per case for diagnosis, outside the 45 scored calls.
+**The pilot stops at 45 calls.** One decision moves a group’s score by
+20 percentage points. If Direct solves all five, try harder cases. If
+generalists match specialists, extra attempts could explain any gain
+over Direct. Neither result establishes a reliable ranking.
 
-Five cases can expose a failure. Before attributing a gain to the roles,
-change the wording, standing format and message IDs on unseen cases
-and rotate which role gets each seed. Later, check the first proposed
-action and actual reply in a [simulated turn](../../benchmarks/modify_state_turn.py).
+Count a repair when a control misses a decision and the specialists
+get it right. A regression is the reverse. If the specialists repair
+more than they break against **each** control, introduce no new wrong
+defaults and ask on case 5, test whether that lead survives repetition.
+
+1. **Repeat the whole comparison twice** in fresh directories. Hold
+   the environment, messages, prompts, seeds and schedule fixed.
+   Include every case and every miss. The original and two repeats
+   cost at most **135 calls**. Report different environments separately.
+2. **Report variation by case.** For each group, show how many of the
+   three attempts got the decision right and how many were exact.
+   List alternative decisions and failures. Flag cases where only
+   citations changed. These are still five situations. If either repeat
+   fails any of the three conditions above, report the lead as unstable.
+3. **Test transfer separately.** If the lead holds, try new cases with
+   changed wording, standing formats and message IDs. Rotate role seeds
+   and group order in a separate check. Later, compare the proposed
+   action and actual reply in a [simulated turn](../../benchmarks/modify_state_turn.py).
+
+### Did a note change the decision?
+
+For one disputed case, freeze the original final request. Compare four
+fresh calls with the original notes against four with only the first
+wrong note corrected. If all notes were sound, remove the relevant
+one to see whether it mattered. Alternate which version goes first
+within pairs. Count decision changes, citation changes and failures
+on both sides. If the original often succeeds again unchanged, the
+apparent repair may be ordinary variation.
+
+Keep these eight diagnostic calls outside the scores. With three full
+passes the ceiling is **143 calls**. Apply the same cooling rule across
+directories. A pilot stopped for truncation ends with the separate
+limit check. Never splice its results into a complete run.
 
 ## Later comparison · who should choose the experts?
 
@@ -299,7 +361,7 @@ distinguishes weak teams from an unreliable selector.
 
 Give the five multi-call arrangements the same total context and output
 allowances. Count routing, passes, votes and retries. Five cases cost at
-most **130 calls**. Reserve up to 20 for diagnostic replays. Stop at
+most **130 calls**. Reserve up to 20 for fresh diagnostic calls. Stop at
 150 and apply the same cooling and interruption rules. Report actual
 cost alongside results. Try D1 or D3 for bounded choices separately.
 
@@ -397,8 +459,9 @@ An untested template or an exhausted budget leaves the question open.
 Trace the first consequential mistake. Did the receptionist miss an
 existing room? Did the builder choose poorly? Did the expert lack evidence,
 misread a sound brief or receive an unusable prompt? Did the judge reward
-a wrong answer? Replay that step with the suspected defect corrected.
-If a repair works, keep the simpler architecture and record the fix.
+a wrong answer? Compare fresh samples of the unchanged step and the
+proposed repair with the same upstream evidence. If the repair holds
+up, keep the simpler architecture and record the fix.
 
 If every applicable template still fails repeatedly, describe the shared
 failure and the operation the catalog seems to lack. For example, every
@@ -424,11 +487,13 @@ has no role in operating the finished room.
 
 Run the proposed graph locally against the strongest existing template
 and a simpler repair under equal limits. Keep the answer key independent
-of the designer. Require a gain on unseen cases and check a second task
-before adding a general template. A domain-specific success can stay
-with that room. Keep a versioned catalog entry with the hypothesis,
-provenance, model requirements, measured costs, wins, regressions and
-the reason to adopt, merge, retire or reject it.
+of the designer. Require gains on unseen cases in at least two task
+families before adding a general template. Success on export corrections
+alone tells us little about judging praise or designing an exhibition.
+A domain-specific success can stay with that room. Keep a versioned
+catalog entry with the hypothesis, provenance, model requirements,
+measured costs, wins, regressions and the reason to adopt, merge,
+retire or reject it.
 
 ## Separate experiment · can the builder choose a template?
 
@@ -477,14 +542,20 @@ answers and unresolved comparisons as incomplete.
 
 The five templates together cost at most 13 calls per case, or 104 for
 eight cases. In a separate 150-call block, reserve the other 46 for
-selection, construction, retries and diagnostic replays. Apply the same
-cooling and interruption rules as in the first experiment. Report
-construction cost separately to see how many visits would justify reuse.
+selection, construction, retries and fresh diagnostic calls. Apply the
+same cooling and interruption rules as in the first experiment.
 
 Compare the builder's choice with T1 and the best fixed template chosen
-on development cases. Count every incomplete case as a miss. For this
-pilot, require a correct verdict on both sides of the matched pair and
-at least three of four fresh cases. Break ties by lower cost.
+on development cases. Use the same recorded template outcomes for all
+three comparisons. If the builder selects T1, score that same T1
+recording once and credit both strategies with its result. Show
+selection and construction calls, tokens and latency separately from
+running the room. Include them in the first visit and show the cost
+per visit if the same room handles all four fresh cases.
+
+Count every incomplete case as a miss. For this pilot, require a correct
+verdict on both sides of the matched pair and at least three of four
+fresh cases. Prefer the cheaper method on ties.
 
 If an alternative succeeds where the chosen room fails, investigate
 selection. If every room makes the same mistake, investigate shared
@@ -494,11 +565,12 @@ claiming the builder can choose well.
 
 ## Did one expert change another's mind?
 
-For a meeting that produced a surprising answer, replay up to the
-consequential remark. Remove it, replace it with an equally short neutral
-remark, or reverse speaker order. Regenerate only the dependent turns.
-Record whether the useful idea survives. Run the same check on a shared
-mistake. A single changed ending is a lead for investigation.
+For a surprising answer, freeze the meeting up to the consequential
+remark. Use the [paired check](#did-a-note-change-the-decision) above.
+Regenerate the dependent turns with the original remark and with an
+equally short neutral replacement. Record how often the useful idea
+survives in each version. Try the same check on a shared mistake.
+A single changed ending is a lead for investigation.
 
 For a later web experiment, show each consultation as a card in the
 [Prompt lab](../../benchmarks/prompt_lab/README.md) style. Follow links from the
