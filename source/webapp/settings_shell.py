@@ -69,6 +69,8 @@ SETTINGS_AREAS: tuple[SettingsArea, ...] = (
                  "Moving tasks on a kanban board", "Benchmark"),
     SettingsArea("benchmark/mcp", "benchmark_mcp_page", "MCP",
                  "Calling tools from an MCP server", "Benchmark"),
+    SettingsArea("benchmark/prompts", "benchmark_prompts_page", "Prompt lab",
+                 "Evolve and compare system prompts on a local model", "Benchmark"),
     SettingsArea("benchmark/story", "benchmark_story_page", "Story",
                  "Writing a story to a brief", "Benchmark"),
     SettingsArea("benchmark/edit-document", "benchmark_editdocument_page", "Edit document",

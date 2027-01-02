@@ -2,8 +2,8 @@
 
 ## Purpose
 
-`rainbox` has five benchmark harnesses, each with its own page,
-background runner, and live-updating results grid:
+The benchmark pages share a single execution slot. Each has a background
+runner and shows progress while it works.
 
 - **`/settings/benchmark/basic`** — coding/format probes (base64 decode/encode, reverse
   string, reverse list, tool ordering, tool routing) across every tuned
@@ -17,6 +17,11 @@ background runner, and live-updating results grid:
   (markdown vs JSON context, structured output vs function calling) for the
   agent-facing kanban operation shape. Code: `benchmarks/kanban.py`,
   `webapp/benchmark_kanban_views.py`.
+- **`/settings/benchmark/prompts`** — [Prompt lab](../benchmarks/prompt_lab/README.md)
+  evolves system prompts locally for psychological reading or detection of
+  excessive praise. Follow the top four through a graph, inspect individual
+  calls, stop and continue a bounded run, or save the current trace as JSON.
+  The current search lives in memory until replaced or the server restarts.
 - **`/settings/benchmark/story`** — ten-turn conversations across the
   text/structured × no-tools/tools matrix, three trials each because one trial
   is ten LLM calls. The suite read for *cache* behaviour, which is why it is
@@ -371,18 +376,11 @@ toggle behaves as before.
 
 ## One suite at a time
 
-There are four runner instances — general, kanban, story, edit-document — and
-each used to guard only its own re-entry, so two pages could be started minutes
-apart and drive two models at once. The models run locally on one consumer
-machine: two suites in flight means two models resident and competing for the
-same GPU, which is slower than running them in turn and makes every timing the
-benchmarks record meaningless.
-
-So the runners share one slot (`benchmarks/exclusion.py`). `start()` takes it or
-returns `False`; `_finish()` (the worker thread's `finally`, reached whether the
-run ended, was stopped, or raised) hands it back. An in-process lock suffices
-even though trials execute in child processes, because the runner thread that
-spawned a child blocks until that child is done — the slot covers the whole row.
+Only one web benchmark can own the local machine at a time. Two suites
+competing for GPU memory would slow each other down and distort timings.
+Each runner takes the shared slot in [exclusion.py](../benchmarks/exclusion.py)
+before starting. The worker thread holds it until completion, cancellation
+or failure, including time spent waiting for a child or cooling the machine.
 
 `…/state` carries `blocked_by`: the label of the suite currently holding the
 slot, or `null`. It is keyed on the holder rather than on `running`, since
@@ -417,6 +415,12 @@ agent supervisor in `core.py`.
   no admin) and emits progress events on an isolated stdout fd; the benchmark's
   own output and library chatter is redirected to stderr so it can't corrupt the
   event stream.
+
+[Prompt lab](../benchmarks/prompt_lab/live.py) uses one
+[child](../benchmarks/prompt_lab/worker.py) per request. The search stays
+in the parent thread so cancelling an in-flight call preserves the graph
+and all completed replies. The next block replays those replies before
+issuing the first missing call.
 
 ### Event protocol
 

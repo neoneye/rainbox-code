@@ -61,8 +61,8 @@ def select_action(call, candidate, review):
     return dict(actions=actions, selected=selected)
 
 
-def kpi_request(passage, result):
-    evidence = dict(task=gen.GOAL, input=passage, result=result)
+def kpi_request(passage, result, goal=gen.GOAL):
+    evidence = dict(task=goal, input=passage, result=result)
     body = gen.ab.request(KPI_REVIEW, json.dumps(evidence), 0.0, 2003)
     body["options"].update(num_ctx=8192, num_predict=1024)
     return body
@@ -107,14 +107,16 @@ def rank(node, batch):
     return fitness(node, batch), -len(gen.tree.words(node["prompt"])), -node["id"]
 
 
-def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None,
+def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None, task=None,
             kpi_from=None, kpi_action_from=None, regression_from=None):
     i = len(nodes)
-    if policy and move in policy.MOVES:
+    if task and move in task.MOVES:
+        instruction = task.MOVES[move]
+    elif policy and move in policy.MOVES:
         instruction = policy.MOVES[move]
     else:
         instruction = GENERALIZE if move == "generalize" else gen.OPERATORS[move]
-    data = dict(goal=gen.GOAL, mutation=instruction,
+    data = dict(goal=task.GOAL if task else gen.GOAL, mutation=instruction,
                 prompts=[nodes[p]["prompt"] for p in parents])
     exposure = {}
 
@@ -142,17 +144,18 @@ def propose(call, nodes, batch, passages, g, move, parents, rng, *, policy=None,
     if len(parents) == 1:
         for role, instructions in gen.FEEDBACK.items():
             if (move == "improve" and role in ("diagnose", "critic")) or rng.random() < 0.5:
-                evidence = dict(prompt=data["prompts"][0], examples=sample(role), rubric=gen.study.RUBRIC)
+                evidence = dict(prompt=data["prompts"][0], examples=sample(role),
+                                rubric=task.RUBRIC if task else gen.study.RUBRIC)
                 reply = request(role, instructions + "\n" + REVIEW, evidence, gen.FEEDBACK_SCHEMA, 0, 2003)
                 data[role] = reply["feedback"]
     data["examples"] = sample("writer")
     action_mode = kpi_action_from is not None and i >= kpi_action_from
     writer_system = gen.WRITE
     review_trace = {}
-    if action_mode or (kpi_from is not None and i >= kpi_from):
+    if data["examples"] and (action_mode or (kpi_from is not None and i >= kpi_from)):
         # Share the writer's first random example, without showing this reviewer any ratings.
         example = data["examples"][0]
-        body = kpi_request(example["input"], example["output"])
+        body = kpi_request(example["input"], example["output"], data["goal"])
         try:
             hint = call(f"n{i}/kpi", body).strip()
         except gen.tree.TruncatedResponse:
@@ -199,15 +202,17 @@ def search(call, *, progress=print, max_calls=MAX_CALLS, max_nodes=MAX_NODES, fi
 
 
 def _search(call, *, progress, max_calls, max_nodes, policy=None, five_starts=True,
+            observe=None, task=None, use_d3=True,
             kpi_from=None, kpi_action_from=None, regression_from=None):
     if any(i is not None and i < 1 for i in (kpi_from, kpi_action_from, regression_from)):
         raise ValueError("Feedback starts at a positive candidate ID")
     if kpi_from is not None and kpi_action_from is not None and kpi_action_from <= kpi_from:
         raise ValueError("The action stage must start after the full-review stage")
-    passages = gen.study.passages()
-    stream = batches([i for i in range(len(passages)) if i not in gen.TEST], random.Random(1999))
+    passages = task.passages() if task else gen.study.passages()
+    pool = [i for i in range(len(passages)) if task or i not in gen.TEST]
+    stream = batches(pool, random.Random(1999))
     rng = random.Random(2000)
-    nodes = [dict(id=0, generation=0, move="goal", prompt=gen.GOAL, parents=[], tests={})]
+    nodes = [dict(id=0, generation=0, move="goal", prompt=task.GOAL if task else gen.GOAL, parents=[], tests={})]
     rounds, used = [], 0
     elite = [] if five_starts else [0]
 
@@ -217,22 +222,25 @@ def _search(call, *, progress, max_calls, max_nodes, policy=None, five_starts=Tr
             raise LimitReached("calls")
         if len(nodes) >= max_nodes:
             raise LimitReached("nodes")
+        if observe:
+            observe(label, nodes, rounds, used)
         used += 1
         return call(label, body)
 
     worker = gen.Worker(limited, start_long=True)
+    evaluate = task.evaluate if task else gen.evaluate
 
     def measure(n):
         node = nodes[n]
         for t in batch:
             try:
-                gen.evaluate(limited, worker, node, t, passages[t])
+                evaluate(limited, worker, node, t, passages[t])
             except gen.IncompleteAnswer:
                 progress(f"#{n} incomplete answer on passage {t}, excluding from selection")
         if any(str(t) not in node["tests"] for t in batch):
             return
         current["evaluated"].append(n)
-        progress(f"#{n} {node['move']} {node['parents']} · {fitness(node, batch):g}/30")
+        progress(f"#{n} {node['move']} {node['parents']} · {fitness(node, batch):g}")
 
     def select():
         return sorted(current["evaluated"], key=lambda n: rank(nodes[n], batch), reverse=True)[:4]
@@ -244,8 +252,8 @@ def _search(call, *, progress, max_calls, max_nodes, policy=None, five_starts=Tr
             progress(f"Generation {g} · passages {batch} · parents {elite}")
             if five_starts and g == 1:
                 # Finish the whole starting population before evaluating any of it.
-                for direction in prompt_starts.DIRECTIONS:
-                    nodes.append(prompt_starts.write(limited, nodes, direction))
+                for direction in (task.DIRECTIONS if task else prompt_starts.DIRECTIONS):
+                    nodes.append(prompt_starts.write(limited, nodes, direction, task=task))
                     progress(f"#{nodes[-1]['id']} start · {direction}")
                 for node in nodes[1:]:
                     measure(node["id"])
@@ -260,14 +268,15 @@ def _search(call, *, progress, max_calls, max_nodes, policy=None, five_starts=Tr
             for move, parents in moves:
                 if not policy and not all(p in current["evaluated"] for p in parents):
                     continue
-                node = propose(limited, nodes, batch, passages, g, move, parents, rng,
+                node = propose(limited, nodes, batch, passages, g, move, parents, rng, task=task,
                                policy=policy, kpi_from=kpi_from, kpi_action_from=kpi_action_from,
                                regression_from=regression_from)
                 if policy and nodes[parents[0]]["generation"] == g:
                     node["follow_up"] = parents[0]
                 nodes.append(node)
                 measure(node["id"])
-            elite = policy.resolve(limited, nodes, current, passages, progress) if policy else select()
+            elite = (policy.resolve(limited, nodes, current, passages, progress)
+                     if policy and use_d3 else select())
             current.update(complete=True, elite=elite)
             progress(f"Selected {elite}")
             if used == max_calls:

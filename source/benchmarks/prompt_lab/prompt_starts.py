@@ -25,12 +25,12 @@ Use at most {limit} words. Return JSON with change (one sentence naming the appr
 prompt (the complete system prompt)."""
 
 
-def write(call, nodes, direction):
+def write(call, nodes, direction, *, task=None):
     """The first attempt shares the same goal, temperature and seed across directions."""
     i = len(nodes)
-    data = dict(goal=gen.GOAL)
+    data = dict(goal=task.GOAL if task else gen.GOAL)
     limit = 18 if direction == "open" else 100
-    system = DIRECTIONS[direction] + "\n" + WRITE.format(limit=limit)
+    system = (task.DIRECTIONS if task else DIRECTIONS)[direction] + "\n" + WRITE.format(limit=limit)
     for attempt in range(5):
         body = gen.ab.request(system, json.dumps(data), 0.85, 2000 + attempt, gen.SCHEMA)
         item = gen.structured(call, f"n{i}/start/writer{attempt}", body, gen.SCHEMA)

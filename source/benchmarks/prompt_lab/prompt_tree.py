@@ -210,6 +210,14 @@ class TruncatedResponse(ValueError):
     pass
 
 
+def record_call(label, body, invoke=None):
+    start = time.monotonic()
+    data = invoke(body) if invoke else ab.ollama("chat", body)
+    return dict(label=label, body=body, response=data["message"]["content"],
+                seconds=round(time.monotonic() - start, 3), reason=data.get("done_reason"),
+                input_tokens=data.get("prompt_eval_count"), output_tokens=data.get("eval_count"))
+
+
 def run(directory, live=False, *, runner=search, invoke=None):
     """Replay the recorded prefix exactly before issuing any new requests."""
     journal = directory / "calls.jsonl"
@@ -239,11 +247,7 @@ def run(directory, live=False, *, runner=search, invoke=None):
             if cursor and cursor % 10 == 0:
                 print(f"{cursor} calls, cooling down", flush=True)
                 time.sleep(60)
-            start = time.monotonic()
-            data = invoke(body) if invoke else ab.ollama("chat", body)
-            record = dict(label=label, body=body, response=data["message"]["content"],
-                          seconds=round(time.monotonic() - start, 3), reason=data.get("done_reason"),
-                          input_tokens=data.get("prompt_eval_count"), output_tokens=data.get("eval_count"))
+            record = record_call(label, body, invoke)
             with journal.open("a") as out:
                 print(json.dumps(record), file=out)
             rows.append(record)

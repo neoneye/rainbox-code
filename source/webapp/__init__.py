@@ -17,6 +17,7 @@ from . import benchmark_views  # noqa: F401,E402
 from . import benchmark_editdocument_views  # noqa: F401,E402
 from . import benchmark_kanban_views  # noqa: F401,E402
 from . import benchmark_mcp_views  # noqa: F401,E402
+from . import benchmark_prompt_views  # noqa: F401,E402
 from . import benchmark_story_views  # noqa: F401,E402
 from . import benchmark_vision_views  # noqa: F401,E402
 from . import agent_views  # noqa: F401,E402
