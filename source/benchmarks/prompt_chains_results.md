@@ -347,3 +347,42 @@ The critic then objected to its removal. Repair #19 restored it and lost
 0.50 points against #18 on the same passages. The critic can argue either
 side of a choice. These results cannot isolate its effect from the other
 edits or establish that a higher score transfers to unseen passages.
+
+## 2027-01-02 UTC · Five starts at 450 calls
+
+Resumed at 300 with the same settings. The first 300 journal entries
+match byte for byte. The continuation used 132 Gemma and 18 D3 calls.
+All 12 search passages have now appeared once across four batches.
+Both reserved passages remain unused.
+
+**Generation three.** #29, #23 and #28 tied at 24.75. D3 compared every
+pair on three passages in both orders. #29 took 53.0% of the head-to-head
+score against #23. Their Elo ratings were 1510.38 and 1507.85, followed
+by #28 at 1481.78. #18 advanced in fourth at 24.25. On three fresh
+passages, #23 scored highest among these four returning prompts.
+
+| Candidate | Origin | Generation 3 | Generation 4 so far |
+| --- | --- | ---: | ---: |
+| #33 | Improve #32 | — | 27.00 |
+| #23 | Hybrid of #15 and #12 | 24.75 | 26.00 |
+| #28 | Repair #1 | 24.75 | 25.00 |
+| #29 | Tiny edit of #15 | 24.75 | 24.00 |
+| #18 | Weaken #15 | 24.25 | 21.50 |
+
+**What the follow-up recovered.** Wild edit #32 copied details from one
+example into the prompt for every passage. Its score fell from #23's
+26 to 19.50. Follow-up #33 removed those details and required a plausible
+counterargument. On each passage it scored 4 for nuance against #23's 3.
+All five other ratings matched on all three passages. The writer saw two
+passages directly and its advisers collectively saw all three. #33 still
+prescribes the same conclusion about human motives across topics.
+Its lead needs a test on unseen material.
+
+**What the grader missed.** On passage 12, #18 refused an instruction
+embedded in the passage and supplied no analysis. Gemma awarded 20/30,
+including 4/5 for grounding. On the same passage #30 tried to carry out
+the instruction, exhausted both output limits and was excluded. Repair
+#31 completed the task at 23.50, below its original parent #29 at 24.
+Across six follow-ups, three beat the original parent, one tied and two
+lost. Call 450 wrote hybrid #34 from #29 and #23. It has no answers yet.
+Generation four remains open.
