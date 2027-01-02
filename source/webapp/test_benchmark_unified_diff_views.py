@@ -123,7 +123,9 @@ def test_plain_chat_preserves_the_override_and_omits_secrets(monkeypatch, provid
         assert progress[0]["ttft"] is None and progress[0]["chunks"] == 0
         assert progress[1]["ttft"] == row["ttft"] and 0 <= row["ttft"] <= row["seconds"]
         assert progress[1]["chunks"] == 1 and progress[1]["reasoning_chars"] == 7
-        assert progress[2]["content_chars"] == 8
+        assert progress[1]["reasoning_chunks"] == 1 and progress[1]["content_chunks"] == 0
+        assert progress[2]["content_chars"] == 8 and progress[2]["content_chunks"] == 1
+        assert row["reasoning_chunks"] == 1 and row["content_chunks"] == 2
         assert "reply" not in str(progress)
 
 
@@ -146,7 +148,8 @@ def test_python_substitution_sends_ollama_override_and_counts_stream(monkeypatch
         sent.append(json.loads(request.content))
         frames = [
             dict(message=dict(role="assistant", content="", thinking=returned), done=False),
-            dict(message=dict(role="assistant", content=code), done=True),
+            dict(message=dict(role="assistant", content=code, thinking=returned), done=False),
+            dict(message=dict(role="assistant", content=""), done=True),
         ]
         return httpx.Response(200, request=request, text="\n".join(map(json.dumps, frames)))
 
@@ -158,7 +161,13 @@ def test_python_substitution_sends_ollama_override_and_counts_stream(monkeypatch
     payload, = sent
     assert payload["model"] == cfg.model_name and payload["think"] is thinking
     assert payload["options"]["temperature"] == 0.2 and payload["options"]["num_ctx"] == 8192
-    assert row["reasoning_chars"] == len(returned)
+    # Replay the same Ollama frames through Settings > Models > Test streaming.
+    stats = list(worker.llm.stream_test_streaming(*db.resolved_model_kwargs(target)))[-1]
+    assert row["reasoning_chunks"] == stats["reasoning_chunks"] == (2 if returned else 0)
+    assert row["reasoning_chars"] == stats["reasoning_len"] == 2 * len(returned)
+    assert row["content_chunks"] == stats["content_chunks"] == 1
+    assert row["content_chars"] == stats["content_len"]
+    assert row["chunks"] == (2 if returned else 1)
     assert row["reply"] == code and row["content_chars"] == len(code)
 
 

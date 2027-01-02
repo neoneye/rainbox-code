@@ -16,14 +16,19 @@ runner and shows progress while it works.
   labels. **Complete runs first** groups rows by each suite's own history.
   **Select targets** shows checkboxes for comparing a subset of overrides.
   The inspector uses the same names as the grid. Streamed reasoning counts
-  only the reasoning text the provider returned. **Include overrides without structured output** adds the extra
-  text overrides that Basic skips. Start all includes visible remote providers.
+  only the reasoning text the provider returned.
+  **Include overrides without structured output** adds the extra text
+  overrides that Basic skips. Start all includes visible remote providers.
   Samples per case range from 1 to 10. Each sample has 30 seconds from
   model setup to the first nonempty reasoning or answer delta, excluding
   optional warmup and cooldown. Empty frames do not count. After that,
   generation can continue subject to the provider's own timeouts. The grid
   shows elapsed time, last output, streamed chunks and character counts.
-  One chunk may contain several tokens. First-token times are in seconds
+  As in **Test streaming**, each nonempty reasoning or content delta
+  increments its own chunk count. A mixed chunk counts once toward the
+  benchmark total and once in each channel. Empty frames are excluded
+  from the benchmark total. One chunk may contain several tokens.
+  First-token times are in seconds
   (`ttft` in JSONL). The cell averages samples that received output and
   lists timeouts separately. Detailed timings live in memory and JSONL.
   The grid ranks valid diffs. Select a cell's verdicts to inspect the

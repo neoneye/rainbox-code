@@ -102,7 +102,8 @@ class _BenchmarkEdit:
         started = time.monotonic()
         progress = dict(t="diff_progress", bi=self.bi, sample=row["sample"],
                         started=started, limit=FIRST_TOKEN_SECONDS, ttft=None,
-                        chunks=0, reasoning_chars=0, content_chars=0, last_output=None)
+                        chunks=0, reasoning_chunks=0, content_chunks=0,
+                        reasoning_chars=0, content_chars=0, last_output=None)
         self.budget.emit(progress.copy())
         last_report = started
         answer = []
@@ -123,7 +124,10 @@ class _BenchmarkEdit:
                         if first:
                             received(now)
                             progress["ttft"] = round(now - started, 3)
+                        # One chunk can carry both kinds of text.
                         progress["chunks"] += 1
+                        progress["reasoning_chunks"] += int(bool(thinking))
+                        progress["content_chunks"] += int(bool(content))
                         progress["reasoning_chars"] += len(thinking)
                         progress["content_chars"] += len(content)
                         progress["last_output"] = now
@@ -144,6 +148,7 @@ class _BenchmarkEdit:
                 row["error"] = f"{type(exc).__name__}: {exc}"
         row.update(seconds=round(time.monotonic() - started, 3), reply="".join(answer),
                    ttft=progress["ttft"], chunks=progress["chunks"],
+                   reasoning_chunks=progress["reasoning_chunks"], content_chunks=progress["content_chunks"],
                    reasoning_chars=progress["reasoning_chars"], content_chars=progress["content_chars"])
 
     def run(self, on_trial):

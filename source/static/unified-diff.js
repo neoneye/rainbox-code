@@ -84,6 +84,14 @@ window.unifiedDiff = (() => {
 
   const chunkCount = n => n === 1 ? '1 chunk' : n + ' chunks';
 
+  function streamCounts(s, separator) {
+    // Older recordings only have character counts per channel.
+    const counts = (chunks, chars) => Number.isFinite(chunks)
+      ? `${chunkCount(chunks)} (${chars} chars)` : `${chars} chars`;
+    return 'Streamed reasoning ' + counts(s.reasoning_chunks, s.reasoning_chars) +
+      separator + output + ' ' + counts(s.content_chunks, s.content_chars);
+  }
+
   function activity(s) {
     if (s.sandbox_started != null) return `Running Python · ${(clock-s.sandbox_started).toFixed(1)}s`;
     if (s.ttft == null) return `Waiting for first token · ${(clock-s.started).toFixed(1)}s / ${s.limit}s`;
@@ -100,7 +108,7 @@ window.unifiedDiff = (() => {
       return `<div class="diff-progress${stalled ? ' err' : ''}"><strong>${activity(s)}</strong>
         ${waiting ? '' : `<br>First token ${s.ttft.toFixed(2)}s
           <br>${(clock-s.started).toFixed(1)}s · ${chunkCount(s.chunks)}
-          <br>Reasoning ${s.reasoning_chars} chars<br>${output} ${s.content_chars} chars`}</div>`;
+          <br>${streamCounts(s, '<br>')}`}</div>`;
     }
     if (!b.trials_done) return '';
     const timing = b.ttft == null ? '' :
@@ -145,7 +153,7 @@ window.unifiedDiff = (() => {
       (python ? 'Numbered input · checklist.txt' : 'Original file · checklist.txt');
     if (Number.isFinite(row?.ttft)) $('left').textContent += ` · First token ${row.ttft.toFixed(3)}s`;
     if (Number.isFinite(row?.chunks)) {
-      $('left').textContent += ` · ${chunkCount(row.chunks)} · Streamed reasoning ${row.reasoning_chars} chars · ${output} ${row.content_chars} chars`;
+      $('left').textContent += ` · ${chunkCount(row.chunks)} · ${streamCounts(row, ' · ')}`;
     }
     const reply = row ? row.reply || '(empty reply)' : task.source;
     const applied = row?.valid && typeof row.actual === 'string';
