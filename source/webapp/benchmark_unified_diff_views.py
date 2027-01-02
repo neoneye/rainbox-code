@@ -6,6 +6,7 @@ from flask import abort, jsonify, request
 import db
 from benchmarks import unified_diff as diff
 from benchmarks.unified_diff_runner import MAX_REPEATS, Runner
+from benchmarks.unified_diff_worker import FIRST_TOKEN_SECONDS
 from .benchmark_views import render_benchmark_page
 from .core import app
 
@@ -25,11 +26,13 @@ def benchmark_unified_diff_page():
         "Unified diff",
         "Start a row to run all five edits, or use ▶ for one case. Use Select targets to "
         "compare reasoning settings. Start all includes visible remote providers and may "
-        "incur charges. The score counts exact edits.",
+        "incur charges. The score counts exact edits. "
+        f"Samples stop after {FIRST_TOKEN_SECONDS}s without a first token. Reasoning counts as output.",
         runner.specs, {c.name: f"{c.difficulty.capitalize()} · {c.instruction}" for c in diff.CASES},
         "diff_state", "diff_start", "diff_stop", history_endpoint="diff_history",
         show_warmup_toggle=True, complete_first=False,
-        diff_fixture=dict(cases=cases, source=diff.SOURCE, limit=MAX_REPEATS),
+        diff_fixture=dict(cases=cases, source=diff.SOURCE, limit=MAX_REPEATS,
+                          firstTokenLimit=FIRST_TOKEN_SECONDS),
     )
 
 

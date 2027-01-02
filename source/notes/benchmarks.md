@@ -16,7 +16,15 @@ runner and shows progress while it works.
   labels. **Complete runs first** groups rows by each suite's own history.
   **Select targets** shows reasoning settings and checkboxes for comparing
   a subset. **Include overrides without structured output** adds the extra
-  text overrides that Basic skips. Start all includes visible remote providers. Samples per case range from 1 to 10.
+  text overrides that Basic skips. Start all includes visible remote providers.
+  Samples per case range from 1 to 10. Each sample has 30 seconds from
+  model setup to the first nonempty reasoning or answer delta, excluding
+  optional warmup and cooldown. Empty frames do not count. After that,
+  generation can continue subject to the provider's own timeouts. The grid
+  shows elapsed time, last output, streamed chunks and character counts.
+  One chunk may contain several tokens. First-token times are in seconds
+  (`ttft` in JSONL). The cell averages samples that received output and
+  lists timeouts separately. Detailed timings live in memory and JSONL.
   The shared grid retains exact scores. Select a cell's verdicts to inspect
   replies and reference patches. Save JSONL before rerunning a cell or
   restarting to keep the replies. Open JSONL reads a recording in the browser.

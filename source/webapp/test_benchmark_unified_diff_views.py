@@ -1,4 +1,6 @@
 """The diff grid and worker must agree on which override made each patch."""
+import signal
+import time
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -80,7 +82,7 @@ def test_default_diff_targets_match_basic_by_uuid_order_and_label(tree):
 def test_plain_chat_preserves_the_override_and_omits_secrets(monkeypatch, provider, args):
     uid = uuid4()
     resolved = dict(args, temperature=0.75, api_key="not-for-export")
-    calls = []
+    calls, events = [], []
 
     def resolve(target):
         assert target == uid
@@ -89,21 +91,103 @@ def test_plain_chat_preserves_the_override_and_omits_secrets(monkeypatch, provid
     def prepare(*settings):
         calls.append(settings)
 
-        def chat(messages):
+        def stream_chat(messages):
             assert [m.content for m in messages] == [m["content"] for m in diff.messages(diff.CASES[0])]
             patch = "--- a/checklist.txt\n+++ b/checklist.txt\n@@ -0,0 +1 @@\n+Morning shift\n"
-            return SimpleNamespace(message=SimpleNamespace(content=patch))
+            yield SimpleNamespace(delta="")
+            if provider == "ollama":
+                yield SimpleNamespace(additional_kwargs={"thinking_delta": "private"})
+            else:
+                delta = SimpleNamespace(content=None, reasoning_content="private")
+                yield SimpleNamespace(raw=SimpleNamespace(choices=[SimpleNamespace(delta=delta)]))
+            yield SimpleNamespace(delta=patch[:8])
+            yield SimpleNamespace(delta=patch[8:])
 
-        return SimpleNamespace(chat=chat)
+        return SimpleNamespace(stream_chat=stream_chat)
 
     monkeypatch.setattr(db, "resolved_model_kwargs", resolve)
     monkeypatch.setattr(worker.llm, "prepare_llm", prepare)
     trials = []
-    result = worker.BenchmarkUnifiedDiff(uid, "prefix", 2, worker.CallBudget(0, calls.append)).run(trials.append)
+    result = worker.BenchmarkUnifiedDiff(uid, "prefix", 2, worker.CallBudget(0, events.append)).run(trials.append)
     assert calls[0] == (provider, "same", resolved)
     assert len(trials) == result.correct == 2
     assert trials[0].diff_row["target_uuid"] == str(uid)
-    assert "not-for-export" not in str(trials)
+    assert "not-for-export" not in str(trials + events)
+    assert "private" not in str(trials + events)
+    for i, trial in enumerate(trials):
+        row = trial.diff_row
+        assert row["chunks"] == 3 and row["reasoning_chars"] == 7
+        assert row["content_chars"] == len(row["reply"])
+        progress = [e for e in events if e["t"] == "diff_progress" and e["sample"] == i]
+        assert progress[0]["ttft"] is None and progress[0]["chunks"] == 0
+        assert progress[1]["ttft"] == row["ttft"] and 0 <= row["ttft"] <= row["seconds"]
+        assert progress[1]["chunks"] == 1 and progress[1]["reasoning_chars"] == 7
+        assert progress[2]["content_chars"] == 8
+        assert "reply" not in str(progress)
+
+
+@pytest.mark.parametrize("block", ["prepare", "open", "read"])
+def test_first_token_deadline_and_recovery(monkeypatch, block):
+    assert worker.FIRST_TOKEN_SECONDS == 30
+    monkeypatch.setattr(worker, "FIRST_TOKEN_SECONDS", 0.1)
+    monkeypatch.setattr(db, "resolved_model_kwargs", lambda _: ("ollama", "same", {}))
+    original = signal.getsignal(signal.SIGALRM)
+    closed, attempts, events = [], [], []
+
+    def prepare(*args):
+        attempts.append(1)
+        if len(attempts) == 1 and block == "prepare":
+            time.sleep(2)
+
+        def chunks():
+            try:
+                yield SimpleNamespace(delta="")
+                if len(attempts) == 1:
+                    time.sleep(2)
+                yield SimpleNamespace(delta="--- a/checklist.txt\n")
+                time.sleep(0.15)  # Generation after the first token may exceed the deadline.
+                yield SimpleNamespace(delta="+++ b/checklist.txt\n@@ -0,0 +1 @@\n+Morning shift\n")
+            finally:
+                closed.append(True)
+
+        def stream_chat(messages):
+            if len(attempts) == 1 and block == "open":
+                time.sleep(2)
+            return chunks()
+
+        return SimpleNamespace(stream_chat=stream_chat)
+
+    monkeypatch.setattr(worker.llm, "prepare_llm", prepare)
+    result = worker.BenchmarkUnifiedDiff(uuid4(), "prefix", 2, worker.CallBudget(0, events.append)).run(lambda t: None)
+    failed, passed = result.trials
+    assert result.failures == result.correct == 1
+    assert failed.diff_row["first_token_timeout"] and "No first token" in failed.error
+    assert failed.diff_row["ttft"] is None and failed.diff_row["chunks"] == 0
+    assert 0.09 <= failed.elapsed < 1
+    assert passed.correct and passed.elapsed >= 0.15
+    assert passed.diff_row["ttft"] < 0.1
+    assert events[-1]["chunks"] == 2 and events[-1]["content_chars"] == len(passed.diff_row["reply"])
+    assert len(closed) == (2 if block == "read" else 1)
+    assert signal.getsignal(signal.SIGALRM) == original
+    assert signal.getitimer(signal.ITIMER_REAL)[0] == 0
+
+
+def test_empty_stream_and_interrupted_patch_are_failures(monkeypatch):
+    monkeypatch.setattr(db, "resolved_model_kwargs", lambda _: ("ollama", "same", {}))
+
+    def broken():
+        yield SimpleNamespace(delta="partial")
+        raise OSError("disconnected")
+
+    responses = iter([iter([]), broken()])
+    client = SimpleNamespace(stream_chat=lambda messages: next(responses))
+    monkeypatch.setattr(worker.llm, "prepare_llm", lambda *args: client)
+    result = worker.BenchmarkUnifiedDiff(uuid4(), "append", 2, worker.CallBudget(0, lambda e: None)).run(lambda t: None)
+    assert result.failures == 2
+    empty, partial = result.trials
+    assert empty.diff_row["ttft"] is None and "without a token" in empty.error
+    assert partial.diff_row["reply"] == "partial" and partial.diff_row["ttft"] is not None
+    assert "disconnected" in partial.error
 
 
 @pytest.mark.parametrize("query", ["target_uuid=unknown", "bench=-1", "bench=5", "repeats=0", "repeats=11"])
@@ -127,6 +211,8 @@ def test_single_target_progress_and_stop(tree, monkeypatch):
     started = Event()
 
     def stream(module, request, emit, cancel):
+        emit(dict(t="bench_status", bi=1, status="running"))
+        emit(dict(t="diff_progress", bi=1, sample=0, started=time.monotonic(), ttft=0.25, chunks=4))
         started.set()
         return cancel.wait(3)
 
@@ -137,6 +223,9 @@ def test_single_target_progress_and_stop(tree, monkeypatch):
     assert started.wait(2)
     state = client.get(views.API + "/state").json
     assert state["current_run_index"] == 0 and state["total_targets"] == 1
+    target = next(t for t in state["targets"] if t["uuid"] == uid)
+    live = target["benchmarks"][1]["stream"]
+    assert live["chunks"] == 4 and live["ttft"] == 0.25 and state["clock"] >= live["started"]
     assert client.post(views.API + "/stop").json["stopping"]
     views.runner._thread.join(3)
     assert views.runner.get_state()["aborted"]
@@ -152,9 +241,11 @@ def test_compare_and_rerun_one_cell_without_overwriting_its_neighbor(tree, monke
         bi, = request["bench_indices"]
         emit(dict(t="bench_status", bi=bi, status="running"))
         for i in range(request["repeats"]):
+            emit(dict(t="diff_progress", bi=bi, sample=i, chunks=1, ttft=0.5))
             emit(dict(t="trial", bi=bi, correct=False, elapsed=1, had_error=False,
-                      diff_row=dict(target_uuid=request["target_uuid"], reply="patch", git_check=True)))
-        emit(dict(t="bench_status", bi=bi, status="done"))
+                      diff_row=dict(target_uuid=request["target_uuid"], reply="patch", git_check=True,
+                                    ttft=i + 0.5, content_chars=5, reasoning_chars=4)))
+        emit(dict(t="bench_status", bi=bi, status="done", content_chars=0, reasoning_chars=0))
         return False
 
     monkeypatch.setattr(shared, "stream_target_subprocess", stream)
@@ -171,6 +262,10 @@ def test_compare_and_rerun_one_cell_without_overwriting_its_neighbor(tree, monke
     cells = [t["benchmarks"][2] for t in state.json["targets"][:2]]
     assert [c["git_check"] for c in cells] == [1, 2]
     assert [c["trials_total"] for c in cells] == [1, 2]
+    assert all("stream" not in c for c in cells)
+    assert [c["ttft"] for c in cells] == [0.5, 1]
+    assert [c["content_chars"] for c in cells] == [5, 10]
+    assert [c["reasoning_chars"] for c in cells] == [4, 8]
     tree[0][1].reverse()
     client.get(views.API + "/state")
     rows = client.get(views.API + f"/results?target_uuid={second}&case=replace_one").json

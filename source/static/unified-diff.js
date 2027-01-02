@@ -23,6 +23,7 @@ window.unifiedDiff = (() => {
   }
   const results = '/benchmark_unified_diff/results';
   const name = key => key[0].toUpperCase() + key.slice(1).replaceAll('_', ' ');
+  let clock = 0;
   let samples = [], recording = [], busy = false, available = [];
 
   function warning(message) {
@@ -44,6 +45,15 @@ window.unifiedDiff = (() => {
   });
 
   function update(state) {
+    clock = state.clock;
+    if (state.running) {
+      const active = state.targets.find(t => t.status === 'running');
+      const b = active?.benchmarks.find(b => b.status === 'running' && b.stream);
+      if (b) {
+        const s = b.stream;
+        $('status').textContent += ` · ${b.name} · sample ${s.sample+1}/${b.trials_total} · ${activity(s)}`;
+      }
+    }
     busy = state.running || !!state.blocked_by;
     available = state.targets.map(t => t.uuid);
     for (const id of selected) {
@@ -71,10 +81,33 @@ window.unifiedDiff = (() => {
       ${selected.has(t.uuid) ? 'checked' : ''} ${disabled ? 'disabled' : ''}> Select · reasoning ${t.reasoning}</label>`;
   }
 
+  const chunkCount = n => n === 1 ? '1 chunk' : n + ' chunks';
+
+  function activity(s) {
+    if (s.ttft == null) return `Waiting for first token · ${(clock-s.started).toFixed(1)}s / ${s.limit}s`;
+    const idle = clock - s.last_output;
+    if (idle >= 1) return `Last output ${idle.toFixed(1)}s ago`;
+    return s.content_chars ? 'Writing patch' : 'Reasoning';
+  }
+
   function cell(b, uuid) {
+    const s = b.stream;
+    if (b.status === 'running' && s) {
+      const waiting = s.ttft == null;
+      const stalled = !waiting && clock - s.last_output >= 5;
+      return `<div class="diff-progress${stalled ? ' err' : ''}"><strong>${activity(s)}</strong>
+        ${waiting ? '' : `<br>First token ${s.ttft.toFixed(2)}s
+          <br>${(clock-s.started).toFixed(1)}s · ${chunkCount(s.chunks)}
+          <br>Reasoning ${s.reasoning_chars} chars<br>Patch ${s.content_chars} chars`}</div>`;
+    }
     if (!b.trials_done) return '';
-    return `<button class="diff-view" data-target="${uuid}" data-case="${b.name}" title="Inspect samples">
-      Strict ${b.valid}/${b.trials_done} · Git ${b.git_check}/${b.trials_done}<br>Exact ${b.correct}/${b.trials_done} ↗</button>`;
+    const timing = b.ttft == null ? '' :
+      `<div class="diff-progress">${b.trials_done > 1 ? 'Avg first token' : 'First token'} ${b.ttft.toFixed(2)}s</div>`;
+    const timeout = b.first_token_timeout ?
+      `<div class="diff-progress err">${b.trials_done > 1 ? b.first_token_timeout + '× ' : ''}No token in ${fixture.firstTokenLimit}s</div>` : '';
+    const verdict = b.failures === b.trials_done ? 'Inspect error' :
+      `Strict ${b.valid}/${b.trials_done} · Git ${b.git_check}/${b.trials_done}<br>Exact ${b.correct}/${b.trials_done}`;
+    return timing + timeout + `<button class="diff-view" data-target="${uuid}" data-case="${b.name}" title="Inspect samples">${verdict} ↗</button>`;
   }
 
   function patch(id, text) {
@@ -103,6 +136,10 @@ window.unifiedDiff = (() => {
       $('reason').className = row.correct ? 'pass' : 'fail';
     }
     $('left').textContent = row ? 'Model reply · ' + row.seconds.toFixed(2) + 's' : 'Original file · checklist.txt';
+    if (Number.isFinite(row?.ttft)) $('left').textContent += ` · First token ${row.ttft.toFixed(3)}s`;
+    if (Number.isFinite(row?.chunks)) {
+      $('left').textContent += ` · ${chunkCount(row.chunks)} · Reasoning ${row.reasoning_chars} chars · Patch ${row.content_chars} chars`;
+    }
     patch('reply', row ? row.reply || '(empty reply)' : fixture.source);
     patch('reference', task.example);
     $('prompt').textContent = (row ? row.request.messages : task.messages).map(m => m.content).join('\n\n');

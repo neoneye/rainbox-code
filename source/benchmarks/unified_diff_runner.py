@@ -13,6 +13,10 @@ class Runner(BenchmarkRunner):
         self.streak = 0
         self.last_call = 0
 
+    def get_state(self):
+        # Same monotonic clock as the row worker, independent of browser clock skew.
+        return dict(super().get_state(), clock=time.monotonic())
+
     def _worker_request(self, target_uuid, skip_warmup, bench_indices):
         req = super()._worker_request(target_uuid, skip_warmup, bench_indices)
         if time.monotonic() - self.last_call >= 60:
@@ -21,6 +25,10 @@ class Runner(BenchmarkRunner):
         return req
 
     def _apply_event(self, ti, ev):
+        if ev["t"] == "diff_progress":
+            with self._lock:
+                self._state["targets"][ti]["benchmarks"][ev["bi"]]["stream"] = ev
+            return
         if ev["t"] == "cooling":
             with self._lock:
                 self._state["cooling_until"] = ev["until"]
@@ -43,8 +51,20 @@ class Runner(BenchmarkRunner):
                 row = dict(ev["diff_row"], target_label=target["display_name"],
                            model_display_name=target["model_display_name"])
                 self.records[key].append(row)
-                for flag in ("valid", "git_check"):
+                cell.pop("stream", None)
+                timings = [r["ttft"] for r in self.records[key] if r.get("ttft") is not None]
+                cell["ttft"] = sum(timings) / len(timings) if timings else None
+                for flag in ("valid", "git_check", "first_token_timeout"):
                     cell[flag] = cell.get(flag, 0) + int(row.get(flag, False))
+                for field in ("reasoning_chars", "content_chars"):
+                    cell[field] = (cell.get(field) or 0) + row.get(field, 0)
+        if ev["t"] == "bench_status" and ev["status"] in ("done", "error"):
+            # Some providers' final usage frames carry no text. Keep the stream totals.
+            with self._lock:
+                cell = self._state["targets"][ti]["benchmarks"][ev["bi"]]
+                if cell["trials_done"]:
+                    ev = dict(ev, reasoning_chars=cell["reasoning_chars"],
+                              content_chars=cell["content_chars"])
         super()._apply_event(ti, ev)
 
     def results(self, target_uuid=None, case=None):
