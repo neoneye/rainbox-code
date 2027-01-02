@@ -98,12 +98,19 @@ edits and stays separate. Existing JSONL recordings retain both verdicts.
 ## Python substitution
 
 [`benchmarks/python_substitution.py`](../benchmarks/python_substitution.py)
-defines the system prompt and the sandbox helpers. `prepend_text` matches
-the Unified diff `prefix` case. Both suites share the three replacements.
-`prepend_newline` adds a blank line before `comment` and preserves all three
-blank lines at the end. The two append cases start with three blank lines after `comment`.
-The three task cases edit a Markdown list followed by a status section.
-Every sample starts with a fresh copy of its case's file.
+defines the ten cases, the system prompt and the sandbox helpers. Each
+sample starts with a fresh copy of one of three files.
+
+| Input | Python substitution cases | What to check |
+| --- | --- | --- |
+| 23-line checklist | `prepend_text`, `replace_one`, `replace_two`, `replace_three` | Only the requested lines change. The three `TODO` markers are on lines 4, 12 and 20. |
+| `comment` followed by three blank lines | `prepend_newline`, `append_text`, `append_newline` | Keep all existing blank lines, including the final newline. |
+| Markdown task list and status section | `append_task`, `remove_task`, `check_task` | Keep the separator before `## status` and leave unrelated tasks alone. |
+
+Only the checklist cases have direct [Unified diff](#unified-diffs) equivalents.
+Pair `prepend_text` with `prefix` and match the three replacements by name.
+Unified diff's `append` adds `Shift complete` to the checklist. Python's
+`append_text` adds `bottom` after three blank lines in a different file.
 
 Line numbers start at 1 and refer to the current file. `insert(n, text)`
 inserts before line `n`, moving that line down. Use `insert(1, text)` to
@@ -120,7 +127,8 @@ A program can be bare source or one fenced block. The inspector and JSONL
 record the model reply, resulting file or error, and timings. Activity uses
 `benchmark.python_substitution`.
 
-Compare **Edit** on the same override and case across the shared checklist tasks.
+Compare **Edit** (`correct` in JSONL) on the same override and shared case.
+The overall scores use different criteria and cover different sets of cases.
 Their main timings (`seconds`) measure model calls. The Python page also
 reports `sandbox_seconds` including Pyodide startup, and `total_seconds` for
 model plus sandbox. History stores the edit score and model timing separately
