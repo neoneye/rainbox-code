@@ -35,7 +35,7 @@ from benchmarks.story import (
     BenchmarkStoryTextTool,
 )
 from benchmarks.unified_diff import CASES as DIFF_CASES
-from benchmarks.unified_diff_worker import BenchmarkUnifiedDiff, target_label as diff_label
+from benchmarks.unified_diff_worker import BenchmarkUnifiedDiff, reasoning
 from benchmarks.exclusion import SLOT
 from benchmarks.subproc import stream_target_subprocess
 
@@ -193,34 +193,24 @@ class BenchmarkRunner:
                 return
             all_targets = self._collect_targets()
             existing = {t["uuid"]: t for t in self._state.get("targets", [])}
-            refreshed: list[dict[str, Any]] = []
-            for i, t in enumerate(all_targets):
-                cached = existing.get(t["uuid"])
-                if cached is None:
-                    refreshed.append(
-                        {
-                            "index": i,
-                            "kind": t["kind"],
-                            "uuid": t["uuid"],
-                            "provider": t["provider"],
-                            "model_name": t["model_name"],
-                            "model_display_name": t["model_display_name"],
-                            "display_name": t["display_name"],
-                            "status": "pending",
-                            "warmup_elapsed": None,
-                            "warmup_started_at": None,
-                            "benchmarks": [
-                                _empty_benchmark_entry(name, kwargs.get("num_trials", 5))
-                                for name, _cls, kwargs in self.specs
-                            ],
-                        }
-                    )
-                else:
-                    cached = dict(cached)
-                    cached.update(index=i, model_display_name=t["model_display_name"],
-                                  display_name=t["display_name"])
-                    refreshed.append(cached)
-            self._state["targets"] = refreshed
+            self._state["targets"] = [
+                self._target_entry(i, t, existing.get(t["uuid"]))
+                for i, t in enumerate(all_targets)
+            ]
+
+    def _target_entry(self, index, target, cached=None):
+        """Refresh all target metadata together, keeping results by override UUID."""
+        if cached is None:
+            cached = {
+                "status": "pending",
+                "warmup_elapsed": None,
+                "warmup_started_at": None,
+                "benchmarks": [
+                    _empty_benchmark_entry(name, kwargs.get("num_trials", 5))
+                    for name, _cls, kwargs in self.specs
+                ],
+            }
+        return {**cached, **target, "index": index}
 
     def _worker_request(
         self, target_uuid: str, skip_warmup: bool,
@@ -338,24 +328,6 @@ class BenchmarkRunner:
                 self.specs = [(name, cls, dict(kw, num_trials=num_trials))
                               for name, cls, kw in self.specs]
 
-            def _fresh_entry(i: int, t: dict[str, Any]) -> dict[str, Any]:
-                return {
-                    "index": i,
-                    "kind": t["kind"],
-                    "uuid": t["uuid"],
-                    "provider": t["provider"],
-                    "model_name": t["model_name"],
-                    "model_display_name": t["model_display_name"],
-                    "display_name": t["display_name"],
-                    "status": "pending",
-                    "warmup_elapsed": None,
-                    "warmup_started_at": None,
-                    "benchmarks": [
-                        _empty_benchmark_entry(name, kwargs.get("num_trials", 5))
-                        for name, _cls, kwargs in self.specs
-                    ],
-                }
-
             new_targets_state: list[dict[str, Any]] = []
             run_targets: list[dict[str, Any]] = []
             for i, t in enumerate(all_targets):
@@ -364,11 +336,10 @@ class BenchmarkRunner:
                 if should_run:
                     cached = existing.get(uuid_str)
                     if chosen is None or cached is None:
-                        new_targets_state.append(_fresh_entry(i, t))
+                        new_targets_state.append(self._target_entry(i, t))
                     else:
                         # Keep the untouched cells; blank only what re-runs.
-                        kept = dict(cached)
-                        kept["index"] = i
+                        kept = self._target_entry(i, t, cached)
                         kept["benchmarks"] = list(cached["benchmarks"])
                         kept["status"] = "pending"
                         # The row label keeps showing the earlier warmup, but
@@ -382,13 +353,7 @@ class BenchmarkRunner:
                         new_targets_state.append(kept)
                     run_targets.append({**t, "state_index": i})
                 else:
-                    cached = existing.get(uuid_str)
-                    if cached is None:
-                        new_targets_state.append(_fresh_entry(i, t))
-                    else:
-                        cached = dict(cached)
-                        cached["index"] = i
-                        new_targets_state.append(cached)
+                    new_targets_state.append(self._target_entry(i, t, existing.get(uuid_str)))
 
             self._state = {
                 "running": True,
@@ -433,14 +398,20 @@ class BenchmarkRunner:
             if not cfg.available:
                 continue
             for ov in overrides:
-                if self.spec_set == "unified_diff":
-                    # Raw text needs neither tool calling nor a JSON schema.
-                    eligible = not cfg.systemone
-                elif self.spec_set == "mcp":
+                details = {}
+                if self.spec_set == "mcp":
                     eligible = db.member_is_function_calling(ov.uuid)
                 else:
                     eligible = db.member_uses_structured_output(ov.uuid)
-                    if not eligible and self.spec_set == "kanban":
+                    if self.spec_set == "unified_diff":
+                        # Use Basic's eligibility for the default grid. Plain chat
+                        # also works on overrides with structured output disabled.
+                        details = {
+                            "plain_only": not eligible,
+                            "reasoning": reasoning(cfg.provider, {**cfg.arguments, **ov.overrides}),
+                        }
+                        eligible = not cfg.systemone
+                    elif not eligible and self.spec_set == "kanban":
                         eligible = db.member_is_function_calling(ov.uuid)
                 if not eligible:
                     continue
@@ -454,9 +425,8 @@ class BenchmarkRunner:
                         # effective_display_name: user-set display_name if any,
                         # else the synthesized "t0.5 c32k struct" summary so
                         # unnamed overrides still convey what differs.
-                        "display_name": (diff_label(cfg, ov) if self.spec_set == "unified_diff"
-                                         else ov.effective_display_name or "(no name)"),
-                        "uuid_obj": ov.uuid,
+                        "display_name": ov.effective_display_name or "(no name)",
+                        **details,
                     }
                 )
         return targets

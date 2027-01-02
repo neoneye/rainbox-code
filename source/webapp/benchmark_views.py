@@ -35,10 +35,10 @@ BENCHMARK_TEMPLATE: str = """
   table{border-collapse:collapse;width:100%;margin-top:0.6em}
   th,td{border:1px solid var(--line);padding:6px 8px;vertical-align:middle;text-align:left}
   th{background:var(--hover);font-size:90%}
-  td.target{font-weight:600;background:var(--panel)}
+  td.target{width:25%;font-weight:600;background:var(--panel)}
   td.target small{font-weight:400;color:var(--muted);display:block}
   td.target .target-row{display:flex;align-items:flex-start;gap:0.6em;justify-content:space-between}
-  td.target .target-lines{flex:1 1 auto;min-width:0}
+  td.target .target-lines{flex:1 1 auto;min-width:10em;overflow-wrap:anywhere}
   td.target .target-lines .provider{color:var(--accent)}
   td.target .target-actions{flex:0 0 auto}
   td.bench{font-family:ui-monospace,monospace;font-size:90%;position:relative}
@@ -111,9 +111,11 @@ BENCHMARK_TEMPLATE: str = """
   </label>
   {% endif %}
   <label class="warmup-toggle" title="Models whose every benchmark has a result first, then those with some, then those with none. Unchecked keeps the listed order.">
-    <input type="checkbox" id="complete-first" checked> Complete runs first
+    <input type="checkbox" id="complete-first"{% if complete_first %} checked{% endif %}> Complete runs first
   </label>
   {% if diff_fixture %}
+  <label class="warmup-toggle"><input type="checkbox" id="compare">Select targets</label>
+  <label class="warmup-toggle" id="plain-option" hidden><input type="checkbox" id="include-plain">Include overrides without structured output</label>
   <label class="warmup-toggle">Samples per case
     <input id="repeats" type="number" min="1" max="{{ diff_fixture.limit }}" value="1" required>
   </label>
@@ -128,7 +130,7 @@ BENCHMARK_TEMPLATE: str = """
     <tr>
       <th>Target</th>
       {% for name, _cls, _kwargs in benchmarks %}
-      <th>{{ name }}</th>
+      <th>{{ name.split('_')|join('_<wbr>'|safe) }}</th>
       {% endfor %}
       <th>Score</th>
     </tr>
@@ -449,26 +451,30 @@ function completeness(t) {
   if (ran.every(r => r === 'complete')) return 0;
   return ran.some(r => r !== 'none') ? 1 : 2;
 }
-// "Complete runs first" lives in localStorage like "Warm up LLM"; on by
-// default. Toggling it redraws from the last polled state.
+// Basic and Unified diff start in config order so their targets line up
+// even when only one suite has stored results. Respect an explicit choice.
 const COMPLETE_FIRST_KEY = 'pp-benchmark-complete-first';
 let lastState = null;
 (function initCompleteFirst() {
   const el = document.getElementById('complete-first');
-  el.checked = localStorage.getItem(COMPLETE_FIRST_KEY) !== '0';
+  const saved = localStorage.getItem(COMPLETE_FIRST_KEY);
+  if (saved !== null) el.checked = saved === '1';
   el.addEventListener('change', () => {
     localStorage.setItem(COMPLETE_FIRST_KEY, el.checked ? '1' : '0');
     if (lastState) render(lastState);
   });
 })();
 
+if (diffUI) diffUI.onOptionsChanged(() => { if (lastState) render(lastState); });
+
 function render(state) {
   lastState = state;
+  if (diffUI) state = diffUI.visibleState(state);
   const statusEl = document.getElementById('status');
   if (state.blocked_by) {
     statusEl.textContent = `${state.blocked_by} is running — benchmarks run one at a time`;
   } else if (!state.targets.length) {
-    statusEl.textContent = 'no targets (no available model configs)';
+    statusEl.textContent = 'no targets';
   } else if (state.running && state.cooling_until) {
     statusEl.textContent = 'Cooling down · ' + Math.max(0, Math.ceil(state.cooling_until - Date.now()/1000)) + 's';
   } else if (state.running) {
@@ -484,7 +490,9 @@ function render(state) {
   const body = document.getElementById('grid-body');
   if (!state.targets || state.targets.length === 0) {
     body.innerHTML = `<tr><td colspan="${benchmarkNames.length + 2}" class="muted">No available model configs. Add one in <a href="/settings/models/configs">/settings/models/configs</a> first.</td></tr>`;
-    if (diffUI) body.querySelector('td').innerHTML = 'No available text model overrides. Add an override in <a href="/settings/models/configs">Models → Configs</a>.';
+    if (diffUI) body.querySelector('td').innerHTML = lastState.targets.length
+      ? 'Enable “Include overrides without structured output” to see the available targets.'
+      : 'No available text model overrides. Add an override in <a href="/settings/models/configs">Models → Configs</a>.';
     return;
   }
 
@@ -536,7 +544,7 @@ function render(state) {
       ? `<small class="provider">${escapeHtml(providerLabel(t.provider))}</small>`
       : '';
     const sub = t.display_name
-      ? `<small>${escapeHtml(t.display_name)}</small>`
+      ? `<small${t.reasoning ? ' title="Reasoning ' + t.reasoning + '"' : ''}>${escapeHtml(t.display_name)}</small>`
       : '<small>(base config)</small>';
     let warmup = '';
     if (t.status === 'warming_up') {
@@ -567,10 +575,10 @@ function render(state) {
     const scoreCell = `<td class="score">${score.toFixed(4)}${rankBadge}</td>`;
     const targetCell = `<td class="target">
       <div class="target-row">
-        ${diffUI ? diffUI.checkbox(t, busy) : ''}
         <div class="target-lines">${providerLine}${escapeHtml(t.model_display_name || t.model_name)}${sub}${warmup}</div>
         <div class="target-actions">${startBtn}</div>
       </div>
+      ${diffUI ? diffUI.checkbox(t, busy) : ''}
     </td>`;
     return `<tr class="${rowCls}">` + targetCell + benchCells + scoreCell + `</tr>`;
   }).join('');
@@ -684,6 +692,7 @@ def render_benchmark_page(
     artifact_endpoint: str | None = None,
     show_warmup_toggle: bool = False,
     diff_fixture: dict | None = None,
+    complete_first: bool = True,
 ) -> str:
     """Render the shared benchmark-suite page (table of targets × specs with
     live polling) for one spec set + runner. Used by /settings/benchmark/basic and
@@ -701,6 +710,7 @@ def render_benchmark_page(
         BENCHMARK_TEMPLATE,
         page_title=page_title,
         page_intro=page_intro,
+        complete_first=complete_first,
         benchmarks=specs,
         benchmark_names_json=json.dumps([n for n, _, _ in specs]),
         benchmark_help=[(name, descriptions.get(name, "")) for name, _, _ in specs],
@@ -729,7 +739,7 @@ def benchmark_basic_page() -> str:
     return render_benchmark_page(
         "Benchmark basic", GENERAL_INTRO, BENCHMARK_SPECS, BENCHMARK_DESCRIPTIONS,
         "benchmark_basic_state", "benchmark_basic_start", "benchmark_basic_stop",
-        history_endpoint="benchmark_basic_history",
+        history_endpoint="benchmark_basic_history", complete_first=False,
     )
 
 

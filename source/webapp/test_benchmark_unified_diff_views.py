@@ -25,10 +25,14 @@ HIGH = {"additional_kwargs": {"extra_body": {"reasoning": {"effort": "high"}}}}
 @pytest.fixture
 def tree(monkeypatch):
     models = [config("ollama", {"thinking": False}, {"thinking": True}),
-              config("lm_studio", {}, HIGH), config("openrouter", HIGH), config("jan", {}),
+              config("lm_studio", {}, HIGH), config("openrouter", HIGH),
+              config("jan", {"should_use_structured_outputs": False}),
               config("unsloth_studio", HIGH), config("ollama", {}, decision=True),
               config("jan", {}, available=False), config("ollama")]
     monkeypatch.setattr(db, "list_model_configs_with_overrides", lambda: models)
+    structured = {ov.uuid for cfg, ovs in models if not cfg.systemone for ov in ovs
+                  if ov.overrides.get("should_use_structured_outputs", True)}
+    monkeypatch.setattr(db, "member_uses_structured_output", structured.__contains__)
     monkeypatch.setattr(views, "runner", Runner())
     monkeypatch.setattr(shared, "SLOT", _BenchmarkSlot())
     monkeypatch.setattr(db, "record_benchmark_result", lambda **kw: None)
@@ -49,7 +53,25 @@ def test_grid_lists_available_overrides_by_uuid_even_without_structured_output(t
     assert [t["provider"] for t in targets] == [
         "ollama", "ollama", "lm_studio", "lm_studio", "openrouter", "jan", "unsloth_studio"]
     assert all(t["model_display_name"] == "Friendly" for t in targets)
-    assert [t["display_name"].split()[-1] for t in targets[:4]] == ["off", "on", "default", "high"]
+    assert [t["reasoning"] for t in targets[:4]] == ["off", "on", "default", "high"]
+    assert [t["provider"] for t in targets if t["plain_only"]] == ["jan"]
+
+
+def test_default_diff_targets_match_basic_by_uuid_order_and_label(tree):
+    tree[0][1][0].effective_display_name = "t0.2 c32k struct tool"
+    tree[0][1][1].effective_display_name = "t0.2 c32k struct tool reasoning"
+    tree[1][1][1].effective_display_name = "Custom name"
+    basic = shared.BenchmarkRunner("general")
+    basic.ensure_targets_populated()
+    targets = app.test_client().get(views.API + "/state").json["targets"]
+    visible = [t for t in targets if not t["plain_only"]]
+    keys = ("uuid", "provider", "model_display_name", "display_name")
+    assert [[t[k] for k in keys] for t in visible] == [
+        [t[k] for k in keys] for t in basic.get_state()["targets"]]
+    assert len(visible) == 6
+    for page in ("basic", "unified-diff"):
+        html = app.test_client().get("/settings/benchmark/" + page).text
+        assert 'id="complete-first">' in html
 
 
 @pytest.mark.parametrize("provider,args", [

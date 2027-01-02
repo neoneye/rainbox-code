@@ -12,8 +12,11 @@ runner and shows progress while it works.
 - **`/settings/benchmark/unified-diff`** — [five text edits](#unified-diffs)
   across available model overrides. Each row uses its provider's saved
   settings, including Ollama thinking or the configured reasoning effort.
-  Select rows for a comparison, start a row or run one cell. Start all
-  includes remote providers. Samples per case range from 1 to 10.
+  Basic and Unified diff default to config order and the same compact
+  labels. **Complete runs first** groups rows by each suite's own history.
+  **Select targets** shows reasoning settings and checkboxes for comparing
+  a subset. **Include overrides without structured output** adds the extra
+  text overrides that Basic skips. Start all includes visible remote providers. Samples per case range from 1 to 10.
   The shared grid retains exact scores. Select a cell's verdicts to inspect
   replies and reference patches. Save JSONL before rerunning a cell or
   restarting to keep the replies. Open JSONL reads a recording in the browser.

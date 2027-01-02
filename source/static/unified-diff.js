@@ -4,6 +4,23 @@ window.unifiedDiff = (() => {
   const fixture = JSON.parse($('fixture').textContent);
   const cases = fixture.cases;
   const selected = new Set();
+  const compare = $('compare'), plain = $('include-plain');
+
+  function onOptionsChanged(redraw) {
+    compare.onchange = () => {
+      selected.clear();
+      redraw();
+    };
+    plain.onchange = redraw;
+  }
+
+  function visibleState(state) {
+    $('plain-option').hidden = !state.targets.some(t => t.plain_only);
+    if (state.running && state.targets.some(t => t.plain_only && ['running','warming_up'].includes(t.status))) {
+      plain.checked = true;
+    }
+    return plain.checked ? state : {...state, targets:state.targets.filter(t => !t.plain_only)};
+  }
   const results = '/benchmark_unified_diff/results';
   const name = key => key[0].toUpperCase() + key.slice(1).replaceAll('_', ' ');
   let samples = [], recording = [], busy = false, available = [];
@@ -14,8 +31,8 @@ window.unifiedDiff = (() => {
   }
 
   function buttons() {
-    $('start-btn').textContent = selected.size ? 'Start selected (' + selected.size + ')' : 'Start all';
-    $('start-btn').disabled = busy || !available.length || !$('repeats').validity.valid;
+    $('start-btn').textContent = compare.checked ? 'Start selected (' + selected.size + ')' : 'Start all';
+    $('start-btn').disabled = busy || !available.length || (compare.checked && !selected.size) || !$('repeats').validity.valid;
   }
   $('repeats').oninput = buttons;
   $('grid-body').addEventListener('change', event => {
@@ -32,7 +49,7 @@ window.unifiedDiff = (() => {
     for (const id of selected) {
       if (!available.includes(id)) selected.delete(id);
     }
-    $('repeats').disabled = busy;
+    compare.disabled = plain.disabled = $('repeats').disabled = busy;
     $('stop-btn').disabled = !state.running;
     $('save').disabled = !state.targets.some(t => t.benchmarks.some(b => b.trials_done));
     buttons();
@@ -43,14 +60,15 @@ window.unifiedDiff = (() => {
     const params = new URLSearchParams({repeats:$('repeats').value});
     // Start all runs only the targets the operator saw on this page.
     if (sweep) {
-      for (const id of selected.size ? selected : available) params.append('target_uuid', id);
+      for (const id of compare.checked ? selected : available) params.append('target_uuid', id);
     }
     return '&' + params;
   }
 
   function checkbox(t, disabled) {
-    return `<input type="checkbox" class="diff-select" value="${t.uuid}" aria-label="Select target ${t.index+1}"
-      ${selected.has(t.uuid) ? 'checked' : ''} ${disabled ? 'disabled' : ''}>`;
+    if (!compare.checked) return '';
+    return `<label><input type="checkbox" class="diff-select" value="${t.uuid}" aria-label="Select target ${t.index+1}"
+      ${selected.has(t.uuid) ? 'checked' : ''} ${disabled ? 'disabled' : ''}> Select · reasoning ${t.reasoning}</label>`;
   }
 
   function cell(b, uuid) {
@@ -70,7 +88,7 @@ window.unifiedDiff = (() => {
   }
 
   function label(row) {
-    return [row.request.provider, row.model_display_name || row.request.model, row.target_label].filter(Boolean).join(' · ');
+    return [row.request.provider, row.model_display_name || row.request.model, row.target_label, row.request.reasoning && 'reasoning ' + row.request.reasoning].filter(Boolean).join(' · ');
   }
   function inspect() {
     const row = samples[Number($('sample').value || 0)];
@@ -158,5 +176,5 @@ window.unifiedDiff = (() => {
       warning('');
     } catch { warning('Choose a unified diff JSONL recording.'); }
   };
-  return {update, checkbox, cell, query};
+  return {visibleState, onOptionsChanged, update, checkbox, cell, query};
 })();

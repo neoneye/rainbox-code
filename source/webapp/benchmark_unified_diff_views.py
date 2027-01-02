@@ -23,12 +23,12 @@ def benchmark_unified_diff_page():
                                 messages=diff.messages(case))
     return render_benchmark_page(
         "Unified diff",
-        "Each target is a saved model override. Start a row to run all five edits, or use ▶ "
-        "for one case. Select rows to compare a subset. Start all includes remote providers "
-        "and may incur charges. The score counts exact edits.",
+        "Start a row to run all five edits, or use ▶ for one case. Use Select targets to "
+        "compare reasoning settings. Start all includes visible remote providers and may "
+        "incur charges. The score counts exact edits.",
         runner.specs, {c.name: f"{c.difficulty.capitalize()} · {c.instruction}" for c in diff.CASES},
         "diff_state", "diff_start", "diff_stop", history_endpoint="diff_history",
-        show_warmup_toggle=True,
+        show_warmup_toggle=True, complete_first=False,
         diff_fixture=dict(cases=cases, source=diff.SOURCE, limit=MAX_REPEATS),
     )
 

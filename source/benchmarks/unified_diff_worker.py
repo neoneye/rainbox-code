@@ -26,14 +26,6 @@ def reasoning(provider, args):
     return value if value in ("low", "medium", "high") else "default"
 
 
-def target_label(cfg, override):
-    label = override.effective_display_name
-    level = reasoning(cfg.provider, {**cfg.arguments, **override.overrides})
-    if not override.display_name:
-        label = label.removesuffix("reasoning").rstrip()
-    return " · ".join(filter(None, (label, f"reasoning {level}")))
-
-
 class CallBudget:
     """Keep the CLI's ten-call limit across cells, workers and consecutive runs."""
     def __init__(self, streak, emit):
