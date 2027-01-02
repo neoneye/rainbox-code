@@ -42,6 +42,18 @@ DATABASE_URL=postgresql+psycopg://localhost/rainbox_claude venv/bin/python -m to
    is an inspection record and cannot be loaded by the UI. For durable,
    resumable experiments use the CLI below.
 
+## Finding a call in Activity
+
+On [Activity](http://127.0.0.1:5055/activity), look for
+`benchmark.prompt_lab` under **By caller**. Refresh during a web search
+to see new requests. Open a row under **Recent calls** for Gemma's
+messages and response or D3's state, questions and reply. Failed requests
+appear in the errors panel. Activity retains text for 14 days and metrics
+for 90 days, independently of the in-memory graph.
+
+Continuing a search records only new requests. Model checks, interrupted
+workers, offline replay and standalone CLI journals add no rows.
+
 ## Reading the graph
 
 The starting instruction is the unscored goal. Navy marks the best four

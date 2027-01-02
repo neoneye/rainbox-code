@@ -1,9 +1,12 @@
 """One local, operator-controlled search. Only the current run lives in memory."""
 from copy import deepcopy
+from datetime import UTC, datetime
+import logging
 import threading
 import time
 from uuid import uuid4
 
+from llm import activity, systemone
 from benchmarks.exclusion import SLOT
 from benchmarks.subproc import stream_target_subprocess
 from . import generosity, prompt_chains as chains, prompt_three as three
@@ -11,6 +14,8 @@ from .prompt_generations import GOAL, tree
 
 DEMOS = {"psychology": GOAL, "generosity": generosity.GOAL}
 HOLDER = "Prompt lab"
+CALLER = "benchmark.prompt_lab"
+logger = logging.getLogger(__name__)
 
 
 def invoke(cancel, body=None):
@@ -45,7 +50,8 @@ def graph(nodes, rounds, *, binary=False):
 
 
 class Runner:
-    def __init__(self):
+    def __init__(self, app=None):
+        self.app = app
         self.lock = threading.Lock()
         self.cancel = threading.Event()
         self.state = dict(status="idle", revision=0, run=None, calls=0, cards=[], layers=[])
@@ -136,6 +142,38 @@ class Runner:
         if self.cancel.is_set():
             raise three.LimitReached("stopped")
 
+    def _record_activity(self, started, body, result, exc=None):
+        # The child has no Flask context. Open one here only for the write,
+        # so the background thread holds no database session during inference.
+        if self.app is None:
+            return
+        try:
+            with self.app.app_context():
+                if body["model"] == chains.D3:
+                    meta = result["decision"] if exc is None else dict(sent=True, reply=None, reason=str(exc))
+                    if meta["sent"]:
+                        systemone._record_activity(chains.D3_TARGET, CALLER, started, body["state"],
+                                                   chains.pairs.QUESTIONS, meta)
+                else:
+                    activity.record_direct_call(
+                        started_at=started, provider="ollama", model=body["model"], caller=CALLER,
+                        messages=body["messages"], raw=result,
+                        response=result.get("message", {}).get("content"), exc=exc)
+        except Exception:
+            logger.exception("Could not record Prompt lab call on /activity")
+
+    def _invoke(self, body):
+        started = datetime.now(UTC)
+        try:
+            result = invoke(self.cancel, body)
+        except three.LimitReached:
+            raise  # Stop can kill the child before it sends anything.
+        except Exception as exc:
+            self._record_activity(started, body, {}, exc)
+            raise
+        self._record_activity(started, body, result)
+        return result
+
     def _run(self):
         cursor = 0
 
@@ -143,7 +181,7 @@ class Runner:
             nonlocal cursor
             if cursor == len(self.records):
                 try:
-                    record = tree.record_call(label, body, lambda data: invoke(self.cancel, data))
+                    record = tree.record_call(label, body, self._invoke)
                 finally:
                     self.last_call = time.monotonic()
                     self.streak += 1

@@ -420,7 +420,10 @@ agent supervisor in `core.py`.
 [child](../benchmarks/prompt_lab/worker.py) per request. The search stays
 in the parent thread so cancelling an in-flight call preserves the graph
 and all completed replies. The next block replays those replies before
-issuing the first missing call.
+issuing the first missing call. The web runner records new Gemma and
+D3 requests on `/activity` as `benchmark.prompt_lab`. The parent writes
+each row in a short Flask app context because the child calls Ollama
+directly and has no database session.
 
 ### Event protocol
 

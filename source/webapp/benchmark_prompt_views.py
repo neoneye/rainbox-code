@@ -4,7 +4,7 @@ from flask import abort, jsonify, render_template_string, request
 from benchmarks.prompt_lab.live import DEMOS, Runner, three
 from .core import app
 
-runner = Runner()
+runner = Runner(app)
 
 
 @app.get("/settings/benchmark/prompts")

@@ -7,9 +7,10 @@ from statistics import mean
 
 from benchmarks.prompt_lab import prompt_pairwise as pairs
 from benchmarks.prompt_lab import prompt_three as three
-from llm.systemone import ask_model
+from llm.systemone import Bound, ask_model
 
 D3 = "d3:4b"
+D3_TARGET = Bound("http://127.0.0.1:11434", D3, provider="ollama")
 FOLLOW = ("repair", "improve", "tiny", "hybrid")
 MOVES = {
     "wild": ("Invent a wildly different psychological reading task. Change the analytical "
@@ -41,13 +42,16 @@ def schedule(g, elite, nodes):
 def invoke(body):
     if body["model"] != D3:
         return three.gen.ab.ollama("chat", body)
-    answers, meta = ask_model("http://127.0.0.1:11434", D3, body["state"], pairs.QUESTIONS,
+    answers, meta = ask_model(D3_TARGET.base_url, D3, body["state"], pairs.QUESTIONS,
                               deadline_s=120, max_state_chars=24000)
     # Journal failed ballots as well. Never spend an uncounted retry.
     response = dict(digest=meta["model_digest"], server=meta["server_version"],
                     probabilities={a.name: a.probabilities for a in answers if a.status == "ok"})
     reason = meta["reason"] or ("ok" if len(response["probabilities"]) == len(pairs.AXES) else "invalid")
-    return dict(message=dict(content=json.dumps(response)), done_reason=reason)
+    # The web runner also needs the original decision reply and whether a
+    # request was sent. The journal keeps only the normalized ballot.
+    decision = dict(sent=meta["sent"], reply=meta["reply"], reason=None if reason == "ok" else reason)
+    return dict(message=dict(content=json.dumps(response)), done_reason=reason, decision=decision)
 
 
 def share(first, second):

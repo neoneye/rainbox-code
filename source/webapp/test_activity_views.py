@@ -104,7 +104,7 @@ class TestCallDetail:
         body = client.get("/activity?range=24h").get_data(as_text=True)
         # The row is the link: no separate "inspect" beside it.
         assert f'<tr class="call" data-href="/activity/call/{call_uuid}">' in body
-        recent = body[body.index("Recent calls"):]
+        recent = body.split("<h2>Recent calls</h2>", 1)[1].split("</table>", 1)[0]
         assert ">inspect</a>" not in recent
 
     def test_the_detail_page_shows_every_message_with_its_role(
