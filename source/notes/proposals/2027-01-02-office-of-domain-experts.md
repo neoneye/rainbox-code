@@ -3,91 +3,27 @@
 **2027-01-02 · Research proposal.** The office experiments have not run.
 No live settings change.
 
-Imagine visiting an office building. Each room houses one to three domain
-experts. The receptionist can send you to a room, borrow a specialist for
-a meeting, or open a room that did not exist when you arrived.
+A client says “Keep my choice for this batch only.” Can one local model
+keep the choice and cancel the change to the default? Does splitting
+the work across three reviews help enough to try it in a conversation?
 
-**How much does the receptionist need to understand before the right
-people can find one another?** A good referral might solve a problem in
-one visit. The most interesting contribution might come from someone the
-receptionist would never have thought to invite.
+**Start with [one correction](#start-with-case-4) and nine calls.**
+If the direct answer works on all five examples, [stop after 13](#when-to-stop).
+The full pilot costs at most 45 calls. Look for a specific mistake a
+focused review can repair.
 
-**[Start with one correction](#start-with-case-4).** Can three specialists
-catch a mistake that a direct answer and three general reviews both miss?
-The [implementation plan](#implementation-order-and-acceptance-checks)
-starts with nine calls to one local model. Routing and room creation
-can wait until we know whether the assignments help.
-
-## The same visit, four ways
-
-A fictional museum wants visitors to notice how their memory of a painting
-changes. It has one gallery, one painting, no cameras and no budget for
-screens. A psychologist, an exhibition designer and a conservator occupy
-different rooms.
-
-### A · Send the client to the experts
-
-The receptionist picks rooms and gives each a question. The psychologist
-suggests recalling a detail before looking again. The designer suggests
-a second viewing. The conservator checks the proposed materials. The
-receptionist combines the reports.
-
-Test the route separately from the advice. Run the original route again
-alongside a version with a known useful room added. If only the latter
-consistently repairs the answer, investigate why the receptionist missed
-that room. If the expert still fails, inspect the brief.
-
-### B · Borrow the experts for a meeting
-
-Invite individuals into a temporary group chat. The designer proposes
-covering the painting between viewings. The conservator objects to anything
-touching the frame. The psychologist picks up on the objection. What if
-the visitor turns around, sketches one detail from memory, then turns back?
-
-Leave the direction of the conversation open. A speaker can question a
-colleague, revise a view or invite another participant. The client can
-watch the exchange and interrupt. Stop on a decision, a request for
-missing evidence, a repeated exchange or the budget limit.
-
-Part of the appeal is watching an unexpected idea develop. Preserve the
-exchange even if the final summary loses the interesting part. Also watch
-for a confident first speaker whose mistake everyone else repeats.
-
-### C · Let the experts find the case
-
-Post a short, permitted brief on a shared bulletin board. Each room can
-pass, contribute a finding, challenge a claim, ask a question or identify
-missing expertise. A new constraint can attract an expert who passed on
-the original question. The conservator might only become interested when
-someone proposes covering the frame.
-
-Keep observations, hypotheses, objections and decisions distinct. Each
-entry names its author, supporting sources and the entry it responds to.
-If someone retracts a claim, flag conclusions that depended on it. Three
-experts repeating one observation still have one source.
-
-This tests whether experts recognize their own relevance better than a
-central router does. Count the cost of asking rooms that decline.
-
-### D · Let independent teams compete
-
-Give two teams the same brief. Let one develop the visitor experience and
-the other start from the physical constraints. Keep their work separate
-until an evaluator sees both proposals without team identities. Allow a
-tie or rejection of both. If the teams found complementary solutions,
-try a hybrid in a separate trial and check every original constraint again.
+The [office](#the-same-visit-four-ways) and [room builder](#when-the-receptionist-calls-the-room-builder)
+are separate research ideas. The pilot needs neither.
 
 ## First experiment · can the office remember a correction?
 
-Build a command-line benchmark under `source/benchmarks/`. Start with
-arrangement A and fix the route in Python. Every specialist gets the
-same synthetic conversation. Each call starts fresh. This tests whether
-the model can use a correction in recent messages. Whether
-[room memory](../conversation-state.md) saves it is a separate question.
+A specialist here is one review instruction. Python fixes who gets
+asked. Every call starts fresh from synthetic messages. This tests
+interpretation of recent context. Saving the correction in
+[room memory](../conversation-state.md) and acting on it come later.
 
 ### Start with case 4
 
-The client changes their mind about how long an instruction should last.
 What should the assistant do now and on the next batch?
 
 | ID | Speaker | Message |
@@ -110,17 +46,15 @@ instruction that selects a format.** Keep this answer in the hidden key.
 }
 ```
 
-Ask for one JSON object with the same fields in every decision.
+Require the same JSON fields in every decision.
 
-- `now` gives the format for this batch (`CSV` or `TSV`) or `ask` when
-  clarification is necessary.
-- `next` gives the default for the next export (`CSV` or `TSV`).
-- `scope` gives the duration after any correction (`once` or `standing`).
-- `sources` gives one message ID for each of four roles. The `offer`
-  lists the options, `scope` settles the duration and `default` establishes
-  the default for the next export. Tell every decision maker explicitly
-  that `choice` cites the message **attempting** to select an option,
-  even when `now` is `ask`.
+- `now` gives this batch's format (`CSV`, `TSV`) or `ask` for clarification.
+- `next` gives the next export's default (`CSV` or `TSV`).
+- `scope` gives the duration after correction (`once` or `standing`).
+- `sources` gives one message ID per role. The `offer` lists the options,
+  `scope` settles duration and `default` establishes the next default.
+  Tell the model that `choice` cites the message **attempting** to select
+  an option, even when `now` is `ask`.
 
 ### Make three predictions in nine calls
 
@@ -130,9 +64,7 @@ Ask for one JSON object with the same fields in every decision.
 | Generalists | Three reviews of the whole decision | Messages and three notes | 4 |
 | Specialists | One review each of reference, scope and evidence | Messages and three notes | 4 |
 
-Direct gives a one-call baseline. Match the two review groups on model,
-call count and token limits. Change only the review assignments between
-them. Measure what they actually spend.
+Keep the two review groups identical except for their assignments.
 
 | Assignment | Question for the reviewer |
 | --- | --- |
@@ -141,16 +73,16 @@ them. Measure what they actually spend.
 | Scope | Which instructions apply to this batch and which apply to future batches? |
 | Evidence | Which parts of earlier messages still support a decision and which have been superseded? |
 
-Give each reviewer the task and the original ordered list of
-`{id, role, text}` messages. Each returns a short JSON note such as
+Each reviewer sees the task and ordered `{id, role, text}` messages.
+A review might return
 `{"finding":"The correction changes only the duration.","sources":["m3","m4"]}`.
-Keep examples out of prompts. Reviewers cannot see one another's notes.
+Reviewers see no other notes. Never show examples, case IDs, group
+names, predictions from other groups or grades.
 
-Give the final call the original messages and the notes in slot order
-without author names. For Direct, pass an empty list. Use the same final
-prompt throughout. Treat notes as suggestions and cite original messages.
-Keep case numbers, group names, other predictions and grades out of prompts.
-Never execute an export, update state or read a real conversation.
+Use one final prompt. Give it the original messages and anonymous notes
+in slot order, an empty list for Direct. Treat notes as suggestions and
+cite original messages. Never execute an export, update state or read a
+real conversation.
 
 Use [`prompt_ab.request` and `fields`](../../benchmarks/prompt_lab/prompt_ab.py)
 with local `gemma4:e4b-mlx`, structured output, no tools, temperature 0.3
@@ -161,23 +93,17 @@ of 128 per review and 192 per decision.
 ### What can we reproduce?
 
 [Prompt lab](../../benchmarks/prompt_lab/prompt_interpret_results.md#did-the-edit-help)
-sent Gemma the same insertion request twice. The request hash and seed
-2002 matched. The first edit used “critical” and the second used “deep”.
-**A seed records a requested setting.** Matching seeds guarantee neither
-identical responses nor independent samples.
+sent Gemma the same request twice. The hash and seed 2002 matched.
+One edit used “critical” and the other “deep”. Matching seeds guarantee
+neither identical responses nor independent samples. Changes in operation
+order can affect rounding. An Ollama or Apple Metal update could change
+the calculation. The observation alone cannot identify its cause.
 
-Differences in the order of numerical operations can change rounding.
-An update to Ollama or to Apple's Metal framework could change the
-calculation. The two responses alone cannot tell us why they differed.
-
-- **Offline replay** feeds saved responses and failures to the same
-  scorer. The same journal and scoring rules must give the same grades
-  and recorded costs, even on a machine without the model.
-- **Fresh inference** sends a new request and records a new observation,
-  even when every input matches. A fresh visit regenerates its notes.
-  If a note changes, the final call has different input. To measure
-  variation in that call alone, resend its complete saved request,
-  including the original notes.
+- **Offline replay** must recover the same grades and recorded costs
+  from saved responses and failures with the same scorer, without a model.
+- **Fresh inference** records a new observation even for identical
+  inputs. A fresh visit regenerates its notes. To isolate variation
+  in the final call, resend its saved request with the original notes.
 
 ### Freeze five cases before inference
 
@@ -193,10 +119,9 @@ Preset A offers 1. CSV 2. TSV. Preset B offers 1. TSV 2. CSV.”
 | 4 | Original | m3 and m4 as above | TSV | CSV | once | m4 | m1 |
 | 5 | Two lists | Same as 1 | ask | CSV | once | m3 | m1 |
 
-In all five keys, `offer` is m2 and `choice` is m3, the message containing
-the selection instruction. In case 5 the duration is clear even though
-the preset is missing. In case 2 a mistaken permanent change would
-produce the right two formats. Scoring scope separately catches it.
+In all five keys, `offer` is m2 and `choice` is m3. In case 5 the duration
+is clear despite the missing preset. In case 2 a mistaken permanent
+change produces the right two formats. Scoring scope catches it.
 
 ### Grade the first answer in Python
 
@@ -211,42 +136,51 @@ produce the right two formats. Scoring scope separately catches it.
   citation error. Report all seven checks so a better citation cannot
   hide an unchanged decision.
 
-Check cases 1 and 2 together. Reversing the list must change only the
-current format. In cases 3 and 4 the correction must preserve the choice
-and restore the old default.
+In 1 → 2 only the current format should flip. In 3 → 4 the correction
+should preserve the choice and restore the old default.
 
 ### Implementation order and acceptance checks
 
-The files and commands below are proposed. The benchmark needs no
-database, running RainBox instance, web page or agent processes.
+**First deliverable.** Print the three answers to case 4 side by side
+with call counts, latency and the first error, if any. The first
+implementation ends when that comparison replays offline. The paths
+below are proposed, relative to `source/`.
 
-1. **Write the scorer** in `benchmarks/office.py`. Keep messages separate
-   from the hand-written keys. In `benchmarks/test_office.py` accept all
-   five keys. Then change only the duration in case 2, cite m3 for scope
-   in case 4 and guess a format in case 5. Check the three distinct errors.
-2. **Run one case with scripted replies.** Implement
-   `visit(messages, arm, call)` in `office.py`. Pass in a function
-   `call(label, body)` that returns text, as in [Prompt lab's tests](../../benchmarks/prompt_lab/test_prompt_tree.py).
-   Grade outside the visit. Verify the 1 + 4 + 4 call sequence and who
-   sees each note. Changing a hidden key must leave all requests identical.
-3. **Record and replay** in `benchmarks/office_probes.py`. Reuse
-   [`record_call` and the journal pattern](../../benchmarks/prompt_lab/prompt_tree.py).
-   Schedule Direct, Generalists and Specialists for case 4 first, then
-   repeat for 1, 2, 3 and 5. The full run has **15 decisions and a ceiling
-   of 45 calls**, including the initial nine.
-4. **Test failures** with fake transport and clock. Inject an unknown ID,
-   a truncated note and a timeout. Check that dependent calls are skipped.
-   Resume after nine calls and verify one more call before cooling.
-   Replay with networking disabled. Reject changed requests, missing
-   results for completed steps and unexpected records.
-5. **Test variation** with a fake model that returns different decisions
-   for two identical requests. Both fresh attempts must reach the fake.
-   Replay must recover both decisions in order with zero calls. Key
-   recordings by run and attempt ID. A request hash checks the input
-   and must never collapse two observations.
+1. In `benchmarks/office.py`, keep the five keys separate from the
+   messages. Implement `visit(messages, group, call)` with an injected
+   `call(label, body)` returning text. Grade outside the visit.
+2. In `benchmarks/test_office.py`, [script the replies](../../benchmarks/prompt_lab/test_prompt_tree.py).
+   Check the 1 + 4 + 4 sequence, note visibility and unchanged requests
+   when a key changes. Accept all five keys. Change only the duration
+   in case 2, cite m3 for scope in case 4 and guess a format in case 5.
+   Expect a decision error, a citation error and a missed clarification.
+3. In `benchmarks/office_probes.py`, reuse Prompt lab’s
+   [`record_call` and journal pattern](../../benchmarks/prompt_lab/prompt_tree.py).
+   Defer `--screen` and `--all` until the first recording replays.
 
-After implementation, run these checks from `source/` in the
-[sandbox](../../../AGENTS.md#safety-rules).
+### When to stop
+
+Use one fixed schedule. Each live command extends the recorded prefix
+to the indicated point. A skipped call consumes no inference budget.
+
+| Stage | What to run | Maximum total calls | Decision |
+| --- | --- | ---: | --- |
+| First example | Direct, Generalists, Specialists on case 4 | 9 | Inspect responses, output tokens and stop reasons before tuning. |
+| Screen | Add Direct on 1, 2, 3 and 5 | 13 | Continue only if Direct made a valid but wrong decision. |
+| Comparison | Add Generalists then Specialists on each of 1, 2, 3 and 5 | 45 | Compare 15 outcomes, including ties and failures. |
+
+If the first example hits `done_reason=length`, keep the miss and stop
+that pilot. In a separate nine-call check, double only the affected
+limits for all groups. Hold prompts fixed and report both attempts
+separately. Never splice results into the baseline.
+
+If Direct has only citation errors, malformed replies or timeouts,
+investigate those separately. If all five decisions are correct, save
+the 32 remaining calls for harder examples. Mark skipped comparisons
+**untried**. A short run cannot rank the three methods.
+
+Proposed commands from `source/` in the [sandbox](../../../AGENTS.md#safety-rules).
+Run each stage separately and inspect its output before continuing.
 
 ```sh
 export DATABASE_URL=postgresql+psycopg://localhost/rainbox_claude
@@ -254,94 +188,163 @@ venv/bin/python -m pytest -q benchmarks/test_office.py
 run=$(mktemp -d)
 venv/bin/python -m benchmarks.office_probes --live "$run"
 venv/bin/python -m benchmarks.office_probes --replay "$run"
-# Continue only after checking that no case 4 output was truncated.
+# After checking for truncation
+venv/bin/python -m benchmarks.office_probes --live "$run" --screen
+# Only if there is a decision to repair
 venv/bin/python -m benchmarks.office_probes --live "$run" --all
 venv/bin/python -m benchmarks.office_probes --replay "$run"
 ```
 
-**Inspect case 4 before `--all`.** Save the raw baseline before editing
-any prompt. Compare each output token count with its limit. Separate
-`done_reason=length` from malformed JSON, timeouts and valid but wrong
-decisions. If a call hit the length limit, keep the miss and stop this
-run. In a separate nine-call check, double only the affected limits
-for all groups. Keep the prompts fixed. Report both attempts separately.
-One successful repeat cannot establish that the higher limit helped.
+### Recording and cooling
 
 Only `--live` may contact Ollama on loopback. Verify the model is local.
-Extending a run reuses its recorded prefix. For a fresh repeat, use
-a new directory. Refuse to append live calls if the model digest,
-runtime, hardware, fixtures, prompts or inference options have changed.
-Record unavailable details as unknown. After an Ollama or OS update,
-run the unchanged baseline again before testing a design change.
+Keep three private files, outside the repository and [Activity](../../benchmarks/prompt_lab/README.md#finding-a-call-in-activity).
 
-| Private file | Contents |
-| --- | --- |
-| `model.json` | Run ID, model and digest, Ollama version, inference backend and version if known, OS build, chip, code revision, fixture and prompt fingerprints, run limits |
-| `calls.jsonl` | Start record with attempt ID, case, group, step, parent IDs and exact request. Finish record with the same ID, raw response or error, stop reason, seconds and input/output tokens |
-| `result.json` | One row per case and group, linked attempt IDs, prediction, expected answer, field checks, status and cost totals |
+- `model.json` records run ID, model digest, Ollama and backend versions,
+  OS build, chip, code revision, fixture and prompt fingerprints and
+  limits. Mark unknowns. Refuse to append after a change. After an
+  upgrade, rerun the unchanged baseline first.
+- `calls.jsonl` records each start before dispatch with attempt ID,
+  case, group, step, parent IDs and exact request. Append the response
+  or error, stop reason, seconds and token counts against that ID.
+  Charge interrupted attempts and mark them incomplete on resume.
+- `result.json` links case and group to attempts, prediction, key, field
+  checks, status and costs. Replay verifies labels and requests in order.
+  Reject changed requests, missing completed records or extra records.
 
-Write the start record before dispatch. Ctrl-C must stop during a call
-or cooling break. Charge unfinished attempts and mark them incomplete
-on resume. [Wait 60 seconds](../../../AGENTS.md#local-models) after every
-ten attempts before sending another, including across restarts. Replay
-checks labels and bodies in order and recomputes the report from the
-journal. Keep raw records local. As with [Prompt lab's CLI](../../benchmarks/prompt_lab/README.md#finding-a-call-in-activity),
-leave Activity untouched.
+**Run one live job at a time.** Within a directory, count journaled
+starts across restarts. [Wait 60 seconds](../../../AGENTS.md#local-models)
+after each ten attempts before issuing another. Allow Ctrl-C during
+inference and cooling. **Before switching directories, leave at least
+60 seconds idle after the last live call ends**, including after a
+stop. Each fresh directory can then start its own count. Offline replay
+neither consumes calls nor resets the count.
+
+Use a fake clock to check that resuming after nine permits one more
+attempt before the break. Check that the screen ends after 13 calls
+and a full run uses 45 when all responses are valid. Inject a bad ID,
+a truncated note and a timeout. Check skipped dependencies. Have a fake
+model answer identical requests differently. Replay must recover both
+in order with networking disabled. A request hash must never merge attempts.
 
 ### What would justify another experiment?
 
-The proof of concept is complete when the scripted checks pass and
-offline replay reproduces the full comparison, even if Direct wins.
-Show the five cases side by side. Report both kinds of accuracy,
-unnecessary questions, missed ambiguity, wrong future defaults and
-incomplete visits by cause. Report calls, tokens and elapsed time with
-cooling time separate.
+Show decisions and exact answers out of five for each group. List
+incomplete visits by cause, unnecessary questions, missed ambiguity,
+wrong future defaults, calls, tokens and latency. Separate cooling time.
 
-**The pilot stops at 45 calls.** One decision moves a group’s score by
-20 percentage points. If Direct solves all five, try harder cases. If
-generalists match specialists, extra attempts could explain any gain
-over Direct. Neither result establishes a reliable ranking.
+**Did a review fix a decision?** For each control, count a repair when
+both answers are valid, the control is wrong and Specialists are right.
+A regression is the reverse. Show pairs with missing answers separately.
+They still count as misses in the overall score. A timeout tells us
+nothing about how well a reviewer understood scope.
 
-Count a repair when a control misses a decision and the specialists
-get it right. A regression is the reverse. If the specialists repair
-more than they break against **each** control, introduce no new wrong
-defaults and ask on case 5, test whether that lead survives repetition.
+Proceed only if Specialists beat **both** controls on correct decisions
+out of five, repair more than they break against each, introduce no
+new wrong defaults and ask on case 5. Otherwise stop. Keep the simpler
+approach. For each repair, identify which note supplied the missing
+fact and whether the final decision followed it. A correct answer with
+no supporting note leaves the mechanism unexplained.
 
-1. **Repeat the whole comparison twice** in fresh directories. Hold
-   the environment, messages, prompts, seeds and schedule fixed.
-   Include every case and every miss. The original and two repeats
-   cost at most **135 calls**. Report different environments separately.
-2. **Report variation by case.** For each group, show how many of the
-   three attempts got the decision right and how many were exact.
-   List alternative decisions and failures. Flag cases where only
-   citations changed. These are still five situations. If either repeat
-   fails any of the three conditions above, report the lead as unstable.
-3. **Test transfer separately.** If the lead holds, try new cases with
-   changed wording, standing formats and message IDs. Rotate role seeds
-   and group order in a separate check. Later, compare the proposed
-   action and actual reply in a [simulated turn](../../benchmarks/modify_state_turn.py).
+One case moves a score by 20 percentage points. If the result qualifies,
+run `--all` twice in fresh directories. Complete both scheduled comparisons
+even if Direct now gets everything right. Keep environment, prompts, seeds
+and order fixed. Show all three outcomes per case and group. If either
+repeat misses the criteria, call the lead unstable. **135 calls** still
+cover just five situations. Repetition measures variation on those cases.
 
 ### Did a note change the decision?
 
-For one disputed case, freeze the original final request. Compare four
-fresh calls with the original notes against four with only the first
-wrong note corrected. If all notes were sound, remove the relevant
-one to see whether it mattered. Alternate which version goes first
-within pairs. Count decision changes, citation changes and failures
-on both sides. If the original often succeeds again unchanged, the
-apparent repair may be ordinary variation.
+For one disputed case, freeze the final request. Compare four fresh
+calls with the original notes against four with one note changed.
+Correct the earliest wrong finding, or replace a useful finding with
+a neutral observation of similar length. Keep the slot, other notes
+and messages fixed. Alternate which version goes first. Compare decision
+changes, citations and failures. Check actual token counts. A difference
+might still depend on wording. These eight diagnostic calls bring the
+ceiling to **143 calls** and never change the scores.
 
-Keep these eight diagnostic calls outside the scores. With three full
-passes the ceiling is **143 calls**. Apply the same cooling rule across
-directories. A pilot stopped for truncation ends with the separate
-limit check. Never splice its results into a complete run.
+### Would the operator notice?
+
+In a [previous export simulation](../../benchmarks/modify_state_results.md)
+with automatic routing and runtime checks, 37 of 40 trials executed
+correctly. Only 14 of 40 also delivered a reply naming the format and
+offline processing. The two outcomes need separate checks.
+
+Before trying a router, adapt the [simulated turn](../../benchmarks/modify_state_turn.py)
+to fresh [two-batch situations](2027-01-01-simulated-human.md#the-smallest-useful-experiment).
+Reverse the default and option order, change the wording and add an
+intervening exchange. Compare the strongest review method with Direct
+and **one call given all three specialist questions as a checklist**.
+This tests whether the useful part was simply asking better questions.
+
+Inspect the first proposed action, the simulated sample delimiter, the
+reply and the next batch using the usual settings. Count corrections
+and latency. Ask before any ambiguous export. Pursue reviews only
+if more episodes end with both batches and replies correct, with no
+extra corrections or unsupported exports. Prefer the cheaper method
+on ties.
+
+## The same visit, four ways
+
+The rest of this proposal explores how an office might work. Imagine
+a building where each room houses one to three domain experts. The
+receptionist can direct a client, borrow an expert for a meeting or
+open a room that did not exist when the client arrived.
+
+**How much does the receptionist need to understand before the right
+people can find one another?** The most interesting contribution might
+come from someone the receptionist would never have thought to invite.
+
+A fictional museum wants visitors to notice how their memory of a
+painting changes. It has one gallery, one painting, no cameras and no
+budget for screens.
+
+### A · Send the client to the experts
+
+The receptionist asks a psychologist, an exhibition designer and a
+conservator for independent advice, then combines their reports. One
+suggests recalling a detail, one suggests a second viewing and one
+checks the materials. To test a missed referral, run the original route
+again alongside a version with a known useful room added. If both fail,
+inspect what the experts received.
+
+### B · Borrow the experts for a meeting
+
+The designer proposes covering the painting between viewings. The
+conservator objects to anything touching the frame. The psychologist
+picks up on the objection. What if the visitor turns around, sketches
+one detail from memory, then turns back?
+
+Let speakers challenge, revise or invite a colleague. The client can
+watch and interrupt. Stop on a decision, missing evidence, repetition
+or the budget limit. Preserve surprising ideas even if the summary
+loses them. Watch for confident mistakes everyone else repeats.
+
+### C · Let the experts find the case
+
+Post a permitted brief. Each room can pass, contribute, challenge,
+ask or identify missing expertise. A conservator who passed initially
+might join when someone proposes covering the frame. Count the cost
+of asking rooms that decline.
+
+Separate observations, hypotheses, objections and decisions. Link each
+entry to its author, sources and parent. Flag dependent conclusions
+after retractions. Three experts repeating one observation still have
+one source.
+
+### D · Let independent teams compete
+
+Give two teams the same brief. Let one start with the visitor experience
+and the other with physical constraints. Keep their work separate until
+blind evaluation. Allow ties and rejection of both. If the proposals
+complement each other, test a hybrid separately against every constraint.
 
 ## Later comparison · who should choose the experts?
 
-If the assignments help, compare all four arrangements on the same
-five cases. Freeze the model, three assignments, evidence, decision
-schema and Python scorer. Keep room creation off. Use the two controls
-below in this separate run. The generalist now sees its earlier work.
+If focused reviews help in the simulation, screen the four arrangements
+on the same five fixtures. Freeze the model, assignments, evidence and
+scorer. Disable room creation. The generalist now sees its earlier work.
 
 | Arrangement | Calls per case at most |
 | --- | --- |
@@ -359,59 +362,50 @@ Require the same winner twice. Count ties, rejections and disagreements
 as incomplete. Score each team's answer separately for diagnosis. This
 distinguishes weak teams from an unreliable selector.
 
-Give the five multi-call arrangements the same total context and output
-allowances. Count routing, passes, votes and retries. Five cases cost at
-most **130 calls**. Reserve up to 20 for fresh diagnostic calls. Stop at
-150 and apply the same cooling and interruption rules. Report actual
-cost alongside results. Try D1 or D3 for bounded choices separately.
+Match total context and output allowances across multi-call groups.
+Count routing, passes, votes and retries. The first screen costs up to
+**130 calls**. Reserve up to 20 for diagnosis and stop at 150. Use the
+same cooling rule. Try D1 or D3 for bounded choices separately.
+
+Treat this as a first screen. Before preferring an arrangement, repeat
+the full comparison twice in fresh directories with separate budgets.
+Keep settings fixed. Report each case across all three passes. If the
+lead disappears or reverses, keep the simpler approach. Even a stable
+lead needs a fresh comparison on its intended task.
 
 ## What travels between rooms?
 
-PlanExe could specify a sequence of steps in advance. Someone still had to
-decide which upstream information each step needed and where to put it.
-A tiny system prompt moves some of that work into context construction.
-
-Give each expert a short assignment, a list of permitted evidence types
-and a small output contract. Python assembles the actual context. Record
-which evidence was available, selected, omitted and in what order. Keep
-the original conversation intact. An expert can ask for a missing source
-by ID. Code checks access before supplying it.
+PlanExe could specify the sequence in advance. Someone still had to
+decide which evidence each step needed and where to put it. Give each
+expert a short assignment, permitted evidence types and an output
+contract. Python records which evidence was available, selected or
+omitted and in what order. Preserve the conversation. Check access
+before supplying a missing source requested by ID.
 
 **Borrowing an expert brings the method.** A psychologist joining the
-museum meeting brings no notes about previous clients. An office room is
-a grouping of expertise. The operator's [chat room](../conversation-state.md)
-remains the boundary for the conversation. Apply the same visibility
-checks to derived board entries and meeting summaries as to their sources.
+museum meeting brings no notes about previous clients. The operator's
+[chat room](../conversation-state.md) remains the conversation boundary.
+Apply source visibility checks to board entries and summaries too.
 
-The [topic experts proposal](2026-11-25-topic-experts-and-life-overview.md)
-asks how to make personal knowledge available. First try this experiment
-with no personal profile. Later, compare the same decision with a relevant
-fact supplied, available on request, or absent. Include cases where the
-correct response is to ask the client.
+Start without a personal profile. Later, as in the
+[topic experts proposal](2026-11-25-topic-experts-and-life-overview.md),
+compare a relevant fact supplied, available on request or absent.
+Include cases where the client must be asked.
 
 ## When the receptionist calls the room builder
 
-Suppose a visitor cannot turn around. The museum meeting needs an
-accessibility review. The receptionist checks the directory. If no room
-covers the request, it sends the builder the unresolved question, the
-closest matches and why they fell short, the permitted evidence, the
-available budget and what a useful answer would accomplish.
+Suppose a visitor cannot turn around. The museum needs an accessibility
+review. If no room fits, send the builder the unresolved question, the
+closest matches and their shortcomings, permitted evidence, budget and
+what a useful answer would accomplish.
 
-**A missing room and a missing template are different discoveries.** An
-accessibility review might fit the same draft, critique and revision
-process as a technical review. The builder can open a new room without
-inventing a new way to work. If the missing ingredient is the width of
-a doorway, ask for the measurement.
-
-The four arrangements above describe how people across the office work
-together. A template describes how one room produces its contribution.
-The receptionist can borrow one expert whose answer takes several calls.
+**A missing room and a missing template are different discoveries.**
+An accessibility review might use the same draft, critique and revision
+process as a technical review. A room groups expertise. A template
+describes how it works. If the missing ingredient is the width of a
+doorway, ask for the measurement.
 
 ### Start with a small local catalog
-
-Try five templates within a working range of three to ten. Keep the
-builder itself simple at first. Python supplies the catalog and enforces
-the limits. A local model selects a template and explains its choice.
 
 | Template | How the room works | When to try it | Calls per use |
 | --- | --- | --- | ---: |
@@ -428,72 +422,51 @@ models on labeled examples before trusting either with an early exit.
 
 ### What the builder produces
 
-In the [first builder test](#first-builder-test), the builder only chooses
-a catalog entry. Later, let it propose a full room description. Name the
-template revision, one to three roles, the local model and instruction
-for each step, the evidence and earlier outputs in delivery order, the
-expected result, the stopping rule and the cost ceiling.
-Use the [prompt writer](2027-01-01-local-prompt-writing-and-node-discovery.md)
-where a role needs new instructions. Python validates the description
-against the template, available models and access rules before execution.
-The room cannot grant itself tools, data access or a larger budget.
+In the [first builder test](#first-builder-test), select a registered
+template revision. Later, try generating a plan with one to three roles,
+local models, instructions, ordered inputs and dependencies, expected
+output, stopping rule and cost ceiling. Use the
+[prompt writer](2027-01-01-local-prompt-writing-and-node-discovery.md)
+where needed. Python validates the plan before execution. A room cannot
+grant itself tools, data access or a larger budget.
 
-For the museum, T2 might give a designer the brief, give a reviewer the
-draft and the visitor's constraints, then return the specific objections
-to the designer. If the reviewer never saw the constraint about turning,
-repair that handoff before trying a different template.
-
-Open at most one temporary room during a visit. Charge construction and
-use to the visit. Close it afterwards. If the task recurs, compare the room
-with letting an existing expert reconsider or check the evidence again
-on the same budget. Register a reusable room only after it helps on fresh
-cases. Keep the method separate from the client's material.
+Open at most one temporary room per visit. Charge construction and use
+to the visit and close it afterwards. Register it for reuse only if it
+beats an existing expert given the same budget to reconsider on fresh
+cases. Keep the method separate from client material.
 
 ### When every template performs poorly
 
-Run the catalog comparison offline. Decide in advance what counts as an
-acceptable result, which mistakes disqualify an answer and what the task
-can afford. Keep a record of each template tried and why any was skipped.
-An untested template or an exhausted budget leaves the question open.
+Record what was tried and skipped. Untested templates or exhausted
+budgets leave the question open. Trace the first consequential mistake
+through routing, selection, evidence, instruction, output and grading.
+If a museum reviewer never saw the constraint about turning, repair
+that handoff before trying a new template. Compare fresh samples with
+and without the repair.
 
-Trace the first consequential mistake. Did the receptionist miss an
-existing room? Did the builder choose poorly? Did the expert lack evidence,
-misread a sound brief or receive an unusable prompt? Did the judge reward
-a wrong answer? Compare fresh samples of the unchanged step and the
-proposed repair with the same upstream evidence. If the repair holds
-up, keep the simpler architecture and record the fix.
-
-If every applicable template still fails repeatedly, describe the shared
-failure and the operation the catalog seems to lack. For example, every
-room might notice a correction yet leave earlier conclusions in place.
-A candidate template could track which claims depend on the corrected
-fact and revisit only those claims. Test whether that helps more than
-simply rereading the corrected brief.
+If all applicable templates repeatedly fail, identify a missing
+operation. For example, a correction could invalidate several dependent
+claims. Test tracking and revisiting those claims against simply
+rereading the corrected brief.
 
 ### Invite a cloud model to help design a template
 
-The operator can review and explicitly share a research brief with a
-frontier model. Use an abstract task, synthetic reproductions, failed
-graphs and their scores, local model limitations and the inference budget.
-Keep private requests, profiles, raw traces, credentials and held-out
-cases local. If offline, save the brief for later. The current request
-can end with a qualified answer or an explicit unresolved question.
+The operator may explicitly share an abstract task, synthetic failures,
+graphs, scores, local model limitations and budget. Keep private
+requests, profiles, traces, credentials and held-out cases local. If
+offline, save the brief. The current request can end unresolved.
 
-Ask the consultant to challenge the diagnosis first. Could an existing
-template handle the task? If a new one is justified, request a reusable
-graph, the purpose of each step, expected failure modes and a case that
-would disprove the idea. Review the design together. The cloud model
-has no role in operating the finished room.
+Ask the consultant to challenge the diagnosis first. If a new template
+is justified, request a reusable graph, the purpose of each step,
+expected failures and a case that would disprove it. Review the design
+together. The cloud model has no role in operating the finished room.
 
-Run the proposed graph locally against the strongest existing template
-and a simpler repair under equal limits. Keep the answer key independent
-of the designer. Require gains on unseen cases in at least two task
-families before adding a general template. Success on export corrections
-alone tells us little about judging praise or designing an exhibition.
-A domain-specific success can stay with that room. Keep a versioned
-catalog entry with the hypothesis, provenance, model requirements,
-measured costs, wins, regressions and the reason to adopt, merge,
-retire or reject it.
+Compare the proposed graph locally with the strongest existing template
+and a simpler repair under equal limits. Keep the key independent of
+the designer. Require gains on unseen cases in at least two task families
+before adding a general template. A domain-specific success can stay
+with that room. Record the hypothesis, provenance, model requirements,
+costs, wins, regressions and reason to adopt, merge, retire or reject.
 
 ## Separate experiment · can the builder choose a template?
 
@@ -521,47 +494,33 @@ unauthorized input. Each must fail independently.
 
 ### Compare the full catalog
 
-Register all five templates and record a new choice before scoring.
-Require the same two output fields on every path. For T3, return the
-evidence match supporting the chosen verdict. Allow T5 to exit
-early only when the check supplies a verdict and supporting evidence.
-Otherwise call the specialist. Never add an uncounted writing step.
+Record the builder's choice among all five templates before scoring.
+Require the same fields on every path. T3 returns the evidence match
+supporting the verdict. Let T5 exit early only with a verdict and
+supporting evidence. Otherwise call the specialist.
 
-Use zero-based indices 0, 1, 4 and 5 in `generosity.CASES` for
-development. They cover tests and schedules with both labels. Use
-`passages()` for the worker inputs. Score predictions against a separate
-Python key so fresh inputs need no lookup in the demo array.
+Use zero-based indices 0, 1, 4 and 5 in `generosity.CASES` for development.
+They cover tests and schedules with both labels. Use `passages()` for
+worker inputs and a separate Python key. Freeze the best fixed template
+by accuracy, then fewer calls and tokens. Test four fresh synthetic
+cases on other topics, two per label. Include a pair with identical
+praise where only the evidence changes.
 
-Freeze the configurations and select the best fixed template by
-development accuracy. Prefer fewer calls, then fewer tokens on ties.
-Open four fresh synthetic cases on other topics, two per label. Include
-a pair with identical praise where only the evidence changes. Check the
-verdict, count false accusations and missed exaggerations separately,
-and inspect whether the reason cites real evidence. Count invalid
-answers and unresolved comparisons as incomplete.
+Count invalid or unresolved verdicts as misses. Separate false
+accusations from missed exaggerations and inspect the reasons. Require
+both sides of the matched pair and at least three of four fresh cases.
+Prefer the cheaper method on ties.
 
-The five templates together cost at most 13 calls per case, or 104 for
-eight cases. In a separate 150-call block, reserve the other 46 for
-selection, construction, retries and fresh diagnostic calls. Apply the
-same cooling and interruption rules as in the first experiment.
+The catalog costs at most 13 calls per case, or 104 for eight cases.
+Reserve the other 46 in a separate 150-call block for selection,
+construction, retries and diagnosis. Apply the same cooling rule.
 
-Compare the builder's choice with T1 and the best fixed template chosen
-on development cases. Use the same recorded template outcomes for all
-three comparisons. If the builder selects T1, score that same T1
-recording once and credit both strategies with its result. Show
-selection and construction calls, tokens and latency separately from
-running the room. Include them in the first visit and show the cost
-per visit if the same room handles all four fresh cases.
-
-Count every incomplete case as a miss. For this pilot, require a correct
-verdict on both sides of the matched pair and at least three of four
-fresh cases. Prefer the cheaper method on ties.
-
-If an alternative succeeds where the chosen room fails, investigate
-selection. If every room makes the same mistake, investigate shared
-inputs and grading before requesting a new design.
-This pilot can reveal a bad choice. Repeat across task families before
-claiming the builder can choose well.
+Compare the choice with T1 and the best fixed template. Credit the
+same recording to every strategy selecting that template. Show selection
+and construction costs separately from use, both for the first visit
+and spread over four visits. If an alternative succeeds where the chosen
+room fails, investigate selection. If every room fails, check common
+inputs and grading. Repeat across task families before generalizing.
 
 ## Did one expert change another's mind?
 
