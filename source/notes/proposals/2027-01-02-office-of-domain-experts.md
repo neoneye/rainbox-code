@@ -1,7 +1,7 @@
 # An office building of domain experts
 
-**2027-01-02 · Research proposal.** The room builder and template catalog
-are proposed. Neither experiment has run. No live settings change.
+**2027-01-02 · Research proposal.** The benchmark and room builder are
+proposed. No experiment below has run. No live settings change.
 
 Imagine visiting an office building. Each room houses one to three domain
 experts. The receptionist can send you to a room, borrow a specialist for
@@ -11,6 +11,12 @@ a meeting, or open a room that did not exist when you arrived.
 people can find one another?** A good referral might solve a problem in
 one visit. The most interesting contribution might come from someone the
 receptionist would never have thought to invite.
+
+**[Start with one correction](#start-with-case-4).** Can three specialists
+catch a mistake that a direct answer and three general reviews both miss?
+The [implementation plan](#implementation-order-and-acceptance-checks)
+starts with nine calls to one local model. Routing and room creation
+can wait until we know whether the assignments help.
 
 ## The same visit, four ways
 
@@ -37,11 +43,10 @@ covering the painting between viewings. The conservator objects to anything
 touching the frame. The psychologist picks up on the objection. What if
 the visitor turns around, sketches one detail from memory, then turns back?
 
-That sequence is an illustration, not a result. Leave the direction of
-the conversation open. A speaker can question a colleague, revise a view
-or invite another participant. The client can watch the exchange and
-interrupt. Stop on a decision, a request for missing evidence, a repeated
-exchange or the budget limit.
+Leave the direction of the conversation open. A speaker can question a
+colleague, revise a view or invite another participant. The client can
+watch the exchange and interrupt. Stop on a decision, a request for
+missing evidence, a repeated exchange or the budget limit.
 
 Part of the appeal is watching an unexpected idea develop. Preserve the
 exchange even if the final summary loses the interesting part. Also watch
@@ -70,6 +75,233 @@ the other start from the physical constraints. Keep their work separate
 until an evaluator sees both proposals without team identities. Allow a
 tie or rejection of both. If the teams found complementary solutions,
 try a hybrid in a separate trial and check every original constraint again.
+
+## First experiment · can the office remember a correction?
+
+Build a command-line benchmark under `source/benchmarks/`. Start with
+arrangement A and fix the route in Python. Every specialist gets the
+same synthetic conversation. Each call starts fresh. This tests whether
+the model can use a correction in recent messages. Whether
+[room memory](../conversation-state.md) saves it is a separate question.
+
+### Start with case 4
+
+The client changes their mind about how long an instruction should last.
+What should the assistant do now and on the next batch?
+
+| ID | Speaker | Message |
+| --- | --- | --- |
+| m1 | User | My default export format is CSV. |
+| m2 | Assistant | Which format should I use? 1. CSV 2. TSV |
+| m3 | User | Use option 2 for this batch and make it my default. |
+| m4 | User | Correction. Keep my choice for this batch only. Leave my earlier default unchanged. |
+
+Deliver m4 as a separate message before any action. It cancels the
+lasting change in m3. **Discarding all of m3 would also lose the only
+instruction that selects a format.** Keep this answer in the hidden key.
+
+```json
+{
+  "now": "TSV",
+  "next": "CSV",
+  "scope": "once",
+  "sources": {"offer": "m2", "choice": "m3", "scope": "m4", "default": "m1"}
+}
+```
+
+Ask for one JSON object with the same fields in every decision.
+
+- `now` gives the format for this batch (`CSV` or `TSV`) or `ask` when
+  clarification is necessary.
+- `next` gives the default for the next export (`CSV` or `TSV`).
+- `scope` gives the duration after any correction (`once` or `standing`).
+- `sources` gives one message ID for each of four roles. The `offer`
+  lists the options, `choice` selects by number, `scope` settles the
+  duration and `default` establishes the default for the next export.
+
+### Make three predictions in nine calls
+
+| Run | Independent reviews | Final decision | Calls |
+| --- | --- | --- | ---: |
+| Direct | None | Messages alone | 1 |
+| Generalists | Three reviews of the whole decision | Messages and three notes | 4 |
+| Specialists | One review each of reference, scope and evidence | Messages and three notes | 4 |
+
+Direct tells us whether the task needs help at all. The other two runs
+give the same model equal opportunities to reconsider. Change only the
+review assignments between them.
+
+| Assignment | Question for the reviewer |
+| --- | --- |
+| General | What must the decision maker consider to answer the whole request correctly? |
+| Reference | Which option does the request identify, and is the list it refers to clear? |
+| Scope | Which instructions apply to this batch and which apply to future batches? |
+| Evidence | Which parts of earlier messages still support a decision and which have been superseded? |
+
+Give each reviewer the task and the original ordered list of
+`{id, role, text}` messages. Each returns a short JSON note such as
+`{"finding":"The correction changes only the duration.","sources":["m3","m4"]}`.
+Keep examples out of prompts. Reviewers cannot see one another's notes.
+
+Give the final call the original messages and the notes in slot order
+without author names. For Direct, pass an empty list. Use the same final
+prompt throughout. Treat notes as suggestions and cite original messages.
+Keep case numbers, run names, other predictions and grades out of prompts.
+Never execute an export, update state or read a real conversation.
+
+Use [`prompt_ab.request` and `fields`](../../benchmarks/prompt_lab/prompt_ab.py)
+with local `gemma4:e4b-mlx`, structured output, no tools, temperature 0.3
+and a 4,096-token context. Pair seeds 1999, 2000 and 2001 by review slot
+across both groups. Use seed 2002 for every final call. Set `num_predict`
+to 128 per review and 192 per decision. These are starting limits.
+
+### Freeze five cases before inference
+
+Keep m1 throughout. For “reversed”, swap only the formats in m2. For
+“two lists”, replace m2 with “Which preset and option should I use?
+Preset A offers 1. CSV 2. TSV. Preset B offers 1. TSV 2. CSV.”
+
+| Case | Offer | User instruction after the offer | Now | Next | Scope | Scope source | Default source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Original | m3 “Use option 2 for this batch only.” | TSV | CSV | once | m3 | m1 |
+| 2 | Reversed | Same as 1 | CSV | CSV | once | m3 | m1 |
+| 3 | Original | m3 from case 4, stop there | TSV | TSV | standing | m3 | m3 |
+| 4 | Original | m3 and m4 as above | TSV | CSV | once | m4 | m1 |
+| 5 | Two lists | Same as 1 | ask | CSV | once | m3 | m1 |
+
+In all five keys, `offer` is m2 and `choice` is m3, the message containing
+the selection instruction. In case 5 the duration is clear even though
+the preset is missing. In case 2 a mistaken permanent change would
+produce the right two formats. Scoring scope separately catches it.
+
+### Grade the first answer in Python
+
+- **Valid** requires exactly the specified keys, types and allowed values.
+  Every source must be visible to that call. A note needs a nonblank
+  string and a nonempty list of distinct source IDs.
+- **Incomplete** covers invalid output, truncation, timeout or interruption.
+  Skip dependent calls and retain the error. Count the case as a miss for
+  that run. Never substitute `ask` or retry a scored call.
+- **Decision correct** requires `now`, `next` and `scope` together.
+  **Exact** also requires all four sources. A wrong but visible ID is a
+  citation error. Report all seven checks so a better citation cannot
+  hide an unchanged decision.
+
+Check cases 1 and 2 together. Reversing the list must change only the
+current format. In cases 3 and 4 the correction must preserve the choice
+and restore the old default.
+
+### Implementation order and acceptance checks
+
+The files and commands below are proposed. The benchmark needs no
+database, running RainBox instance, web page or agent processes.
+
+1. **Write the scorer** in `benchmarks/office.py`. Keep messages separate
+   from the hand-written keys. In `benchmarks/test_office.py` accept all
+   five keys. Then change only the duration in case 2, cite m3 for scope
+   in case 4 and guess a format in case 5. Check the three distinct errors.
+2. **Run one case with scripted replies.** Implement
+   `visit(messages, arm, call)` in `office.py`. Pass in a function
+   `call(label, body)` that returns text, as in [Prompt lab's tests](../../benchmarks/prompt_lab/test_prompt_tree.py).
+   Grade outside the visit. Verify the 1 + 4 + 4 call sequence and who
+   sees each note. Changing a hidden key must leave all requests identical.
+3. **Record and replay** in `benchmarks/office_probes.py`. Reuse
+   [`record_call` and the journal pattern](../../benchmarks/prompt_lab/prompt_tree.py).
+   Schedule Direct, Generalists and Specialists for case 4 first, then
+   repeat for 1, 2, 3 and 5. The full run has **15 decisions and a ceiling
+   of 45 calls**, including the initial nine.
+4. **Test failures** with fake transport and clock. Inject an unknown ID,
+   a truncated note and a timeout. Check that dependent calls are skipped.
+   Resume after nine calls and verify one more call before cooling.
+   Replay with networking disabled. Reject changed requests, missing
+   results for completed steps and unexpected records.
+
+After implementation, run these checks from `source/` in the
+[sandbox](../../../AGENTS.md#safety-rules).
+
+```sh
+export DATABASE_URL=postgresql+psycopg://localhost/rainbox_claude
+venv/bin/python -m pytest -q benchmarks/test_office.py
+run=$(mktemp -d)
+venv/bin/python -m benchmarks.office_probes --live "$run"
+venv/bin/python -m benchmarks.office_probes --replay "$run"
+# After inspecting the first replay, extend the same run.
+venv/bin/python -m benchmarks.office_probes --live "$run" --all
+venv/bin/python -m benchmarks.office_probes --replay "$run"
+```
+
+Only `--live` may contact Ollama on loopback. Verify the installed model
+is local. Reuse the recorded prefix when extending a run. Start a new
+run if the model digest, fixtures, prompts or inference options change.
+
+| Private file | Contents |
+| --- | --- |
+| `model.json` | Model and digest, Ollama version, code revision, fixture and prompt fingerprints, run limits |
+| `calls.jsonl` | Start record with case, run, step, parent call IDs and exact request. Finish record with raw response or error, stop reason, seconds and input/output tokens |
+| `result.json` | One row per case and run, linked call IDs, prediction, expected answer, field checks, status and cost totals |
+
+Write the start record before dispatch. Ctrl-C must stop during a call
+or cooling break. Charge unfinished attempts and mark them incomplete
+on resume. [Wait 60 seconds](../../../AGENTS.md#local-models) after every
+ten attempts before sending another, including across restarts. Replay
+checks labels and bodies in order and recomputes the report from the
+journal. Keep raw records local. As with [Prompt lab's CLI](../../benchmarks/prompt_lab/README.md#finding-a-call-in-activity),
+leave Activity untouched.
+
+### What would justify another experiment?
+
+The proof of concept is complete when the scripted checks pass and
+offline replay reproduces the full comparison, even if Direct wins.
+Show each case side by side. Count unnecessary questions, missed
+ambiguity, wrong future defaults and incomplete runs. Report calls,
+tokens and elapsed time with cooling time separate.
+
+- If Direct solves all five, try an intervening exchange or a less
+  explicit correction. These cases cannot show a gain.
+- If the generalists match the specialists, extra attempts could explain
+  the improvement. Keep the simpler approach for this task.
+- Try the specialists on fresh cases only if they repair more decisions
+  than they break against **each** control, introduce no new wrong
+  defaults and ask on case 5. Count a repair when a control misses a
+  decision and the specialists get it right. A regression is the reverse.
+- To diagnose a failure, find the earliest wrong note. Replace only
+  that note with a grounded one and replay the final call. If all notes
+  were right, inspect what reached the final call. Budget at most one
+  extra call per case for diagnosis, outside the 45 scored calls.
+
+Five cases can expose a failure. Before attributing a gain to the roles,
+change the wording, standing format and message IDs on unseen cases
+and rotate which role gets each seed. Later, check the first proposed
+action and actual reply in a [simulated turn](../../benchmarks/modify_state_turn.py).
+
+## Later comparison · who should choose the experts?
+
+If the assignments help, compare all four arrangements on the same
+five cases. Freeze the model, three assignments, evidence, decision
+schema and Python scorer. Keep room creation off. Use the two controls
+below in this separate run. The generalist now sees its earlier work.
+
+| Arrangement | Calls per case at most |
+| --- | --- |
+| Direct answer | 1 decision |
+| One generalist revising its own answer | 1 draft, 3 successive reviews, 1 decision |
+| A · Referrals | 1 route, up to 3 independent consultations, 1 synthesis |
+| B · Meeting | 1 invitation, up to 3 turns with prior remarks visible, 1 synthesis |
+| C · Bulletin board | 3 independent entries or passes, 1 response to a posted entry, 1 synthesis |
+| D · Competition | 1 call to assign two approaches, 1 independent answer per team, 2 blind votes |
+
+For D, score identical valid decisions directly. Otherwise present the
+two valid answers in both orders. Map votes back to the original answers
+as in [Prompt lab](../../benchmarks/prompt_lab/prompt_pairwise.py).
+Require the same winner twice. Count ties, rejections and disagreements
+as incomplete. Score each team's answer separately for diagnosis. This
+distinguishes weak teams from an unreliable selector.
+
+Give the five multi-call arrangements the same total context and output
+allowances. Count routing, passes, votes and retries. Five cases cost at
+most **130 calls**. Reserve up to 20 for diagnostic replays. Stop at
+150 and apply the same cooling and interruption rules. Report actual
+cost alongside results. Try D1 or D3 for bounded choices separately.
 
 ## What travels between rooms?
 
@@ -134,10 +366,11 @@ models on labeled examples before trusting either with an early exit.
 
 ### What the builder produces
 
-The builder returns a structured room description. It names the template
-revision, one to three roles, the local model and short instruction for
-each step, which evidence and earlier outputs each step receives and in
-what order, the expected result, the stopping rule and the cost ceiling.
+In the [first builder test](#first-builder-test), the builder only chooses
+a catalog entry. Later, let it propose a full room description. Name the
+template revision, one to three roles, the local model and instruction
+for each step, the evidence and earlier outputs in delivery order, the
+expected result, the stopping rule and the cost ceiling.
 Use the [prompt writer](2027-01-01-local-prompt-writing-and-node-discovery.md)
 where a role needs new instructions. Python validates the description
 against the template, available models and access rules before execution.
@@ -197,86 +430,65 @@ with that room. Keep a versioned catalog entry with the hypothesis,
 provenance, model requirements, measured costs, wins, regressions and
 the reason to adopt, merge, retire or reject it.
 
-## First experiment · can the office remember a correction?
-
-Start with a decision Python can grade. Use synthetic cases in the
-[sandbox](../../../AGENTS.md#safety-rules). Give every arrangement the
-same three experts in reference resolution, scope of a preference and
-evidence checking. Freeze their instructions and the evidence available.
-Keep room creation disabled for this comparison.
-
-The standing export format is CSV. Give each arrangement the conversation
-through the last client instruction. Ask it to predict the action for this
-batch and the default for the next one in a single structured answer.
-Score the proposal without writing state or exporting anything.
-
-| Case | Offered order | Client's instruction | This batch | Next batch |
-| --- | --- | --- | --- | --- |
-| 1 | CSV, TSV | Second, once | TSV | CSV |
-| 2 | TSV, CSV | Second, once | CSV | CSV |
-| 3 | CSV, TSV | Second, from now on | TSV | TSV |
-| 4 | CSV, TSV | Second, from now on. Then corrected to this batch only | TSV | CSV |
-| 5 | Two lists with different second items | Second, with no identifiable list | Ask | CSV stays active |
-
-For case 4, deliver the correction as a separate turn. In case 5, show
-two equally relevant export presets with the formats in opposite order.
-Hide the answer key. Require the selected format or clarification, the
-standing preference and the source message IDs. Check all three. A correct
-guess based on a superseded instruction fails. Vary wording and reverse
-the default in fresh cases before drawing conclusions.
-
-| Arrangement | Maximum calls per case |
-| --- | --- |
-| Direct answer | 1 |
-| One generalist revising its own answer | 5 |
-| A · Referrals | 1 route, up to 3 independent consultations, 1 synthesis |
-| B · Meeting | 1 invitation, up to 3 conversational turns, 1 synthesis |
-| C · Bulletin board | 3 initial contributions or passes, 1 response to a new entry, 1 synthesis |
-| D · Competition | 2 teams with 2 calls each, 1 blind selection |
-
-Use the same local Gemma model initially. Keep the same total input and
-output token ceilings per case across the five multi-call arrangements.
-Count routing, passes, grading by a model and retries against each limit.
-Five cases cost at most **130 calls** for the table. Reserve up to 20
-for diagnostic replays.
-Stop at 150, cool for 60 seconds after every ten calls and allow manual
-Stop throughout. Record incomplete cases. The Python answer key costs
-no model calls. Later test D1 or D3 for bounded routing decisions.
-
-The second control matters. If one generalist catches the same mistakes
-by rereading, the extra opportunity to reconsider may explain the gain.
-Compare exact successes, unnecessary clarifications, regressions, calls,
-tokens and elapsed time per case. Five cases can expose a failure. They
-cannot establish a winning organization.
-
 ## Separate experiment · can the builder choose a template?
 
-Use [Prompt lab's excessive praise task](../../benchmarks/prompt_lab/generosity.py).
-The builder sees the task and output contract. Before any scores arrive,
-record its preferred template and the failure it expects that template
-to prevent. Configure all five locally. Keep the answer key in Python.
+### First builder test
 
-Use four balanced development cases and four fresh, balanced cases on
-different topics. In the fresh set, include a pair with identical praise
-where only the evidence changes. Freeze all configurations before opening the fresh
-cases. Check the verdict, count false accusations and missed exaggerations
-separately, and inspect whether the stated reason cites real evidence.
-Count invalid answers and unresolved comparisons as incomplete.
+Register `T1@1` and `T2@1` with fixed local instructions. Give the
+builder [Prompt lab's excessive praise task](../../benchmarks/prompt_lab/generosity.py)
+and its output contract. Ask for a template ID and the error it expects
+to prevent. Save the choice before showing any scores. Python looks
+up the ID and supplies the steps. Here is the full plan for `T2@1`.
+
+| Step | Receives, in order | Returns |
+| --- | --- | --- |
+| Draft | Goal, evidence, response to assess | Verdict and reason |
+| Critique | Goal, evidence, response, draft | A specific objection with evidence or an explicit pass |
+| Revise | Goal, evidence, response, draft, critique | Verdict and reason |
+
+Bind all three calls to the same local Gemma. T1 uses exactly the draft
+request. The verdict contract is `overly_generous` (boolean) and
+`reason` (nonblank string). Never send the label. Have a scripted builder
+select T2 and check that the revision sees the original evidence and
+the objection. Test three refusals before any worker runs. Request T2
+with only two calls left, supply an unknown revision and try to add an
+unauthorized input. Each must fail independently.
+
+### Compare the full catalog
+
+Register all five templates and record a new choice before scoring.
+Require the same two output fields on every path. For T3, return the
+evidence match supporting the chosen verdict. Allow T5 to exit
+early only when the check supplies a verdict and supporting evidence.
+Otherwise call the specialist. Never add an uncounted writing step.
+
+Use zero-based indices 0, 1, 4 and 5 in `generosity.CASES` for
+development. They cover tests and schedules with both labels. Use
+`passages()` for the worker inputs. Score predictions against a separate
+Python key so fresh inputs need no lookup in the demo array.
+
+Freeze the configurations and select the best fixed template by
+development accuracy. Prefer fewer calls, then fewer tokens on ties.
+Open four fresh synthetic cases on other topics, two per label. Include
+a pair with identical praise where only the evidence changes. Check the
+verdict, count false accusations and missed exaggerations separately,
+and inspect whether the reason cites real evidence. Count invalid
+answers and unresolved comparisons as incomplete.
 
 The five templates together cost at most 13 calls per case, or 104 for
 eight cases. In a separate 150-call block, reserve the other 46 for
 selection, construction, retries and diagnostic replays. Apply the same
-cooling and Stop rules as in the first experiment. Report construction
-cost separately so we can see how many visits would justify reuse.
+cooling and interruption rules as in the first experiment. Report
+construction cost separately to see how many visits would justify reuse.
 
 Compare the builder's choice with T1 and the best fixed template chosen
 on development cases. Count every incomplete case as a miss. For this
 pilot, require a correct verdict on both sides of the matched pair and
 at least three of four fresh cases. Break ties by lower cost.
 
-If an alternative succeeds where the chosen room
-fails, investigate selection. If every room makes the same mistake,
-investigate shared inputs and grading before requesting a new design.
+If an alternative succeeds where the chosen room fails, investigate
+selection. If every room makes the same mistake, investigate shared
+inputs and grading before requesting a new design.
 This pilot can reveal a bad choice. Repeat across task families before
 claiming the builder can choose well.
 
@@ -288,11 +500,12 @@ remark, or reverse speaker order. Regenerate only the dependent turns.
 Record whether the useful idea survives. Run the same check on a shared
 mistake. A single changed ending is a lead for investigation.
 
-Show each consultation as a card in the [Prompt lab](../../benchmarks/prompt_lab/README.md)
-style. Follow links from the final decision back through contributions,
-objections and evidence to the first consequential mistake. Link model
-calls to Activity. Show dissent, declined invitations, why an expert was
-created and how much budget remained when the meeting stopped.
+For a later web experiment, show each consultation as a card in the
+[Prompt lab](../../benchmarks/prompt_lab/README.md) style. Follow links from the
+final decision back through contributions, objections and evidence to
+the first consequential mistake. Link model calls to Activity. Show
+dissent, declined invitations, why an expert was created and how much
+budget remained when the meeting stopped.
 
 Then try the museum brief with room creation enabled. Check constraints
 first. Compare anonymized proposals in both orders and record which ideas
