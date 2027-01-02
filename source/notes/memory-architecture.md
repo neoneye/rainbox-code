@@ -748,8 +748,6 @@ The chat agents (via `build_chat_memory_block`) and the assistant (via
 `memory_query` plus the always-on user-profile block) are the current
 consumers. Other useful consumers:
 
-- edit-document agents: remember user editing preferences and recurring
-  validation failures
 - router agents: remember room/project intent
 - MCP/tool agents: remember successful tool patterns
 - future planner/critic/verifier agents: retrieve relevant prior episodes

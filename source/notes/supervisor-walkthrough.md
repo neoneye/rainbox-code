@@ -48,7 +48,7 @@ A SIGINT/SIGTERM handler sets a `threading.Event` (`stop_event`) and calls `serv
 Subclasses only override `handle()` (and optionally `setup()`):
 
 - `Agent.handle` / `ModelGroupAgent.handle` — placeholders (`time.sleep(1)`); `ModelGroupAgent` records which models it *would* try.
-- `StructuredLLMAgent.handle` — builds two messages (a fixed system prompt + a per-item `user_prompt(payload)`), tries each model in the group in priority order via `as_structured_llm(...)`, and returns the parsed Pydantic model. `StructuredChatAgent` and the `edit_document*` agents build on this.
+- `StructuredLLMAgent.handle` — builds two messages (a fixed system prompt + a per-item `user_prompt(payload)`), tries each model in the group in priority order via `as_structured_llm(...)`, and returns the parsed Pydantic model. `StructuredChatAgent` and `KanbanWorkerAgent` build on this.
 
 The agent never holds an item outside the database — `take_item` moves it from inbox to journal in a single transaction. If a worker exits mid-task, the supervisor marks the journal failed. Assistant runs additionally checkpoint an in-flight model request before dispatch, allowing recovery to retain its exact prompts, model, configured timeout, and failure reason.
 

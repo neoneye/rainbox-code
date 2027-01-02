@@ -77,8 +77,6 @@ SETTINGS_AREAS: tuple[SettingsArea, ...] = (
                  "Evolve and compare system prompts on a local model", "Benchmark"),
     SettingsArea("benchmark/story", "benchmark_story_page", "Story",
                  "Writing a story to a brief", "Benchmark"),
-    SettingsArea("benchmark/edit-document", "benchmark_editdocument_page", "Edit document",
-                 "Editing a document as instructed", "Benchmark"),
     SettingsArea("benchmark/vision", "benchmark_vision_page", "Vision",
                  "Questions about images", "Benchmark"),
     # A fold's areas follow one another too.

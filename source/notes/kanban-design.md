@@ -404,7 +404,7 @@ Remaining, in order:
 3. **Task links.** Graduate the link relations from suggestion events to the
    `kanban_task_link` table once the taxonomy has proven itself in use.
 4. **Benchmark, full suite.** The complete comparison incl. markdown
-   todo-editing via `EditDocumentAgentV6` and the autonomy-promotion metrics
+   todo-list editing via Python substitution and the autonomy-promotion metrics
    (see "Benchmark plan").
 5. **Live updates + UI polish.** Focus-or-interval refresh (or SSE like
    /chat) so agent writes appear without a manual reload; reload-on-409 is
@@ -421,7 +421,7 @@ operation endpoints through the dispatcher (the known gap above).
 
 The central hypothesis from the original project plan: a dedicated database-backed
 kanban board is more robust than asking models to edit markdown todo lists
-with `EditDocumentAgentV6` or similar document patchers. The first slice
+with generated Python programs. The first slice
 (**/benchmark_kanban**, `benchmarks/kanban.py`, also a CLI) tests the 2×2
 matrix `kanban_{md,json}_{struct,tools}`: synthetic boards serialized with
 the production renderers plus one move/claim/complete/fail/note instruction;
@@ -444,7 +444,7 @@ The full suite should measure whether models can:
   doing work;
 - use recent task events to resume after lease expiry, restart, or takeover.
 
-Compare at least: markdown todo-list editing via `EditDocumentAgentV6`;
+Compare at least: markdown todo-list editing via Python substitution;
 kanban markdown context + structured-output operation; kanban JSON context +
 structured-output operation; kanban context + function-calling tool
 invocation.

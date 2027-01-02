@@ -45,8 +45,7 @@ before `_dispatch_action`:
 
 `SecondOpinionVerdict` is structured output with `problems` deliberately
 before `approved` — the model states its findings before committing to a
-verdict (the same ordering trick as edit_document_v6's leading reasoning
-field). Each problem is a `SecondOpinionProblem`: one concrete, actionable
+verdict. Each problem is a `SecondOpinionProblem`: one concrete, actionable
 sentence plus the `category` it rests on — `not_asked`, `identity_mismatch`,
 `logic_error`, `sandbox_infeasible`, `reason_mismatch`, or `other`. Those are
 the same five grounds the system prompt sets as the rejection bar, each bullet

@@ -41,12 +41,6 @@ AGENT_CLASS_PATHS: dict[str, str] = {
     "chat_structured": "agents.chat_structured:StructuredChatAgent",
     "chat_unstructured": "agents.chat_unstructured:UnstructuredChatAgent",
     "direct_chat": "agents.direct_chat:DirectChatAgent",
-    "edit_document_v1": "agents.edit_document_v1:EditDocumentAgentV1",
-    "edit_document_v2": "agents.edit_document_v2:EditDocumentAgentV2",
-    "edit_document_v3": "agents.edit_document_v3:EditDocumentAgentV3",
-    "edit_document_v4": "agents.edit_document_v4:EditDocumentAgentV4",
-    "edit_document_v5": "agents.edit_document_v5:EditDocumentAgentV5",
-    "edit_document_v6": "agents.edit_document_v6:EditDocumentAgentV6",
     "kanban_worker": "agents.kanban_worker:KanbanWorkerAgent",
     "tool_demo": "agents.tool_demo:ToolDemoAgent",
     "workspace_shell": "tools.workspace_shell_chat:WorkspaceShellChatAgent",
@@ -76,12 +70,6 @@ CHAT_UNSTRUCTURED_UUID: UUID = UUID("6f8b1c0a-9d3e-4a72-bd41-2c7e5f0a9b84")
 TOOL_DEMO_UUID: UUID = UUID("953cc2d8-3aa3-4ffe-afc2-99f1c18ebea4")
 WORKSPACE_SHELL_UUID: UUID = UUID("672547eb-7ef1-4d72-a0ed-1c17fee80b6e")
 KANBAN_WORKER_UUID: UUID = UUID("3e8d2c41-9b7a-4f06-8c52-d14a90b7e6f3")
-EDIT_DOCUMENT_V1_UUID: UUID = UUID("9f3b1a8e-2c5d-4d7a-9e3b-5f8a1c2d4e7b")
-EDIT_DOCUMENT_V2_UUID: UUID = UUID("d2a7c5e1-6b3f-4e9a-9c1d-7e4b8f2a3c5d")
-EDIT_DOCUMENT_V3_UUID: UUID = UUID("8f4d9b2a-7e3c-4a5b-9c8d-1f6e7d2c4b3a")
-EDIT_DOCUMENT_V4_UUID: UUID = UUID("3c1e5a9b-2d4f-4e6a-8b7c-9d0e1f2a3b5c")
-EDIT_DOCUMENT_V5_UUID: UUID = UUID("a20fff6b-afbc-48cb-b35a-b090f7088b39")
-EDIT_DOCUMENT_V6_UUID: UUID = UUID("4bf3271f-a58f-4dd0-a07f-b85dac906cd0")
 MCP_UUID: UUID = UUID("828ae65d-a902-4b4e-bcd3-f761afe23d29")
 DIRECT_CHAT_UUID: UUID = UUID("7c2f0d5e-8b4a-4c3d-9e6f-1a2b3c4d5e6f")
 ASSISTANT_UUID: UUID = UUID("cad11db6-a8e6-4cdd-a37e-a98bbc53e74d")
@@ -156,36 +144,6 @@ agent_config: dict[str, AgentConfigEntry] = {
         "requires_structured_output": True,
         "kanban_authority": "work",
         "description": "LLM kanban worker: claims one card, produces a text deliverable into the event trail via one structured call (status done/unclear/failed), completes into Review (unverified)",
-    },
-    "edit_document_v1": {
-        "uuid": EDIT_DOCUMENT_V1_UUID,
-        "requires_structured_output": True,
-        "description": "given a document and an instruction, returns non-overlapping replace_lines patches in the journal result (does not apply them)",
-    },
-    "edit_document_v2": {
-        "uuid": EDIT_DOCUMENT_V2_UUID,
-        "requires_structured_output": True,
-        "description": "planner sibling of edit_document that also returns a status (done/partial/unclear) and a required non-empty comment for the orchestrator",
-    },
-    "edit_document_v3": {
-        "uuid": EDIT_DOCUMENT_V3_UUID,
-        "requires_structured_output": True,
-        "description": "third sibling of edit_document: LLM emits one of four high-level patch ops (replace_lines / insert_before / append_text / append_newline) that normalize internally to the v2 replace_lines form for validation and application",
-    },
-    "edit_document_v4": {
-        "uuid": EDIT_DOCUMENT_V4_UUID,
-        "requires_structured_output": True,
-        "description": "fourth sibling of edit_document: same four high-level patch ops as v3, but renders the document with a 'logical line' view (trailing newline folded into EOF) and bakes EOF normalization into the returned patches",
-    },
-    "edit_document_v5": {
-        "uuid": EDIT_DOCUMENT_V5_UUID,
-        "requires_structured_output": True,
-        "description": "fifth sibling of edit_document: duplicate of v4 reserved for further experimentation",
-    },
-    "edit_document_v6": {
-        "uuid": EDIT_DOCUMENT_V6_UUID,
-        "requires_structured_output": True,
-        "description": "sixth sibling of edit_document: same two-op schema as v5 plus a leading `reasoning` field that asks the model to think out loud (10-20 words) before emitting patches",
     },
     "direct_chat": {
         "uuid": DIRECT_CHAT_UUID,

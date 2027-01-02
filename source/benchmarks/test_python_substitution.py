@@ -6,7 +6,6 @@ import threading
 import pytest
 
 from benchmarks import python_substitution as task
-from benchmarks.editdocument import EDIT_DOCUMENT_TESTS
 from benchmarks.python_substitution import CASES
 from benchmarks.unified_diff import CASES as CHECKLIST_CASES, SOURCE
 from tools.python_sandbox import sandbox
@@ -30,7 +29,7 @@ def test_prompt_numbers_every_line_and_exposes_only_the_edit_request():
             f"{n}:{line}" for n, line in enumerate(case.source.splitlines(), 1)]
 
 
-def test_same_documents_and_exact_edits_as_the_original_suites():
+def test_case_order_and_exact_edits():
     assert [c.name for c in CASES] == [
         "prepend_text", "prepend_newline", "append_text", "append_newline",
         "replace_one", "replace_two", "replace_three", "append_task", "remove_task", "check_task"]
@@ -39,10 +38,13 @@ def test_same_documents_and_exact_edits_as_the_original_suites():
     assert CASES[1].source == CASES[3].source
     assert CASES[1].expected == "\ncomment\n\n\n\n"
     assert CASES[4:7] == CHECKLIST_CASES[2:]
-    by_name = {c.name: c for c in CASES}
-    for t in EDIT_DOCUMENT_TESTS:
-        case = by_name[t.name]
-        assert (case.source, case.instruction, case.expected) == (t.document, t.instructions, t.expected)
+    assert CASES[2].source == CASES[3].source
+    assert CASES[2].expected == "comment\n\n\n\nbottom\n"
+    assert CASES[3].expected == "comment\n\n\n\n\n"
+    assert CASES[7].source == CASES[8].source == CASES[9].source
+    assert CASES[7].expected.endswith("- [ ] move furniture\n\n## status\nok\n")
+    assert "buy shoelaces" not in CASES[8].expected
+    assert "- [x] buy shoelaces\n" in CASES[9].expected
     assert task.numbered(CASES[3]) == "1:comment\n2:\n3:\n4:\n"
 
 

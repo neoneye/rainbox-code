@@ -151,8 +151,7 @@ BENCHMARK_TEMPLATE: str = """
   <p class="key"><b>Ran</b> counts programs that completed in the sandbox.
     <b>Edit</b> counts exact file matches. The main time measures model output.
     Sandbox time includes startup. Prepend text and the three replacement cases match
-    <a href="{{ url_for('benchmark_unified_diff_page') }}">Unified diff</a>. The append and task cases match
-    <a href="{{ url_for('benchmark_editdocument_page') }}">Edit document</a>.</p>
+    <a href="{{ url_for('benchmark_unified_diff_page') }}">Unified diff</a>. The task cases edit a Markdown list before a status section.</p>
   {% else %}
   <p class="key"><b>Valid</b> means the diff applies to checklist.txt at the stated lines.
     <b>Edit</b> checks the resulting file. <b>Git</b> reports <code>git apply --check</code>

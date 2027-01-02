@@ -55,7 +55,7 @@ def prepare_llm(
     config is saved."""
     # Record this call on /activity. Registered here, at the one place every
     # LLM in rainbox is constructed, rather than in each process's bootstrap:
-    # the benchmark suites, the edit-document worker and the /settings/models/configs test
+    # the benchmark suites and the /settings/models/configs test
     # button all run in child processes that build their own app context, and
     # a per-bootstrap registration silently missed every one of them — the
     # dashboard under-reported without ever looking broken. Idempotent, so the
@@ -462,10 +462,8 @@ def capture_reasoning() -> Iterator["_ReasoningTally"]:
     channel) across every underlying LLM chat in the block, via instrumentation.
     Yields a tally whose `.reasoning_text` / `.content_text` and char counts
     stay readable both on success and after a timeout (the latest streamed
-    partial is retained). Works through structured-output /
-    tool wrappers that drop the thinking block from the final response —
-    capturing what a reasoning model thinks before producing structured output,
-    which a schema field like EditPlan.reasoning cannot show."""
+    partial is retained). This works through structured-output and tool
+    wrappers that drop the reasoning channel from the final response."""
     tally = _ReasoningTally()
     dispatcher = get_dispatcher()
     dispatcher.add_event_handler(tally)

@@ -552,7 +552,7 @@ class TestRecorderInstallation:
 
     It was registered in the webapp and agent-worker bootstraps only, so every
     LLM call made from a *child* process — the benchmark suites, the
-    edit-document worker, the /settings/models/configs test button — went unrecorded and the
+    /settings/models/configs test button — went unrecorded and the
     dashboard silently under-reported. Registering at the one place every LLM
     is constructed closes that off, including for entry points not written
     yet.

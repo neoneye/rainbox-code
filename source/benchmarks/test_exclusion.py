@@ -73,12 +73,9 @@ class TestRunnersShareIt:
     def test_every_runner_has_a_distinct_label(self):
         """The label is what a blocked page shows, so it must name the suite
         that is actually running."""
-        from benchmarks.editdocument_runner import BenchmarkEditDocumentRunner
         from benchmarks.runner import SPEC_SET_LABELS
 
-        labels = list(SPEC_SET_LABELS.values()) + [
-            BenchmarkEditDocumentRunner.label
-        ]
+        labels = list(SPEC_SET_LABELS.values())
         assert len(labels) == len(set(labels))
         assert all(labels)
 

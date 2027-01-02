@@ -1553,9 +1553,7 @@ def seed_chat_defaults() -> None:
                 ChatUser(uuid=entry["uuid"], name=name, user_type="agent")
             )
         elif u.name != name:
-            # Agent was renamed in agent_config (e.g. edit_document → edit_document_v1);
-            # keep the chat_user row's display name in step so /chat doesn't show the
-            # stale identifier.
+            # Keep the chat display name in sync when a role is renamed.
             u.name = name
     # The cron event sender: a plain agent-type chat_user with a fixed uuid,
     # deliberately NOT in agent_config so the supervisor never runs it. It only

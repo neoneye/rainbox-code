@@ -14,7 +14,6 @@ from . import pages  # noqa: F401,E402
 from . import models_views  # noqa: F401,E402
 from . import model_group_views  # noqa: F401,E402
 from . import benchmark_views  # noqa: F401,E402
-from . import benchmark_editdocument_views  # noqa: F401,E402
 from . import benchmark_kanban_views  # noqa: F401,E402
 from . import benchmark_mcp_views  # noqa: F401,E402
 from . import benchmark_prompt_views  # noqa: F401,E402

@@ -147,7 +147,6 @@ _FORMER_PATHS = {
     "/benchmark_kanban": "benchmark_kanban_page",
     "/benchmark_mcp": "benchmark_mcp_page",
     "/benchmark_story": "benchmark_story_page",
-    "/benchmark_editdocument": "benchmark_editdocument_page",
     "/benchmark_vision": "benchmark_vision_page",
     "/demo_tts_kokoro": "demo_tts_kokoro",
     "/demo_tts_lfm3": "demo_tts_lfm3",

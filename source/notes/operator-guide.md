@@ -157,7 +157,6 @@ Useful responder agents:
 - `query_filter_router`: Q&A retrieval, LLM relevance filter, router reply.
 - `workspace_shell`: deterministic workspace-confined command runner.
 - `kanban_worker`: LLM worker that executes assigned kanban cards.
-- `edit_document_v1`…`v6`: the document-patching agent family.
 - `tool_demo`: FunctionAgent demo with a multiply tool.
 - `mcp`: FunctionAgent backed by MCP tools.
 

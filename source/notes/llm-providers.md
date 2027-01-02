@@ -300,8 +300,7 @@ inference call goes directly to the right backend.
 LLM routes through it, so provider selection (Ollama native wrapper vs
 `ThinkingAwareOpenAILike`) and `ensure_loaded` happen in exactly one place:
 
-- `agents/base.py` — every `StructuredLLMAgent` subclass via `_structured_call`
-  (covers the edit-document agents and so `benchmarks/editdocument.py`).
+- `agents/base.py` — every `StructuredLLMAgent` subclass via `_structured_call`.
 - `benchmarks/basic.py`, `agents/query_filter_router.py`, `agents/tool_demo.py`,
   `agents/mcp.py`.
 - The `/settings/models/configs` page probes (`test_chat`, `test_structured_output`,

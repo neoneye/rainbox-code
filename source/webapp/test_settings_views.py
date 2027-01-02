@@ -113,7 +113,6 @@ def test_a_former_path_still_reaches_its_page_with_its_query():
                      ("/modelgroup", "/settings/models/groups"),
                      ("/agentmodel", "/settings/models/agent-models"),
                      ("/benchmark_basic", "/settings/benchmark/basic"),
-                     ("/benchmark_editdocument", "/settings/benchmark/edit-document"),
                      ("/demo_voice_echo", "/settings/developer/voice/echo"),
                      ("/demo_tts_dotstts", "/settings/developer/voice/clone"),
                      ("/demo/multimodal", "/settings/developer/multimodal")):

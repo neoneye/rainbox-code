@@ -313,8 +313,7 @@ def problem_texts(problems: Any) -> list[str]:
 class SecondOpinionVerdict(BaseModel):
     """The second-opinion reviewer's structured verdict over one gated action
     (currently python_run) before it executes. `problems` comes first so the
-    model states its findings before committing to the verdict (same ordering
-    trick as edit_document_v6's leading reasoning field)."""
+    model states its findings before committing to the verdict."""
 
     problems: list[SecondOpinionProblem] = Field(
         default_factory=list,

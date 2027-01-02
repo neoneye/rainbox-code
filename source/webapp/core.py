@@ -364,9 +364,6 @@ kanban_benchmark_runner = BenchmarkRunner(spec_set="kanban")
 story_benchmark_runner = BenchmarkRunner(spec_set="story")
 mcp_benchmark_runner = BenchmarkRunner(spec_set="mcp")
 
-from benchmarks.editdocument_runner import BenchmarkEditDocumentRunner
-benchmark_editdocument_runner = BenchmarkEditDocumentRunner(app)
-
 from benchmarks.vision_runner import VisionBenchmarkRunner
 vision_benchmark_runner = VisionBenchmarkRunner()
 

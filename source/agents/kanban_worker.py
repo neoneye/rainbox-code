@@ -28,8 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 class KanbanWorkerReply(BaseModel):
-    """The worker's single structured reply per card (the edit_document_v2
-    pattern: a status plus a required human-readable explanation)."""
+    """The worker returns a status and a deliverable or explanation for each card."""
     status: Literal["done", "unclear", "failed"]
     deliverable: str = ""  # the complete work product; required when done
     comment: str = ""      # the reason; required when unclear/failed

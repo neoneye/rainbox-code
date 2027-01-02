@@ -40,10 +40,6 @@ runner and shows progress while it works.
   prefixed with its one-based number and a colon. It writes one Python program
   per sample. The ReAct Pyodide sandbox runs it on a fresh unnumbered copy.
   See [Python substitution](#python-substitution).
-- **`/settings/benchmark/edit-document`** — runs an edit-document agent (v1–v6) against
-  a fixed set of edit tasks and scores the resulting document byte-for-byte.
-  Code: `benchmarks/editdocument.py`, `benchmarks/editdocument_runner.py`,
-  `webapp/benchmark_editdocument_views.py`.
 - **`/settings/benchmark/kanban`** — compares kanban context/action encodings
   (markdown vs JSON context, structured output vs function calling) for the
   agent-facing kanban operation shape. Code: `benchmarks/kanban.py`,
@@ -105,9 +101,7 @@ edits and stays separate. Existing JSONL recordings retain both verdicts.
 defines the system prompt and the sandbox helpers. `prepend_text` matches
 the Unified diff `prefix` case. Both suites share the three replacements.
 `prepend_newline` adds a blank line before `comment` and preserves all three
-blank lines at the end. The append and task cases reuse the original
-[Edit document](../benchmarks/editdocument.py) inputs, instructions and expected
-files. The two append cases start with three blank lines after `comment`.
+blank lines at the end. The two append cases start with three blank lines after `comment`.
 The three task cases edit a Markdown list followed by a status section.
 Every sample starts with a fresh copy of its case's file.
 
@@ -343,15 +337,11 @@ are at 20 of 22, with different failures.
 
 The proposal's Result section has the details.
 
-The basic and edit-document harnesses share the same subprocess-runner shape;
-this doc covers that shape, and in particular how each row runs in a
-**killable child process** so Stop actually stops the model. The kanban harness
-uses the same live page/start/stop/state pattern but its own spec set.
-
 ## Runner lifecycle
 
-Each page owns one long-lived runner instance (`BenchmarkRunner` /
-`BenchmarkEditDocumentRunner`), created in `webapp`. The runner:
+Basic, Kanban, Story, MCP, Unified diff and Python substitution each have
+a `BenchmarkRunner` instance in `webapp`. The runner executes each target
+in a child process so Stop can end an active model call.
 
 - Holds a `_state` dict (targets, per-row status, per-trial tallies) that the
   page polls via `…/state`. The grid re-renders from that dict — the runner
@@ -360,23 +350,17 @@ Each page owns one long-lived runner instance (`BenchmarkRunner` /
   `target_uuids=None` runs every row; a single uuid runs just that row (the
   per-row **Start** buttons) while other rows keep their cached results.
 - `stop()` sets `_stop_event`.
-- (`BenchmarkRunner` only) stores each cell's result to `benchmark_result` as
+- Stores each cell's result to `benchmark_result` as
   it reaches a terminal state, so the grid outlives the process (see
   **Result history**).
 
-A "target" / "row" is a `ModelConfigOverride` — the unconfigured base
-`ModelConfig` rows are skipped, since you only benchmark configs you've
-actually dialed in. `/settings/benchmark/edit-document` further restricts to
-function-calling overrides.
+Each row represents a saved `ModelConfigOverride`. The runner skips base
+`ModelConfig` rows.
 
 ## Result history
 
-`_state` is in memory, so on its own a restart empties every grid and there is
-no earlier number to read a newly-added model against. `benchmark_result`
-(`db/benchmark.py`) is what survives, for `/settings/benchmark/basic`,
-`/settings/benchmark/story` and the Kanban, MCP, Unified diff and Python substitution pages that share
-`BenchmarkRunner`. `/settings/benchmark/edit-document` has its own runner and keeps no
-history.
+The runner keeps live progress in memory. It saves results in
+`benchmark_result` (see `db/benchmark.py`) so scores survive a restart.
 
 The unit is a **cell**: one `(spec_set, benchmark_name, target)` triple. That
 is already the atomic thing the runner executes — `start()` takes
@@ -508,8 +492,7 @@ agent supervisor in `core.py`.
   model has gone silent — then it SIGKILLs and reaps the child. Killing the
   process closes its HTTP socket to the provider, so the provider (e.g. Ollama)
   stops generating. Returns `True` if killed, `False` if the row finished.
-- **`benchmarks/worker.py` / `benchmarks/editdocument_worker.py`** — each runs
-  ONE target under a lightweight `db.make_app()` app context (no provider sync,
+- **`benchmarks/worker.py`** runs one target under a lightweight `db.make_app()` app context (no provider sync,
   no admin) and emits progress events on an isolated stdout fd; the benchmark's
   own output and library chatter is redirected to stderr so it can't corrupt the
   event stream.
@@ -534,13 +517,6 @@ each onto the existing `_state` setters, so the polling UI is unchanged.
 - `{"t":"warmup_elapsed","elapsed":float}` / `{"t":"warmup_failed","error":str}`
 - `{"t":"bench_status","bi":int,"status":"running"|"done"|"error","error"?:str}`
 - `{"t":"trial","bi":int,"correct":bool,"had_error":bool,"elapsed":float}`
-
-`/settings/benchmark/edit-document` worker:
-
-- `{"t":"target_status","status":"running"|"done"|"error"}`
-- `{"t":"trial","test_name":str,"correct":bool,"elapsed":float, …}` plus the
-  per-trial detail fields `error`, `applied`, `patches`, `agent_status`,
-  `agent_comment`
 
 ### Stop flow
 

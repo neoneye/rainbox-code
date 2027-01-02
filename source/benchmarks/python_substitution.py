@@ -5,29 +5,42 @@ import re
 import signal
 import threading
 
-from benchmarks.editdocument import COMMENT_FOLLOWED_BY_EMPTY_LINES, EDIT_DOCUMENT_TESTS
 from benchmarks.unified_diff import CASES as CHECKLIST_CASES, Case, check_edit
 from tools.python_sandbox import sandbox
 
 SPEC_SET = "python_substitution"
 _checklist = {case.name: case for case in CHECKLIST_CASES}
-_document = {
-    test.name: Case(test.name, "medium" if test.name == "append_task" else "easy",
-                    test.instructions, test.expected, source=test.document)
-    for test in EDIT_DOCUMENT_TESTS
-}
+
+COMMENT_FOLLOWED_BY_EMPTY_LINES = "comment\n\n\n\n"
+TODO_LIST = """## todo list
+
+- [ ] fix water pipe
+- [ ] buy shoelaces
+- [ ] close support ticket
+- [ ] check insurance rules
+
+## status
+ok
+"""
+
 CASES = (
     replace(_checklist["prefix"], name="prepend_text"),
     Case("prepend_newline", "easy", "Insert one blank line at the beginning of the file.",
          "\n" + COMMENT_FOLLOWED_BY_EMPTY_LINES, source=COMMENT_FOLLOWED_BY_EMPTY_LINES),
-    _document["append_text"],
-    _document["append_newline"],
+    Case("append_text", "easy", "Append row that says 'bottom'",
+         COMMENT_FOLLOWED_BY_EMPTY_LINES + "bottom\n", source=COMMENT_FOLLOWED_BY_EMPTY_LINES),
+    Case("append_newline", "easy", "Append a newline to the file",
+         COMMENT_FOLLOWED_BY_EMPTY_LINES + "\n", source=COMMENT_FOLLOWED_BY_EMPTY_LINES),
     _checklist["replace_one"],
     _checklist["replace_two"],
     _checklist["replace_three"],
-    _document["append_task"],
-    _document["remove_task"],
-    _document["check_task"],
+    Case("append_task", "medium", "The 'todo list' section has a list of tasks. "
+         "At the bottom of that list, append this task: '- [ ] move furniture'",
+         TODO_LIST.replace("\n\n## status", "\n- [ ] move furniture\n\n## status"), source=TODO_LIST),
+    Case("remove_task", "easy", "Remove 'buy shoelaces'",
+         TODO_LIST.replace("- [ ] buy shoelaces\n", ""), source=TODO_LIST),
+    Case("check_task", "easy", "Place an 'x' in the 'buy shoelaces' task",
+         TODO_LIST.replace("[ ] buy shoelaces", "[x] buy shoelaces"), source=TODO_LIST),
 )
 
 SYSTEM = r"""Return only a short Python program that edits checklist.txt using these built-in helpers.
