@@ -66,7 +66,7 @@ SETTINGS_AREAS: tuple[SettingsArea, ...] = (
     SettingsArea("benchmark/basic", "benchmark_basic_page", "Basic",
                  "Short tasks with a known answer", "Benchmark"),
     SettingsArea("benchmark/unified-diff", "benchmark_unified_diff_page", "Unified diff",
-                 "Test whether local models can write and apply text edits", "Benchmark"),
+                 "Test whether model overrides produce valid patches", "Benchmark"),
     SettingsArea("benchmark/kanban", "benchmark_kanban_page", "Kanban",
                  "Moving tasks on a kanban board", "Benchmark"),
     SettingsArea("benchmark/mcp", "benchmark_mcp_page", "MCP",

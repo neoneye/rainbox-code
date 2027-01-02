@@ -34,6 +34,8 @@ from benchmarks.story import (
     BenchmarkStoryText,
     BenchmarkStoryTextTool,
 )
+from benchmarks.unified_diff import CASES as DIFF_CASES
+from benchmarks.unified_diff_worker import BenchmarkUnifiedDiff, target_label as diff_label
 from benchmarks.exclusion import SLOT
 from benchmarks.subproc import stream_target_subprocess
 
@@ -91,6 +93,8 @@ MCP_BENCHMARK_SPECS: list[tuple[str, type, dict[str, Any]]] = [
 # Spec sets by name: each BenchmarkRunner instance (and its worker child)
 # runs exactly one set; the name travels in the worker request JSON.
 SPEC_SETS: dict[str, list[tuple[str, type, dict[str, Any]]]] = {
+    "unified_diff": [(case.name, BenchmarkUnifiedDiff, {"case_name": case.name, "num_trials": 1})
+                     for case in DIFF_CASES],
     "general": BENCHMARK_SPECS,
     "kanban": KANBAN_BENCHMARK_SPECS,
     "story": STORY_BENCHMARK_SPECS,
@@ -101,6 +105,7 @@ SPEC_SETS: dict[str, list[tuple[str, type, dict[str, Any]]]] = {
 # rather than per page so the message points at the suite, which is what the
 # operator recognizes.
 SPEC_SET_LABELS: dict[str, str] = {
+    "unified_diff": "Unified diff benchmark",
     "general": "General benchmark",
     "kanban": "Kanban benchmark",
     "story": "Story benchmark",
@@ -212,7 +217,8 @@ class BenchmarkRunner:
                     )
                 else:
                     cached = dict(cached)
-                    cached["index"] = i
+                    cached.update(index=i, model_display_name=t["model_display_name"],
+                                  display_name=t["display_name"])
                     refreshed.append(cached)
             self._state["targets"] = refreshed
 
@@ -264,6 +270,7 @@ class BenchmarkRunner:
         target_uuids: list[str] | None = None,
         bench_indices: list[int] | None = None,
         warmup: bool = True,
+        num_trials: int | None = None,
     ) -> bool:
         """Kick off a run in the background.
 
@@ -295,7 +302,7 @@ class BenchmarkRunner:
         if not SLOT.acquire(self.label):
             return False
         try:
-            self._begin_run(app, target_uuids, bench_indices, warmup)
+            self._begin_run(app, target_uuids, bench_indices, warmup, num_trials)
         except BaseException:
             # _validate_bench_indices raises on a bad index and _collect_targets
             # touches the DB; either way no worker thread exists yet to hand the
@@ -311,6 +318,7 @@ class BenchmarkRunner:
         target_uuids: list[str] | None,
         bench_indices: list[int] | None,
         warmup: bool = True,
+        num_trials: int | None = None,
     ) -> None:
         """Build the run state and hand it to the worker thread. Called only by
         start(), with the shared slot already held; _finish() releases it."""
@@ -321,6 +329,14 @@ class BenchmarkRunner:
                 set(target_uuids) if target_uuids is not None else None
             )
             existing = {t["uuid"]: t for t in self._state.get("targets", [])}
+
+            if self.spec_set == "unified_diff" and run_set is not None and not run_set.issubset(
+                    t["uuid"] for t in all_targets):
+                raise ValueError("Selected target is unavailable. Refresh the page.")
+            if num_trials is not None:
+                # A page with a trial-count control owns its run's copy of the specs.
+                self.specs = [(name, cls, dict(kw, num_trials=num_trials))
+                              for name, cls, kw in self.specs]
 
             def _fresh_entry(i: int, t: dict[str, Any]) -> dict[str, Any]:
                 return {
@@ -409,15 +425,18 @@ class BenchmarkRunner:
         Base ModelConfig rows are deliberately skipped — they're
         unconfigured (no tuned temperature / reasoning / tool flags); the
         operator only wants benchmarks on configurations they've actually
-        dialed in. Overrides with neither relevant capability are skipped
-        for the same reason."""
+        dialed in. Unified diff takes any available text override because it
+        only needs a plain chat reply."""
         tree = db.list_model_configs_with_overrides()
         targets: list[dict[str, Any]] = []
         for cfg, overrides in tree:
             if not cfg.available:
                 continue
             for ov in overrides:
-                if self.spec_set == "mcp":
+                if self.spec_set == "unified_diff":
+                    # Raw text needs neither tool calling nor a JSON schema.
+                    eligible = not cfg.systemone
+                elif self.spec_set == "mcp":
                     eligible = db.member_is_function_calling(ov.uuid)
                 else:
                     eligible = db.member_uses_structured_output(ov.uuid)
@@ -435,7 +454,8 @@ class BenchmarkRunner:
                         # effective_display_name: user-set display_name if any,
                         # else the synthesized "t0.5 c32k struct" summary so
                         # unnamed overrides still convey what differs.
-                        "display_name": ov.effective_display_name or "(no name)",
+                        "display_name": (diff_label(cfg, ov) if self.spec_set == "unified_diff"
+                                         else ov.effective_display_name or "(no name)"),
                         "uuid_obj": ov.uuid,
                     }
                 )
@@ -674,7 +694,7 @@ class BenchmarkRunner:
         # child streams progress events back; stop() sets _stop_event, which
         # makes stream_target_subprocess SIGKILL the active child — closing its
         # provider socket so a runaway model stops pegging CPU/GPU.
-        prev_model_name: str | None = None
+        prev_model = None
         try:
             # app_context is not needed for the state dict, but keep it so any
             # future DB-touching setter is safe; the child does its own DB work.
@@ -683,6 +703,9 @@ class BenchmarkRunner:
                     if self._stop_event.is_set():
                         break
                     ti = target["state_index"]
+                    # Grid indices include unselected rows. Progress only counts this run.
+                    with self._lock:
+                        self._state["current_run_index"] = run_idx
                     logger.info(
                         "benchmark: target %d/%d %s%s",
                         run_idx + 1,
@@ -694,9 +717,9 @@ class BenchmarkRunner:
                     # for this run, or because the model already lives in
                     # memory after the previous target on the same model.
                     skip_warmup = (
-                        not warmup or target["model_name"] == prev_model_name
+                        not warmup or (target["provider"], target["model_name"]) == prev_model
                     )
-                    prev_model_name = target["model_name"]
+                    prev_model = (target["provider"], target["model_name"])
                     request = self._worker_request(
                         target["uuid"], skip_warmup, bench_indices
                     )

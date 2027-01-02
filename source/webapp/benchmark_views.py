@@ -113,6 +113,13 @@ BENCHMARK_TEMPLATE: str = """
   <label class="warmup-toggle" title="Models whose every benchmark has a result first, then those with some, then those with none. Unchecked keeps the listed order.">
     <input type="checkbox" id="complete-first" checked> Complete runs first
   </label>
+  {% if diff_fixture %}
+  <label class="warmup-toggle">Samples per case
+    <input id="repeats" type="number" min="1" max="{{ diff_fixture.limit }}" value="1" required>
+  </label>
+  <button id="open">Open JSONL</button><input id="file" type="file" accept=".jsonl,.ndjson" hidden>
+  <button id="save" disabled>Save JSONL ↓</button>
+  {% endif %}
   <span class="status" id="status">loading…</span>
 </div>
 
@@ -130,8 +137,35 @@ BENCHMARK_TEMPLATE: str = """
     <tr><td colspan="{{ benchmarks|length + 2 }}" class="muted">No run started yet — click <b>Start</b>.</td></tr>
   </tbody>
 </table>
+{% if diff_fixture %}
+<link rel="stylesheet" href="{{ url_for('static', filename='unified-diff.css') }}">
+<section class="ud">
+  <p id="diff-error" role="alert" hidden></p>
+  <p id="saved" hidden><label>Saved run <select id="recording"></select></label>
+    <button id="back">Close recording</button></p>
+  <p class="key"><b>Strict</b> checks headers, line ranges and context.
+    <b>Git</b> runs <code>git apply --check</code> and may accept shifted lines.
+    <b>Exact</b> requires a strict patch and a byte-for-byte match.</p>
+  <section id="inspect">
+    <header><select id="task" aria-label="Case preview">
+      {% for key in diff_fixture.cases %}<option value="{{ key }}">{{ key.replace('_', ' ')|capitalize }}</option>{% endfor %}
+    </select><h2 id="title"></h2><select id="sample" aria-label="Sample" hidden></select></header>
+    <p id="instruction"></p><p id="reason" hidden></p>
+    <div class="panes">
+      <div><h3 id="left">Original file</h3><pre id="reply"></pre></div>
+      <div><h3>One correct patch</h3><pre id="reference"></pre></div>
+    </div>
+    <details><summary>Prompt and source file</summary><pre id="prompt"></pre></details>
+  </section>
+  <p class="key">History retains exact scores. Save JSONL to keep the current patches before
+    rerunning a cell or restarting RainBox. Open JSONL reads a recording in this browser.</p>
+</section>
+<script type="application/json" id="fixture">{{ diff_fixture|tojson }}</script>
+<script src="{{ url_for('static', filename='unified-diff.js') }}"></script>
+{% endif %}
 
 <script>
+const diffUI = window.unifiedDiff;
 const benchmarkNames = {{ benchmark_names_json|safe }};
 
 // Stored results, {benchmark_name: {target_uuid: {complete:[], partial:[]}}}.
@@ -359,7 +393,7 @@ function cellStart(b, uuid, bi, running) {
 
 function renderBench(b, ti, bi, targetUuid) {
   const bname = benchmarkNames[bi];
-  const card = historyCard(bname, targetUuid);
+  const card = (diffUI ? diffUI.cell(b, targetUuid) : '') + historyCard(bname, targetUuid);
   if (b.status === 'done') {
     return `<div>${fmtCounts(b)}</div>${benchDetails(b)}${benchStories(b, ti, bi)}${card}`;
   }
@@ -433,10 +467,12 @@ function render(state) {
   const statusEl = document.getElementById('status');
   if (state.blocked_by) {
     statusEl.textContent = `${state.blocked_by} is running — benchmarks run one at a time`;
-  } else if (state.total_targets === 0) {
+  } else if (!state.targets.length) {
     statusEl.textContent = 'no targets (no available model configs)';
+  } else if (state.running && state.cooling_until) {
+    statusEl.textContent = 'Cooling down · ' + Math.max(0, Math.ceil(state.cooling_until - Date.now()/1000)) + 's';
   } else if (state.running) {
-    statusEl.textContent = `running — target ${state.current_target_index + 1} of ${state.total_targets}`;
+    statusEl.textContent = `running — target ${(state.current_run_index ?? 0) + 1} of ${state.total_targets}`;
   } else if (state.ended_at) {
     statusEl.textContent = state.aborted ? `aborted at ${new Date(state.ended_at * 1000).toLocaleTimeString()}`
                                          : `complete at ${new Date(state.ended_at * 1000).toLocaleTimeString()}`;
@@ -444,9 +480,11 @@ function render(state) {
     statusEl.textContent = 'idle';
   }
 
+  if (diffUI) diffUI.update(state);
   const body = document.getElementById('grid-body');
   if (!state.targets || state.targets.length === 0) {
     body.innerHTML = `<tr><td colspan="${benchmarkNames.length + 2}" class="muted">No available model configs. Add one in <a href="/settings/models/configs">/settings/models/configs</a> first.</td></tr>`;
+    if (diffUI) body.querySelector('td').innerHTML = 'No available text model overrides. Add an override in <a href="/settings/models/configs">Models → Configs</a>.';
     return;
   }
 
@@ -485,7 +523,7 @@ function render(state) {
 
   const busy = !!state.running || !!state.blocked_by;
   const topStart = document.getElementById('start-btn');
-  if (topStart) topStart.disabled = busy;
+  if (topStart && !diffUI) topStart.disabled = busy;
   // Grouped by completeness when "Complete runs first" is on, keeping the
   // listed order within each group.
   const shown = document.getElementById('complete-first').checked
@@ -529,6 +567,7 @@ function render(state) {
     const scoreCell = `<td class="score">${score.toFixed(4)}${rankBadge}</td>`;
     const targetCell = `<td class="target">
       <div class="target-row">
+        ${diffUI ? diffUI.checkbox(t, busy) : ''}
         <div class="target-lines">${providerLine}${escapeHtml(t.model_display_name || t.model_name)}${sub}${warmup}</div>
         <div class="target-actions">${startBtn}</div>
       </div>
@@ -548,7 +587,8 @@ const WARMUP_KEY = 'pp-benchmark-warmup';
 // untouched and the endpoint keeps its warm-up default.
 function warmupQuery(separator) {
   const el = document.getElementById('warmup-toggle');
-  return el ? separator + 'warmup=' + (el.checked ? '1' : '0') : '';
+  const query = el ? separator + 'warmup=' + (el.checked ? '1' : '0') : '';
+  return diffUI ? query + diffUI.query(separator === '?') : query;
 }
 (function initWarmupToggle() {
   const el = document.getElementById('warmup-toggle');
@@ -643,6 +683,7 @@ def render_benchmark_page(
     show_artifacts: bool = False,
     artifact_endpoint: str | None = None,
     show_warmup_toggle: bool = False,
+    diff_fixture: dict | None = None,
 ) -> str:
     """Render the shared benchmark-suite page (table of targets × specs with
     live polling) for one spec set + runner. Used by /settings/benchmark/basic and
@@ -652,11 +693,8 @@ def render_benchmark_page(
     trials produce something worth reading — the story suite. Off elsewhere,
     where there is nothing to copy.
 
-    `show_warmup_toggle` adds the "Warm up LLM" checkbox. Only the story suite
-    has it: that is the set being read for cache behaviour, where warming a
-    model before the first trial hides the thing under observation. The other
-    pages are read for timings and always warm up. Turning it on elsewhere is
-    this one flag plus passing `warmup` through that page's start endpoint."""
+    `show_warmup_toggle` adds the "Warm up LLM" checkbox. The Story and
+    Unified diff suites offer it. Other suites always warm up."""
     from flask import url_for
 
     return render_template_string(
@@ -673,6 +711,7 @@ def render_benchmark_page(
         show_artifacts=show_artifacts,
         artifact_url=url_for(artifact_endpoint) if artifact_endpoint else '',
         show_warmup_toggle=show_warmup_toggle,
+        diff_fixture=diff_fixture,
     )
 
 

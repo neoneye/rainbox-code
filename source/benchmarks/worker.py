@@ -57,9 +57,18 @@ def main() -> None:
         else [(bi, spec) for bi, spec in enumerate(specs) if bi in set(chosen)]
     )
 
+    budget = None
+    if req.get("spec_set") == "unified_diff":
+        from benchmarks.unified_diff_worker import CallBudget
+        budget = CallBudget(req.get("streak", 0), emit)
+        selected = [(bi, (name, cls, dict(kwargs, budget=budget, num_trials=req.get("repeats", kwargs["num_trials"]))))
+                    for bi, (name, cls, kwargs) in selected]
+
     app = make_app()
     with app.app_context():
         if not skip_warmup:
+            if budget:
+                budget.before_call()
             emit({"t": "target_status", "status": "warming_up"})
             t0 = time.monotonic()
             try:
@@ -87,6 +96,7 @@ def main() -> None:
                             "correct": bool(trial.correct),
                             "had_error": trial.error is not None,
                             "elapsed": trial.elapsed,
+                            **({"diff_row": trial.diff_row} if hasattr(trial, "diff_row") else {}),
                         })
                         # Trials that produce something worth reading (the
                         # story benchmarks) ship it back so the page can offer

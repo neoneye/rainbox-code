@@ -10,13 +10,14 @@ runner and shows progress while it works.
   model. Code: `benchmarks/basic.py`, `benchmarks/runner.py`,
   `webapp/benchmark_views.py`.
 - **`/settings/benchmark/unified-diff`** — [five text edits](#unified-diffs)
-  on locally installed Ollama text models. Select models, one or all cases
-  and 1–10 samples per case. Select a case name to inspect the reply beside
-  a reference patch. The server holds the latest run in memory. Save JSONL
-  before starting another run or restarting. Open JSONL reads a recording
-  from the CLI or page in the browser, without uploading it or calling a model.
-  The page uses the CLI settings and seeds. Each request runs in a stoppable
-  child process and appears on Activity as `benchmark.unified_diff`.
+  across available model overrides. Each row uses its provider's saved
+  settings, including Ollama thinking or the configured reasoning effort.
+  Select rows for a comparison, start a row or run one cell. Start all
+  includes remote providers. Samples per case range from 1 to 10.
+  The shared grid retains exact scores. Select a cell's verdicts to inspect
+  replies and reference patches. Save JSONL before rerunning a cell or
+  restarting to keep the replies. Open JSONL reads a recording in the browser.
+  Each call appears on Activity as `benchmark.unified_diff`.
 - **`/settings/benchmark/edit-document`** — runs an edit-document agent (v1–v6) against
   a fixed set of edit tasks and scores the resulting document byte-for-byte.
   Code: `benchmarks/editdocument.py`, `benchmarks/editdocument_runner.py`,
@@ -44,12 +45,12 @@ runner and shows progress while it works.
 
 ## Unified diffs
 
-**[Unified diffs](../benchmarks/unified_diff.py)** asks a local Ollama model to
+**[Unified diffs](../benchmarks/unified_diff.py)** asks a model to
 edit the same 23-line checklist five ways. Easy cases add a first line, add a
 last line or change one specified TODO to DONE. Medium changes two TODOs and
 hard changes three. Seven unchanged lines separate adjacent TODOs.
 
-From `source/`, preview offline or run one sample per case with Git installed.
+The standalone CLI uses local Ollama with thinking off. From `source/`, preview offline or run one sample per case with Git installed.
 
 ```bash
 DATABASE_URL=postgresql+psycopg://localhost/rainbox_claude venv/bin/python -m benchmarks.unified_diff
@@ -312,7 +313,7 @@ function-calling overrides.
 `_state` is in memory, so on its own a restart empties every grid and there is
 no earlier number to read a newly-added model against. `benchmark_result`
 (`db/benchmark.py`) is what survives, for `/settings/benchmark/basic`,
-`/settings/benchmark/story` and `/settings/benchmark/kanban` — the three that share
+`/settings/benchmark/story` and the Kanban, MCP and Unified diff pages that share
 `BenchmarkRunner`. `/settings/benchmark/edit-document` has its own runner and keeps no
 history.
 
@@ -400,7 +401,7 @@ is already in memory.
 in `localStorage` under `pp-benchmark-warmup` and sent to `…/start` as
 `?warmup=0|1`. The story suite is the one read for *cache* behaviour, and there
 a model warmed before the first trial is the thing under observation, not noise
-to remove. The other pages are read for timings and always warm up; giving one
+to remove. Unified diff offers the same toggle. Other pages always warm up; giving one
 of them the toggle is `show_warmup_toggle=True` plus passing `warmup` through
 that page's start endpoint.
 

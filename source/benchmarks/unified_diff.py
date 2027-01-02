@@ -146,11 +146,15 @@ def score(case: Case, reply: str) -> dict:
     return dict(git_check=applies, valid=True, correct=actual == case.expected, actual=actual)
 
 
-def request(model: str, case: Case, seed: int) -> dict:
+def messages(case: Case) -> list[dict]:
     user = f"{case.instruction}\n\nContents of checklist.txt follow verbatim.\n{SOURCE}"
+    return [dict(role="system", content=SYSTEM), dict(role="user", content=user)]
+
+
+def request(model: str, case: Case, seed: int) -> dict:
     return dict(model=model, stream=False, think=False,
                 options=dict(temperature=0.2, seed=seed, num_predict=512),
-                messages=[dict(role="system", content=SYSTEM), dict(role="user", content=user)])
+                messages=messages(case))
 
 
 def trial(body: dict, case: Case, *, invoke=None) -> dict:

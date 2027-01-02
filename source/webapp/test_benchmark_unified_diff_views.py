@@ -1,121 +1,166 @@
-"""Offline UI and worker checks for the unified diff benchmark."""
-import threading
+"""The diff grid and worker must agree on which override made each patch."""
+from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
-from benchmarks import unified_diff as diff
-from benchmarks import unified_diff_runner as live
+import db
+from benchmarks import runner as shared, unified_diff as diff, unified_diff_worker as worker
 from benchmarks.exclusion import _BenchmarkSlot
+from benchmarks.unified_diff_runner import Runner
 from webapp import benchmark_unified_diff_views as views
 from webapp.core import app
 
 
+def config(provider, *overrides, available=True, decision=False):
+    cfg = SimpleNamespace(provider=provider, model_name="same", effective_display_name="Friendly",
+                          arguments={"temperature": 0.1}, available=available, systemone=decision)
+    return cfg, [SimpleNamespace(uuid=uuid4(), overrides=args, display_name="", effective_display_name="t0.1")
+                 for args in overrides]
+
+
+HIGH = {"additional_kwargs": {"extra_body": {"reasoning": {"effort": "high"}}}}
+
+
 @pytest.fixture
-def runner(monkeypatch):
-    instance = live.Runner(app)
-    monkeypatch.setattr(views, "runner", instance)
-    monkeypatch.setattr(live, "SLOT", _BenchmarkSlot())
-    monkeypatch.setattr(views, "targets", lambda: {"small": "a", "large": "b"})
-    monkeypatch.setattr(live.activity, "record_direct_call", lambda **kw: None)
-    yield instance
-    instance.cancel.set()
-    if hasattr(instance, "thread"):
-        instance.thread.join(timeout=3)
+def tree(monkeypatch):
+    models = [config("ollama", {"thinking": False}, {"thinking": True}),
+              config("lm_studio", {}, HIGH), config("openrouter", HIGH), config("jan", {}),
+              config("unsloth_studio", HIGH), config("ollama", {}, decision=True),
+              config("jan", {}, available=False), config("ollama")]
+    monkeypatch.setattr(db, "list_model_configs_with_overrides", lambda: models)
+    monkeypatch.setattr(views, "runner", Runner())
+    monkeypatch.setattr(shared, "SLOT", _BenchmarkSlot())
+    monkeypatch.setattr(db, "record_benchmark_result", lambda **kw: None)
+    return models
 
 
-def test_page_and_picker(runner):
+def test_grid_lists_available_overrides_by_uuid_even_without_structured_output(tree):
     client = app.test_client()
     page = client.get("/settings/benchmark/unified-diff")
     assert page.status_code == 200
     assert 'href="/settings/benchmark/unified-diff" class="pp-active"' in page.text
+    assert '<th>Target</th>' in page.text and 'id="start-btn"' in page.text
+    assert "Ollama models" not in page.text
     for case in diff.CASES:
         assert case.name in page.text
-    assert client.get(views.API + "/models").json == {"models": ["large", "small"]}
+    targets = client.get(views.API + "/state").json["targets"]
+    assert [t["uuid"] for t in targets] == [str(o.uuid) for _, ovs in tree[:5] for o in ovs]
+    assert [t["provider"] for t in targets] == [
+        "ollama", "ollama", "lm_studio", "lm_studio", "openrouter", "jan", "unsloth_studio"]
+    assert all(t["model_display_name"] == "Friendly" for t in targets)
+    assert [t["display_name"].split()[-1] for t in targets[:4]] == ["off", "on", "default", "high"]
 
 
-def test_only_local_text_models(monkeypatch):
-    def fake(path, body=None):
-        if path == "tags":
-            return {"models": [dict(name="small", digest="a"), dict(name="embed", digest="b"),
-                               dict(name="remote", digest="c", remote_host="elsewhere")]}
-        assert path == "show" and body["model"] != "remote"
-        return {"capabilities": ["completion" if body["model"] == "small" else "embedding"]}
-
-    monkeypatch.setattr(diff, "ollama", fake)
-    assert live.targets() == {"small": "a"}
-
-
-@pytest.mark.parametrize("data", [
-    {}, {"models": ["unknown"]}, {"models": ["small", "small"]}, {"models": ["small"], "case": "x"},
-    {"models": ["small"], "repeats": True}, {"models": ["small"], "repeats": 11},
-])
-def test_bad_request_never_starts_a_worker(runner, data):
-    assert app.test_client().post(views.API + "/start", json=data).status_code == 400
-    assert not runner.state["running"] and not hasattr(runner, "thread")
-
-
-def test_selected_case_and_incremental_results(runner, monkeypatch):
+@pytest.mark.parametrize("provider,args", [
+    ("ollama", {"thinking": False}), ("ollama", {"thinking": True}),
+    ("lm_studio", HIGH), ("openrouter", HIGH), ("unsloth_studio", HIGH), ("jan", {})])
+def test_plain_chat_preserves_the_override_and_omits_secrets(monkeypatch, provider, args):
+    uid = uuid4()
+    resolved = dict(args, temperature=0.75, api_key="not-for-export")
     calls = []
-    monkeypatch.setattr(live.activity, "record_direct_call", lambda **kw: calls.append(kw))
 
-    def worker(module, request, emit, cancel):
-        body = request["body"]
-        assert request["digest"] == {"small": "a", "large": "b"}[body["model"]]
-        if body["model"] == "large":
-            emit({"error": "failed"})
-        else:
-            emit({"message": {"content": "--- a/checklist.txt\n+++ b/checklist.txt\n"
-                                         "@@ -0,0 +1 @@\n+Morning shift\n"}})
-        return False
+    def resolve(target):
+        assert target == uid
+        return provider, "same", resolved
 
-    monkeypatch.setattr(live, "stream_target_subprocess", worker)
+    def prepare(*settings):
+        calls.append(settings)
+
+        def chat(messages):
+            assert [m.content for m in messages] == [m["content"] for m in diff.messages(diff.CASES[0])]
+            patch = "--- a/checklist.txt\n+++ b/checklist.txt\n@@ -0,0 +1 @@\n+Morning shift\n"
+            return SimpleNamespace(message=SimpleNamespace(content=patch))
+
+        return SimpleNamespace(chat=chat)
+
+    monkeypatch.setattr(db, "resolved_model_kwargs", resolve)
+    monkeypatch.setattr(worker.llm, "prepare_llm", prepare)
+    trials = []
+    result = worker.BenchmarkUnifiedDiff(uid, "prefix", 2, worker.CallBudget(0, calls.append)).run(trials.append)
+    assert calls[0] == (provider, "same", resolved)
+    assert len(trials) == result.correct == 2
+    assert trials[0].diff_row["target_uuid"] == str(uid)
+    assert "not-for-export" not in str(trials)
+
+
+@pytest.mark.parametrize("query", ["target_uuid=unknown", "bench=-1", "bench=5", "repeats=0", "repeats=11"])
+def test_bad_request_never_starts_a_worker(tree, query):
+    if not query.startswith("target_uuid"):
+        query += f"&target_uuid={tree[0][1][0].uuid}"
+    assert app.test_client().post(views.API + "/start?" + query).status_code == 400
+    assert not views.runner.get_state()["running"]
+    assert shared.SLOT.holder() is None
+
+
+def test_missing_selection_never_runs_every_provider(tree):
     client = app.test_client()
-    data = {"models": ["small", "large"], "case": "prefix", "repeats": 2}
-    run = client.post(views.API + "/start", json=data).json["run"]
-    runner.thread.join(3)
-    state = client.get(views.API + "/state?run=previous&after=2").json
-    assert state["offset"] == 0 and state["status"] == "Complete" and state["total"] == 4
-    assert state["rows"][0]["correct"]
-    assert [r["request"]["options"]["seed"] for r in state["rows"]] == [1999, 2000] * 2
-    tail = client.get(views.API + f"/state?run={run}&after=2").json
-    assert tail["rows"] == state["rows"][2:]
-    assert tail["rows"][0]["error"] == "failed"
-    assert len(calls) == 4 and calls[-1]["error"] == "failed"
-    assert live.SLOT.holder() is None
+    assert client.post(views.API + "/start").status_code == 400
+    assert client.post(views.API + "/start", json={"models": ["old-client"]}).status_code == 400
 
 
-def test_stop_and_exclusion(runner, monkeypatch):
-    started = threading.Event()
+def test_single_target_progress_and_stop(tree, monkeypatch):
+    from threading import Event
 
-    def worker(module, request, emit, cancel):
+    started = Event()
+
+    def stream(module, request, emit, cancel):
         started.set()
         return cancel.wait(3)
 
-    monkeypatch.setattr(live, "stream_target_subprocess", worker)
+    monkeypatch.setattr(shared, "stream_target_subprocess", stream)
     client = app.test_client()
-    run = client.post(views.API + "/start", json={"models": ["small"]}).json["run"]
+    uid = str(tree[1][1][1].uuid)
+    assert client.post(views.API + "/start", data={"target_uuid": uid}).json["started"]
     assert started.wait(2)
-    assert client.post(views.API + "/start", json={"models": ["large"]}).status_code == 409
-    assert client.post(views.API + "/stop", json={"run": "stale"}).status_code == 409
-    assert not runner.cancel.is_set()
-    assert client.post(views.API + "/stop", json={"run": run}).status_code == 200
-    runner.thread.join(2)
-    assert runner.snapshot()["status"] == "Stopped" and not runner.rows
-    assert live.SLOT.holder() is None
+    state = client.get(views.API + "/state").json
+    assert state["current_run_index"] == 0 and state["total_targets"] == 1
+    assert client.post(views.API + "/stop").json["stopping"]
+    views.runner._thread.join(3)
+    assert views.runner.get_state()["aborted"]
+    assert shared.SLOT.holder() is None
 
 
-def test_stop_during_cooldown_between_runs(runner, monkeypatch):
-    runner.streak = 10
-    runner.last_call = live.time.monotonic()
-    waiting = threading.Event()
+def test_compare_and_rerun_one_cell_without_overwriting_its_neighbor(tree, monkeypatch):
+    first, second = [str(ov.uuid) for ov in tree[0][1]]
+    requests = []
 
-    def wait(seconds):
-        assert 0 < seconds <= 60
-        waiting.set()
-        return True
+    def stream(module, request, emit, cancel):
+        requests.append(request)
+        bi, = request["bench_indices"]
+        emit(dict(t="bench_status", bi=bi, status="running"))
+        for i in range(request["repeats"]):
+            emit(dict(t="trial", bi=bi, correct=False, elapsed=1, had_error=False,
+                      diff_row=dict(target_uuid=request["target_uuid"], reply="patch", git_check=True)))
+        emit(dict(t="bench_status", bi=bi, status="done"))
+        return False
 
-    monkeypatch.setattr(runner.cancel, "wait", wait)
-    runner.start({"small": "a"}, diff.CASES, 1)
-    runner.thread.join(2)
-    assert waiting.is_set() and runner.snapshot()["status"] == "Stopped"
-    assert not runner.rows and live.SLOT.holder() is None
+    monkeypatch.setattr(shared, "stream_target_subprocess", stream)
+    client = app.test_client()
+    url = views.API + f"/start?bench=2&target_uuid={first}"
+    assert client.post(url + f"&target_uuid={second}&repeats=2").json["started"]
+    views.runner._thread.join(3)
+    assert client.post(url).json["started"]
+    views.runner._thread.join(3)
+    assert [r["target_uuid"] for r in requests] == [first, second, first]
+    assert all(r["skip_warmup"] for r in requests)
+    state = client.get(views.API + "/state")
+    assert "patch" not in state.text
+    cells = [t["benchmarks"][2] for t in state.json["targets"][:2]]
+    assert [c["git_check"] for c in cells] == [1, 2]
+    assert [c["trials_total"] for c in cells] == [1, 2]
+    tree[0][1].reverse()
+    client.get(views.API + "/state")
+    rows = client.get(views.API + f"/results?target_uuid={second}&case=replace_one").json
+    assert len(rows) == 2 and all(r["target_uuid"] == second for r in rows)
+    assert len(client.get(views.API + "/results").json) == 3
+
+
+def test_cooldown_includes_previous_worker(monkeypatch):
+    events = []
+    monkeypatch.setattr(worker.time, "sleep", events.append)
+    budget = worker.CallBudget(9, events.append)
+    budget.before_call()
+    budget.before_call()
+    assert events[0]["streak"] == 10 and events[1]["t"] == "cooling"
+    assert events[2] == 60 and events[3]["streak"] == 1
