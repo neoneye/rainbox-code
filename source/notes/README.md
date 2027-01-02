@@ -157,6 +157,9 @@ result or identify a missing step.
 The [prompt evolution proposal](proposals/2027-01-02-evolving-prompts-for-conversation-state.md)
 asks whether evolving a local prompt repairs more memory errors than
 generating fresh prompts on the same budget. It starts with name ownership.
+The [specialist prompts proposal](proposals/2027-01-02-specialists-and-prompt-hybrids.md)
+asks whether a hybrid can inherit different strengths from two prompts
+that tie overall but excel on different inputs.
 The [task generator proposal](proposals/2027-01-01-a-system-prompt-that-creates-tasks.md)
 asks whether a local model can invent language tasks that expose repeatable
 errors. It also describes how to compare Markdown and JSON answers.
