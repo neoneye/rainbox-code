@@ -160,6 +160,9 @@ generating fresh prompts on the same budget. It starts with name ownership.
 The [specialist prompts proposal](proposals/2027-01-02-specialists-and-prompt-hybrids.md)
 asks whether a hybrid can inherit different strengths from two prompts
 that tie overall but excel on different inputs.
+The [office of domain experts proposal](proposals/2027-01-02-office-of-domain-experts.md)
+compares referrals, group conversations, a bulletin board and competing
+teams. It asks when to create a new room and how to test its contribution.
 The [task generator proposal](proposals/2027-01-01-a-system-prompt-that-creates-tasks.md)
 asks whether a local model can invent language tasks that expose repeatable
 errors. It also describes how to compare Markdown and JSON answers.
