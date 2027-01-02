@@ -162,7 +162,9 @@ asks whether a hybrid can inherit different strengths from two prompts
 that tie overall but excel on different inputs.
 The [office of domain experts proposal](proposals/2027-01-02-office-of-domain-experts.md)
 compares referrals, group conversations, a bulletin board and competing
-teams. It asks when to create a new room and how to test its contribution.
+teams. Its [room builder](proposals/2027-01-02-office-of-domain-experts.md#when-the-receptionist-calls-the-room-builder)
+chooses a local template and explores a new design with optional cloud
+assistance when the catalog falls short.
 The [task generator proposal](proposals/2027-01-01-a-system-prompt-that-creates-tasks.md)
 asks whether a local model can invent language tasks that expose repeatable
 errors. It also describes how to compare Markdown and JSON answers.

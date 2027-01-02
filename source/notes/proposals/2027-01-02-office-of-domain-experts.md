@@ -1,7 +1,7 @@
 # An office building of domain experts
 
-**2027-01-02 · Research proposal.** The four arrangements below have
-not been compared in RainBox. No live assistant or room settings change.
+**2027-01-02 · Research proposal.** The room builder and template catalog
+are proposed. Neither experiment has run. No live settings change.
 
 Imagine visiting an office building. Each room houses one to three domain
 experts. The receptionist can send you to a room, borrow a specialist for
@@ -95,26 +95,107 @@ with no personal profile. Later, compare the same decision with a relevant
 fact supplied, available on request, or absent. Include cases where the
 correct response is to ask the client.
 
-## Open a room when the building lacks a skill
+## When the receptionist calls the room builder
 
-Suppose a visitor cannot turn around. The meeting requests an accessibility
-review. Record the unresolved question, the evidence behind the request,
-why the current rooms cannot answer it and what would count as a useful
-contribution. A room can begin with one specialist and host up to three.
-A single local model can fill several roles in separate calls.
+Suppose a visitor cannot turn around. The museum meeting needs an
+accessibility review. The receptionist checks the directory. If no room
+covers the request, it sends the builder the unresolved question, the
+closest matches and why they fell short, the permitted evidence, the
+available budget and what a useful answer would accomplish.
 
-1. Check for an existing expert. If a necessary fact is missing, ask for
-   it. Inventing an expert cannot establish the dimensions of the gallery.
-2. If a method is missing, use the [prompt writer](2027-01-01-local-prompt-writing-and-node-discovery.md)
-   to draft a temporary specialist. Give it only the relevant constraints.
-   A generated title conveys no credentials, extra permissions or tools.
-3. Allow one new room per case initially. Charge its design and consultation
-   to the case. Close it afterwards. Keep its instructions and trace for
-   evaluation separately from any client material.
-4. Replay from the request with three alternatives on the same budget.
-   Create the specialist, let an existing expert reconsider, or spend the
-   calls checking the evidence. Reuse the specialist only if its method
-   helps on fresh cases. Retire duplicates and record why.
+**A missing room and a missing template are different discoveries.** An
+accessibility review might fit the same draft, critique and revision
+process as a technical review. The builder can open a new room without
+inventing a new way to work. If the missing ingredient is the width of
+a doorway, ask for the measurement.
+
+The four arrangements above describe how people across the office work
+together. A template describes how one room produces its contribution.
+The receptionist can borrow one expert whose answer takes several calls.
+
+### Start with a small local catalog
+
+Try five templates within a working range of three to ten. Keep the
+builder itself simple at first. Python supplies the catalog and enforces
+the limits. A local model selects a template and explains its choice.
+
+| Template | How the room works | When to try it | Calls per use |
+| --- | --- | --- | ---: |
+| T1 · Single expert | One model receives a focused brief and returns an answer | A direct decision with all evidence present | 1 |
+| T2 · Revision | Draft, critique against the brief, revise | A plausible draft can omit a constraint | 3 |
+| T3 · Decomposition | Extract claims, match them to evidence, let D1 or D3 decide | A verdict depends on distinguishing claims from observations | 3 |
+| T4 · Competing answers | Generate two independent answers, then ask D1 or D3 to compare them in both orders | Several methods could work and the differences are hard to anticipate | 4 |
+| T5 · Conditional review | D1 or D3 checks a prerequisite. Call a specialist only if needed | Many cases have a cheap, reliable exit | 1–2 |
+
+For T4, allow a tie or rejection of both. If reversing the answers changes
+the winner, record an unresolved comparison. For T5, send uncertain cases
+to the specialist and count missed cases separately. Test the decision
+models on labeled examples before trusting either with an early exit.
+
+### What the builder produces
+
+The builder returns a structured room description. It names the template
+revision, one to three roles, the local model and short instruction for
+each step, which evidence and earlier outputs each step receives and in
+what order, the expected result, the stopping rule and the cost ceiling.
+Use the [prompt writer](2027-01-01-local-prompt-writing-and-node-discovery.md)
+where a role needs new instructions. Python validates the description
+against the template, available models and access rules before execution.
+The room cannot grant itself tools, data access or a larger budget.
+
+For the museum, T2 might give a designer the brief, give a reviewer the
+draft and the visitor's constraints, then return the specific objections
+to the designer. If the reviewer never saw the constraint about turning,
+repair that handoff before trying a different template.
+
+Open at most one temporary room during a visit. Charge construction and
+use to the visit. Close it afterwards. If the task recurs, compare the room
+with letting an existing expert reconsider or check the evidence again
+on the same budget. Register a reusable room only after it helps on fresh
+cases. Keep the method separate from the client's material.
+
+### When every template performs poorly
+
+Run the catalog comparison offline. Decide in advance what counts as an
+acceptable result, which mistakes disqualify an answer and what the task
+can afford. Keep a record of each template tried and why any was skipped.
+An untested template or an exhausted budget leaves the question open.
+
+Trace the first consequential mistake. Did the receptionist miss an
+existing room? Did the builder choose poorly? Did the expert lack evidence,
+misread a sound brief or receive an unusable prompt? Did the judge reward
+a wrong answer? Replay that step with the suspected defect corrected.
+If a repair works, keep the simpler architecture and record the fix.
+
+If every applicable template still fails repeatedly, describe the shared
+failure and the operation the catalog seems to lack. For example, every
+room might notice a correction yet leave earlier conclusions in place.
+A candidate template could track which claims depend on the corrected
+fact and revisit only those claims. Test whether that helps more than
+simply rereading the corrected brief.
+
+### Invite a cloud model to help design a template
+
+The operator can review and explicitly share a research brief with a
+frontier model. Use an abstract task, synthetic reproductions, failed
+graphs and their scores, local model limitations and the inference budget.
+Keep private requests, profiles, raw traces, credentials and held-out
+cases local. If offline, save the brief for later. The current request
+can end with a qualified answer or an explicit unresolved question.
+
+Ask the consultant to challenge the diagnosis first. Could an existing
+template handle the task? If a new one is justified, request a reusable
+graph, the purpose of each step, expected failure modes and a case that
+would disprove the idea. Review the design together. The cloud model
+has no role in operating the finished room.
+
+Run the proposed graph locally against the strongest existing template
+and a simpler repair under equal limits. Keep the answer key independent
+of the designer. Require a gain on unseen cases and check a second task
+before adding a general template. A domain-specific success can stay
+with that room. Keep a versioned catalog entry with the hypothesis,
+provenance, model requirements, measured costs, wins, regressions and
+the reason to adopt, merge, retire or reject it.
 
 ## First experiment · can the office remember a correction?
 
@@ -139,10 +220,10 @@ Score the proposal without writing state or exporting anything.
 
 For case 4, deliver the correction as a separate turn. In case 5, show
 two equally relevant export presets with the formats in opposite order.
-Hide the answer key. Require the selected format or clarification, the standing preference,
-and the source message IDs. Check all three. A correct guess based on a
-superseded instruction fails. Vary wording and reverse the default in
-fresh cases before drawing conclusions.
+Hide the answer key. Require the selected format or clarification, the
+standing preference and the source message IDs. Check all three. A correct
+guess based on a superseded instruction fails. Vary wording and reverse
+the default in fresh cases before drawing conclusions.
 
 | Arrangement | Maximum calls per case |
 | --- | --- |
@@ -155,8 +236,9 @@ fresh cases before drawing conclusions.
 
 Use the same local Gemma model initially. Keep the same total input and
 output token ceilings per case across the five multi-call arrangements.
-Count routing, passes, grading by a model and retries against each limit. Five cases cost at
-most **130 calls** for the table. Reserve up to 20 for diagnostic replays.
+Count routing, passes, grading by a model and retries against each limit.
+Five cases cost at most **130 calls** for the table. Reserve up to 20
+for diagnostic replays.
 Stop at 150, cool for 60 seconds after every ten calls and allow manual
 Stop throughout. Record incomplete cases. The Python answer key costs
 no model calls. Later test D1 or D3 for bounded routing decisions.
@@ -166,6 +248,37 @@ by rereading, the extra opportunity to reconsider may explain the gain.
 Compare exact successes, unnecessary clarifications, regressions, calls,
 tokens and elapsed time per case. Five cases can expose a failure. They
 cannot establish a winning organization.
+
+## Separate experiment · can the builder choose a template?
+
+Use [Prompt lab's excessive praise task](../../benchmarks/prompt_lab/generosity.py).
+The builder sees the task and output contract. Before any scores arrive,
+record its preferred template and the failure it expects that template
+to prevent. Configure all five locally. Keep the answer key in Python.
+
+Use four balanced development cases and four fresh, balanced cases on
+different topics. In the fresh set, include a pair with identical praise
+where only the evidence changes. Freeze all configurations before opening the fresh
+cases. Check the verdict, count false accusations and missed exaggerations
+separately, and inspect whether the stated reason cites real evidence.
+Count invalid answers and unresolved comparisons as incomplete.
+
+The five templates together cost at most 13 calls per case, or 104 for
+eight cases. In a separate 150-call block, reserve the other 46 for
+selection, construction, retries and diagnostic replays. Apply the same
+cooling and Stop rules as in the first experiment. Report construction
+cost separately so we can see how many visits would justify reuse.
+
+Compare the builder's choice with T1 and the best fixed template chosen
+on development cases. Count every incomplete case as a miss. For this
+pilot, require a correct verdict on both sides of the matched pair and
+at least three of four fresh cases. Break ties by lower cost.
+
+If an alternative succeeds where the chosen room
+fails, investigate selection. If every room makes the same mistake,
+investigate shared inputs and grading before requesting a new design.
+This pilot can reveal a bad choice. Repeat across task families before
+claiming the builder can choose well.
 
 ## Did one expert change another's mind?
 
