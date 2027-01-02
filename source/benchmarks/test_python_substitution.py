@@ -20,8 +20,9 @@ def test_prompt_numbers_every_line_and_exposes_only_the_edit_request():
         system, user = task.messages(case)
         assert [system["role"], user["role"]] == ["system", "user"]
         for helper in ("replace_line", "replace_range", "line(n).replace", "delete_line",
-                       "swap_line", "prepend", "append"):
+                       "swap_line", "insert", "append"):
             assert helper + "(" in system["content"]
+        assert "prepend(" not in system["content"]
         assert case.instruction in user["content"]
         assert user["content"].endswith(task.numbered(case))
         assert case.expected not in user["content"]
@@ -38,14 +39,14 @@ def test_same_documents_and_exact_edits_as_the_original_suites():
 
 @requires_sandbox
 @pytest.mark.parametrize("case,program", [
-    (CASES[0], 'prepend("Morning shift")'),
+    (CASES[0], 'insert(1, "Morning shift")'),
     (CASES[1], '```python\nappend("Shift complete")\n```'),
     (CASES[2], 'replace_line(12, "DONE Label the boxes")'),
     (CASES[3], 'line(4).replace("TODO", "DONE")\nline(20).replace("TODO", "DONE")'),
     (CASES[4], 'for n in [4, 12, 20]:\n    line(n).replace("TODO", "DONE")'),
     (CASES[5], r'append("\n")'),
     (CASES[6], 'append("bottom")'),
-    (CASES[7], r'replace_line(6, "- [ ] check insurance rules\n- [ ] move furniture")'),
+    (CASES[7], 'insert(7, "- [ ] move furniture")'),
     (CASES[8], 'delete_line(4)'),
     (CASES[9], 'line(4).replace("[ ]", "[x]")'),
 ], ids=[c.name for c in CASES])
@@ -62,13 +63,23 @@ def test_current_numbers_inclusive_ranges_multiline_swap_and_delete():
 replace_range(2, 5, "second\nthird")
 swap_line(1, 3)
 delete_line(2)
-prepend("first\n")
+insert(1, "first\n")
 append("last")
 ''')
     assert result["valid"] and not result["correct"]
     assert "Line 1" in result["reason"]
     assert result["actual"].splitlines() == [
         "first", "third", "Workshop checklist", *SOURCE.splitlines()[5:], "last"]
+
+
+@requires_sandbox
+def test_insert_shifts_lines_and_accepts_the_position_after_the_last_line():
+    result = task.score(CASES[6], r'''
+insert(2, "one\n  two")
+replace_line(4, "three")
+insert(7, "last")
+''')
+    assert result["actual"] == "comment\none\n  two\nthree\n\n\nlast\n"
 
 
 @requires_sandbox
@@ -82,7 +93,10 @@ def test_printing_the_expected_answer_does_not_edit_the_file():
     ("delete_line(0)", "IndexError"),
     ("swap_line(1, 24)", "IndexError"),
     ('replace_range(8, 3, "bad")', "ValueError"),
-    ("prepend(", "SyntaxError"),
+    ("insert(", "SyntaxError"),
+    ('insert(0, "x")', "IndexError"),
+    ('insert(25, "x")', "IndexError"),
+    ('prepend("x")', "NameError"),
 ])
 def test_runtime_and_program_errors(program, reason):
     result = task.score(CASES[0], program)
@@ -116,7 +130,7 @@ def test_worker_cancel_restores_signal_handler(monkeypatch):
 
     monkeypatch.setattr(sandbox, "run_python", stop)
     with pytest.raises(SystemExit):
-        task.score(CASES[0], 'prepend("x")')
+        task.score(CASES[0], 'insert(1, "x")')
     assert signal.getsignal(signal.SIGTERM) == previous
 
 
@@ -125,6 +139,7 @@ def test_worker_cancel_restores_signal_handler(monkeypatch):
     (CASES[5], "pass"),
     (CASES[6], 'replace_line(4, "bottom")'),
     (CASES[7], 'append("- [ ] move furniture")'),
+    (CASES[7], 'replace_line(7, "- [ ] move furniture")'),
 ])
 def test_blank_lines_and_section_boundaries_matter(case, program):
     result = task.score(case, program)

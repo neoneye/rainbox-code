@@ -109,10 +109,12 @@ files. The two append cases start with three blank lines after `comment`.
 The three task cases edit a Markdown list followed by a status section.
 Every sample starts with a fresh copy of its case's file.
 
-Line numbers refer to the
-current file. `replace_line` and `replace_range` replace whole lines, including
-both ends of a range. `line(n).replace(old, new)` changes literal matches in
-place. `delete_line`, `swap_line`, `prepend` and `append` also modify the file.
+Line numbers start at 1 and refer to the current file. `insert(n, text)`
+inserts before line `n`, moving that line down. Use `insert(1, text)` to
+prepend and `append(text)` to add lines at the end. `replace_line` and
+`replace_range` replace whole lines, including both ends of a range.
+`line(n).replace(old, new)` changes literal matches in place. `delete_line`
+removes a line and `swap_line` exchanges two lines.
 Strings can contain newlines. The benchmark supplies the final newline.
 
 **Ran** counts completed programs. **Edit** and the score count files that

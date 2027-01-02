@@ -23,7 +23,7 @@ Calls run in order. Line numbers start at 1 and refer to the current file.
 - line(n).replace(old, new) changes all literal matches on that line in place. Use quoted strings.
 - delete_line(n) removes one line.
 - swap_line(a, b) exchanges two lines.
-- prepend(text) adds lines before the first line.
+- insert(n, text) inserts lines before line n, shifting it down. Use insert(1, text) to prepend to the file.
 - append(text) adds lines after the last line.
 Use Python strings for text. Separate multiple lines with \n. Newlines at the ends of lines are automatic.
 Change only what was requested. Do not define the helpers, print the file, use Markdown or explain."""
@@ -47,9 +47,10 @@ import json
 def edit(source, program):
     rows = source.splitlines()
 
-    def index(n):
-        if type(n) is not int or not 1 <= n <= len(rows):
-            raise IndexError(f"line {n!r} outside 1..{len(rows)}")
+    def index(n, *, inserting=False):
+        limit = len(rows) + 1 if inserting else len(rows)
+        if type(n) is not int or not 1 <= n <= limit:
+            raise IndexError(f"line {n!r} outside 1..{limit}")
         return n - 1
 
     def lines(text):
@@ -73,8 +74,9 @@ def edit(source, program):
         i, j = index(a), index(b)
         rows[i], rows[j] = rows[j], rows[i]
 
-    def prepend(text):
-        rows[:0] = lines(text)
+    def insert(n, text):
+        pos = index(n, inserting=True)
+        rows[pos:pos] = lines(text)
 
     def append(text):
         rows.extend(lines(text))
@@ -90,7 +92,7 @@ def edit(source, program):
             return updated
 
     helpers = dict(replace_line=replace_line, replace_range=replace_range, line=line,
-                   delete_line=delete_line, swap_line=swap_line, prepend=prepend, append=append)
+                   delete_line=delete_line, swap_line=swap_line, insert=insert, append=append)
     with contextlib.redirect_stdout(None):
         exec(compile(program, "<model>", "exec"), helpers)
     return "".join(row + "\n" for row in rows)
