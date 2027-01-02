@@ -34,7 +34,33 @@ runner and shows progress while it works.
   `benchmarks/vision_runner.py`, `benchmarks/vision_worker.py`,
   `db/benchmark_vision.py`, `webapp/benchmark_vision_views.py`.
 
-Four further benchmarks have no page and no runner.
+## Command-line benchmarks
+
+**[Unified diffs](../benchmarks/unified_diff.py)** asks a local Ollama model to
+edit the same 23-line checklist five ways. Easy cases add a first line, add a
+last line or change one specified TODO to DONE. Medium changes two TODOs and
+hard changes three. Seven unchanged lines separate adjacent TODOs.
+
+From `source/`, preview offline or run one sample per case with Git installed.
+
+```bash
+DATABASE_URL=postgresql+psycopg://localhost/rainbox_claude venv/bin/python -m benchmarks.unified_diff
+DATABASE_URL=postgresql+psycopg://localhost/rainbox_claude venv/bin/python -m benchmarks.unified_diff gemma4:e4b-mlx --run /tmp/diffs.jsonl
+```
+
+Pass several installed model names to compare them, `--case replace_two`
+to isolate a case or `--repeats 3` for three seeds per case. The new JSONL
+file records each request, model digest, reply or call error, elapsed time,
+expected text and scores. The runner pauses for 60 seconds every ten calls.
+
+- **Strict** (`valid`) requires the requested two file headers and one or more
+  hunks whose line numbers, counts and source text match exactly. A missing
+  final newline on the diff itself is tolerated.
+- **Exact** (`correct`) also requires the file produced in memory to equal the
+  expected text, including whitespace and the final newline.
+- **Git accepted** (`git_check`) runs `git apply --check` independently on a
+  temporary copy. Git may relocate a hunk or reject a zero-context patch.
+  This check alone says nothing about whether the edit was the one requested.
 
 **`benchmarks/roster_completeness.py`** asks whether an incomplete roster's
 caveat actually stops a model inferring absence — a claim about model
