@@ -30,6 +30,11 @@ with persistent memory, symbolic reasoning, deterministic software and
 appropriate coordination, exhibit capabilities that none of its individual
 components possess?
 
+RainBox is a laboratory for that question. The personal assistant gives
+the experiments a practical test. When combining models, compare the
+result with the simplest approach on the same task. Check what the
+operator can now accomplish and how often they have to intervene.
+
 ### Research background and methodology
 
 | Project or competition | Relevant experience |
@@ -40,6 +45,7 @@ components possess?
 | PlanExe2 | A lightweight Python DAG runner replaced Luigi. Skills declare inputs and outputs and define the model tasks. |
 | Agent Memory Atlas | Comparing how memory systems store, retrieve and correct information. |
 | RainBox | Exploring how local models, memory and deterministic software work together. |
+| [Prompt lab](source/benchmarks/prompt_lab/README.md) | Can local models improve their own instructions, and how can we tell whether an improvement carries over to unfamiliar inputs? |
 
 **Explore decomposition and scaffolding.** PlanExe demonstrated how to
 organize a complex task into a work breakdown structure and pass new
@@ -76,6 +82,18 @@ the other. A better reply may eliminate the need for a correction. For
 end-to-end comparisons, hold the starting situation and operator goal
 fixed, let the dialogue branch and measure the outcome and effort spent
 on repairs. See the [simulated human proposal](source/notes/proposals/2027-01-01-simulated-human.md).
+
+**Test whether a pattern works for the wrong reason.** An ARC-AGI rule
+can fit every demonstration and fail on the test input. In Prompt lab,
+one more edit to a low-scoring prompt produced the search leader. The
+[blind tests](source/benchmarks/prompt_lab/prompt_chains_results.md)
+then exposed a flaw. The prompt told the model which conclusion to reach
+even when the passage supplied no evidence for it.
+
+Give exploratory changes room for a follow-up within the call budget.
+Before adopting a candidate, try a case that would expose its weakest
+assumption. Use an independent answer key where possible. If a model
+judges a pair, reverse the answer order and report any disagreement.
 
 ### Enduring principles
 
@@ -299,6 +317,11 @@ Follow the written conventions:
   direction of the product.
 - For larger work, write one complete spec, not many small ones.
 - State what was measured, on how many samples, and what was not checked.
+- When exploring an idea together, explain what surprised you, what else
+  could explain the result and which small experiment would distinguish
+  the explanations. Be as willing to challenge your own proposal as the
+  operator’s. Keep a promising observation separate from a demonstrated
+  improvement.
 
 ## Commits
 
