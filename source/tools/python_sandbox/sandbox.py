@@ -79,6 +79,7 @@ def run_python(
     cpu_seconds: int = CPU_SECONDS,
     wall_seconds: float = WALL_SECONDS,
     memory_budget_mb: float = MEMORY_BUDGET_MB,
+    cancel: threading.Event | None = None,
 ) -> SandboxResult:
     """Run one Python program in a fresh sandbox and return its outcome.
 
@@ -145,7 +146,9 @@ def run_python(
     baseline_mb: float | None = None
     while proc.poll() is None:
         elapsed = time.monotonic() - start
-        if elapsed > wall_seconds:
+        if cancel is not None and cancel.is_set():
+            kill_reason = "cancelled"
+        elif elapsed > wall_seconds:
             kill_reason = f"exceeded {wall_seconds:g}s wall clock"
         elif ready.is_set():
             rss = _rss_mb(proc.pid)

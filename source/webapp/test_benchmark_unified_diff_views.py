@@ -322,3 +322,80 @@ def test_cooldown_includes_previous_worker(monkeypatch):
     budget.before_call()
     assert events[0]["streak"] == 10 and events[1]["t"] == "cooling"
     assert events[2] == 60 and events[3]["streak"] == 1
+
+
+def test_python_substitution_has_its_own_page_and_the_same_targets(tree, monkeypatch):
+    from benchmarks import python_substitution as task
+
+    monkeypatch.setattr(views, "python_runner", Runner(task.SPEC_SET))
+    client = app.test_client()
+    page = client.get("/settings/benchmark/python-substitution")
+    assert page.status_code == 200
+    assert 'href="/settings/benchmark/python-substitution" class="pp-active"' in page.text
+    for route in ("state", "start", "stop", "results", "history"):
+        assert views.PYTHON_API + "/" + route in page.text
+    assert "1:Workshop checklist" in page.text and "23:Return the key" in page.text
+    targets = client.get(views.PYTHON_API + "/state").json["targets"]
+    other = client.get(views.API + "/state").json["targets"]
+    for field in ("uuid", "provider", "reasoning", "plain_only"):
+        assert [t[field] for t in targets] == [t[field] for t in other]
+    assert client.post(views.PYTHON_API + "/start").status_code == 400
+    assert client.post(views.PYTHON_API + "/start?target_uuid=unknown").status_code == 400
+    monkeypatch.setattr(db, "benchmark_history", lambda key: {"name": key})
+    assert client.get(views.PYTHON_API + "/history").json == {"name": task.SPEC_SET}
+    assert client.get(views.API + "/history").json != {"name": task.SPEC_SET}
+
+
+def test_python_score_counts_edits_and_tracks_sandbox_time_separately(tree, monkeypatch):
+    from benchmarks import python_substitution as task
+
+    uid = tree[1][1][1].uuid
+    runner = Runner(task.SPEC_SET)
+    monkeypatch.setattr(views, "python_runner", runner)
+    monkeypatch.setattr(db, "resolved_model_kwargs", lambda _: ("lm_studio", "same", HIGH))
+    events, requests = [], []
+    replies = iter(["pass", 'append("Shift complete")', "invalid"])
+
+    def stream_chat(messages):
+        assert messages[0].content == task.SYSTEM
+        assert messages[1].content.endswith(task.NUMBERED)
+        yield SimpleNamespace(delta=next(replies))
+
+    monkeypatch.setattr(worker.llm, "prepare_llm", lambda *args: SimpleNamespace(stream_chat=stream_chat))
+
+    def score(case, reply):
+        return dict(valid=reply != "invalid", correct=reply.startswith("append"), sandbox_seconds=1.5)
+
+    monkeypatch.setattr(task, "score", score)
+    _, cls, kwargs = runner.specs[1]
+    bench = cls(uid, budget=worker.CallBudget(0, events.append), **dict(kwargs, num_trials=3))
+    result = bench.run(lambda trial: events.append(dict(t="trial", bi=1, correct=trial.correct,
+                       elapsed=trial.elapsed, had_error=trial.error is not None, diff_row=trial.diff_row)))
+    assert result.correct == 1 and result.mistakes == 2
+    assert sum("sandbox_started" in e for e in events) == 3
+
+    def stream(module, request, emit, cancel):
+        requests.append(request)
+        emit(dict(t="bench_status", bi=1, status="running"))
+        for event in events:
+            emit(event)
+        emit(dict(t="bench_status", bi=1, status="done"))
+        return False
+
+    monkeypatch.setattr(shared, "stream_target_subprocess", stream)
+    client = app.test_client()
+    url = views.PYTHON_API + f"/start?bench=1&target_uuid={uid}&repeats=3"
+    assert client.post(url).json["started"]
+    runner._thread.join(3)
+    assert requests[0]["spec_set"] == task.SPEC_SET and requests[0]["bench_indices"] == [1]
+    state = client.get(views.PYTHON_API + "/state")
+    assert "Shift complete" not in state.text
+    target = next(t for t in state.json["targets"] if t["uuid"] == str(uid))
+    cell = target["benchmarks"][1]
+    assert cell["valid"] == 2 and cell["correct"] == cell["edits"] == 1
+    assert cell["sandbox_seconds"] == 4.5 and cell["sandbox_runs"] == 3
+    rows = client.get(views.PYTHON_API + f"/results?target_uuid={uid}&case=append").json
+    assert len(rows) == 3 and all(r["benchmark"] == task.SPEC_SET for r in rows)
+    assert rows[1]["request"]["reasoning"] == "high"
+    assert rows[1]["total_seconds"] == pytest.approx(rows[1]["seconds"] + 1.5)
+    assert client.get(views.API + "/results").json == []

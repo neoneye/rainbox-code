@@ -145,9 +145,16 @@ BENCHMARK_TEMPLATE: str = """
   <p id="diff-error" role="alert" hidden></p>
   <p id="saved" hidden><label>Saved run <select id="recording"></select></label>
     <button id="back">Close recording</button></p>
+  {% if diff_fixture.python %}
+  <p class="key"><b>Ran</b> counts programs that completed in the sandbox.
+    <b>Edit</b> counts exact file matches. The main time measures model output.
+    Sandbox time includes startup. Compare Edit and model time with
+    <a href="{{ url_for('benchmark_unified_diff_page') }}">Unified diff</a>.</p>
+  {% else %}
   <p class="key"><b>Valid</b> means the diff applies to checklist.txt at the stated lines.
     <b>Edit</b> checks the resulting file. <b>Git</b> reports <code>git apply --check</code>
     separately. Git can relocate hunks or reject patches without context.</p>
+  {% endif %}
   <section id="inspect">
     <header><select id="task" aria-label="Case preview">
       {% for key in diff_fixture.cases %}<option value="{{ key }}">{{ key.replace('_', ' ')|capitalize }}</option>{% endfor %}
@@ -159,7 +166,7 @@ BENCHMARK_TEMPLATE: str = """
     </div>
     <details><summary>Prompt and source file</summary><pre id="prompt"></pre></details>
   </section>
-  <p class="key">History retains validity scores. Save JSONL to keep the current patches before
+  <p class="key">History retains {{ "edit" if diff_fixture.python else "validity" }} scores. Save JSONL to keep the current replies before
     rerunning a cell or restarting RainBox. Open JSONL reads a recording in this browser.</p>
 </section>
 <script type="application/json" id="fixture">{{ diff_fixture|tojson }}</script>
@@ -451,7 +458,7 @@ function completeness(t) {
   if (ran.every(r => r === 'complete')) return 0;
   return ran.some(r => r !== 'none') ? 1 : 2;
 }
-// Basic and Unified diff start in config order so their targets line up
+// Basic and both checklist suites start in config order so their targets line up
 // even when only one suite has stored results. Respect an explicit choice.
 const COMPLETE_FIRST_KEY = 'pp-benchmark-complete-first';
 let lastState = null;
@@ -703,7 +710,7 @@ def render_benchmark_page(
     where there is nothing to copy.
 
     `show_warmup_toggle` adds the "Warm up LLM" checkbox. The Story and
-    Unified diff suites offer it. Other suites always warm up."""
+    checklist suites offer it. Other suites always warm up."""
     from flask import url_for
 
     return render_template_string(

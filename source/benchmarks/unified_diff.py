@@ -155,7 +155,12 @@ def score(case: Case, reply: str) -> dict:
         actual = apply_diff(reply)
     except ValueError as exc:
         return dict(git_check=applies, valid=False, correct=False, reason=str(exc))
-    result = dict(git_check=applies, valid=True, correct=actual == case.expected, actual=actual)
+    return dict(git_check=applies, **check_edit(case, actual))
+
+
+def check_edit(case: Case, actual: str) -> dict:
+    """Compare the resulting file identically for patches and sandbox programs."""
+    result = dict(valid=True, correct=actual == case.expected, actual=actual)
     if not result["correct"]:
         for line, (got, wanted) in enumerate(zip(actual.splitlines(), case.expected.splitlines()), 1):
             if got != wanted:

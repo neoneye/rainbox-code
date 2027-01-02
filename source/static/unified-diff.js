@@ -21,7 +21,8 @@ window.unifiedDiff = (() => {
     }
     return plain.checked ? state : {...state, targets:state.targets.filter(t => !t.plain_only)};
   }
-  const results = '/benchmark_unified_diff/results';
+  const {python, results} = fixture;
+  const output = python ? 'Code' : 'Patch';
   const name = key => key[0].toUpperCase() + key.slice(1).replaceAll('_', ' ');
   let clock = 0;
   let samples = [], recording = [], busy = false, available = [];
@@ -84,10 +85,11 @@ window.unifiedDiff = (() => {
   const chunkCount = n => n === 1 ? '1 chunk' : n + ' chunks';
 
   function activity(s) {
+    if (s.sandbox_started != null) return `Running Python · ${(clock-s.sandbox_started).toFixed(1)}s`;
     if (s.ttft == null) return `Waiting for first token · ${(clock-s.started).toFixed(1)}s / ${s.limit}s`;
     const idle = clock - s.last_output;
     if (idle >= 1) return `Last output ${idle.toFixed(1)}s ago`;
-    return s.content_chars ? 'Writing patch' : 'Reasoning';
+    return s.content_chars ? (python ? 'Writing Python' : 'Writing patch') : 'Reasoning';
   }
 
   function cell(b, uuid) {
@@ -98,14 +100,16 @@ window.unifiedDiff = (() => {
       return `<div class="diff-progress${stalled ? ' err' : ''}"><strong>${activity(s)}</strong>
         ${waiting ? '' : `<br>First token ${s.ttft.toFixed(2)}s
           <br>${(clock-s.started).toFixed(1)}s · ${chunkCount(s.chunks)}
-          <br>Reasoning ${s.reasoning_chars} chars<br>Patch ${s.content_chars} chars`}</div>`;
+          <br>Reasoning ${s.reasoning_chars} chars<br>${output} ${s.content_chars} chars`}</div>`;
     }
     if (!b.trials_done) return '';
     const timing = b.ttft == null ? '' :
       `<div class="diff-progress">${b.trials_done > 1 ? 'Avg first token' : 'First token'} ${b.ttft.toFixed(2)}s</div>`;
     const timeout = b.first_token_timeout ?
       `<div class="diff-progress err">${b.trials_done > 1 ? b.first_token_timeout + '× ' : ''}No token in ${fixture.firstTokenLimit}s</div>` : '';
-    const verdict = b.failures === b.trials_done ? 'Inspect error' :
+    const sandbox = b.sandbox_runs ? `<br>Sandbox ${(b.sandbox_seconds/b.sandbox_runs).toFixed(2)}s` : '';
+    const verdict = b.failures === b.trials_done ? 'Inspect error' : python ?
+      `Ran ${b.valid}/${b.trials_done} · Edit ${b.edits}/${b.trials_done}${sandbox}` :
       `Valid ${b.valid}/${b.trials_done} · Edit ${b.edits}/${b.trials_done}<br>Git ${b.git_check}/${b.trials_done}`;
     return timing + timeout + `<button class="diff-view" data-target="${uuid}" data-case="${b.name}" title="Inspect samples">${verdict} ↗</button>`;
   }
@@ -130,22 +134,33 @@ window.unifiedDiff = (() => {
     $('instruction').textContent = task.instruction;
     $('reason').hidden = !row;
     if (row) {
-      const verdict = !row.valid ? 'Invalid diff' :
-        row.correct ? 'Valid diff · Requested edit matches' : 'Valid diff · Different edit';
-      const git = row.git_check ? 'Git accepted' : 'Git rejected';
-      $('reason').textContent = row.error || [verdict, git, row.reason].filter(Boolean).join(' · ');
-      $('reason').className = row.valid ? 'pass' : 'fail';
+      const verdict = python ? (row.valid ? 'Program ran' : 'Program failed') :
+        (row.valid ? 'Valid diff' : 'Invalid diff');
+      const edit = row.valid && (row.correct ? 'Requested edit matches' : 'Different edit');
+      const git = !python && (row.git_check ? 'Git accepted' : 'Git rejected');
+      $('reason').textContent = row.error || [verdict, edit, git, row.reason].filter(Boolean).join(' · ');
+      $('reason').className = (python ? row.correct : row.valid) ? 'pass' : 'fail';
     }
-    $('left').textContent = row ? 'Model reply · ' + row.seconds.toFixed(2) + 's' : 'Original file · checklist.txt';
+    $('left').textContent = row ? 'Model reply · ' + row.seconds.toFixed(2) + 's' :
+      (python ? 'Numbered input · checklist.txt' : 'Original file · checklist.txt');
     if (Number.isFinite(row?.ttft)) $('left').textContent += ` · First token ${row.ttft.toFixed(3)}s`;
     if (Number.isFinite(row?.chunks)) {
-      $('left').textContent += ` · ${chunkCount(row.chunks)} · Reasoning ${row.reasoning_chars} chars · Patch ${row.content_chars} chars`;
+      $('left').textContent += ` · ${chunkCount(row.chunks)} · Reasoning ${row.reasoning_chars} chars · ${output} ${row.content_chars} chars`;
     }
-    patch('reply', row ? row.reply || '(empty reply)' : fixture.source);
+    const reply = row ? row.reply || '(empty reply)' : fixture.source;
     const applied = row?.valid && typeof row.actual === 'string';
-    $('right').textContent = applied ? 'File after applying the diff' : 'Example diff · 3 lines of context';
-    if (applied) $('reference').textContent = row.actual || '(empty file)';
-    else patch('reference', task.example);
+    if (python) {
+      $('reply').textContent = reply;
+      $('right').textContent = applied ? 'Edited file' : 'Expected file';
+      if (Number.isFinite(row?.sandbox_seconds)) $('right').textContent += ` · Sandbox ${row.sandbox_seconds.toFixed(2)}s`;
+      if (Number.isFinite(row?.total_seconds)) $('right').textContent += ` · Total ${row.total_seconds.toFixed(2)}s`;
+      $('reference').textContent = applied ? row.actual || '(empty file)' : task.example;
+    } else {
+      patch('reply', reply);
+      $('right').textContent = applied ? 'File after applying the diff' : 'Example diff · 3 lines of context';
+      if (applied) $('reference').textContent = row.actual || '(empty file)';
+      else patch('reference', task.example);
+    }
     $('prompt').textContent = (row ? row.request.messages : task.messages).map(m => m.content).join('\n\n');
   }
   function show(key, rows) {
@@ -189,7 +204,7 @@ window.unifiedDiff = (() => {
       const rows = await fetchRows();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(rows.map(r => JSON.stringify(r) + '\n'), {type:'application/x-ndjson'}));
-      a.download = 'unified-diff-' + Date.now() + '.jsonl';
+      a.download = (python ? 'python-substitution-' : 'unified-diff-') + Date.now() + '.jsonl';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     } catch (e) { warning(e.message); }
@@ -205,17 +220,19 @@ window.unifiedDiff = (() => {
     $('file').value = '';
     try {
       const rows = (await file.text()).trim().split(/\r?\n/).map(line => JSON.parse(line));
-      if (!rows.every(r => Object.hasOwn(cases,r.case) && typeof r.request.model === 'string'
+      const fields = python ? ['valid','correct'] : ['valid','git_check','correct'];
+      if (!rows.every(r => (r.benchmark === 'python_substitution') === python &&
+          Object.hasOwn(cases,r.case) && typeof r.request.model === 'string'
           && Array.isArray(r.request.messages) && r.request.messages.every(m => typeof m.content === 'string')
           && Number.isFinite(r.seconds) && (typeof r.error === 'string' ||
-          (typeof r.reply === 'string' && ['valid','git_check','correct'].every(k => typeof r[k] === 'boolean'))))) throw new Error();
+          (typeof r.reply === 'string' && fields.every(k => typeof r[k] === 'boolean'))))) throw new Error();
       recording = rows;
       $('recording').replaceChildren(...rows.map((r,i) => new Option((i+1) + '. ' + label(r) + ' · ' + name(r.case), i)));
       $('saved').hidden = false;
       $('recording').onchange();
       $('saved').scrollIntoView({block:'start'});
       warning('');
-    } catch { warning('Choose a unified diff JSONL recording.'); }
+    } catch { warning(python ? 'Choose a Python substitution JSONL recording.' : 'Choose a unified diff JSONL recording.'); }
   };
   return {visibleState, onOptionsChanged, update, checkbox, cell, query};
 })();

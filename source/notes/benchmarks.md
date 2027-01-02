@@ -29,6 +29,11 @@ runner and shows progress while it works.
   reply and the file it produced. Save JSONL before rerunning a cell or
   restarting to keep the replies. Open JSONL reads a recording in the browser.
   Each call appears on Activity as `benchmark.unified_diff`.
+- **`/settings/benchmark/python-substitution`** — the same five edits, targets,
+  progress and recording controls as Unified diff. The model sees each line
+  prefixed with its one-based number and a colon. It writes one Python program
+  per sample. The ReAct Pyodide sandbox runs it on a fresh unnumbered copy.
+  See [Python substitution](#python-substitution).
 - **`/settings/benchmark/edit-document`** — runs an edit-document agent (v1–v6) against
   a fixed set of edit tasks and scores the resulting document byte-for-byte.
   Code: `benchmarks/editdocument.py`, `benchmarks/editdocument_runner.py`,
@@ -87,6 +92,28 @@ expected text and scores. The runner pauses for 60 seconds every ten calls.
 The grid stores validity in the shared benchmark pass count under
 `unified_diff_validity`. The previous `unified_diff` history counted requested
 edits and stays separate. Existing JSONL recordings retain both verdicts.
+
+## Python substitution
+
+[`benchmarks/python_substitution.py`](../benchmarks/python_substitution.py)
+defines the system prompt and the sandbox helpers. Line numbers refer to the
+current file. `replace_line` and `replace_range` replace whole lines, including
+both ends of a range. `line(n).replace(old, new)` changes literal matches in
+place. `delete_line`, `swap_line`, `prepend` and `append` also modify the file.
+Strings can contain newlines. The benchmark supplies the final newline.
+
+**Ran** counts completed programs. **Edit** and the score count files that
+match the requested result exactly. Printed output has no effect on scoring.
+A Python error counts as a mistake and a missing sandbox as a call failure.
+A program can be bare source or one fenced block. The inspector and JSONL
+record the model reply, resulting file or error, and timings. Activity uses
+`benchmark.python_substitution`.
+
+Compare **Edit** on the same override and case across the two suites.
+Their main timings (`seconds`) measure model calls. The Python page also
+reports `sandbox_seconds` including Pyodide startup, and `total_seconds` for
+model plus sandbox. History stores the edit score and model timing separately
+from Unified diff. Opening a recording only displays saved data.
 
 ## Command-line benchmarks
 
@@ -330,7 +357,7 @@ function-calling overrides.
 `_state` is in memory, so on its own a restart empties every grid and there is
 no earlier number to read a newly-added model against. `benchmark_result`
 (`db/benchmark.py`) is what survives, for `/settings/benchmark/basic`,
-`/settings/benchmark/story` and the Kanban, MCP and Unified diff pages that share
+`/settings/benchmark/story` and the Kanban, MCP, Unified diff and Python substitution pages that share
 `BenchmarkRunner`. `/settings/benchmark/edit-document` has its own runner and keeps no
 history.
 
@@ -418,7 +445,7 @@ is already in memory.
 in `localStorage` under `pp-benchmark-warmup` and sent to `…/start` as
 `?warmup=0|1`. The story suite is the one read for *cache* behaviour, and there
 a model warmed before the first trial is the thing under observation, not noise
-to remove. Unified diff offers the same toggle. Other pages always warm up; giving one
+to remove. Both checklist suites offer the same toggle. Other pages always warm up; giving one
 of them the toggle is `show_warmup_toggle=True` plus passing `warmup` through
 that page's start endpoint.
 

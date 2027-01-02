@@ -87,6 +87,14 @@ def stream_target_subprocess(
                     pass  # ignore a malformed line rather than abort the row
     finally:
         sel.close()
+        if proc.poll() is None and request.get("spec_set") == "python_substitution":
+            # Let the worker reap the sandbox's separate process group before
+            # resorting to SIGKILL. During generation SIGTERM exits immediately.
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
         if proc.poll() is None:
             proc.kill()
             proc.wait()

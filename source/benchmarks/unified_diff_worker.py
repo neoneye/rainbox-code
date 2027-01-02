@@ -1,4 +1,4 @@
-"""Plain-text unified diff trials for the shared benchmark worker."""
+"""Shared streaming trials for the two checklist editing benchmarks."""
 from contextlib import contextmanager
 from dataclasses import dataclass
 import signal
@@ -10,7 +10,7 @@ from llama_index.core.llms import ChatMessage
 
 import db
 import llm
-from benchmarks import unified_diff as diff
+from benchmarks import python_substitution, unified_diff as diff
 from benchmarks.basic import BenchmarkResult
 from chat.streaming import extract_stream_deltas
 from llm.activity import close_stream
@@ -83,7 +83,11 @@ class Trial:
     diff_row: dict
 
 
-class BenchmarkUnifiedDiff:
+class _BenchmarkEdit:
+    task = diff
+    caller = "benchmark.unified_diff"
+    metric = "valid"
+
     def __init__(self, target_uuid: UUID, case_name: str, num_trials: int, budget: CallBudget):
         self.target_uuid = target_uuid
         self.case = next(c for c in diff.CASES if c.name == case_name)
@@ -107,7 +111,7 @@ class BenchmarkUnifiedDiff:
                 if self.client is None:
                     self.client = llm.prepare_llm(request["provider"], request["model"], args)
                 messages = [ChatMessage(**m) for m in request["messages"]]
-                with instrument_tags({"caller": "benchmark.unified_diff"}):
+                with instrument_tags({"caller": self.caller}):
                     stream = self.client.stream_chat(messages)
                     for chunk in stream:
                         thinking, content = extract_stream_deltas(chunk)
@@ -144,7 +148,7 @@ class BenchmarkUnifiedDiff:
     def run(self, on_trial):
         provider, model, args = db.resolved_model_kwargs(self.target_uuid)
         result = BenchmarkResult("override", self.target_uuid, model, self.num_trials, 0, 0, 0)
-        messages = diff.messages(self.case)
+        messages = self.task.messages(self.case)
         # Keep credentials, endpoints and arbitrary provider arguments out of exports.
         request = dict(provider=provider, model=model, messages=messages,
                        reasoning=reasoning(provider, args), temperature=args.get("temperature"),
@@ -153,17 +157,38 @@ class BenchmarkUnifiedDiff:
             self.budget.before_call()
             row = dict(case=self.case.name, difficulty=self.case.difficulty, sample=sample,
                        expected=self.case.expected, request=request, target_uuid=str(self.target_uuid))
+            if self.task is python_substitution:
+                row["benchmark"] = python_substitution.SPEC_SET
             self._stream(row, args)
+            if "error" not in row:
+                self._score(row)
+            passed = row.get(self.metric, False)
             if "error" in row:
                 result.failures += 1
+            elif passed:
+                result.correct += 1
             else:
-                row.update(diff.score(self.case, row["reply"]))
-                # The grid ranks validity. JSONL "correct" still describes the applied edit.
-                if row["valid"]:
-                    result.correct += 1
-                else:
-                    result.mistakes += 1
-            trial = Trial(row.get("valid", False), row["seconds"], row.get("error"), row)
+                result.mistakes += 1
+            trial = Trial(passed, row["seconds"], row.get("error"), row)
             result.trials.append(trial)
             on_trial(trial)
         return result
+
+    def _score(self, row):
+        row.update(self.task.score(self.case, row["reply"]))
+
+
+class BenchmarkUnifiedDiff(_BenchmarkEdit):
+    """The grid ranks validity. JSONL correct describes the applied edit."""
+
+
+class BenchmarkPythonSubstitution(_BenchmarkEdit):
+    task = python_substitution
+    caller = "benchmark.python_substitution"
+    metric = "correct"
+
+    def _score(self, row):
+        self.budget.emit(dict(t="diff_progress", bi=diff.CASES.index(self.case),
+                              sample=row["sample"], sandbox_started=time.monotonic()))
+        super()._score(row)
+        row["total_seconds"] = round(row["seconds"] + row.get("sandbox_seconds", 0), 3)

@@ -35,7 +35,8 @@ from benchmarks.story import (
     BenchmarkStoryTextTool,
 )
 from benchmarks.unified_diff import CASES as DIFF_CASES
-from benchmarks.unified_diff_worker import BenchmarkUnifiedDiff, reasoning
+from benchmarks.python_substitution import SPEC_SET as PYTHON_EDIT_SPEC_SET
+from benchmarks.unified_diff_worker import BenchmarkPythonSubstitution, BenchmarkUnifiedDiff, reasoning
 from benchmarks.exclusion import SLOT
 from benchmarks.subproc import stream_target_subprocess
 
@@ -92,12 +93,17 @@ MCP_BENCHMARK_SPECS: list[tuple[str, type, dict[str, Any]]] = [
 
 # Keep validity scores separate from the original "unified_diff" exact-edit history.
 DIFF_SPEC_SET = "unified_diff_validity"
+EDIT_SPEC_SETS = (DIFF_SPEC_SET, PYTHON_EDIT_SPEC_SET)
 
 # Spec sets by name: each BenchmarkRunner instance (and its worker child)
 # runs exactly one set; the name travels in the worker request JSON.
 SPEC_SETS: dict[str, list[tuple[str, type, dict[str, Any]]]] = {
     DIFF_SPEC_SET: [(case.name, BenchmarkUnifiedDiff, {"case_name": case.name, "num_trials": 1})
                      for case in DIFF_CASES],
+    PYTHON_EDIT_SPEC_SET: [
+        (case.name, BenchmarkPythonSubstitution, {"case_name": case.name, "num_trials": 1})
+        for case in DIFF_CASES
+    ],
     "general": BENCHMARK_SPECS,
     "kanban": KANBAN_BENCHMARK_SPECS,
     "story": STORY_BENCHMARK_SPECS,
@@ -109,6 +115,7 @@ SPEC_SETS: dict[str, list[tuple[str, type, dict[str, Any]]]] = {
 # operator recognizes.
 SPEC_SET_LABELS: dict[str, str] = {
     DIFF_SPEC_SET: "Unified diff benchmark",
+    PYTHON_EDIT_SPEC_SET: "Python substitution benchmark",
     "general": "General benchmark",
     "kanban": "Kanban benchmark",
     "story": "Story benchmark",
@@ -323,7 +330,7 @@ class BenchmarkRunner:
             )
             existing = {t["uuid"]: t for t in self._state.get("targets", [])}
 
-            if self.spec_set == DIFF_SPEC_SET and run_set is not None and not run_set.issubset(
+            if self.spec_set in EDIT_SPEC_SETS and run_set is not None and not run_set.issubset(
                     t["uuid"] for t in all_targets):
                 raise ValueError("Selected target is unavailable. Refresh the page.")
             if num_trials is not None:
@@ -393,8 +400,8 @@ class BenchmarkRunner:
         Base ModelConfig rows are deliberately skipped — they're
         unconfigured (no tuned temperature / reasoning / tool flags); the
         operator only wants benchmarks on configurations they've actually
-        dialed in. Unified diff takes any available text override because it
-        only needs a plain chat reply."""
+        dialed in. Both checklist suites take any available text override
+        because they only need a plain chat reply."""
         tree = db.list_model_configs_with_overrides()
         targets: list[dict[str, Any]] = []
         for cfg, overrides in tree:
@@ -406,7 +413,7 @@ class BenchmarkRunner:
                     eligible = db.member_is_function_calling(ov.uuid)
                 else:
                     eligible = db.member_uses_structured_output(ov.uuid)
-                    if self.spec_set == DIFF_SPEC_SET:
+                    if self.spec_set in EDIT_SPEC_SETS:
                         # Use Basic's eligibility for the default grid. Plain chat
                         # also works on overrides with structured output disabled.
                         details = {

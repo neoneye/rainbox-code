@@ -7,8 +7,8 @@ MAX_REPEATS = 10
 
 
 class Runner(BenchmarkRunner):
-    def __init__(self):
-        super().__init__(DIFF_SPEC_SET)
+    def __init__(self, spec_set=DIFF_SPEC_SET):
+        super().__init__(spec_set)
         self.records = {}
         self.streak = 0
         self.last_call = 0
@@ -55,6 +55,9 @@ class Runner(BenchmarkRunner):
                 timings = [r["ttft"] for r in self.records[key] if r.get("ttft") is not None]
                 cell["ttft"] = sum(timings) / len(timings) if timings else None
                 cell["edits"] = cell.get("edits", 0) + int(row.get("correct", False))
+                if "sandbox_seconds" in row:
+                    cell["sandbox_seconds"] = cell.get("sandbox_seconds", 0) + row["sandbox_seconds"]
+                    cell["sandbox_runs"] = cell.get("sandbox_runs", 0) + 1
                 for flag in ("valid", "git_check", "first_token_timeout"):
                     cell[flag] = cell.get(flag, 0) + int(row.get(flag, False))
                 for field in ("reasoning_chars", "content_chars"):

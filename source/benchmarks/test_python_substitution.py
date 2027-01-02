@@ -1,0 +1,105 @@
+"""Generate no model calls. Exercise the real sandbox when it is installed."""
+import shutil
+import signal
+import threading
+
+import pytest
+
+from benchmarks import python_substitution as task
+from benchmarks.unified_diff import CASES, SOURCE
+from tools.python_sandbox import sandbox
+
+requires_sandbox = pytest.mark.skipif(
+    not shutil.which("node") or not sandbox.PYODIDE_DIR.is_dir(), reason="needs Node and Pyodide")
+
+
+def test_prompt_numbers_every_line_and_exposes_only_the_edit_request():
+    for case in CASES:
+        system, user = task.messages(case)
+        assert [system["role"], user["role"]] == ["system", "user"]
+        for helper in ("replace_line", "replace_range", "line(n).replace", "delete_line",
+                       "swap_line", "prepend", "append"):
+            assert helper + "(" in system["content"]
+        assert case.instruction in user["content"]
+        assert user["content"].endswith(task.NUMBERED)
+        assert case.expected not in user["content"]
+    assert task.NUMBERED.splitlines() == [f"{n}:{line}" for n, line in enumerate(SOURCE.splitlines(), 1)]
+
+
+@requires_sandbox
+@pytest.mark.parametrize("case,program", [
+    (CASES[0], 'prepend("Morning shift")'),
+    (CASES[1], '```python\nappend("Shift complete")\n```'),
+    (CASES[2], 'replace_line(12, "DONE Label the boxes")'),
+    (CASES[3], 'line(4).replace("TODO", "DONE")\nline(20).replace("TODO", "DONE")'),
+    (CASES[4], 'for n in [4, 12, 20]:\n    line(n).replace("TODO", "DONE")'),
+], ids=[c.name for c in CASES])
+def test_correct_edit_in_pyodide(case, program):
+    result = task.score(case, program)
+    assert result["valid"] and result["correct"], result
+    assert result["actual"] == case.expected
+    assert result["sandbox_seconds"] > 0
+
+
+@requires_sandbox
+def test_current_numbers_inclusive_ranges_multiline_swap_and_delete():
+    result = task.score(CASES[0], r'''
+replace_range(2, 5, "second\nthird")
+swap_line(1, 3)
+delete_line(2)
+prepend("first\n")
+append("last")
+''')
+    assert result["valid"] and not result["correct"]
+    assert "Line 1" in result["reason"]
+    assert result["actual"].splitlines() == [
+        "first", "third", "Workshop checklist", *SOURCE.splitlines()[5:], "last"]
+
+
+@requires_sandbox
+def test_printing_the_expected_answer_does_not_edit_the_file():
+    result = task.score(CASES[0], f"print({CASES[0].expected!r})")
+    assert result["valid"] and not result["correct"] and result["actual"] == SOURCE
+
+
+@requires_sandbox
+@pytest.mark.parametrize("program,reason", [
+    ("delete_line(0)", "IndexError"),
+    ("swap_line(1, 24)", "IndexError"),
+    ('replace_range(8, 3, "bad")', "ValueError"),
+    ("prepend(", "SyntaxError"),
+])
+def test_runtime_and_program_errors(program, reason):
+    result = task.score(CASES[0], program)
+    assert not result["valid"] and not result["correct"]
+    assert reason in result["reason"] and "Line 1" in result["reason"]
+
+
+def test_unavailable_sandbox_is_an_infrastructure_error(monkeypatch):
+    def missing(*args, **kwargs):
+        raise sandbox.SandboxUnavailable("missing runtime")
+
+    monkeypatch.setattr(sandbox, "run_python", missing)
+    assert task.score(CASES[1], 'append("x")') == {"error": "missing runtime"}
+
+
+@requires_sandbox
+def test_cancellation_reaps_the_sandbox():
+    cancel = threading.Event()
+    cancel.set()
+    result = sandbox.run_python("while True: pass", cancel=cancel, wall_seconds=5)
+    assert not result.ok and result.error == "killed: cancelled"
+
+
+def test_worker_cancel_restores_signal_handler(monkeypatch):
+    previous = signal.getsignal(signal.SIGTERM)
+
+    def stop(job, *, cancel):
+        signal.raise_signal(signal.SIGTERM)
+        assert cancel.is_set()
+        return sandbox.SandboxResult(False, error="cancelled")
+
+    monkeypatch.setattr(sandbox, "run_python", stop)
+    with pytest.raises(SystemExit):
+        task.score(CASES[0], 'prepend("x")')
+    assert signal.getsignal(signal.SIGTERM) == previous
