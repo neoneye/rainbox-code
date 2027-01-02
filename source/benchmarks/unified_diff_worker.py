@@ -90,7 +90,8 @@ class _BenchmarkEdit:
 
     def __init__(self, target_uuid: UUID, case_name: str, num_trials: int, budget: CallBudget):
         self.target_uuid = target_uuid
-        self.case = next(c for c in diff.CASES if c.name == case_name)
+        self.bi, self.case = next((i, case) for i, case in enumerate(self.task.CASES)
+                                  if case.name == case_name)
         self.num_trials = num_trials
         self.budget = budget
         self.client = None
@@ -99,7 +100,7 @@ class _BenchmarkEdit:
         # Measure each sample separately, after the optional warmup and cooldown.
         request = row["request"]
         started = time.monotonic()
-        progress = dict(t="diff_progress", bi=diff.CASES.index(self.case), sample=row["sample"],
+        progress = dict(t="diff_progress", bi=self.bi, sample=row["sample"],
                         started=started, limit=FIRST_TOKEN_SECONDS, ttft=None,
                         chunks=0, reasoning_chars=0, content_chars=0, last_output=None)
         self.budget.emit(progress.copy())
@@ -188,7 +189,7 @@ class BenchmarkPythonSubstitution(_BenchmarkEdit):
     metric = "correct"
 
     def _score(self, row):
-        self.budget.emit(dict(t="diff_progress", bi=diff.CASES.index(self.case),
+        self.budget.emit(dict(t="diff_progress", bi=self.bi,
                               sample=row["sample"], sandbox_started=time.monotonic()))
         super()._score(row)
         row["total_seconds"] = round(row["seconds"] + row.get("sandbox_seconds", 0), 3)

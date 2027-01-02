@@ -1,4 +1,5 @@
 """The diff grid and worker must agree on which override made each patch."""
+import json
 import signal
 import time
 from types import SimpleNamespace
@@ -335,8 +336,17 @@ def test_python_substitution_has_its_own_page_and_the_same_targets(tree, monkeyp
     for route in ("state", "start", "stop", "results", "history"):
         assert views.PYTHON_API + "/" + route in page.text
     assert "1:Workshop checklist" in page.text and "23:Return the key" in page.text
+    fixture = json.loads(page.text.split('id="fixture">', 1)[1].split('</script>', 1)[0])
+    assert len(fixture["cases"]) == 10
+    for case in task.CASES:
+        preview = fixture["cases"][case.name]
+        assert preview["source"] == task.numbered(case)
+        assert preview["example"] == case.expected
+        assert preview["messages"] == task.messages(case)
     targets = client.get(views.PYTHON_API + "/state").json["targets"]
     other = client.get(views.API + "/state").json["targets"]
+    assert [b["name"] for b in targets[0]["benchmarks"]] == [c.name for c in task.CASES]
+    assert [b["name"] for b in other[0]["benchmarks"]] == [c.name for c in diff.CASES]
     for field in ("uuid", "provider", "reasoning", "plain_only"):
         assert [t[field] for t in targets] == [t[field] for t in other]
     assert client.post(views.PYTHON_API + "/start").status_code == 400
@@ -346,7 +356,8 @@ def test_python_substitution_has_its_own_page_and_the_same_targets(tree, monkeyp
     assert client.get(views.API + "/history").json != {"name": task.SPEC_SET}
 
 
-def test_python_score_counts_edits_and_tracks_sandbox_time_separately(tree, monkeypatch):
+@pytest.mark.parametrize("bi", [1, 6])
+def test_python_score_counts_edits_and_tracks_sandbox_time_separately(tree, monkeypatch, bi):
     from benchmarks import python_substitution as task
 
     uid = tree[1][1][1].uuid
@@ -354,11 +365,13 @@ def test_python_score_counts_edits_and_tracks_sandbox_time_separately(tree, monk
     monkeypatch.setattr(views, "python_runner", runner)
     monkeypatch.setattr(db, "resolved_model_kwargs", lambda _: ("lm_studio", "same", HIGH))
     events, requests = [], []
-    replies = iter(["pass", 'append("Shift complete")', "invalid"])
+    case = task.CASES[bi]
+    reply = 'append("Shift complete")' if bi == 1 else 'append("bottom")'
+    replies = iter(["pass", reply, "invalid"])
 
     def stream_chat(messages):
         assert messages[0].content == task.SYSTEM
-        assert messages[1].content.endswith(task.NUMBERED)
+        assert messages[1].content.endswith(task.numbered(case))
         yield SimpleNamespace(delta=next(replies))
 
     monkeypatch.setattr(worker.llm, "prepare_llm", lambda *args: SimpleNamespace(stream_chat=stream_chat))
@@ -367,34 +380,35 @@ def test_python_score_counts_edits_and_tracks_sandbox_time_separately(tree, monk
         return dict(valid=reply != "invalid", correct=reply.startswith("append"), sandbox_seconds=1.5)
 
     monkeypatch.setattr(task, "score", score)
-    _, cls, kwargs = runner.specs[1]
+    _, cls, kwargs = runner.specs[bi]
     bench = cls(uid, budget=worker.CallBudget(0, events.append), **dict(kwargs, num_trials=3))
-    result = bench.run(lambda trial: events.append(dict(t="trial", bi=1, correct=trial.correct,
+    result = bench.run(lambda trial: events.append(dict(t="trial", bi=bi, correct=trial.correct,
                        elapsed=trial.elapsed, had_error=trial.error is not None, diff_row=trial.diff_row)))
     assert result.correct == 1 and result.mistakes == 2
+    assert all(e["bi"] == bi for e in events if e["t"] == "diff_progress")
     assert sum("sandbox_started" in e for e in events) == 3
 
     def stream(module, request, emit, cancel):
         requests.append(request)
-        emit(dict(t="bench_status", bi=1, status="running"))
+        emit(dict(t="bench_status", bi=bi, status="running"))
         for event in events:
             emit(event)
-        emit(dict(t="bench_status", bi=1, status="done"))
+        emit(dict(t="bench_status", bi=bi, status="done"))
         return False
 
     monkeypatch.setattr(shared, "stream_target_subprocess", stream)
     client = app.test_client()
-    url = views.PYTHON_API + f"/start?bench=1&target_uuid={uid}&repeats=3"
+    url = views.PYTHON_API + f"/start?bench={bi}&target_uuid={uid}&repeats=3"
     assert client.post(url).json["started"]
     runner._thread.join(3)
-    assert requests[0]["spec_set"] == task.SPEC_SET and requests[0]["bench_indices"] == [1]
+    assert requests[0]["spec_set"] == task.SPEC_SET and requests[0]["bench_indices"] == [bi]
     state = client.get(views.PYTHON_API + "/state")
-    assert "Shift complete" not in state.text
+    assert case.instruction not in state.text
     target = next(t for t in state.json["targets"] if t["uuid"] == str(uid))
-    cell = target["benchmarks"][1]
+    cell = target["benchmarks"][bi]
     assert cell["valid"] == 2 and cell["correct"] == cell["edits"] == 1
     assert cell["sandbox_seconds"] == 4.5 and cell["sandbox_runs"] == 3
-    rows = client.get(views.PYTHON_API + f"/results?target_uuid={uid}&case=append").json
+    rows = client.get(views.PYTHON_API + f"/results?target_uuid={uid}&case={case.name}").json
     assert len(rows) == 3 and all(r["benchmark"] == task.SPEC_SET for r in rows)
     assert rows[1]["request"]["reasoning"] == "high"
     assert rows[1]["total_seconds"] == pytest.approx(rows[1]["seconds"] + 1.5)

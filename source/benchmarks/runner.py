@@ -35,7 +35,7 @@ from benchmarks.story import (
     BenchmarkStoryTextTool,
 )
 from benchmarks.unified_diff import CASES as DIFF_CASES
-from benchmarks.python_substitution import SPEC_SET as PYTHON_EDIT_SPEC_SET
+from benchmarks.python_substitution import CASES as PYTHON_EDIT_CASES, SPEC_SET as PYTHON_EDIT_SPEC_SET
 from benchmarks.unified_diff_worker import BenchmarkPythonSubstitution, BenchmarkUnifiedDiff, reasoning
 from benchmarks.exclusion import SLOT
 from benchmarks.subproc import stream_target_subprocess
@@ -102,7 +102,7 @@ SPEC_SETS: dict[str, list[tuple[str, type, dict[str, Any]]]] = {
                      for case in DIFF_CASES],
     PYTHON_EDIT_SPEC_SET: [
         (case.name, BenchmarkPythonSubstitution, {"case_name": case.name, "num_trials": 1})
-        for case in DIFF_CASES
+        for case in PYTHON_EDIT_CASES
     ],
     "general": BENCHMARK_SPECS,
     "kanban": KANBAN_BENCHMARK_SPECS,

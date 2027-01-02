@@ -6,7 +6,9 @@ import threading
 import pytest
 
 from benchmarks import python_substitution as task
-from benchmarks.unified_diff import CASES, SOURCE
+from benchmarks.editdocument import EDIT_DOCUMENT_TESTS
+from benchmarks.python_substitution import CASES
+from benchmarks.unified_diff import CASES as CHECKLIST_CASES, SOURCE
 from tools.python_sandbox import sandbox
 
 requires_sandbox = pytest.mark.skipif(
@@ -21,9 +23,17 @@ def test_prompt_numbers_every_line_and_exposes_only_the_edit_request():
                        "swap_line", "prepend", "append"):
             assert helper + "(" in system["content"]
         assert case.instruction in user["content"]
-        assert user["content"].endswith(task.NUMBERED)
+        assert user["content"].endswith(task.numbered(case))
         assert case.expected not in user["content"]
-    assert task.NUMBERED.splitlines() == [f"{n}:{line}" for n, line in enumerate(SOURCE.splitlines(), 1)]
+        assert task.numbered(case).splitlines() == [
+            f"{n}:{line}" for n, line in enumerate(case.source.splitlines(), 1)]
+
+
+def test_same_documents_and_exact_edits_as_the_original_suites():
+    assert CASES[:5] == CHECKLIST_CASES
+    assert [(c.name, c.source, c.instruction, c.expected) for c in CASES[5:]] == [
+        (t.name, t.document, t.instructions, t.expected) for t in EDIT_DOCUMENT_TESTS]
+    assert task.numbered(CASES[5]) == "1:comment\n2:\n3:\n4:\n"
 
 
 @requires_sandbox
@@ -33,6 +43,11 @@ def test_prompt_numbers_every_line_and_exposes_only_the_edit_request():
     (CASES[2], 'replace_line(12, "DONE Label the boxes")'),
     (CASES[3], 'line(4).replace("TODO", "DONE")\nline(20).replace("TODO", "DONE")'),
     (CASES[4], 'for n in [4, 12, 20]:\n    line(n).replace("TODO", "DONE")'),
+    (CASES[5], r'append("\n")'),
+    (CASES[6], 'append("bottom")'),
+    (CASES[7], r'replace_line(6, "- [ ] check insurance rules\n- [ ] move furniture")'),
+    (CASES[8], 'delete_line(4)'),
+    (CASES[9], 'line(4).replace("[ ]", "[x]")'),
 ], ids=[c.name for c in CASES])
 def test_correct_edit_in_pyodide(case, program):
     result = task.score(case, program)
@@ -103,3 +118,14 @@ def test_worker_cancel_restores_signal_handler(monkeypatch):
     with pytest.raises(SystemExit):
         task.score(CASES[0], 'prepend("x")')
     assert signal.getsignal(signal.SIGTERM) == previous
+
+
+@requires_sandbox
+@pytest.mark.parametrize("case,program", [
+    (CASES[5], "pass"),
+    (CASES[6], 'replace_line(4, "bottom")'),
+    (CASES[7], 'append("- [ ] move furniture")'),
+])
+def test_blank_lines_and_section_boundaries_matter(case, program):
+    result = task.score(case, program)
+    assert result["valid"] and not result["correct"]

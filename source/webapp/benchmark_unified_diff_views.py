@@ -32,19 +32,21 @@ def benchmark_python_substitution_page():
 
 def _page(python):
     cases = {}
-    for case in diff.CASES:
+    task = python_substitution if python else diff
+    for case in task.CASES:
         if python:
             example = case.expected
-            messages = python_substitution.messages(case)
+            source = python_substitution.numbered(case)
         else:
-            example = "".join(unified_diff(diff.SOURCE.splitlines(True), case.expected.splitlines(True),
+            source = case.source
+            example = "".join(unified_diff(source.splitlines(True), case.expected.splitlines(True),
                                            "a/checklist.txt", "b/checklist.txt"))
-            messages = diff.messages(case)
-        cases[case.name] = dict(instruction=case.instruction, example=example, messages=messages)
+        cases[case.name] = dict(instruction=case.instruction, example=example,
+                                source=source, messages=task.messages(case))
     if python:
         title = "Python substitution"
         prefix, api = "substitution", PYTHON_API
-        metric = ("The model writes Python to edit a numbered checklist in the ReAct sandbox. "
+        metric = ("The model edits numbered files in the ReAct Python sandbox. "
                   "The score counts programs that produce the requested file. ")
     else:
         title = "Unified diff"
@@ -53,14 +55,13 @@ def _page(python):
                   "including none. The Edit count shows how often the resulting file matches the request. ")
     return render_benchmark_page(
         title, metric +
-        "Start a row to run all five edits, or use ▶ for one case. Use Select targets to "
+        f"Start a row to run all {len(cases)} edits, or use ▶ for one case. Use Select targets to "
         "compare reasoning settings. Start all includes visible remote providers and may "
         f"incur charges. Samples stop after {FIRST_TOKEN_SECONDS}s without a first token. Reasoning counts as output.",
-        _runner(python).specs, {c.name: f"{c.difficulty.capitalize()} · {c.instruction}" for c in diff.CASES},
+        _runner(python).specs, {c.name: f"{c.difficulty.capitalize()} · {c.instruction}" for c in task.CASES},
         prefix + "_state", prefix + "_start", prefix + "_stop", history_endpoint=prefix + "_history",
         show_warmup_toggle=True, complete_first=False,
-        diff_fixture=dict(cases=cases, source=python_substitution.NUMBERED if python else diff.SOURCE,
-                          python=python, results=api + "/results", limit=MAX_REPEATS,
+        diff_fixture=dict(cases=cases, python=python, results=api + "/results", limit=MAX_REPEATS,
                           firstTokenLimit=FIRST_TOKEN_SECONDS),
     )
 

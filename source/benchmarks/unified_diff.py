@@ -56,6 +56,7 @@ class Case:
     difficulty: str
     instruction: str
     expected: str
+    source: str = SOURCE
 
 
 CASES = (
@@ -172,7 +173,7 @@ def check_edit(case: Case, actual: str) -> dict:
 
 
 def messages(case: Case) -> list[dict]:
-    user = f"{case.instruction}\n\nContents of checklist.txt follow verbatim.\n{SOURCE}"
+    user = f"{case.instruction}\n\nContents of checklist.txt follow verbatim.\n{case.source}"
     return [dict(role="system", content=SYSTEM), dict(role="user", content=user)]
 
 

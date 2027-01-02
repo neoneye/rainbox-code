@@ -4,11 +4,16 @@ import re
 import signal
 import threading
 
-from benchmarks.unified_diff import SOURCE, Case, check_edit
+from benchmarks.editdocument import EDIT_DOCUMENT_TESTS
+from benchmarks.unified_diff import CASES as CHECKLIST_CASES, Case, check_edit
 from tools.python_sandbox import sandbox
 
 SPEC_SET = "python_substitution"
-NUMBERED = "".join(f"{n}:{line}" for n, line in enumerate(SOURCE.splitlines(True), 1))
+CASES = CHECKLIST_CASES + tuple(
+    Case(test.name, "medium" if test.name == "append_task" else "easy",
+         test.instructions, test.expected, source=test.document)
+    for test in EDIT_DOCUMENT_TESTS
+)
 
 SYSTEM = r"""Return only a short Python program that edits checklist.txt using these built-in helpers.
 The number and colon before each line are labels. Do not copy them into the text.
@@ -24,9 +29,13 @@ Use Python strings for text. Separate multiple lines with \n. Newlines at the en
 Change only what was requested. Do not define the helpers, print the file, use Markdown or explain."""
 
 
+def numbered(case: Case) -> str:
+    return "".join(f"{n}:{line}" for n, line in enumerate(case.source.splitlines(True), 1))
+
+
 def messages(case: Case) -> list[dict]:
     return [dict(role="system", content=SYSTEM),
-            dict(role="user", content=f"{case.instruction}\n\nNumbered checklist.txt\n{NUMBERED}")]
+            dict(role="user", content=f"{case.instruction}\n\nNumbered checklist.txt\n{numbered(case)}")]
 
 
 # This whole harness, including compilation of the model's reply, runs in Pyodide.
@@ -94,7 +103,7 @@ def score(case: Case, reply: str) -> dict:
     code = block.group(1) if block else reply
     if not code.strip():
         return dict(valid=False, correct=False, reason="Empty program")
-    job = _HARNESS + f"\nprint(json.dumps(edit({SOURCE!r}, {code!r})))\n"
+    job = _HARNESS + f"\nprint(json.dumps(edit({case.source!r}, {code!r})))\n"
     cancel = threading.Event()
     previous = signal.signal(signal.SIGTERM, lambda *_: cancel.set())
     try:

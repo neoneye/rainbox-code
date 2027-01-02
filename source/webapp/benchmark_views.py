@@ -125,6 +125,7 @@ BENCHMARK_TEMPLATE: str = """
   <span class="status" id="status">loading…</span>
 </div>
 
+{% if diff_fixture and diff_fixture.python %}<div class="python-grid">{% endif %}
 <table id="grid">
   <thead>
     <tr>
@@ -139,6 +140,7 @@ BENCHMARK_TEMPLATE: str = """
     <tr><td colspan="{{ benchmarks|length + 2 }}" class="muted">No run started yet — click <b>Start</b>.</td></tr>
   </tbody>
 </table>
+{% if diff_fixture and diff_fixture.python %}</div>{% endif %}
 {% if diff_fixture %}
 <link rel="stylesheet" href="{{ url_for('static', filename='unified-diff.css') }}">
 <section class="ud">
@@ -148,8 +150,9 @@ BENCHMARK_TEMPLATE: str = """
   {% if diff_fixture.python %}
   <p class="key"><b>Ran</b> counts programs that completed in the sandbox.
     <b>Edit</b> counts exact file matches. The main time measures model output.
-    Sandbox time includes startup. Compare Edit and model time with
-    <a href="{{ url_for('benchmark_unified_diff_page') }}">Unified diff</a>.</p>
+    Sandbox time includes startup. The first five cases match
+    <a href="{{ url_for('benchmark_unified_diff_page') }}">Unified diff</a>. The last five match
+    <a href="{{ url_for('benchmark_editdocument_page') }}">Edit document</a>.</p>
   {% else %}
   <p class="key"><b>Valid</b> means the diff applies to checklist.txt at the stated lines.
     <b>Edit</b> checks the resulting file. <b>Git</b> reports <code>git apply --check</code>

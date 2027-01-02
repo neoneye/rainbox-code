@@ -29,7 +29,7 @@ runner and shows progress while it works.
   reply and the file it produced. Save JSONL before rerunning a cell or
   restarting to keep the replies. Open JSONL reads a recording in the browser.
   Each call appears on Activity as `benchmark.unified_diff`.
-- **`/settings/benchmark/python-substitution`** — the same five edits, targets,
+- **`/settings/benchmark/python-substitution`** — ten edits with the same targets,
   progress and recording controls as Unified diff. The model sees each line
   prefixed with its one-based number and a colon. It writes one Python program
   per sample. The ReAct Pyodide sandbox runs it on a fresh unnumbered copy.
@@ -96,7 +96,14 @@ edits and stays separate. Existing JSONL recordings retain both verdicts.
 ## Python substitution
 
 [`benchmarks/python_substitution.py`](../benchmarks/python_substitution.py)
-defines the system prompt and the sandbox helpers. Line numbers refer to the
+defines the system prompt and the sandbox helpers. The first five cases share
+the Unified diff checklist. The next five reuse the original
+[Edit document](../benchmarks/editdocument.py) inputs, instructions and expected
+files. The two append cases start with three blank lines after `comment`.
+The three task cases edit a Markdown list followed by a status section.
+Every sample starts with a fresh copy of its case's file.
+
+Line numbers refer to the
 current file. `replace_line` and `replace_range` replace whole lines, including
 both ends of a range. `line(n).replace(old, new)` changes literal matches in
 place. `delete_line`, `swap_line`, `prepend` and `append` also modify the file.
@@ -109,7 +116,7 @@ A program can be bare source or one fenced block. The inspector and JSONL
 record the model reply, resulting file or error, and timings. Activity uses
 `benchmark.python_substitution`.
 
-Compare **Edit** on the same override and case across the two suites.
+Compare **Edit** on the same override and case across the shared checklist tasks.
 Their main timings (`seconds`) measure model calls. The Python page also
 reports `sandbox_seconds` including Pyodide startup, and `total_seconds` for
 model plus sandbox. History stores the edit score and model timing separately

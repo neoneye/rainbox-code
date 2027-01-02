@@ -147,14 +147,17 @@ window.unifiedDiff = (() => {
     if (Number.isFinite(row?.chunks)) {
       $('left').textContent += ` · ${chunkCount(row.chunks)} · Reasoning ${row.reasoning_chars} chars · ${output} ${row.content_chars} chars`;
     }
-    const reply = row ? row.reply || '(empty reply)' : fixture.source;
+    const reply = row ? row.reply || '(empty reply)' : task.source;
     const applied = row?.valid && typeof row.actual === 'string';
     if (python) {
       $('reply').textContent = reply;
       $('right').textContent = applied ? 'Edited file' : 'Expected file';
       if (Number.isFinite(row?.sandbox_seconds)) $('right').textContent += ` · Sandbox ${row.sandbox_seconds.toFixed(2)}s`;
       if (Number.isFinite(row?.total_seconds)) $('right').textContent += ` · Total ${row.total_seconds.toFixed(2)}s`;
-      $('reference').textContent = applied ? row.actual || '(empty file)' : task.example;
+      const file = applied ? row.actual : task.example;
+      const trailing = file.match(/\n+$/)?.[0].length || 0;
+      if (trailing > 1) $('right').textContent += ' · ' + (trailing - 1) + ' trailing blank lines';
+      $('reference').textContent = file || '(empty file)';
     } else {
       patch('reply', reply);
       $('right').textContent = applied ? 'File after applying the diff' : 'Example diff · 3 lines of context';
