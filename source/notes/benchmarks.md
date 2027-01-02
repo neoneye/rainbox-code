@@ -9,6 +9,14 @@ runner and shows progress while it works.
   string, reverse list, tool ordering, tool routing) across every tuned
   model. Code: `benchmarks/basic.py`, `benchmarks/runner.py`,
   `webapp/benchmark_views.py`.
+- **`/settings/benchmark/unified-diff`** — [five text edits](#unified-diffs)
+  on locally installed Ollama text models. Select models, one or all cases
+  and 1–10 samples per case. Select a case name to inspect the reply beside
+  a reference patch. The server holds the latest run in memory. Save JSONL
+  before starting another run or restarting. Open JSONL reads a recording
+  from the CLI or page in the browser, without uploading it or calling a model.
+  The page uses the CLI settings and seeds. Each request runs in a stoppable
+  child process and appears on Activity as `benchmark.unified_diff`.
 - **`/settings/benchmark/edit-document`** — runs an edit-document agent (v1–v6) against
   a fixed set of edit tasks and scores the resulting document byte-for-byte.
   Code: `benchmarks/editdocument.py`, `benchmarks/editdocument_runner.py`,
@@ -34,7 +42,7 @@ runner and shows progress while it works.
   `benchmarks/vision_runner.py`, `benchmarks/vision_worker.py`,
   `db/benchmark_vision.py`, `webapp/benchmark_vision_views.py`.
 
-## Command-line benchmarks
+## Unified diffs
 
 **[Unified diffs](../benchmarks/unified_diff.py)** asks a local Ollama model to
 edit the same 23-line checklist five ways. Easy cases add a first line, add a
@@ -61,6 +69,8 @@ expected text and scores. The runner pauses for 60 seconds every ten calls.
 - **Git accepted** (`git_check`) runs `git apply --check` independently on a
   temporary copy. Git may relocate a hunk or reject a zero-context patch.
   This check alone says nothing about whether the edit was the one requested.
+
+## Command-line benchmarks
 
 **`benchmarks/roster_completeness.py`** asks whether an incomplete roster's
 caveat actually stops a model inferring absence — a claim about model

@@ -153,10 +153,10 @@ def request(model: str, case: Case, seed: int) -> dict:
                 messages=[dict(role="system", content=SYSTEM), dict(role="user", content=user)])
 
 
-def trial(body: dict, case: Case) -> dict:
+def trial(body: dict, case: Case, *, invoke=None) -> dict:
     start = time.monotonic()
     try:
-        response = ollama("chat", body)
+        response = invoke(body) if invoke else ollama("chat", body)
         reply = response["message"]["content"]
         if not isinstance(reply, str):
             raise ValueError("missing text response")
@@ -166,12 +166,23 @@ def trial(body: dict, case: Case) -> dict:
                 finish=response.get("done_reason"), **score(case, reply))
 
 
+def local_models() -> dict[str, str]:
+    """Installed names and digests, excluding remote aliases."""
+    return {m["name"]: m["digest"] for m in ollama("tags")["models"]
+            if m.get("digest") and not m.get("remote_host") and not m.get("remote_model")
+            and not m["name"].lower().endswith((":cloud", "-cloud"))}
+
+
+def record(model, digest, case, sample, *, invoke=None):
+    body = request(model, case, 1999 + sample)
+    return dict(case=case.name, difficulty=case.difficulty, request=body,
+                digest=digest, expected=case.expected, **trial(body, case, invoke=invoke))
+
+
 def run(models, cases, repeats, path):
-    installed = {m["name"]: m for m in ollama("tags")["models"]}
+    installed = local_models()
     for name in models:
-        entry = installed.get(name, {})
-        if (name.lower().endswith((":cloud", "-cloud")) or not entry.get("digest")
-                or entry.get("remote_host") or entry.get("remote_model")):
+        if name not in installed:
             raise ValueError(f"Expected a local Ollama model installed as {name}")
 
     calls = 0
@@ -184,12 +195,9 @@ def run(models, cases, repeats, path):
                     if calls and calls % 10 == 0:
                         print("Cooling down for 60 seconds", flush=True)
                         time.sleep(60)
-                    body = request(model, case, 1999 + sample)
-                    result = trial(body, case)
+                    result = record(model, installed[model], case, sample)
                     calls += 1
-                    row = dict(case=case.name, difficulty=case.difficulty, request=body,
-                               digest=installed[model]["digest"], expected=case.expected, **result)
-                    print(json.dumps(row, ensure_ascii=False), file=out, flush=True)
+                    print(json.dumps(result, ensure_ascii=False), file=out, flush=True)
                     if "error" in result:
                         errors += 1
                         verdict = "call error: " + result["error"]
