@@ -386,3 +386,38 @@ the instruction, exhausted both output limits and was excluded. Repair
 Across six follow-ups, three beat the original parent, one tied and two
 lost. Call 450 wrote hybrid #34 from #29 and #23. It has no answers yet.
 Generation four remains open.
+
+## 2027-01-02 UTC · Blind tests at the 450-call checkpoint
+
+Froze the provisional top four and the original goal before testing on
+passages 6 and 7. Both were absent from this search. Gemma 4 E4B MLX made
+36 separate calls outside the search journal. Ten generated answers,
+16 compared each candidate with the original in both orders and ten
+graded those same answers individually. Judges saw no prompt or ID.
+All calls completed without truncation. Offline replay matched exactly.
+
+| Prompt | Single 6 | Single 7 | Mean / 30 | Margins 6 | Margins 7 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| #33 | 23 | 23 | 23.0 | +5 / +4 | +2 / +5 |
+| #23 | 23 | 23 | 23.0 | +5 / +4 | +5 / +5 |
+| #28 | 25 | 25 | 25.0 | −3 / +5 | −3 / +3 |
+| #29 | 27 | 23 | 25.0 | +6 / +6 | +6 / +5 |
+| #0 | 23 | 24 | 23.5 | — | — |
+
+Each margin subtracts the original's score from the candidate's in a
+paired judgment, with the original first and then second. #29 alone
+beat the original in both orders on both passages and had a higher
+individual mean. No candidates were compared directly with each other.
+
+**Order sensitivity.** The original scored higher when shown first in
+all eight comparisons. For #28 the first answer always won. #33 and #23
+beat the original in every pair despite scoring below it on average when
+graded individually. The choice of grading method changed the result.
+
+**Transfer.** #33 scored 27 on each search passage and 23 on each blind
+passage. Its prompt presupposed a digital construct and the answer
+introduced one without support from the text. All five answers to
+passage 6 inferred a motive or inability from an observation that
+established neither. Two passages and one self-grading model give
+limited evidence about how often these failures recur. Both passages
+have now been examined and should count as seen in future prompt design.
