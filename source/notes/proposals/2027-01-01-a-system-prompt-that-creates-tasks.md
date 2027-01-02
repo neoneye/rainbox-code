@@ -1,13 +1,13 @@
 # A system prompt that creates tasks
 
 **2027-01-01 · Proposal with two hand-authored language benchmarks.**
-The [punctuation and subject pilot](../../benchmarks/prompt_language_results.md)
+The [punctuation and subject pilot](../../benchmarks/prompt_lab/prompt_language_results.md)
 tested the prompt writer, workers and judges. Gemma found the intended
 subjects, but case changes and invalid output reduced the exact scores.
 Enforcing JSON fixed the format failures on the same six inputs. A correct
 answer still came with an incorrect explanation. Score them separately.
 
-The [numeric pilot](../../benchmarks/prompt_ab_results.md) and these two
+The [numeric pilot](../../benchmarks/prompt_lab/prompt_ab_results.md) and these two
 language tasks used briefs we supplied. The upstream task generator and
 the G1/G2 comparison below remain unimplemented.
 
@@ -78,7 +78,7 @@ can invent useful operations beyond the two starting families.
    wording for confirmation.
 3. **Prompt writer.** Give it only the public brief and the shared response
    requirements. Let the writer choose Markdown or JSON. Generate SP1 at temperature 0.1 and
-   SP2 at 1.0 from scratch, as in the [pilot](../../benchmarks/prompt_ab_results.md). Follow the
+   SP2 at 1.0 from scratch, as in the [pilot](../../benchmarks/prompt_lab/prompt_ab_results.md). Follow the
    [prompt-writing protocol](2027-01-01-local-prompt-writing-and-node-discovery.md).
    Hide the shortcut, case designs, test sentences, keys and other prompt.
 4. **Workers.** Run each prompt in a fresh context on the same input with
@@ -192,7 +192,7 @@ tools, network access by workers and writes to assistant state. A generated
 task cannot install a prompt, execute a checker or revise its own labels.
 
 Keep D1 and D3 votes diagnostic until they pass known-answer controls in
-both orders. In the [numeric comparison](../../benchmarks/prompt_ab_results.md#can-d1-or-d3-judge-the-same-outputs)
+both orders. In the [numeric comparison](../../benchmarks/prompt_lab/prompt_ab_results.md#can-d1-or-d3-judge-the-same-outputs)
 both preferred a near miss to the correct answer without a key. Test that
 behavior again on language tasks before drawing conclusions about them.
 

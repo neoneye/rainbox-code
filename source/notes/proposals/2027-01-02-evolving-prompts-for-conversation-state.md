@@ -11,7 +11,7 @@ works, repeat it when changing local models.
 
 ## Why change tasks?
 
-In the [450-call search and blind tests](../../benchmarks/prompt_chains_results.md),
+In the [450-call search and blind tests](../../benchmarks/prompt_lab/prompt_chains_results.md),
 a wild mutation took #23 from 26 to 19.5. Its follow-up #33 scored 27
 on each of three search passages. Discarding the intermediate prompt
 would have lost that branch. Yet #33 scored 23 on each reserved passage.
@@ -92,7 +92,7 @@ Reserve different situations and sentence structures for confirmation.
 | Independent sampling | Five fresh prompts and 40 classifications | 45 |
 | Planned total | One sample per prompt and input, before retries | 143 |
 
-Adapt the [five starting directions](../../benchmarks/prompt_starts.py)
+Adapt the [five starting directions](../../benchmarks/prompt_lab/prompt_starts.py)
 to name classification. The current writer instructions assume a psychological
 reading. Preserve the output contract even for a deliberately vague rewrite.
 Both branches inherit the same best four starts. In the evolution branch,
@@ -117,9 +117,9 @@ actual calls, tokens and elapsed time. Follow the [local cooling rule](../../../
 Keep diagnostic replay and later confirmation separately budgeted. Stop
 at the boundary and save a resumable checkpoint.
 
-Reuse the [call journal](../../benchmarks/prompt_tree.py) and
-[mutation schedule ideas](../../benchmarks/prompt_chains.py). The current
-[three-passage scorer](../../benchmarks/prompt_three.py) measures writing
+Reuse the [call journal](../../benchmarks/prompt_lab/prompt_tree.py) and
+[mutation schedule ideas](../../benchmarks/prompt_lab/prompt_chains.py). The current
+[three-passage scorer](../../benchmarks/prompt_lab/prompt_three.py) measures writing
 quality. For this trial rank by exact classifications, then fewer false
 assignments, then lower measured cost. Count malformed responses as
 failures. A prompt that always abstains misses every required assignment.

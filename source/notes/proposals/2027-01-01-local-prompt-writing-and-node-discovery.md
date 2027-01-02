@@ -2,14 +2,14 @@
 
 **2027-01-01 · Writing, grading and revision tested on bounded tasks.**
 
-[Experiments 3–5](../../benchmarks/prompt_interpret_results.md) tested
+[Experiments 3–5](../../benchmarks/prompt_lab/prompt_interpret_results.md) tested
 psychological readings of RainBox and PlanExe prose. None of four revisions
 qualified to replace the first prompt. A separate chain that inherited
 each revision anyway found one intermediate win. It did not repeat
 consistently on the last passage. Keep the two histories separate.
 Conversation repair and discovery of a missing node remain open.
 
-The [Gemma 4 E4B pilot](../../benchmarks/prompt_ab_results.md) starts with
+The [Gemma 4 E4B pilot](../../benchmarks/prompt_lab/prompt_ab_results.md) starts with
 a smaller numeric task before attempting conversations. The generated
 prompts tied the direct task description on total absolute error in both
 pilot cases. The judge gave full marks to wrong outputs. Supplying the
