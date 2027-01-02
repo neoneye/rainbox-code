@@ -75,19 +75,31 @@ CASES = (
 HUNK = re.compile(r"@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@(?: .*)?")
 
 
-def apply_diff(reply: str) -> str:
-    """Apply the requested single-file format in memory, without fuzzy matching."""
-    # Chat responses can omit the line terminator of the last diff record.
-    lines = reply.removesuffix("\n").split("\n")
-    if lines[:2] != ["--- a/checklist.txt", "+++ b/checklist.txt"]:
+def _first_hunk(lines: list[str]) -> int:
+    """Accept ordinary unified headers or a Git preamble for this file only."""
+    i = 0
+    if lines[0] == "diff --git a/checklist.txt b/checklist.txt":
+        i += 1
+        if i < len(lines) and re.fullmatch(r"index [0-9a-fA-F]+\.\.[0-9a-fA-F]+(?: 100[0-7]{3})?", lines[i]):
+            i += 1
+    # Traditional diff appends timestamps after a tab.
+    headers = [line.partition("\t")[0] for line in lines[i:i+2]]
+    if headers not in (["--- a/checklist.txt", "+++ b/checklist.txt"],
+                       ["--- checklist.txt", "+++ checklist.txt"]):
         raise ValueError("expected the two checklist.txt headers")
-    if len(lines) == 2:
+    if len(lines) == i + 2:
         raise ValueError("missing hunk")
+    return i + 2
 
+
+def apply_diff(reply: str) -> str:
+    """Apply any number of hunks with any amount of matching context, including zero."""
+    # Chat responses can omit the line terminator of the last diff record.
+    lines = reply.replace("\r\n", "\n").removesuffix("\n").split("\n")
+    i = _first_hunk(lines)
     source = SOURCE.splitlines()
     result = []
     cursor = 0
-    i = 2
     while i < len(lines):
         match = HUNK.fullmatch(lines[i])
         if not match:
@@ -143,7 +155,15 @@ def score(case: Case, reply: str) -> dict:
         actual = apply_diff(reply)
     except ValueError as exc:
         return dict(git_check=applies, valid=False, correct=False, reason=str(exc))
-    return dict(git_check=applies, valid=True, correct=actual == case.expected, actual=actual)
+    result = dict(git_check=applies, valid=True, correct=actual == case.expected, actual=actual)
+    if not result["correct"]:
+        for line, (got, wanted) in enumerate(zip(actual.splitlines(), case.expected.splitlines()), 1):
+            if got != wanted:
+                result["reason"] = f'Line {line} should be "{wanted}", got "{got}"'
+                break
+        else:
+            result["reason"] = "The resulting file has extra or missing lines"
+    return result
 
 
 def messages(case: Case) -> list[dict]:
@@ -217,7 +237,7 @@ def run(models, cases, repeats, path):
                     print(f"  {case.difficulty:6} {case.name:13} {result['seconds']:.3f}s  {verdict}",
                           flush=True)
             total = len(cases) * repeats
-            print(f"{model}: {valid}/{total} strict, {correct}/{total} exact, "
+            print(f"{model}: {valid}/{total} valid diffs, {correct}/{total} requested edits, "
                   f"{applies}/{total} Git accepted, {errors} call errors")
 
 

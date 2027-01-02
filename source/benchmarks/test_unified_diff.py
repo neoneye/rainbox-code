@@ -7,6 +7,10 @@ import pytest
 from benchmarks import unified_diff as bench
 
 
+HEADER = "--- a/checklist.txt\n+++ b/checklist.txt\n"
+EDIT = "@@ -4 +4 @@\n-TODO Wash the jars\n+DONE Wash the jars\n"
+
+
 def patch(expected, context=3):
     return "".join(unified_diff(bench.SOURCE.splitlines(True), expected.splitlines(True),
                                 "a/checklist.txt", "b/checklist.txt", n=context))
@@ -25,7 +29,7 @@ def test_fixture():
 
 
 @pytest.mark.parametrize("case", bench.CASES, ids=lambda c: c.name)
-@pytest.mark.parametrize("context", [0, 3, 30])
+@pytest.mark.parametrize("context", [0, 1, 2, 3, 4, 8, 30])
 def test_correct_variants(case, context):
     diff = patch(case.expected, context)
     assert bench.apply_diff(diff) == case.expected
@@ -35,12 +39,37 @@ def test_correct_variants(case, context):
         assert result["git_check"]
 
 
+def test_different_context_per_hunk_and_an_optional_section_heading():
+    case = bench.CASES[-1]
+    # The same three edits can also be expressed as a single whole-file hunk.
+    reply = (HEADER + EDIT +
+             "@@ -11,2 +11,2 @@ section two\n Collect the scraps\n"
+             "-TODO Label the boxes\n+DONE Label the boxes\n"
+             "@@ -20,3 +20,3 @@\n-TODO Lock the cabinet\n+DONE Lock the cabinet\n"
+             " Turn off the lights\n Close the door\n")
+    assert reply != patch(case.expected)
+    assert bench.apply_diff(reply) == bench.apply_diff(patch(case.expected, 30)) == case.expected
+    assert bench.score(case, reply)["correct"]
+
+
+@pytest.mark.parametrize("headers", [
+    "--- checklist.txt\n+++ checklist.txt\n",
+    "--- checklist.txt\t1999-01-01 11:00:00\n+++ checklist.txt\t1999-01-01 11:01:00\n",
+    "diff --git a/checklist.txt b/checklist.txt\nindex abc1234..def5678 100644\n" + HEADER,
+])
+def test_unified_header_variants(headers):
+    case = bench.CASES[2]
+    reply = patch(case.expected, 1).replace(HEADER, headers).replace("\n", "\r\n")
+    assert bench.apply_diff(reply) == case.expected
+
+
 def test_partial_and_extra_edits_are_valid_but_wrong():
     one, two, three = bench.CASES[2:]
     for wrong in (one, three):
         result = bench.score(two, patch(wrong.expected))
         assert result["valid"] and result["git_check"]
         assert not result["correct"]
+        assert result["actual"] == wrong.expected and "Line " in result["reason"]
 
 
 def test_git_can_relocate_a_hunk_with_wrong_line_numbers():
@@ -59,14 +88,13 @@ def test_new_coordinates_account_for_previous_insertions():
         bench.apply_diff(diff.replace("+22,4", "+21,4"))
 
 
-HEADER = "--- a/checklist.txt\n+++ b/checklist.txt\n"
-EDIT = "@@ -4 +4 @@\n-TODO Wash the jars\n+DONE Wash the jars\n"
-
-
 @pytest.mark.parametrize("reply", [
     "", HEADER, bench.SOURCE, "Here is the diff\n" + HEADER + EDIT,
     HEADER + EDIT + "```", HEADER.replace("b/checklist", "b/else") + EDIT,
     HEADER + EDIT + HEADER + EDIT, HEADER + EDIT + EDIT,
+    "diff --git a/other.txt b/other.txt\n" + HEADER + EDIT,
+    "diff --git a/checklist.txt b/checklist.txt\nindex incomplete\n" + HEADER + EDIT,
+    "--- ../checklist.txt\n+++ ../checklist.txt\n" + EDIT,
     HEADER + EDIT.replace("-4 ", "-4,2 "), HEADER + EDIT.replace("+4 ", "+4,2 "),
     HEADER + EDIT.replace("TODO", "typo"), HEADER + EDIT.replace("-4 +4", "-44 +44"),
     HEADER + "@@ -4 +4 @@\n TODO Wash the jars\n",

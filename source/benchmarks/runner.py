@@ -90,10 +90,13 @@ MCP_BENCHMARK_SPECS: list[tuple[str, type, dict[str, Any]]] = [
     ("mcp_retry", BenchmarkMcpRetry, {"num_trials": 5}),
 ]
 
+# Keep validity scores separate from the original "unified_diff" exact-edit history.
+DIFF_SPEC_SET = "unified_diff_validity"
+
 # Spec sets by name: each BenchmarkRunner instance (and its worker child)
 # runs exactly one set; the name travels in the worker request JSON.
 SPEC_SETS: dict[str, list[tuple[str, type, dict[str, Any]]]] = {
-    "unified_diff": [(case.name, BenchmarkUnifiedDiff, {"case_name": case.name, "num_trials": 1})
+    DIFF_SPEC_SET: [(case.name, BenchmarkUnifiedDiff, {"case_name": case.name, "num_trials": 1})
                      for case in DIFF_CASES],
     "general": BENCHMARK_SPECS,
     "kanban": KANBAN_BENCHMARK_SPECS,
@@ -105,7 +108,7 @@ SPEC_SETS: dict[str, list[tuple[str, type, dict[str, Any]]]] = {
 # rather than per page so the message points at the suite, which is what the
 # operator recognizes.
 SPEC_SET_LABELS: dict[str, str] = {
-    "unified_diff": "Unified diff benchmark",
+    DIFF_SPEC_SET: "Unified diff benchmark",
     "general": "General benchmark",
     "kanban": "Kanban benchmark",
     "story": "Story benchmark",
@@ -320,7 +323,7 @@ class BenchmarkRunner:
             )
             existing = {t["uuid"]: t for t in self._state.get("targets", [])}
 
-            if self.spec_set == "unified_diff" and run_set is not None and not run_set.issubset(
+            if self.spec_set == DIFF_SPEC_SET and run_set is not None and not run_set.issubset(
                     t["uuid"] for t in all_targets):
                 raise ValueError("Selected target is unavailable. Refresh the page.")
             if num_trials is not None:
@@ -403,7 +406,7 @@ class BenchmarkRunner:
                     eligible = db.member_is_function_calling(ov.uuid)
                 else:
                     eligible = db.member_uses_structured_output(ov.uuid)
-                    if self.spec_set == "unified_diff":
+                    if self.spec_set == DIFF_SPEC_SET:
                         # Use Basic's eligibility for the default grid. Plain chat
                         # also works on overrides with structured output disabled.
                         details = {

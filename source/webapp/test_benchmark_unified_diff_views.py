@@ -126,6 +126,47 @@ def test_plain_chat_preserves_the_override_and_omits_secrets(monkeypatch, provid
         assert "reply" not in str(progress)
 
 
+def test_valid_wrong_edit_counts_for_grid_but_not_for_edit(tree, monkeypatch):
+    uid = tree[0][1][0].uuid
+    runner = views.runner
+    runner.ensure_targets_populated()
+    patch = "--- a/checklist.txt\n+++ b/checklist.txt\n@@ -0,0 +1 @@\n+Evening shift\n"
+    replies = iter([patch, "not a patch"])
+    client = SimpleNamespace(stream_chat=lambda messages: iter([SimpleNamespace(delta=next(replies))]))
+    monkeypatch.setattr(db, "resolved_model_kwargs", lambda _: ("ollama", "same", {}))
+    monkeypatch.setattr(worker.llm, "prepare_llm", lambda *args: client)
+    saved = []
+    monkeypatch.setattr(db, "record_benchmark_result", lambda **kw: saved.append(kw))
+
+    # As in the child process, the worker's signal timer runs on the main thread.
+    bench = worker.BenchmarkUnifiedDiff(uid, "prefix", 2, worker.CallBudget(0, lambda ev: None))
+    result = bench.run(lambda trial: None)
+    assert result.correct == result.mistakes == 1
+    assert runner.spec_set != "unified_diff"  # Legacy history measured edit correctness.
+
+    def stream(module, request, emit, cancel):
+        emit(dict(t="bench_status", bi=0, status="running"))
+        for trial in result.trials:
+            emit(dict(t="trial", bi=0, correct=trial.correct, elapsed=trial.elapsed,
+                      had_error=trial.error is not None, diff_row=trial.diff_row))
+        emit(dict(t="bench_status", bi=0, status="done"))
+        return False
+
+    monkeypatch.setattr(shared, "stream_target_subprocess", stream)
+    browser = app.test_client()
+    assert browser.post(views.API + f"/start?bench=0&target_uuid={uid}&repeats=2").json["started"]
+    runner._thread.join(3)
+    cell = browser.get(views.API + "/state").json["targets"][0]["benchmarks"][0]
+    assert cell["correct"] == cell["valid"] == 1 and cell["edits"] == 0
+    assert cell["mistakes"] == 1 and cell["failures"] == 0
+    first, second = browser.get(views.API + "/results").json
+    assert first["valid"] and not first["correct"] and first["actual"].startswith("Evening shift")
+    assert not second["valid"] and not second["correct"]
+    assert saved[0]["correct"] == 1 and saved[0]["spec_set"] == runner.spec_set
+    monkeypatch.setattr(db, "benchmark_history", lambda key: {"suite": key})
+    assert browser.get(views.API + "/history").json == {"suite": saved[0]["spec_set"]}
+
+
 @pytest.mark.parametrize("block", ["prepare", "open", "read"])
 def test_first_token_deadline_and_recovery(monkeypatch, block):
     assert worker.FIRST_TOKEN_SECONDS == 30

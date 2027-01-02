@@ -106,7 +106,7 @@ window.unifiedDiff = (() => {
     const timeout = b.first_token_timeout ?
       `<div class="diff-progress err">${b.trials_done > 1 ? b.first_token_timeout + '× ' : ''}No token in ${fixture.firstTokenLimit}s</div>` : '';
     const verdict = b.failures === b.trials_done ? 'Inspect error' :
-      `Strict ${b.valid}/${b.trials_done} · Git ${b.git_check}/${b.trials_done}<br>Exact ${b.correct}/${b.trials_done}`;
+      `Valid ${b.valid}/${b.trials_done} · Edit ${b.edits}/${b.trials_done}<br>Git ${b.git_check}/${b.trials_done}`;
     return timing + timeout + `<button class="diff-view" data-target="${uuid}" data-case="${b.name}" title="Inspect samples">${verdict} ↗</button>`;
   }
 
@@ -130,10 +130,11 @@ window.unifiedDiff = (() => {
     $('instruction').textContent = task.instruction;
     $('reason').hidden = !row;
     if (row) {
-      const pass = value => value ? 'pass' : 'fail';
-      const verdict = `Strict ${pass(row.valid)} · Git ${pass(row.git_check)} · Exact ${pass(row.correct)}`;
-      $('reason').textContent = row.error || verdict + (row.reason ? ' — ' + row.reason : '');
-      $('reason').className = row.correct ? 'pass' : 'fail';
+      const verdict = !row.valid ? 'Invalid diff' :
+        row.correct ? 'Valid diff · Requested edit matches' : 'Valid diff · Different edit';
+      const git = row.git_check ? 'Git accepted' : 'Git rejected';
+      $('reason').textContent = row.error || [verdict, git, row.reason].filter(Boolean).join(' · ');
+      $('reason').className = row.valid ? 'pass' : 'fail';
     }
     $('left').textContent = row ? 'Model reply · ' + row.seconds.toFixed(2) + 's' : 'Original file · checklist.txt';
     if (Number.isFinite(row?.ttft)) $('left').textContent += ` · First token ${row.ttft.toFixed(3)}s`;
@@ -141,7 +142,10 @@ window.unifiedDiff = (() => {
       $('left').textContent += ` · ${chunkCount(row.chunks)} · Reasoning ${row.reasoning_chars} chars · Patch ${row.content_chars} chars`;
     }
     patch('reply', row ? row.reply || '(empty reply)' : fixture.source);
-    patch('reference', task.example);
+    const applied = row?.valid && typeof row.actual === 'string';
+    $('right').textContent = applied ? 'File after applying the diff' : 'Example diff · 3 lines of context';
+    if (applied) $('reference').textContent = row.actual || '(empty file)';
+    else patch('reference', task.example);
     $('prompt').textContent = (row ? row.request.messages : task.messages).map(m => m.content).join('\n\n');
   }
   function show(key, rows) {

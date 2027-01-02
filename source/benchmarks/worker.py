@@ -42,7 +42,7 @@ def main() -> None:
 
     import benchmarks.basic as B
     import llm
-    from benchmarks.runner import SPEC_SETS
+    from benchmarks.runner import DIFF_SPEC_SET, SPEC_SETS
     from db import make_app
 
     target_uuid = UUID(req["target_uuid"])
@@ -58,7 +58,7 @@ def main() -> None:
     )
 
     budget = None
-    if req.get("spec_set") == "unified_diff":
+    if req.get("spec_set") == DIFF_SPEC_SET:
         from benchmarks.unified_diff_worker import CallBudget
         budget = CallBudget(req.get("streak", 0), emit)
         selected = [(bi, (name, cls, dict(kwargs, budget=budget, num_trials=req.get("repeats", kwargs["num_trials"]))))

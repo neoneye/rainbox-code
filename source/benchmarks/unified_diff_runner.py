@@ -1,14 +1,14 @@
 """Keep inspected patches off the shared grid's polling response."""
 import time
 
-from benchmarks.runner import BenchmarkRunner
+from benchmarks.runner import DIFF_SPEC_SET, BenchmarkRunner
 
 MAX_REPEATS = 10
 
 
 class Runner(BenchmarkRunner):
     def __init__(self):
-        super().__init__("unified_diff")
+        super().__init__(DIFF_SPEC_SET)
         self.records = {}
         self.streak = 0
         self.last_call = 0
@@ -54,6 +54,7 @@ class Runner(BenchmarkRunner):
                 cell.pop("stream", None)
                 timings = [r["ttft"] for r in self.records[key] if r.get("ttft") is not None]
                 cell["ttft"] = sum(timings) / len(timings) if timings else None
+                cell["edits"] = cell.get("edits", 0) + int(row.get("correct", False))
                 for flag in ("valid", "git_check", "first_token_timeout"):
                     cell[flag] = cell.get(flag, 0) + int(row.get(flag, False))
                 for field in ("reasoning_chars", "content_chars"):

@@ -25,8 +25,8 @@ runner and shows progress while it works.
   One chunk may contain several tokens. First-token times are in seconds
   (`ttft` in JSONL). The cell averages samples that received output and
   lists timeouts separately. Detailed timings live in memory and JSONL.
-  The shared grid retains exact scores. Select a cell's verdicts to inspect
-  replies and reference patches. Save JSONL before rerunning a cell or
+  The grid ranks valid diffs. Select a cell's verdicts to inspect the
+  reply and the file it produced. Save JSONL before rerunning a cell or
   restarting to keep the replies. Open JSONL reads a recording in the browser.
   Each call appears on Activity as `benchmark.unified_diff`.
 - **`/settings/benchmark/edit-document`** — runs an edit-document agent (v1–v6) against
@@ -73,14 +73,20 @@ to isolate a case or `--repeats 3` for three seeds per case. The new JSONL
 file records each request, model digest, reply or call error, elapsed time,
 expected text and scores. The runner pauses for 60 seconds every ten calls.
 
-- **Strict** (`valid`) requires the requested two file headers and one or more
-  hunks whose line numbers, counts and source text match exactly. A missing
-  final newline on the diff itself is tolerated.
-- **Exact** (`correct`) also requires the file produced in memory to equal the
-  expected text, including whitespace and the final newline.
-- **Git accepted** (`git_check`) runs `git apply --check` independently on a
-  temporary copy. Git may relocate a hunk or reject a zero-context patch.
-  This check alone says nothing about whether the edit was the one requested.
+- **Valid** (`valid`) is the grid score. The patch must apply in memory to
+  `checklist.txt` with matching line ranges, counts, context and deletions.
+  Zero context, full-file context, one hunk and multiple hunks all work.
+  The parser accepts plain or Git-style file headers, optional tab-separated
+  timestamps, CRLF and an omitted final newline on the diff itself.
+- **Edit** (`correct` in JSONL) checks whether applying a valid diff produces
+  the requested file, including its whitespace and final newline. The example
+  patch in the preview plays no part in scoring.
+- **Git** (`git_check`) runs `git apply --check` independently on a temporary
+  copy. Git may relocate a hunk or reject a zero-context patch.
+
+The grid stores validity in the shared benchmark pass count under
+`unified_diff_validity`. The previous `unified_diff` history counted requested
+edits and stays separate. Existing JSONL recordings retain both verdicts.
 
 ## Command-line benchmarks
 

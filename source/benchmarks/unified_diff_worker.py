@@ -158,11 +158,12 @@ class BenchmarkUnifiedDiff:
                 result.failures += 1
             else:
                 row.update(diff.score(self.case, row["reply"]))
-                if row["correct"]:
+                # The grid ranks validity. JSONL "correct" still describes the applied edit.
+                if row["valid"]:
                     result.correct += 1
                 else:
                     result.mistakes += 1
-            trial = Trial(row.get("correct", False), row["seconds"], row.get("error"), row)
+            trial = Trial(row.get("valid", False), row["seconds"], row.get("error"), row)
             result.trials.append(trial)
             on_trial(trial)
         return result

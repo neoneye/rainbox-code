@@ -145,9 +145,9 @@ BENCHMARK_TEMPLATE: str = """
   <p id="diff-error" role="alert" hidden></p>
   <p id="saved" hidden><label>Saved run <select id="recording"></select></label>
     <button id="back">Close recording</button></p>
-  <p class="key"><b>Strict</b> checks headers, line ranges and context.
-    <b>Git</b> runs <code>git apply --check</code> and may accept shifted lines.
-    <b>Exact</b> requires a strict patch and a byte-for-byte match.</p>
+  <p class="key"><b>Valid</b> means the diff applies to checklist.txt at the stated lines.
+    <b>Edit</b> checks the resulting file. <b>Git</b> reports <code>git apply --check</code>
+    separately. Git can relocate hunks or reject patches without context.</p>
   <section id="inspect">
     <header><select id="task" aria-label="Case preview">
       {% for key in diff_fixture.cases %}<option value="{{ key }}">{{ key.replace('_', ' ')|capitalize }}</option>{% endfor %}
@@ -155,11 +155,11 @@ BENCHMARK_TEMPLATE: str = """
     <p id="instruction"></p><p id="reason" hidden></p>
     <div class="panes">
       <div><h3 id="left">Original file</h3><pre id="reply"></pre></div>
-      <div><h3>One correct patch</h3><pre id="reference"></pre></div>
+      <div><h3 id="right">Example diff</h3><pre id="reference"></pre></div>
     </div>
     <details><summary>Prompt and source file</summary><pre id="prompt"></pre></details>
   </section>
-  <p class="key">History retains exact scores. Save JSONL to keep the current patches before
+  <p class="key">History retains validity scores. Save JSONL to keep the current patches before
     rerunning a cell or restarting RainBox. Open JSONL reads a recording in this browser.</p>
 </section>
 <script type="application/json" id="fixture">{{ diff_fixture|tojson }}</script>

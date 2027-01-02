@@ -26,7 +26,8 @@ def benchmark_unified_diff_page():
         "Unified diff",
         "Start a row to run all five edits, or use ▶ for one case. Use Select targets to "
         "compare reasoning settings. Start all includes visible remote providers and may "
-        "incur charges. The score counts exact edits. "
+        "incur charges. The score counts valid diffs. Any amount of matching context is allowed, "
+        "including none. The Edit count shows how often the resulting file matches the request. "
         f"Samples stop after {FIRST_TOKEN_SECONDS}s without a first token. Reasoning counts as output.",
         runner.specs, {c.name: f"{c.difficulty.capitalize()} · {c.instruction}" for c in diff.CASES},
         "diff_state", "diff_start", "diff_stop", history_endpoint="diff_history",
