@@ -1,15 +1,24 @@
 """Score generated editing programs inside the ReAct Python sandbox."""
+from dataclasses import replace
 import json
 import re
 import signal
 import threading
 
-from benchmarks.editdocument import EDIT_DOCUMENT_TESTS
+from benchmarks.editdocument import COMMENT_FOLLOWED_BY_EMPTY_LINES, EDIT_DOCUMENT_TESTS
 from benchmarks.unified_diff import CASES as CHECKLIST_CASES, Case, check_edit
 from tools.python_sandbox import sandbox
 
 SPEC_SET = "python_substitution"
-CASES = CHECKLIST_CASES + tuple(
+_checklist = {case.name: case for case in CHECKLIST_CASES}
+CASES = (
+    replace(_checklist["prefix"], name="prepend_text"),
+    Case("prepend_newline", "easy", "Insert one blank line at the beginning of the file.",
+         "\n" + COMMENT_FOLLOWED_BY_EMPTY_LINES, source=COMMENT_FOLLOWED_BY_EMPTY_LINES),
+    _checklist["replace_one"],
+    _checklist["replace_two"],
+    _checklist["replace_three"],
+) + tuple(
     Case(test.name, "medium" if test.name == "append_task" else "easy",
          test.instructions, test.expected, source=test.document)
     for test in EDIT_DOCUMENT_TESTS

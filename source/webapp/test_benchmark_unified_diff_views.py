@@ -410,8 +410,8 @@ def test_python_score_counts_edits_and_tracks_sandbox_time_separately(tree, monk
     monkeypatch.setattr(db, "resolved_model_kwargs", lambda _: ("lm_studio", "same", HIGH))
     events, requests = [], []
     case = task.CASES[bi]
-    reply = 'append("Shift complete")' if bi == 1 else 'append("bottom")'
-    replies = iter(["pass", reply, "invalid"])
+    program = 'insert(1, "")' if bi == 1 else 'append("bottom")'
+    replies = iter(["pass", program, "invalid"])
 
     def stream_chat(messages):
         assert messages[0].content == task.SYSTEM
@@ -421,7 +421,7 @@ def test_python_score_counts_edits_and_tracks_sandbox_time_separately(tree, monk
     monkeypatch.setattr(worker.llm, "prepare_llm", lambda *args: SimpleNamespace(stream_chat=stream_chat))
 
     def score(case, reply):
-        return dict(valid=reply != "invalid", correct=reply.startswith("append"), sandbox_seconds=1.5)
+        return dict(valid=reply != "invalid", correct=reply == program, sandbox_seconds=1.5)
 
     monkeypatch.setattr(task, "score", score)
     _, cls, kwargs = runner.specs[bi]

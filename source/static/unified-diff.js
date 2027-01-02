@@ -135,9 +135,14 @@ window.unifiedDiff = (() => {
   function label(row) {
     return [row.request.provider, row.model_display_name || row.request.model, row.target_label].filter(Boolean).join(' · ');
   }
+  // Retired cases remain viewable from their saved prompt and expected file.
+  const retired = key => python && (key === 'prefix' || key === 'append');
   function inspect() {
     const row = samples[Number($('sample').value || 0)];
-    const task = cases[$('task').value];
+    const task = retired(row?.case) ? {
+      instruction: row.request.messages.find(m => m.role === 'user')?.content.split('\n')[0] || name(row.case),
+      example: row.expected || ''
+    } : cases[$('task').value];
     $('title').textContent = row ? label(row) : 'Preview';
     $('instruction').textContent = task.instruction;
     $('reason').hidden = !row;
@@ -176,7 +181,8 @@ window.unifiedDiff = (() => {
   }
   function show(key, rows) {
     samples = rows;
-    $('task').value = key;
+    $('task').hidden = retired(key);
+    if (!retired(key)) $('task').value = key;
     $('sample').replaceChildren(...rows.map((r, i) => new Option('Sample ' + (i+1), i)));
     $('sample').hidden = rows.length < 2;
     inspect();
@@ -233,7 +239,7 @@ window.unifiedDiff = (() => {
       const rows = (await file.text()).trim().split(/\r?\n/).map(line => JSON.parse(line));
       const fields = python ? ['valid','correct'] : ['valid','git_check','correct'];
       if (!rows.every(r => (r.benchmark === 'python_substitution') === python &&
-          Object.hasOwn(cases,r.case) && typeof r.request.model === 'string'
+          (Object.hasOwn(cases,r.case) || retired(r.case)) && typeof r.request.model === 'string'
           && Array.isArray(r.request.messages) && r.request.messages.every(m => typeof m.content === 'string')
           && Number.isFinite(r.seconds) && (typeof r.error === 'string' ||
           (typeof r.reply === 'string' && fields.every(k => typeof r[k] === 'boolean'))))) throw new Error();

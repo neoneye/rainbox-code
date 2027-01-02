@@ -31,7 +31,13 @@ def test_prompt_numbers_every_line_and_exposes_only_the_edit_request():
 
 
 def test_same_documents_and_exact_edits_as_the_original_suites():
-    assert CASES[:5] == CHECKLIST_CASES
+    assert [c.name for c in CASES[:5]] == [
+        "prepend_text", "prepend_newline", "replace_one", "replace_two", "replace_three"]
+    assert CASES[0].source == CHECKLIST_CASES[0].source
+    assert CASES[0].expected == CHECKLIST_CASES[0].expected
+    assert CASES[1].source == CASES[5].source
+    assert CASES[1].expected == "\ncomment\n\n\n\n"
+    assert CASES[2:5] == CHECKLIST_CASES[2:]
     assert [(c.name, c.source, c.instruction, c.expected) for c in CASES[5:]] == [
         (t.name, t.document, t.instructions, t.expected) for t in EDIT_DOCUMENT_TESTS]
     assert task.numbered(CASES[5]) == "1:comment\n2:\n3:\n4:\n"
@@ -40,7 +46,7 @@ def test_same_documents_and_exact_edits_as_the_original_suites():
 @requires_sandbox
 @pytest.mark.parametrize("case,program", [
     (CASES[0], 'insert(1, "Morning shift")'),
-    (CASES[1], '```python\nappend("Shift complete")\n```'),
+    (CASES[1], '```python\ninsert(1, "")\n```'),
     (CASES[2], 'replace_line(12, "DONE Label the boxes")'),
     (CASES[3], 'line(4).replace("TODO", "DONE")\nline(20).replace("TODO", "DONE")'),
     (CASES[4], 'for n in [4, 12, 20]:\n    line(n).replace("TODO", "DONE")'),
@@ -136,6 +142,8 @@ def test_worker_cancel_restores_signal_handler(monkeypatch):
 
 @requires_sandbox
 @pytest.mark.parametrize("case,program", [
+    (CASES[1], 'append("")'),
+    (CASES[1], 'replace_line(1, "")'),
     (CASES[5], "pass"),
     (CASES[6], 'replace_line(4, "bottom")'),
     (CASES[7], 'append("- [ ] move furniture")'),

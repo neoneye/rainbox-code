@@ -150,7 +150,7 @@ BENCHMARK_TEMPLATE: str = """
   {% if diff_fixture.python %}
   <p class="key"><b>Ran</b> counts programs that completed in the sandbox.
     <b>Edit</b> counts exact file matches. The main time measures model output.
-    Sandbox time includes startup. The first five cases match
+    Sandbox time includes startup. Prepend text and the three replacement cases match
     <a href="{{ url_for('benchmark_unified_diff_page') }}">Unified diff</a>. The last five match
     <a href="{{ url_for('benchmark_editdocument_page') }}">Edit document</a>.</p>
   {% else %}

@@ -102,8 +102,10 @@ edits and stays separate. Existing JSONL recordings retain both verdicts.
 ## Python substitution
 
 [`benchmarks/python_substitution.py`](../benchmarks/python_substitution.py)
-defines the system prompt and the sandbox helpers. The first five cases share
-the Unified diff checklist. The next five reuse the original
+defines the system prompt and the sandbox helpers. `prepend_text` matches
+the Unified diff `prefix` case. Both suites share the three replacements.
+`prepend_newline` adds a blank line before `comment` and preserves all three
+blank lines at the end. The last five cases reuse the original
 [Edit document](../benchmarks/editdocument.py) inputs, instructions and expected
 files. The two append cases start with three blank lines after `comment`.
 The three task cases edit a Markdown list followed by a status section.
