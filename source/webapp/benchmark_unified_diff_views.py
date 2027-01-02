@@ -56,7 +56,7 @@ def _page(python):
     return render_benchmark_page(
         title, metric +
         f"Start a row to run all {len(cases)} edits, or use ▶ for one case. Use Select targets to "
-        "compare reasoning settings. Start all includes visible remote providers and may "
+        "compare saved overrides. Start all includes visible remote providers and may "
         f"incur charges. Samples stop after {FIRST_TOKEN_SECONDS}s without a first token. Reasoning counts as output.",
         _runner(python).specs, {c.name: f"{c.difficulty.capitalize()} · {c.instruction}" for c in task.CASES},
         prefix + "_state", prefix + "_start", prefix + "_stop", history_endpoint=prefix + "_history",

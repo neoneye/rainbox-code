@@ -79,7 +79,7 @@ window.unifiedDiff = (() => {
   function checkbox(t, disabled) {
     if (!compare.checked) return '';
     return `<label><input type="checkbox" class="diff-select" value="${t.uuid}" aria-label="Select target ${t.index+1}"
-      ${selected.has(t.uuid) ? 'checked' : ''} ${disabled ? 'disabled' : ''}> Select · reasoning ${t.reasoning}</label>`;
+      ${selected.has(t.uuid) ? 'checked' : ''} ${disabled ? 'disabled' : ''}> Select</label>`;
   }
 
   const chunkCount = n => n === 1 ? '1 chunk' : n + ' chunks';
@@ -125,7 +125,7 @@ window.unifiedDiff = (() => {
   }
 
   function label(row) {
-    return [row.request.provider, row.model_display_name || row.request.model, row.target_label, row.request.reasoning && 'reasoning ' + row.request.reasoning].filter(Boolean).join(' · ');
+    return [row.request.provider, row.model_display_name || row.request.model, row.target_label].filter(Boolean).join(' · ');
   }
   function inspect() {
     const row = samples[Number($('sample').value || 0)];
@@ -145,7 +145,7 @@ window.unifiedDiff = (() => {
       (python ? 'Numbered input · checklist.txt' : 'Original file · checklist.txt');
     if (Number.isFinite(row?.ttft)) $('left').textContent += ` · First token ${row.ttft.toFixed(3)}s`;
     if (Number.isFinite(row?.chunks)) {
-      $('left').textContent += ` · ${chunkCount(row.chunks)} · Reasoning ${row.reasoning_chars} chars · ${output} ${row.content_chars} chars`;
+      $('left').textContent += ` · ${chunkCount(row.chunks)} · Streamed reasoning ${row.reasoning_chars} chars · ${output} ${row.content_chars} chars`;
     }
     const reply = row ? row.reply || '(empty reply)' : task.source;
     const applied = row?.valid && typeof row.actual === 'string';

@@ -127,6 +127,41 @@ def test_plain_chat_preserves_the_override_and_omits_secrets(monkeypatch, provid
         assert "reply" not in str(progress)
 
 
+@pytest.mark.parametrize("thinking,returned", [(True, ""), (True, "sample"), (False, "")])
+def test_python_substitution_sends_ollama_override_and_counts_stream(monkeypatch, thinking, returned):
+    """Exercise the real config merge and Ollama adapter up to the HTTP boundary."""
+    import httpx
+    import db.model_config as configs
+
+    parent, target = uuid4(), uuid4()
+    cfg = SimpleNamespace(provider="ollama", model_name="test-model",
+                          arguments=dict(thinking=not thinking, temperature=0.1, context_window=8192))
+    override = SimpleNamespace(model_config_uuid=parent, overrides=dict(thinking=thinking, temperature=0.2))
+    monkeypatch.setattr(configs, "get_model_config", lambda key: cfg if key == parent else None)
+    monkeypatch.setattr(configs, "get_model_config_override", lambda key: override if key == target else None)
+    sent = []
+    code = 'append("bottom")'
+
+    def send(client, request, **kwargs):
+        sent.append(json.loads(request.content))
+        frames = [
+            dict(message=dict(role="assistant", content="", thinking=returned), done=False),
+            dict(message=dict(role="assistant", content=code), done=True),
+        ]
+        return httpx.Response(200, request=request, text="\n".join(map(json.dumps, frames)))
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    bench = worker.BenchmarkPythonSubstitution(target, "append_text", 1, worker.CallBudget(0, lambda ev: None))
+    monkeypatch.setattr(bench, "_score", lambda row: None)
+    row = bench.run(lambda trial: None).trials[0].diff_row
+    assert "error" not in row, row.get("error")
+    payload, = sent
+    assert payload["model"] == cfg.model_name and payload["think"] is thinking
+    assert payload["options"]["temperature"] == 0.2 and payload["options"]["num_ctx"] == 8192
+    assert row["reasoning_chars"] == len(returned)
+    assert row["reply"] == code and row["content_chars"] == len(code)
+
+
 def test_valid_wrong_edit_counts_for_grid_but_not_for_edit(tree, monkeypatch):
     uid = tree[0][1][0].uuid
     runner = views.runner

@@ -14,8 +14,9 @@ runner and shows progress while it works.
   settings, including Ollama thinking or the configured reasoning effort.
   Basic and Unified diff default to config order and the same compact
   labels. **Complete runs first** groups rows by each suite's own history.
-  **Select targets** shows reasoning settings and checkboxes for comparing
-  a subset. **Include overrides without structured output** adds the extra
+  **Select targets** shows checkboxes for comparing a subset of overrides.
+  The inspector uses the same names as the grid. Streamed reasoning counts
+  only the reasoning text the provider returned. **Include overrides without structured output** adds the extra
   text overrides that Basic skips. Start all includes visible remote providers.
   Samples per case range from 1 to 10. Each sample has 30 seconds from
   model setup to the first nonempty reasoning or answer delta, excluding

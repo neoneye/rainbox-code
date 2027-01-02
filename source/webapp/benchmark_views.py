@@ -554,7 +554,7 @@ function render(state) {
       ? `<small class="provider">${escapeHtml(providerLabel(t.provider))}</small>`
       : '';
     const sub = t.display_name
-      ? `<small${t.reasoning ? ' title="Reasoning ' + t.reasoning + '"' : ''}>${escapeHtml(t.display_name)}</small>`
+      ? `<small>${escapeHtml(t.display_name)}</small>`
       : '<small>(base config)</small>';
     let warmup = '';
     if (t.status === 'warming_up') {
